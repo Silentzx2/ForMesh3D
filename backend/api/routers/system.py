@@ -3048,6 +3048,18 @@ async def cleanup_intermediate_storage(
     }
 
 
+@router.post("/jobs/{job_id}/cancel", summary="Cancel a queued or active job")
+async def cancel_job_endpoint(
+    job_id: str,
+    request: Request,
+    _: bool = Depends(verify_api_key),
+):
+    """Cancel a queued job or active processing job."""
+    scheduler = await get_scheduler(request)
+    cancelled = await scheduler.cancel_job(job_id)
+    return {"success": cancelled, "job_id": job_id, "status": "cancelled" if cancelled else "unchanged"}
+
+
 @router.delete("/jobs/{job_id}/result", summary="Delete job result file")
 async def delete_job_result(
     job_id: str, request: Request, _: bool = Depends(verify_api_key)
