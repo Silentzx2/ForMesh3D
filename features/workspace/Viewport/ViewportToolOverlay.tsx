@@ -404,7 +404,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {loadedModelUrl && viewerLoadState === 'ready' && viewerSelectedAsset?.id === currentAsset?.id
         && currentAsset && workspaceId && currentAsset.category !== 'texture'
         && currentAsset.format !== 'IMAGE' && currentAsset.format !== 'FILE' && (
-        <div className="pointer-events-auto absolute bottom-16 left-4 md:left-6 z-30">
+        <div className="pointer-events-auto absolute bottom-16 left-4 md:left-6 z-50">
           <SimpleTooltip label="Adjust Mesh Orientation" side="right">
             <button
               type="button"
