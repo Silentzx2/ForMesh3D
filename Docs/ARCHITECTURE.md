@@ -10,10 +10,10 @@ This document provides a **complete, self‑contained description** of the ForMe
 
 | Layer | Owner / Directory | Primary Responsibility |
 |------|-------------------|------------------------|
-| **Studio UI & Shell** | `app/`, `features/workspace/` | Next.js (v16) + React (v19) + TypeScript UI; three‑js viewport (`GLTFLoader`, `glbCache`). Handles user input, displays progress, and renders generated meshes. |
+| **Studio UI & Shell** | `app/`, `features/workspace/` | Next.js (v16) + React (v19) + TypeScript UI; three‑js viewport (`GLTFLoader`, `glbCache`), Workspace tools, assets, jobs, and the live Logs panel. Handles user input, displays progress, and renders generated meshes. |
 | **HTTP Client** | `services/apiClient.ts` | TypeScript wrapper for all REST calls to the FastAPI backend (`/api/v1`). |
 | **API Entrypoints** | `backend/api/main_singleworker.py`, `backend/api/main_multiworker.py` | FastAPI application, middleware, router mounting (`/api/v1`, `/api/v1/system`). |
-| **API Routers** | `backend/api/routers/` | Individual routes for upload, generation, retopology, UV, segmentation, rigging, motion, system, DB. |
+| **API Routers** | `backend/api/routers/` | Individual routes for upload, generation, retopology, UV, segmentation, rigging, motion, and shared system/log operations. |
 | **Model Registry** | `backend/config/models.yaml` | **Single source of truth** for model metadata (`name`, `label`, `description`, `vram_requirement`, `capabilities`, `default_parameters`). |
 | **Model Factory** | `backend/core/scheduler/model_factory.py`, `backend/adapters/__init__.py` | Builds `ADAPTER_REGISTRY` and derived `_ADAPTER_MAP`; selects the correct adapter class for a given model. |
 | **Adapters & Patchers** | `backend/adapters/`, `backend/core/utils/upstream.py`, `patcher/<model>/` | Thin model adapters using `use_thirdparty`/`load_thirdparty_script` and `resolve_pretrained`, with `patcher/<model>/` applied first for `sm < 80` isolation. |

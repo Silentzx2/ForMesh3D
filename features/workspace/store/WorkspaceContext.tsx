@@ -3422,18 +3422,10 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
   const navigateToMain = useCallback((nav: MainNavRoute) => {
     setMainNav(nav);
     mainNavRef.current = nav;
-    if (nav === 'settings') {
-      router.push('/admin?tab=settings');
-      return;
-    }
-    if (nav === 'models') {
-      router.push('/admin?tab=models');
-      return;
-    }
-
     const routeMap: Record<string, string> = {
       assets: '/workspace/assets',
       jobs: '/workspace/jobs',
+      logs: '/workspace/logs',
       workspace: '/workspace/generate',
     };
     const targetRoute = routeMap[nav];

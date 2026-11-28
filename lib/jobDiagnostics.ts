@@ -1,4 +1,10 @@
-import type { AdminJob } from '@/types';
+interface JobDiagnosticInput {
+  status: string;
+  error?: string;
+  error_message?: string;
+  provider?: string;
+}
+
 
 export interface JobDiagnostic {
   providerId: string;
@@ -25,7 +31,7 @@ const PROVIDER_NAMES: Record<string, string> = {
  * Interprets generation job errors and extracts repairable runtime environment issues.
  * Identifies RuntimeError, C-extension / Pillow issues, package import issues, and model load failures.
  */
-export function diagnoseJobError(job: AdminJob): JobDiagnostic | null {
+export function diagnoseJobError(job: JobDiagnosticInput): JobDiagnostic | null {
   if (job.status !== 'failed') return null;
 
   const rawError = (job.error || job.error_message || '').trim();

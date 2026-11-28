@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 type ConnStatus = "CONNECTING" | "STREAMING" | "PAUSED" | "DISCONNECTED" | "ERROR";
 
-export function LogsTab() {
+export function LogsPanel() {
   const [live, setLive] = useState(true);
   const [status, setStatus] = useState<ConnStatus>("CONNECTING");
   const [autoScroll, setAutoScroll] = useState(true);

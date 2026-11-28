@@ -74,6 +74,10 @@ const SystemPage = dynamic(() => import('./Dashboard/SystemPage').then(mod => mo
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
 });
+const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsPanel), {
+  ssr: false,
+  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+});
 
 const ExportModal = dynamic(() => import('./Modals/ExportModal').then(mod => mod.ExportModal), {
   ssr: false,
@@ -106,7 +110,7 @@ export const WorkspaceShell: React.FC = () => {
     navigateToTool, navigateToMainNav,
     runRemeshGeneration, runTextureGeneration,
     runUVUnwrapGeneration, runSegmentation,
-    environmentSettings, currentAsset,
+    environmentSettings, currentAsset, setIsSettingsOpen,
   } = useWorkspace();
 
   // Mobile menu state: left navigation drawer
@@ -204,10 +208,10 @@ export const WorkspaceShell: React.FC = () => {
         navigateToMainNav('jobs');
       } else if (matches('nav-logs', 'Ctrl/Cmd + 4')) {
         e.preventDefault();
-        router.push('/admin?tab=logs');
+        navigateToMainNav('logs');
       } else if (matches('nav-settings', 'Ctrl/Cmd + ,')) {
         e.preventDefault();
-        router.push('/admin?tab=settings');
+        setIsSettingsOpen(true);
       } else if (matches('tool-model', 'G')) {
         e.preventDefault();
         navigateToTool('model');
@@ -251,7 +255,7 @@ export const WorkspaceShell: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen]);
+  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen, setIsSettingsOpen]);
 
   useEffect(() => {
     const rawPath = pathname?.toLowerCase() ?? '';
@@ -266,6 +270,12 @@ export const WorkspaceShell: React.FC = () => {
     // Assets route
     if (cleanPath === '/workspace/assets') {
       setMainNav('assets');
+      return;
+    }
+
+    // Workspace Logs route
+    if (cleanPath === '/workspace/logs') {
+      setMainNav('logs');
       return;
     }
 
@@ -436,6 +446,17 @@ export const WorkspaceShell: React.FC = () => {
             </aside>
           )}
 
+          {/* Keep the workspace rail available while viewing Logs. */}
+          {mainNav === 'logs' && (
+            <aside
+              id="left-logs-navigation"
+              aria-label="Studio navigation"
+              className="absolute left-2 top-2 bottom-3 z-20 hidden md:flex flex-row w-[48px] rounded-2xl border border-white/[0.08] shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))]"
+            >
+              <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
+            </aside>
+          )}
+
           {/* Context-Aware Control & Property Panel (Right, 260px) */}
           {mainNav === 'workspace' && isRightPanelOpen && (
             <aside
@@ -472,6 +493,18 @@ export const WorkspaceShell: React.FC = () => {
               className="absolute inset-0 left-0 md:left-[58px] z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
             >
               <SystemPage />
+            </motion.div>
+          )}
+          {mainNav === 'logs' && (
+            <motion.div
+              key="logs-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={MOTION_FAST}
+              className="absolute inset-0 left-0 md:left-[58px] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
+            >
+              <LogsPanel />
             </motion.div>
           )}
           {mainNav === 'jobs' && (

@@ -3,7 +3,7 @@
 > **Base URL:** `http://localhost:7842`  
 > **API prefix:** `/api/v1`  
 > **Live schema:** `/openapi.json` and `/docs`  
-> **Audited:** 2026-11-26
+> **Audited:** 2026-11-28
 
 This guide describes the route groups registered by the current FastAPI entrypoints. The generated OpenAPI schema is authoritative for request fields, response models, status codes and optional parameters. Do not rely on historical example payloads in older documentation.
 
@@ -12,7 +12,6 @@ This guide describes the route groups registered by the current FastAPI entrypoi
 Both `backend/api/main_singleworker.py` and `backend/api/main_multiworker.py` register:
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- Database router at `/api/v1/system/database`.
 - Feature routers under `/api/v1`.
 
 The frontend uses `/api/v1/system/...` for canonical system requests. The direct aliases are retained for compatibility and are not duplicate dead routes.
@@ -34,7 +33,6 @@ Canonical system routes include:
 - `GET /api/v1/system/jobs/{job_id}/download`
 - `GET /api/v1/system/jobs/{job_id}/thumbnail`
 - `GET /api/v1/system/jobs/{job_id}/input`
-- `POST /api/v1/system/jobs/{job_id}/cancel`
 - `DELETE /api/v1/system/jobs/{job_id}`
 - `GET /api/v1/system/workspace/generate/{workspace_id}` (canonical deep-link lookup)
 - `GET /api/v1/system/workspace/{workspace_id}` (retained compatibility alias)
@@ -44,11 +42,13 @@ Canonical system routes include:
 - `DELETE /api/v1/system/workspace/{workspace_id}/assets/{asset_id}` (trash/delete a single derived version)
 - `GET /api/v1/system/trash`, `POST /api/v1/system/trash/{trash_id}/restore`, `DELETE /api/v1/system/trash/{trash_id}`, `DELETE /api/v1/system/trash`
 
-The system router also exposes operational routes for queue statistics/reordering, storage reporting/cleanup, temporary cache cleanup, logs, result deletion, and candidate download/thumbnail/selection. Inspect `/docs` for their exact current schemas.
+The system router also exposes Workspace storage reporting/cleanup, logs, result deletion, and candidate download/thumbnail/selection routes. The former Admin-only database, queue-control, system-storage, and cache-clear routes have been removed. Inspect `/docs` for the exact current schemas.
 
 Completed job status includes a compact `operation` object when the SQLite operation row is available. Its `input_asset_id` identifies the exact retained mesh consumed by a workspace operation; the ID can be resolved through the job-download route. The workspace operation status endpoint also exposes `input_asset_id` and `parent_operation_id` at the top level. This lineage is used by the viewport before/after comparison after a workspace is reloaded.
 
 ### Logs
+
+The live log viewer is available from the Workspace left navigation at `/workspace/logs`. It retains Server-Sent Events, byte-offset tail polling, log-file access, refresh/pause controls, and clearing the master log.
 
 - `GET /api/v1/system/logs`
 - `POST /api/v1/system/logs`
@@ -123,23 +123,10 @@ Prompt generation via `POST /api/v1/motion` uses the ARDY motion core on CPU and
 Evidence gate: parser unit tests use synthetic NPZ fixtures. Real checkpoint output has not yet been supplied/verified, so end-to-end retargeting, handedness, and physical translation units remain unverified.
 
 
-## Database administration
-
-Router prefix: `/api/v1/system/database`.
-
-- `GET /stats`
-- `GET /keys`
-- `DELETE /jobs`
-- `POST /jobs/clear`
-- `DELETE /files/clear`
-- `GET /jobs/{job_id}/verify`
-
-Destructive routes have confirmation and authorization requirements. Always inspect the live schema and current backend implementation before calling them.
-
 ## Contract and compatibility policy
 
 - An endpoint with no frontend caller is not automatically dead; external clients, scripts, docs or API compatibility may depend on it.
-- This cleanup removed unused TypeScript client wrappers, not the backend endpoints.
+- The Admin dashboard and its dedicated database, queue-control, legacy system-storage, and cache-clear API surface have been removed. Shared Workspace and log endpoints remain mounted.
 - The system direct aliases at `/api/v1` remain mounted for compatibility.
 - No user-management or WebSocket mesh-streaming routes should be assumed from old documentation.
 - Use `GET /api/v1/system/models` and `backend/config/models.yaml` to inspect model availability. A configured model is not proof of installed weights or successful inference.

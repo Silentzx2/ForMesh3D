@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { CommandPalette } from '../CommandPalette';
@@ -17,10 +16,8 @@ import {
   HexagonIcon,
   LayersIcon,
   Menu,
-  PackageIcon,
   SettingsIcon,
   SparklesIcon,
-  UserIcon,
 } from '@hugeicons/core-free-icons';
 
 interface TopHeaderProps {
@@ -29,7 +26,6 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobileNavOpen }) => {
-  const router = useRouter();
   const {
     navigateToMain,
     activeTool,
@@ -228,18 +224,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         {/* Recent Jobs Chip */}
         <RecentJobsChip />
 
-        {/* AI Models Button - hidden on small mobile */}
-        <SimpleTooltip label="Manage AI 3D Models & Weights" side="bottom">
-          <button
-            id="btn-header-models"
-            onClick={() => router.push('/admin?tab=models')}
-            className="group hidden sm:flex items-center gap-1 h-6 px-2 rounded-full bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.08] hover:border-white/[0.16] text-[10px] text-zinc-300 hover:text-white transition-all duration-200 shadow-sm cursor-pointer active:scale-95"
-          >
-            <HugeiconsIcon icon={PackageIcon} size={12} className="w-3 h-3 text-zinc-400 group-hover:text-primary group-hover:scale-105 transition-all duration-200" />
-            <span className="font-semibold hidden md:inline">AI Models</span>
-          </button>
-        </SimpleTooltip>
-
         {/* Workspace Snapshots */}
         <SnapshotMenu />
 
@@ -258,17 +242,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           </button>
         </SimpleTooltip>
 
-        {/* Profile Avatar */}
-        <SimpleTooltip label="Admin & Settings" side="bottom">
-          <button
-            id="btn-header-profile"
-            onClick={() => router.push('/admin?tab=settings')}
-            className="group w-6 h-6 rounded-full bg-gradient-to-tr from-zinc-800 to-zinc-700 border border-white/[0.12] hover:border-primary/60 flex items-center justify-center text-[9px] font-bold text-primary cursor-pointer transition-all duration-200 active:scale-90 shadow-sm"
-            aria-label="Admin & Settings"
-          >
-            <HugeiconsIcon icon={UserIcon} size={13} className="w-3 h-3 text-zinc-300 group-hover:text-white group-hover:scale-105 transition-all duration-200" />
-          </button>
-        </SimpleTooltip>
       </div>
 
       {/* Global Command Palette (T-02) */}

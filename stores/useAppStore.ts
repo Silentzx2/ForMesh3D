@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { GenerationConfig, GenerationJob, GenerationMode, QualityPreset, ViewerState, ViewerMode, LogEntry, RecentPrompt, UploadedImage, InstallProgress, AdminJob, ProjectAsset, ProjectLayer, BatchQueueItem, GenerationResult } from '@/types';
+import type { GenerationConfig, GenerationJob, GenerationMode, QualityPreset, ViewerState, ViewerMode, LogEntry, RecentPrompt, UploadedImage, InstallProgress, ProjectAsset, ProjectLayer, BatchQueueItem, GenerationResult } from '@/types';
 import type { GenerationSettings, WorkspaceExecutionState, WorkspacePersistenceState } from '@/features/workspace/types';
 import { getApiClient } from '@/services/apiClient';
 

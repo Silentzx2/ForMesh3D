@@ -134,8 +134,6 @@ def check_frontend_drift(openapi_paths):
     frontend_scan_dirs = [
         repo_root / "services",
         repo_root / "features" / "workspace",
-        repo_root / "features" / "settings",
-        repo_root / "features" / "admin",
         repo_root / "components",
         repo_root / "hooks",
     ]

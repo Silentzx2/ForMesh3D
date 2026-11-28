@@ -188,7 +188,7 @@ export interface SystemStatus {
     processing_jobs: number;
     completed_jobs: number;
   };
-  // Flat properties used by admin/runtime components
+  // Compatibility metrics retained for Workspace status and monitoring widgets
   gpu_utilization?: number;
   vram_used_mb?: number;
   vram_total_mb?: number;
@@ -210,30 +210,6 @@ export interface SystemStatus {
     utilization: number;
     temperature: number;
   }>;
-}
-
-export interface SchedulerStatus {
-  scheduler: {
-    running: boolean;
-    queue_status: {
-      queued_jobs: number;
-      processing_jobs: number;
-      completed_jobs: number;
-    };
-    gpu_status: Array<{
-      id: number;
-      memory_used: number;
-      memory_total: number;
-    }>;
-    models: Record<string, {
-      status: string;
-      vram_usage: number;
-    }>;
-  };
-  adapters_registered: number;
-  active_jobs: number;
-  queued_jobs: number;
-  completed_jobs: number;
 }
 
 // Available Models Types
@@ -555,58 +531,6 @@ export interface ModelParametersResponse {
   timestamp: string;
 }
 
-// Queue Stats Types
-export interface QueueStats {
-  pending_jobs: number;
-  processing_jobs: number;
-  completed_jobs: number;
-  max_queue_size: number | null;
-  queue_utilization: number | null;
-  timestamp: number;
-}
-
-export interface QueueStatsResponse {
-  success: boolean;
-  data: QueueStats;
-}
-
-// ─── Admin / Runtime Types ────────────────────────────────────────
-
-export interface AdminLog {
-  id: string;
-  timestamp: string;
-  level: 'info' | 'success' | 'warn' | 'error' | 'debug';
-  source: string;
-  message: string;
-}
-
-export interface AdminModel {
-  id: string;
-  name: string;
-  type: string;
-  status: string;
-  progress?: number;
-  error?: string;
-  native_build?: { status: string; progress?: number };
-  [key: string]: any;
-}
-
-export interface InstallProgress {
-  model_id: string;
-  phase: string;
-  progress: number;
-  percent: number;
-  speed_mbps?: number;
-  speed_bps?: number;
-  downloaded_mb?: number;
-  bytes_downloaded?: number;
-  total_mb?: number;
-  bytes_total?: number;
-  eta_seconds?: number;
-  status: 'queued' | 'downloading' | 'installing' | 'completed' | 'failed';
-  log?: string;
-  error?: string;
-}
 
 export interface InstallStatus {
   [modelId: string]: {
