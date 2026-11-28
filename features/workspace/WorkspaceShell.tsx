@@ -70,10 +70,6 @@ const OutputsPage = dynamic(() => import('./Dashboard/OutputsPage').then(mod => 
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
 });
-const SystemPage = dynamic(() => import('./Dashboard/SystemPage').then(mod => mod.SystemPage), {
-  ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
-});
 const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsPanel), {
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
@@ -469,7 +465,7 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </div>
 
-        {/* Assets/System/Jobs overlays with smooth Framer Motion transition */}
+        {/* Assets/Jobs overlays with smooth Framer Motion transition */}
         <AnimatePresence mode="wait" initial={false}>
           {mainNav === 'assets' && (
             <motion.div
@@ -481,18 +477,6 @@ export const WorkspaceShell: React.FC = () => {
               className="absolute inset-0 left-0 md:left-[58px] z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
             >
               <OutputsPage />
-            </motion.div>
-          )}
-          {mainNav === 'system' && (
-            <motion.div
-              key="system-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={MOTION_FAST}
-              className="absolute inset-0 left-0 md:left-[58px] z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
-            >
-              <SystemPage />
             </motion.div>
           )}
           {mainNav === 'logs' && (

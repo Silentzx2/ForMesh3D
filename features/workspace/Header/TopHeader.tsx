@@ -27,7 +27,6 @@ interface TopHeaderProps {
 
 export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobileNavOpen }) => {
   const {
-    navigateToMain,
     activeTool,
     navigateToTool,
     systemStats,
@@ -188,18 +187,19 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         </div>
       </div>
 
-      {/* Right: FastAPI Status Pill, AI Models, Snapshots, Notifications, Settings, Profile */}
+      {/* Right: FastAPI Status, Snapshots, Notifications, Settings */}
       <div className="flex items-center gap-1 md:gap-1.5 flex-shrink-0">
         {/* FastAPI Status Pill */}
         <SimpleTooltip
           label={`FastAPI Backend: ${systemStats.status.toUpperCase()} • GPUs: ${systemStats.gpus?.length || 1} • ${systemStats.total_vram_used_gb != null && systemStats.total_vram_total_gb != null ? `${systemStats.total_vram_used_gb.toFixed(1)}/${systemStats.total_vram_total_gb.toFixed(1)}GB VRAM` : 'Ready'}`}
           side="bottom"
         >
-          <button
-            type="button"
-            id="btn-fastapi-status-pill"
-            onClick={() => navigateToMain('system')}
-            className="group flex items-center gap-1.5 h-6 px-2 rounded-full border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.16] text-[10px] font-semibold transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          <div
+            id="fastapi-status-pill"
+            role="status"
+            aria-live="polite"
+            aria-label={`FastAPI Backend: ${systemStats.status}`}
+            className="flex items-center gap-1.5 h-6 px-2 rounded-full border border-white/[0.08] bg-white/[0.03] text-[10px] font-semibold"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
@@ -215,7 +215,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             >
               {systemStats.status === 'online' ? 'FastAPI Online' : 'FastAPI Offline'}
             </span>
-          </button>
+          </div>
         </SimpleTooltip>
 
         {/* Resource Monitor - System Stats */}

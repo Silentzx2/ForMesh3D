@@ -68,7 +68,7 @@ export interface ActiveTask {
   sourceModelUrl?: string;
 }
 
-export type MainNavRoute = 'workspace' | 'assets' | 'system' | 'jobs' | 'logs';
+export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs';
 
 export type ShadingMode = 
   | 'textured' 
