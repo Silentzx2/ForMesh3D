@@ -713,6 +713,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const box = new THREE.Box3().setFromObject(group);
       const center = box.getCenter(new THREE.Vector3());
       controls.target.copy(center);
+      controls.update();
 
       invalidateRenderRef.current();
     };

@@ -91,6 +91,26 @@ class ArdyMotionGenerationAdapter(BaseModel):
                         if not getattr(LLM2Vec, "_ardy_4bit_patched", False):
                             orig_fp = LLM2Vec.from_pretrained.__func__  # type: ignore[attr-defined]
 
+                            def _is_quantized_model(model: Any) -> bool:
+                                """Detect bitsandbytes quantization through PEFT/model wrapper layers."""
+                                pending = [model]
+                                seen: set[int] = set()
+                                while pending:
+                                    current = pending.pop()
+                                    if current is None or id(current) in seen:
+                                        continue
+                                    seen.add(id(current))
+                                    if any(
+                                        bool(getattr(current, attr, False))
+                                        for attr in ("is_loaded_in_4bit", "is_loaded_in_8bit", "is_quantized")
+                                    ):
+                                        return True
+                                    for attr in ("base_model", "model"):
+                                        child = getattr(current, attr, None)
+                                        if child is not None and child is not current:
+                                            pending.append(child)
+                                return False
+
                             @classmethod  # type: ignore[misc]
                             def _4bit_from_pretrained(cls: Any, *a: Any, **kw: Any) -> Any:
                                 kw.setdefault(
@@ -101,7 +121,23 @@ class ArdyMotionGenerationAdapter(BaseModel):
                                     ),
                                 )
                                 kw.setdefault("device_map", {"": 0})
-                                return orig_fp(cls, *a, **kw)
+
+                                # transformers auto-sets device_map="auto" when quantization_config is present.
+                                # This triggers dispatch_model -> model.to(device) which fails on 4-bit models.
+                                # Temporarily patch dispatch_model to skip quantized models during this load.
+                                import transformers.modeling_utils as modeling_utils
+                                original_dispatch_model = modeling_utils.dispatch_model
+
+                                def _safe_dispatch_model(model: Any, *da: Any, **dkw: Any) -> Any:
+                                    if _is_quantized_model(model):
+                                        return model
+                                    return original_dispatch_model(model, *da, **dkw)
+
+                                modeling_utils.dispatch_model = _safe_dispatch_model
+                                try:
+                                    return orig_fp(cls, *a, **kw)
+                                finally:
+                                    modeling_utils.dispatch_model = original_dispatch_model
 
                             LLM2Vec.from_pretrained = _4bit_from_pretrained  # type: ignore[method-assign]
                             LLM2Vec._ardy_4bit_patched = True  # type: ignore[attr-defined]
