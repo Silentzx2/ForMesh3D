@@ -40,4 +40,31 @@ describe('orientMeshAxisToView', () => {
 
     assert.ok(group.quaternion.angleTo(originalQuaternion) < 1e-12);
   });
+
+  it('keeps child mesh world position fixed when rotating (no sink/move)', () => {
+    const group = new THREE.Group();
+    // Simulate a mesh sitting on ground: group at origin, child lifted above origin.
+    const child = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial(),
+    );
+    child.position.set(0, 1, 0);
+    child.updateMatrixWorld();
+    group.add(child);
+    group.updateMatrixWorld(true);
+
+    const cameraDirection = new THREE.Vector3(0.31, 0.72, 0.62).normalize();
+
+    const boxBefore = new THREE.Box3().setFromObject(group);
+    const centerBefore = boxBefore.getCenter(new THREE.Vector3());
+
+    orientMeshAxisToView(group, 'positive-y', cameraDirection);
+
+    const boxAfter = new THREE.Box3().setFromObject(group);
+    const centerAfter = boxAfter.getCenter(new THREE.Vector3());
+    assert.ok(
+      centerBefore.distanceTo(centerAfter) < 1e-10,
+      'world-space center must stay fixed after orientation rotation',
+    );
+  });
 });

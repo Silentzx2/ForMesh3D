@@ -721,6 +721,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       const cameraDirection = camera.position.clone().sub(controls.target);
       orientMeshAxisToView(group, e.detail, cameraDirection);
+
+      // After mesh orientation, the mesh center has moved (rotated around its world center).
+      // Update controls.target to the new mesh center so orbit controls don't feel "locked".
+      const box = new THREE.Box3().setFromObject(group);
+      const center = box.getCenter(new THREE.Vector3());
+      controls.target.copy(center);
+
       invalidateRenderRef.current();
     };
 

@@ -33,6 +33,17 @@ export function orientMeshAxisToView(
     targetDirection,
   );
 
+  // Rotate around the mesh's world-space center, not the group origin.
+  // Otherwise the mesh sinks/moves away because its center is offset
+  // above the ground while the group sits at (0, 0, 0).
+  const boxBefore = new THREE.Box3().setFromObject(group);
+  const centerBefore = boxBefore.getCenter(new THREE.Vector3());
+
   group.quaternion.premultiply(worldRotation).normalize();
+  group.updateMatrixWorld(true);
+
+  const boxAfter = new THREE.Box3().setFromObject(group);
+  const centerAfter = boxAfter.getCenter(new THREE.Vector3());
+  group.position.add(centerBefore.sub(centerAfter));
   group.updateMatrixWorld(true);
 }

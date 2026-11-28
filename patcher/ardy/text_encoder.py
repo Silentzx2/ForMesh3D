@@ -36,6 +36,7 @@ def apply_nf4_patch(LLM2Vec: Any, BitsAndBytesConfig: Any, torch_module: Any, de
 
         @classmethod
         def _nf4_from_pretrained(cls: Any, *args: Any, **kwargs: Any) -> Any:
+            # Force NF4 4-bit quantization config
             kwargs.setdefault(
                 "quantization_config",
                 BitsAndBytesConfig(
@@ -45,7 +46,12 @@ def apply_nf4_patch(LLM2Vec: Any, BitsAndBytesConfig: Any, torch_module: Any, de
                     bnb_4bit_use_double_quant=True,
                 ),
             )
-            kwargs.setdefault("device_map", {"": device_index})
+            # IMPORTANT: Do NOT pass device_map to the inner model_class.from_pretrained.
+            # When using bitsandbytes 4-bit/8-bit quantization, the model is already
+            # placed on the correct GPU by bitsandbytes. Passing device_map causes
+            # transformers.dispatch_model -> model.to(device) which fails on quantized models.
+            # We explicitly pop any device_map that may have been passed by the caller.
+            kwargs.pop("device_map", None)
             return original_from_pretrained(cls, *args, **kwargs)
 
         LLM2Vec.from_pretrained = _nf4_from_pretrained

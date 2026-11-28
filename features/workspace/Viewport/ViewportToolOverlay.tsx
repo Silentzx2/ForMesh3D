@@ -404,14 +404,13 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {loadedModelUrl && viewerLoadState === 'ready' && viewerSelectedAsset?.id === currentAsset?.id
         && currentAsset && workspaceId && currentAsset.category !== 'texture'
         && currentAsset.format !== 'IMAGE' && currentAsset.format !== 'FILE' && (
-        <div className="pointer-events-auto absolute bottom-20 left-4 md:left-6 z-30">
+        <div className="pointer-events-auto absolute bottom-16 left-4 md:left-6 z-30">
           <SimpleTooltip label="Adjust Mesh Orientation" side="right">
             <button
               type="button"
               onClick={() => void handleAdjustMeshOrientation()}
               disabled={isOrienting || isExecuting}
               aria-label="Adjust and save mesh orientation"
-              title="Adjust Mesh Orientation"
               className="w-10 h-10 rounded-full bg-[hsl(var(--surface-1))]/95 border border-white/[0.1] shadow-lg flex items-center justify-center text-zinc-200 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <RotateCcw className={`w-4 h-4 ${isOrienting ? 'animate-spin' : ''}`} />
