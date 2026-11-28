@@ -3057,7 +3057,13 @@ async def cancel_job_endpoint(
     """Cancel a queued job or active processing job."""
     scheduler = await get_scheduler(request)
     cancelled = await scheduler.cancel_job(job_id)
-    return {"success": cancelled, "job_id": job_id, "status": "cancelled" if cancelled else "unchanged"}
+    return {
+        "success": cancelled,
+        "cancelled": cancelled,
+        "job_id": job_id,
+        "status": "cancelled" if cancelled else "unchanged",
+        "message": "Job cancellation requested" if cancelled else "Job state was unchanged",
+    }
 
 
 @router.delete("/jobs/{job_id}/result", summary="Delete job result file")
