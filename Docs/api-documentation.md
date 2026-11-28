@@ -33,6 +33,7 @@ Canonical system routes include:
 - `GET /api/v1/system/jobs/{job_id}/download`
 - `GET /api/v1/system/jobs/{job_id}/thumbnail`
 - `GET /api/v1/system/jobs/{job_id}/input`
+- `POST /api/v1/system/jobs/{job_id}/cancel` (legacy job-level cancellation compatibility)
 - `DELETE /api/v1/system/jobs/{job_id}`
 - `GET /api/v1/system/workspace/generate/{workspace_id}` (canonical deep-link lookup)
 - `GET /api/v1/system/workspace/{workspace_id}` (retained compatibility alias)
