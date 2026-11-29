@@ -2471,8 +2471,8 @@ html.reduced-animations *::after {
     position: fixed;
     left: var(--workspace-flyout-left, 332px);
     right: auto;
-    top: 4.5rem;
-    bottom: auto;
+    top: auto;
+    bottom: 4.5cm;
     width: min(var(--workspace-flyout-width, 320px), calc(100vw - var(--workspace-flyout-left, 332px) - 1rem));
     max-height: calc(100dvh - 6rem);
     overflow-x: hidden;
