@@ -162,6 +162,11 @@ export const ExportModal: React.FC = () => {
       }
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
+      if (variant === 'lod_package' && lodSelection === 'all') {
+        setExportState({ status: 'failed', message: 'The complete LOD ZIP is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
+        return;
+      }
+
       if (variant === 'lod_package' && lodSelection !== 'all') {
         const activeObj = useViewerStore.getState().activeModelObject;
         if (activeObj) {
@@ -280,7 +285,7 @@ export const ExportModal: React.FC = () => {
 
   return (
     <Dialog open={isExportModalOpen} onOpenChange={(open) => { if (!isExporting) setIsExportModalOpen(open); }}>
-      <DialogContent className="w-full max-w-lg max-w-[calc(100vw-1.5rem)] max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
           <div className="flex items-center gap-3">
@@ -390,6 +395,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <div className="flex items-center gap-2">
                 <select
+                  id="export-profile-select"
                   value={selectedProfileId}
                   onChange={e => { handleApplyProfile(e.target.value); setExportState({ status: 'idle' }); }}
                   disabled={isExporting}
@@ -476,6 +482,7 @@ export const ExportModal: React.FC = () => {
               <div>
                 <label className="text-[10px] text-zinc-400 block mb-1">LOD Cascade Selection</label>
                 <select
+                  id="export-lod-selection"
                   value={lodSelection}
                   onChange={e => { setLodSelection(e.target.value); setExportState({ status: 'idle' }); }}
                   disabled={isExporting || variant !== 'lod_package'}
@@ -524,7 +531,7 @@ export const ExportModal: React.FC = () => {
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
+            <div role="alert" aria-live="polite" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
               <HugeiconsIcon icon={TriangleAlertIcon} size={16} className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
