@@ -289,12 +289,12 @@ export const DynamicRiggingInspector: React.FC = () => {
         return;
       }
 
-      const assetId = currentAsset?.id;
-      if (!assetId) {
-        throw new Error('No rigged model is loaded and no saved rig artifact is available.');
+      const riggedArtifactUrl = currentAsset?.artifacts?.rigged;
+      if (!riggedArtifactUrl) {
+        throw new Error('No rigged GLB artifact is saved. Run rigging first or select a rigged mesh.');
       }
       await downloadArtifact(
-        `/api/v1/system/jobs/${encodeURIComponent(assetId)}/download?artifact_format=glb`,
+        riggedArtifactUrl,
         `${currentAsset?.name || 'rigged_mesh'}.glb`,
         'glb',
       );
@@ -456,7 +456,7 @@ export const DynamicRiggingInspector: React.FC = () => {
       <button
         type="button"
         onClick={handleExportRig}
-        disabled={isExporting || (!isRealRig && !currentAsset?.id)}
+        disabled={isExporting || (!isRealRig && !currentAsset?.artifacts?.rigged)}
         title={isRealRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}
         className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
       >
