@@ -380,6 +380,7 @@ export const AnimationPlayerBar: React.FC = () => {
           max={Math.max(0.05, duration)}
           step={1 / safeFps}
           value={currentTime}
+          disabled={isExporting}
           onChange={(e) => {
             setCurrentTime(parseFloat(e.target.value));
             if (isPlaying) setIsPlaying(false);
@@ -398,6 +399,7 @@ export const AnimationPlayerBar: React.FC = () => {
             key={spd}
             type="button"
             onClick={() => setPlaybackSpeed(spd)}
+            disabled={isExporting}
             aria-label={`Playback speed ${spd}x`}
             className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
               playbackSpeed === spd
