@@ -45,6 +45,19 @@ export function cloneObjectForExport(object: THREE.Object3D): THREE.Object3D {
         node.position.copy(source.userData.__origPos);
       }
     }
+
+    // These are viewer/runtime bookkeeping fields, not asset metadata.
+    [
+      '__hoverOriginalMaterial',
+      '__originalMaterial',
+      '__origPos',
+      '__explodeDir',
+      '__explodeRadius',
+      '__explodeInitialized',
+      '__restRot',
+      '__isWireframeOverlay',
+      '__isSeamLine',
+    ].forEach((key) => delete node.userData[key]);
   });
 
   toRemove.forEach((node) => node.parent?.remove(node));
