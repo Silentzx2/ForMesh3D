@@ -185,7 +185,12 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     let meshIdx = 0;
     const viewportOverlays: THREE.Object3D[] = [];
     root.traverse((node) => {
-      if (node.userData?.__isWireframeOverlay) {
+      if (
+        node.name === '__rigging_skeleton_helper' ||
+        node.name === '__preview_skeleton_helper' ||
+        node.userData?.__isWireframeOverlay ||
+        node.userData?.__isSeamLine
+      ) {
         viewportOverlays.push(node);
         return;
       }
