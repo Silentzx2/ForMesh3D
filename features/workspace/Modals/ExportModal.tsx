@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useReducer } from 'react';
 import * as THREE from 'three';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, BookmarkIcon, Cancel, DownloadIcon, FileBoxIcon, LoaderCircle, Plus, ShieldCheckIcon, Trash2, TriangleAlertIcon } from '@hugeicons/core-free-icons';
 import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
 import { settingsPersistence, type ExportQuickProfile } from '@/services/settingsPersistence';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
+import { cloneObjectForExport, exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
 import { useViewerStore } from '@/stores/useViewerStore';
 import {
   Dialog,
@@ -18,8 +19,10 @@ import {
 
 export const ExportModal: React.FC = () => {
   const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
-  const [isExporting, setIsExporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
+  const exportLockRef = useRef(false);
+  const isExporting = exportState.status === 'exporting';
+  const error = exportState.status === 'failed' ? exportState.message : null;
 
   // Quick Profiles
   const [profiles, setProfiles] = useState<ExportQuickProfile[]>(() => settingsPersistence.getExportProfiles());
@@ -34,8 +37,6 @@ export const ExportModal: React.FC = () => {
   // Packaging toggles & Engine Options
   const [packageZip, setPackageZip] = useState(false);
   const [lodSelection, setLodSelection] = useState<string>('lod0');
-  const [includeCollision, setIncludeCollision] = useState<boolean>(false);
-  const [textureResolution, setTextureResolution] = useState<string>('2048');
 
   // Load profiles on mount
   useEffect(() => {
@@ -50,8 +51,6 @@ export const ExportModal: React.FC = () => {
     setExportFormat(profile.exportFormat);
     setPackageZip(profile.packageZip);
     if (profile.lodSelection) setLodSelection(profile.lodSelection);
-    if (profile.includeCollision !== undefined) setIncludeCollision(profile.includeCollision);
-    if (profile.textureResolution) setTextureResolution(profile.textureResolution);
   };
 
   const handleSaveCurrentAsProfile = () => {
@@ -63,8 +62,6 @@ export const ExportModal: React.FC = () => {
       exportFormat,
       packageZip,
       lodSelection,
-      includeCollision,
-      textureResolution,
     });
     const refreshed = settingsPersistence.getExportProfiles();
     setProfiles(refreshed);
@@ -89,19 +86,23 @@ export const ExportModal: React.FC = () => {
   const qaWarnings = currentAsset?.qaWarnings ?? (currentAsset?.artifacts?.qaReport as any)?.warnings ?? [];
 
   const handleExport = async () => {
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
+    dispatchExport({ type: 'start' });
+    try {
     const artifacts = currentAsset?.artifacts;
-    const zipUrl = artifacts?.zipUrl;
+    const zipUrl = artifacts?.zipUrl || (currentAsset?.category === 'generation' && currentAsset.id
+      ? `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=zip`
+      : null);
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
-    const sourceFormat = (
-      currentAsset?.format?.toLowerCase() ||
-      currentAsset?.source?.filename?.split('.').pop()?.toLowerCase() ||
-      currentAsset?.name?.split('.').pop()?.toLowerCase() ||
-      'glb'
-    ) as 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply';
+    const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+    const assetNameExtension = currentAsset?.name?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+    const sourceFormatCandidate = sourceFilenameExtension || currentAsset?.format?.toLowerCase() || assetNameExtension || '';
+    const sourceFormat = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormatCandidate) ? sourceFormatCandidate : null;
 
     let selectedUrl: string | null = null;
-    let downloadExtension: string = exportFormat;
+    let downloadExtension: string = variant === 'lod_package' ? 'glb' : exportFormat;
 
     if (packageZip) {
       selectedUrl = zipUrl || null;
@@ -124,8 +125,12 @@ export const ExportModal: React.FC = () => {
         downloadExtension = 'glb';
       }
     } else if (variant === 'source') {
-      selectedUrl = sourceArtifact || null;
-      downloadExtension = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormat) ? sourceFormat : 'glb';
+      const sourceFileId = currentAsset?.source?.fileId;
+      const directSourceUrl = sourceFileId && !sourceFileId.startsWith('job-')
+        ? `/api/v1/file-upload/download/${encodeURIComponent(sourceFileId)}`
+        : null;
+      selectedUrl = sourceFormat ? sourceArtifact || directSourceUrl : null;
+      downloadExtension = sourceFormat || 'glb';
     } else {
       // variant === 'game_ready'
       if (exportFormat === 'glb') {
@@ -142,9 +147,7 @@ export const ExportModal: React.FC = () => {
         const fileId = currentAsset.source?.fileId;
         if (fileId?.startsWith('job-')) {
           selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${exportFormat}`;
-        } else if (fileId) {
-          selectedUrl = `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
-        } else if (currentAsset.id) {
+        } else if (!fileId && currentAsset.id) {
           selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=${exportFormat}`;
         }
       }
@@ -152,60 +155,92 @@ export const ExportModal: React.FC = () => {
     }
 
     if (!selectedUrl) {
+      if (packageZip) {
+        dispatchExport({ type: 'failure', message: 'The complete workspace ZIP is not available for this asset yet. Generate or retain the ZIP artifact first.' });
+        return;
+      }
+      if (variant === 'source') {
+        dispatchExport({ type: 'failure', message: sourceFormat ? 'The original source master is not available. A viewport export is not a substitute for the source file.' : 'The original source format is not supported for direct export.' });
+        return;
+      }
       if (exportFormat === 'fbx' && variant === 'game_ready') {
-        setError('FBX export requires a rigged skeleton. Rig this model first in the Rigging tab or choose GLB/OBJ.');
+        dispatchExport({ type: 'failure', message: 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or choose GLB/OBJ.' });
         return;
       }
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
-      if (variant === 'lod_package') {
+      if (variant === 'lod_package' && lodSelection === 'all') {
+        dispatchExport({ type: 'failure', message: 'The workspace ZIP containing the LOD artifacts is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
+        return;
+      }
+
+      if (variant === 'lod_package' && lodSelection !== 'all') {
         const activeObj = useViewerStore.getState().activeModelObject;
         if (activeObj) {
-          setIsExporting(true);
-          setError(null);
+          dispatchExport({ type: 'start' });
           try {
             const modifier = new SimplifyModifier();
             const exportSingleLod = async (lodLevel: string, ratio: number) => {
-              const clone = activeObj.clone(true);
+              const clone = cloneObjectForExport(activeObj);
               if (ratio < 1.0) {
                 const meshes: THREE.Mesh[] = [];
-                clone.traverse((c) => {
-                  if (c instanceof THREE.Mesh && c.geometry) meshes.push(c);
+                clone.traverse((node) => {
+                  if (node instanceof THREE.Mesh && node.geometry) meshes.push(node);
                 });
-                for (const m of meshes) {
-                  const vertCount = m.geometry.attributes.position?.count || 0;
-                  const countToRemove = Math.floor(vertCount * (1 - ratio));
-                  if (countToRemove > 0 && vertCount > 20) {
-                    try {
-                      m.geometry = await modifier.modify(m.geometry.clone(), countToRemove);
-                    } catch (e) {
-                      console.warn('LOD simplification error on submesh:', e);
+                if (meshes.some((mesh) => mesh instanceof THREE.SkinnedMesh)) {
+                  throw new Error('Local LOD simplification does not preserve skin weights. Generate a saved LOD artifact for rigged models.');
+                }
+                const generatedGeometries: THREE.BufferGeometry[] = [];
+                let simplifiedMeshCount = 0;
+                try {
+                  for (const mesh of meshes) {
+                    const vertCount = mesh.geometry.attributes.position?.count || 0;
+                    const countToRemove = Math.floor(vertCount * (1 - ratio));
+                    if (countToRemove > 0 && vertCount > 20) {
+                      const sourceGeometry = mesh.geometry.clone();
+                      try {
+                        const simplified = await modifier.modify(sourceGeometry, countToRemove);
+                        const simplifiedVertexCount = simplified.attributes.position?.count || 0;
+                        if (simplifiedVertexCount < 3 || simplifiedVertexCount >= vertCount) {
+                          if (simplified !== sourceGeometry) simplified.dispose();
+                          throw new Error('The simplifier did not produce a smaller valid mesh.');
+                        }
+                        mesh.geometry = simplified;
+                        generatedGeometries.push(simplified);
+                        simplifiedMeshCount += 1;
+                        if (simplified !== sourceGeometry) sourceGeometry.dispose();
+                      } catch (error) {
+                        sourceGeometry.dispose();
+                        throw new Error(`Could not simplify ${mesh.name || 'a mesh'} for ${lodLevel.toUpperCase()}: ${error instanceof Error ? error.message : 'unknown simplification error'}`);
+                      }
                     }
                   }
+                  if (ratio < 1.0 && simplifiedMeshCount === 0) {
+                    throw new Error(`No mesh geometry could be simplified for ${lodLevel.toUpperCase()}.`);
+                  }
+                  const blob = await exportThreeObject(clone, 'glb');
+                  downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
+                } finally {
+                  generatedGeometries.forEach((geometry) => geometry.dispose());
                 }
+              } else {
+                // LOD0 requires no simplification, but must still export the full-resolution GLB.
+                const blob = await exportThreeObject(clone, 'glb');
+                downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
               }
-              const blob = await exportThreeObject(clone, 'glb');
-              downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
             };
 
-            if (lodSelection === 'all') {
-              await exportSingleLod('lod0', 1.0);
-              await exportSingleLod('lod1', 0.5);
-              await exportSingleLod('lod2', 0.25);
-              await exportSingleLod('lod3', 0.125);
-            } else {
-              const ratio = lodSelection === 'lod1' ? 0.5 : lodSelection === 'lod2' ? 0.25 : lodSelection === 'lod3' ? 0.125 : 1.0;
-              await exportSingleLod(lodSelection, ratio);
-            }
+            const ratio = lodSelection === 'lod1' ? 0.5 : lodSelection === 'lod2' ? 0.25 : lodSelection === 'lod3' ? 0.125 : 1.0;
+            await exportSingleLod(lodSelection, ratio);
 
             setIsExportModalOpen(false);
             return;
           } catch (lodErr: any) {
             console.error('On-demand LOD decimation error:', lodErr);
-            setError(lodErr?.message || 'Failed to generate LOD level on demand');
+            dispatchExport({ type: 'failure', message: lodErr?.message || 'Failed to generate LOD level on demand' });
             return;
           } finally {
-            setIsExporting(false);
+            dispatchExport({ type: 'finish' });
           }
         }
       }
@@ -214,8 +249,7 @@ export const ExportModal: React.FC = () => {
       const activeObj = useViewerStore.getState().activeModelObject;
       const clientFmt = (['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension) ? downloadExtension : 'glb') as ClientSupportedExportFormat;
       if (activeObj && clientFmt) {
-        setIsExporting(true);
-        setError(null);
+        dispatchExport({ type: 'start' });
         try {
           const blob = await exportThreeObject(activeObj, clientFmt);
           downloadBlob(blob, `${assetBaseName}.${clientFmt}`);
@@ -223,23 +257,14 @@ export const ExportModal: React.FC = () => {
           return;
         } catch (clientErr: any) {
           console.error('Client export fallback failed:', clientErr);
-        } finally {
-          setIsExporting(false);
         }
       }
 
-      setError(
-        variant === 'source'
-          ? 'The source master is not available yet.'
-          : variant === 'lod_package'
-          ? `The requested ${lodSelection.toUpperCase()} artifact is not available yet.`
-          : `The ${exportFormat.toUpperCase()} artifact is not available yet.`,
-      );
+      dispatchExport({ type: 'failure', message: variant === 'lod_package' ? `The requested ${lodSelection.toUpperCase()} artifact is not available yet.` : `The ${exportFormat.toUpperCase()} artifact is not available yet.` });
       return;
     }
 
-    setIsExporting(true);
-    setError(null);
+    dispatchExport({ type: 'start' });
 
     try {
       await downloadArtifact(
@@ -249,9 +274,11 @@ export const ExportModal: React.FC = () => {
       );
       setIsExportModalOpen(false);
     } catch (err) {
-      // Fallback to client-side Three.js exporter if remote artifact fetch fails
+      // Only game-ready formats can be reconstructed from the viewport. Source, LOD and ZIP outputs are not interchangeable.
       const activeObj = useViewerStore.getState().activeModelObject;
-      const clientFmt = (['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension) ? downloadExtension : null) as ClientSupportedExportFormat | null;
+      const clientFmt = variant === 'game_ready' && ['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension)
+        ? downloadExtension as ClientSupportedExportFormat
+        : null;
       if (activeObj && clientFmt) {
         try {
           const blob = await exportThreeObject(activeObj, clientFmt);
@@ -262,15 +289,21 @@ export const ExportModal: React.FC = () => {
           console.error('Client export fallback also failed:', clientErr);
         }
       }
-      setError(err instanceof Error ? err.message : 'Export failed.');
+      dispatchExport({ type: 'failure', message: err instanceof Error ? err.message : 'Export failed.' });
     } finally {
-      setIsExporting(false);
+      dispatchExport({ type: 'finish' });
+    }
+    } catch (error) {
+      dispatchExport({ type: 'failure', message: error instanceof Error ? error.message : 'Export failed.' });
+    } finally {
+      dispatchExport({ type: 'finish' });
+      exportLockRef.current = false;
     }
   };
 
   return (
-    <Dialog open={isExportModalOpen} onOpenChange={setIsExportModalOpen}>
-      <DialogContent className="w-full max-w-lg max-w-[calc(100vw-1.5rem)] max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
+    <Dialog open={isExportModalOpen} onOpenChange={(open) => { if (!isExporting) setIsExportModalOpen(open); }}>
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
           <div className="flex items-center gap-3">
@@ -278,7 +311,7 @@ export const ExportModal: React.FC = () => {
               <HugeiconsIcon icon={FileBoxIcon} size={16} className="h-5 w-5 stroke-[2.2]" />
             </div>
             <div>
-              <DialogTitle className="text-sm font-bold text-white">Production Export Engine</DialogTitle>
+              <DialogTitle className="text-sm font-bold text-white">Export 3D Asset</DialogTitle>
               <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[200px] sm:max-w-[280px]">
                 {assetName}
               </DialogDescription>
@@ -328,6 +361,7 @@ export const ExportModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsCreatingProfile(true)}
+                    disabled={isExporting}
                     className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <HugeiconsIcon icon={Plus} size={14} className="w-3 h-3 text-primary" />
@@ -338,6 +372,7 @@ export const ExportModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleDeleteProfile(selectedProfileId)}
+                    disabled={isExporting}
                     className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     title="Delete profile"
                   >
@@ -354,6 +389,7 @@ export const ExportModal: React.FC = () => {
                   placeholder="Profile Name (e.g. Unity Mobile)"
                   value={newProfileName}
                   onChange={e => setNewProfileName(e.target.value)}
+                  disabled={isExporting}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveCurrentAsProfile(); } if (e.key === 'Escape') setIsCreatingProfile(false); }}
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.15] text-xs text-white outline-none focus:border-primary"
                   autoFocus
@@ -361,6 +397,7 @@ export const ExportModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSaveCurrentAsProfile}
+                  disabled={isExporting || !newProfileName.trim()}
                   className="px-2.5 py-1.5 rounded-lg bg-primary text-black font-bold text-xs hover:brightness-105 cursor-pointer"
                 >
                   Save
@@ -376,8 +413,10 @@ export const ExportModal: React.FC = () => {
             ) : (
               <div className="flex items-center gap-2">
                 <select
+                  id="export-profile-select"
                   value={selectedProfileId}
-                  onChange={e => handleApplyProfile(e.target.value)}
+                  onChange={e => { handleApplyProfile(e.target.value); dispatchExport({ type: 'reset' }); }}
+                  disabled={isExporting}
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
                 >
                   {profiles.map(p => (
@@ -396,13 +435,15 @@ export const ExportModal: React.FC = () => {
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'game_ready', label: 'Game-Ready', tip: 'Optimized budget' },
-                { id: 'source', label: 'Source Master', tip: 'Uncompressed raw' },
+                { id: 'source', label: 'Source Master', tip: 'Original source asset' },
                 { id: 'lod_package', label: 'LOD Package', tip: 'LOD0–LOD3 cascade' },
               ].map(v => (
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => setVariant(v.id as any)}
+                  onClick={() => { setVariant(v.id as any); dispatchExport({ type: 'reset' }); }}
+                  aria-pressed={variant === v.id}
+                  disabled={isExporting}
                   className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                     variant === v.id
                       ? 'border-primary bg-[hsl(var(--surface-3))] text-white shadow-sm'
@@ -434,7 +475,9 @@ export const ExportModal: React.FC = () => {
                 <button
                   key={fmt.id}
                   type="button"
-                  onClick={() => setExportFormat(fmt.id as any)}
+                  onClick={() => { setExportFormat(fmt.id as any); dispatchExport({ type: 'reset' }); }}
+                  aria-pressed={exportFormat === fmt.id}
+                  disabled={isExporting || variant !== 'game_ready' || (fmt.id === 'fbx' && !currentAsset?.artifacts?.gameReadyFormats?.fbx && !currentAsset?.artifacts?.riggedFbx)}
                   className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                     exportFormat === fmt.id
                       ? 'border-primary bg-[hsl(var(--surface-3))] text-primary font-bold'
@@ -446,6 +489,9 @@ export const ExportModal: React.FC = () => {
                 </button>
               ))}
             </div>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
+              Format applies to Game Ready exports. Source keeps its original format; LOD exports are GLB. GLB/GLTF preserve skinning, while animation clips export separately. OBJ/STL/PLY are static geometry formats; FBX requires a saved rigged artifact.
+            </p>
           </div>
 
           {/* Section 3: Engine Options (LOD & Optimization) */}
@@ -457,39 +503,39 @@ export const ExportModal: React.FC = () => {
               <div>
                 <label className="text-[10px] text-zinc-400 block mb-1">LOD Cascade Selection</label>
                 <select
+                  id="export-lod-selection"
                   value={lodSelection}
-                  onChange={e => setLodSelection(e.target.value)}
+                  onChange={e => { setLodSelection(e.target.value); dispatchExport({ type: 'reset' }); }}
+                  disabled={isExporting || variant !== 'lod_package'}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
                 >
                   <option value="lod0" className="bg-[hsl(var(--surface-1))]">LOD 0 (Full Quality)</option>
                   <option value="lod1" className="bg-[hsl(var(--surface-1))]">LOD 1 (Medium - 50%)</option>
                   <option value="lod2" className="bg-[hsl(var(--surface-1))]">LOD 2 (Low - 25%)</option>
-                  <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Billboard/Proxy - 10%)</option>
-                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (ZIP)</option>
+                  <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Very Low - 12.5%)</option>
+                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (Workspace ZIP)</option>
                 </select>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
+                  Browser-generated LODs support static meshes only. Rigged models need saved LOD artifacts to preserve skin weights.
+                </p>
               </div>
 
-              <div>
-                <span className="text-[10px] text-zinc-400 block mb-1">Baked PBR Resolution</span>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-300 flex items-center justify-between">
-                  <span>2048 × 2048</span>
-                  <span className="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded bg-primary/20 text-primary font-bold">Standard PBR</span>
-                </div>
+              <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
+                {packageZip || (variant === 'lod_package' && lodSelection === 'all')
+                  ? 'The workspace ZIP includes files already present; this export does not generate new textures or collision meshes.'
+                  : variant === 'source'
+                  ? 'The source master is downloaded unchanged in its original format.'
+                  : variant === 'lod_package'
+                  ? 'Local LODs are GLB exports. Existing materials are retained when supported; texture baking is not performed.'
+                  : ['glb', 'gltf', 'fbx'].includes(exportFormat)
+                  ? 'Existing PBR maps are preserved when present. Texture baking is not performed.'
+                  : 'OBJ/STL/PLY contain geometry only; material and texture sidecars are not generated.'}
               </div>
             </div>
 
-            <label className="flex items-center justify-between text-zinc-300 cursor-pointer pt-1 border-t border-white/[0.06]">
-              <span className="text-xs">Include Simplified Collision Mesh (in Complete ZIP)</span>
-              <input
-                type="checkbox"
-                checked={includeCollision || packageZip}
-                onChange={e => {
-                  setIncludeCollision(e.target.checked);
-                  if (e.target.checked) setPackageZip(true);
-                }}
-                className="rounded accent-primary cursor-pointer"
-              />
-            </label>
+            <p className="border-t border-white/[0.06] pt-2 text-[10px] text-zinc-400 leading-relaxed">
+              Collision meshes are included in the workspace archive only when a collision artifact already exists. This export panel does not generate collision geometry.
+            </p>
           </div>
 
           {/* Section 4: Packaging Options */}
@@ -509,14 +555,15 @@ export const ExportModal: React.FC = () => {
               <input
                 type="checkbox"
                 checked={packageZip}
-                onChange={e => setPackageZip(e.target.checked)}
+                onChange={e => { setPackageZip(e.target.checked); dispatchExport({ type: 'reset' }); }}
+                disabled={isExporting}
                 className="rounded accent-primary"
               />
             </label>
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
+            <div role="alert" aria-live="polite" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
               <HugeiconsIcon icon={TriangleAlertIcon} size={16} className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -526,12 +573,13 @@ export const ExportModal: React.FC = () => {
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
           <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip ? 'ZIP Archive' : `${exportFormat.toUpperCase()} Single Asset`}
+            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
           </span>
           <div className="flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={() => setIsExportModalOpen(false)}
+            disabled={isExporting}
             className="flex-1 sm:flex-initial rounded-xl px-4 h-8 text-xs font-semibold text-zinc-300 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer flex items-center justify-center"
           >
             Cancel
@@ -545,12 +593,12 @@ export const ExportModal: React.FC = () => {
             {isExporting ? (
               <>
                 <HugeiconsIcon icon={LoaderCircle} size={16} className="h-4 w-4 animate-spin" />
-                <span>Packaging…</span>
+                <span>Exporting…</span>
               </>
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip ? 'ZIP' : exportFormat.toUpperCase()}</span>
+                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
               </>
             )}
           </button>

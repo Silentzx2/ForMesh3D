@@ -45,6 +45,37 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+def _ensure_production_result_urls(job_id: str, result: dict) -> dict:
+    """Guarantee canonical production artifact URLs on a completed job result.
+
+    Persisted SQLite results can predate production URL fields. These stable
+    job endpoints resolve artifacts from the canonical workspace storage.
+    """
+    if not isinstance(result, dict) or not job_id:
+        return result
+
+    base = f"/api/v1/system/jobs/{job_id}"
+    fmt = ""
+    for candidate in (result.get("output_mesh_path"), result.get("mesh_path"), result.get("output_path")):
+        if isinstance(candidate, str) and "." in candidate:
+            fmt = Path(candidate).suffix.lower().lstrip(".")
+            break
+    if not fmt:
+        gen_info = result.get("generation_info") if isinstance(result.get("generation_info"), dict) else {}
+        raw_fmt = gen_info.get("output_format") or result.get("format") or ""
+        fmt = str(raw_fmt).lower().lstrip(".")
+    if fmt not in {"glb", "gltf", "obj", "fbx", "ply", "stl"}:
+        fmt = "glb"
+
+    result.setdefault("model_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("game_ready_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("download_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("source_model_url", f"{base}/download?artifact_format=master")
+    result.setdefault("high_fidelity_url", f"{base}/download?artifact_format=master")
+    result.setdefault("thumbnail_url", f"{base}/thumbnail")
+    return result
+
+
 @router.get("/health", summary="Health check")
 async def health_check():
     """Basic health check endpoint"""

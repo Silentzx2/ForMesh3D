@@ -46,6 +46,7 @@ export const DynamicAnimationInspector: React.FC = () => {
 
   const isExporting = clipState === 'exporting';
   const hasClip = Boolean(activeThreeClip);
+  const canExportClip = Boolean(activeModelObject && activeThreeClip && ['ready', 'paused', 'playing'].includes(clipState));
   const safeFps = fps > 0 ? fps : 20;
   const currentFrame = Math.round(currentTime * safeFps);
   const totalFrames = Math.round(duration * safeFps);
@@ -54,6 +55,7 @@ export const DynamicAnimationInspector: React.FC = () => {
   const clipName = activeMotionClip?.name ?? activeThreeClip?.name ?? 'No Clip Attached';
 
   const handleExportClip = async () => {
+    if (!canExportClip || useAnimationStore.getState().clipState === 'exporting') return;
     setIsPlaying(false);
     setClipState('exporting');
     setExportError(null);
@@ -67,7 +69,9 @@ export const DynamicAnimationInspector: React.FC = () => {
       setExportError(msg);
       toast.error(`Export failed: ${msg}`);
     } finally {
-      setClipState(hasClip ? 'paused' : 'idle');
+      if (useAnimationStore.getState().clipState === 'exporting') {
+        setClipState(hasClip ? 'paused' : 'idle');
+      }
     }
   };
 
@@ -191,6 +195,7 @@ export const DynamicAnimationInspector: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsLooping(!isLooping)}
+              disabled={isExporting}
               aria-label={isLooping ? 'Disable loop' : 'Enable loop'}
               aria-pressed={isLooping}
               className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
@@ -211,6 +216,7 @@ export const DynamicAnimationInspector: React.FC = () => {
                 key={spd}
                 type="button"
                 onClick={() => setPlaybackSpeed(spd)}
+                disabled={isExporting}
                 className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                   playbackSpeed === spd ? 'bg-[hsl(var(--accent))] text-white' : 'text-zinc-400 hover:text-white'
                 }`}
@@ -251,6 +257,7 @@ export const DynamicAnimationInspector: React.FC = () => {
             aria-checked={!hasRootMotion}
             aria-label="Toggle in-place mode"
             onClick={() => setHasRootMotion(!hasRootMotion)}
+            disabled={isExporting}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${
               !hasRootMotion ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
             }`}
@@ -269,7 +276,7 @@ export const DynamicAnimationInspector: React.FC = () => {
         <button
           type="button"
           onClick={handleExportClip}
-          disabled={isExporting || !activeModelObject}
+          disabled={isExporting || !canExportClip}
           className="w-full h-8 px-3 rounded-xl bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
