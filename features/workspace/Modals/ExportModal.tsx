@@ -164,7 +164,7 @@ export const ExportModal: React.FC = () => {
         return;
       }
       if (exportFormat === 'fbx' && variant === 'game_ready') {
-        dispatchExport({ type: 'failure', message: 'FBX export requires a rigged skeleton. Rig this model first in the Rigging tab or choose GLB/OBJ.' });
+        dispatchExport({ type: 'failure', message: 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or choose GLB/OBJ.' });
         return;
       }
 
@@ -473,7 +473,7 @@ export const ExportModal: React.FC = () => {
                   type="button"
                   onClick={() => { setExportFormat(fmt.id as any); dispatchExport({ type: 'reset' }); }}
                   aria-pressed={exportFormat === fmt.id}
-                  disabled={isExporting || variant === 'source'}
+                  disabled={isExporting || variant !== 'game_ready' || (fmt.id === 'fbx' && !currentAsset?.artifacts?.gameReadyFormats?.fbx && !currentAsset?.artifacts?.riggedFbx)}
                   className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                     exportFormat === fmt.id
                       ? 'border-primary bg-[hsl(var(--surface-3))] text-primary font-bold'
@@ -486,7 +486,7 @@ export const ExportModal: React.FC = () => {
               ))}
             </div>
             <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-              GLB/GLTF preserve skinning when present, but animation clips are exported separately. OBJ/STL/PLY are static geometry formats; FBX requires a saved rigged artifact.
+              Format applies to Game Ready exports. Source keeps its original format; LOD exports are GLB. GLB/GLTF preserve skinning, while animation clips export separately. OBJ/STL/PLY are static geometry formats; FBX requires a saved rigged artifact.
             </p>
           </div>
 
