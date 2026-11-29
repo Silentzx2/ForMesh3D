@@ -517,7 +517,15 @@ export const ExportModal: React.FC = () => {
               </div>
 
               <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
-                Texture maps and resolution are preserved from the selected artifact. Re-baking textures is a separate operation.
+                {packageZip || (variant === 'lod_package' && lodSelection === 'all')
+                  ? 'The workspace ZIP includes files already present; this export does not generate new textures or collision meshes.'
+                  : variant === 'source'
+                  ? 'The source master is downloaded unchanged in its original format.'
+                  : variant === 'lod_package'
+                  ? 'Local LODs are GLB exports. Existing materials are retained when supported; texture baking is not performed.'
+                  : ['glb', 'gltf', 'fbx'].includes(exportFormat)
+                  ? 'Existing PBR maps are preserved when present. Texture baking is not performed.'
+                  : 'OBJ/STL/PLY contain geometry only; material and texture sidecars are not generated.'}
               </div>
             </div>
 
