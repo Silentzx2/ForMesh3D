@@ -132,28 +132,38 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    def _run_paint(self, mesh_path: str, image_path: str, out: Path) -> None:
-        if self._paint_is_hy3dpaint:
-            self._paint_pipeline(
-                mesh_path=str(mesh_path),
-                image_path=str(image_path),
-                output_mesh_path=str(out.with_suffix(".obj")),
-                use_remesh=False,
-                save_glb=True,
-            )
-            # hy3dpaint's convert_obj_to_glb requires bpy + embree. If bpy is broken
-            # (undefined symbol: rtcIsSYCLDeviceSupported) it silently skips GLB export,
-            # leaving only the .obj. Fall back to trimesh (already a project dep) so the
-            # textured mesh is still available as GLB without touching thirdparty code.
-            obj_out = out.with_suffix(".obj")
-            if not out.is_file() and obj_out.is_file():
-                try:
-                    trimesh.load(obj_out, process=False).export(str(out))
-                except Exception as exc:
-                    logger.warning("trimesh obj->glb fallback failed (%s); keeping .obj", exc)
-        else:
-            textured = self._paint_pipeline(mesh=trimesh.load(mesh_path, process=False), image=Image.open(image_path))
-            textured.export(str(out))
+    def _run_paint(self, mesh_path: str, image_path: str, out: Path, enable_realesrgan: bool = True) -> None:
+        original_super_model = None
+        if not enable_realesrgan and self._paint_is_hy3dpaint:
+            models = getattr(self._paint_pipeline, "models", {})
+            original_super_model = models.get("super_model")
+            if original_super_model is not None:
+                models["super_model"] = lambda image: image  # skip RealESRGAN upscale
+        try:
+            if self._paint_is_hy3dpaint:
+                self._paint_pipeline(
+                    mesh_path=str(mesh_path),
+                    image_path=str(image_path),
+                    output_mesh_path=str(out.with_suffix(".obj")),
+                    use_remesh=False,
+                    save_glb=True,
+                )
+                # hy3dpaint's convert_obj_to_glb requires bpy + embree. If bpy is broken
+                # (undefined symbol: rtcIsSYCLDeviceSupported) it silently skips GLB export,
+                # leaving only the .obj. Fall back to trimesh (already a project dep) so the
+                # textured mesh is still available as GLB without touching thirdparty code.
+                obj_out = out.with_suffix(".obj")
+                if not out.is_file() and obj_out.is_file():
+                    try:
+                        trimesh.load(obj_out, process=False).export(str(out))
+                    except Exception as exc:
+                        logger.warning("trimesh obj->glb fallback failed (%s); keeping .obj", exc)
+            else:
+                textured = self._paint_pipeline(mesh=trimesh.load(mesh_path, process=False), image=Image.open(image_path))
+                textured.export(str(out))
+        finally:
+            if original_super_model is not None and self._paint_is_hy3dpaint:
+                self._paint_pipeline.models["super_model"] = original_super_model
 
     def _process_request(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         seed = int(inputs["seed"])
@@ -187,6 +197,14 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
         if not image_path or not Path(image_path).is_file():
             return {"success": False, "error": f"Image not found: {image_path}"}
 
+        # Apply UI toggle per request (upstream enable_flashvdm accepts enabled=False).
+        if hasattr(self._shape_pipeline, "enable_flashvdm"):
+            flashvdm = bool(inputs.get("enable_flashvdm", True))
+            try:
+                self._shape_pipeline.enable_flashvdm(enabled=flashvdm)
+            except Exception as exc:
+                logger.warning("Could not set FlashVDM=%s: %s", flashvdm, exc)
+
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
         shape_params = {
             "num_inference_steps": int(inputs.get("num_inference_steps", 50)),
@@ -206,7 +224,10 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
             try:
                 textured_out = out_dir / f"hunyuan3d_21_textured_{seed}.glb"
                 with torch.no_grad():
-                    self._run_paint(str(out), str(image_path), textured_out)
+                    self._run_paint(
+                        str(out), str(image_path), textured_out,
+                        enable_realesrgan=bool(inputs.get("enable_realesrgan", True)),
+                    )
             except Exception as exc:
                 logger.warning("Hunyuan3D-2.1 texture autochain failed: %s", exc)
                 textured_out = None

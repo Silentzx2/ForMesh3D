@@ -4,6 +4,17 @@
 
 ---
 
+## ADR-117: Model-Owned Advanced Parameters & Precedence (2026-11-29)
+
+**Context:** UI had no way to render per-model params; scheduler strip sets silently deleted UI values for 12 model-owned keys before adapters saw them.
+
+**Decision:**
+1. `/api/v1/system/models` now returns each model's `default_parameters` alongside `capabilities`; `ModelRuntimeDetails` carries both.
+2. One reusable `ModelAdvancedParams` renderer maps key shape → native control (pills/toggle/slider/select/number). Mounted in the existing `.workspace-advanced-flyout`; no per-model UI switches and no custom colors (CSS tokens only).
+3. `_build_model_inference_inputs` preserves UI keys declared in the selected model's `default_parameters`; strip sets still apply to all other keys. Precedence: UI value → yaml default → adapter fallback.
+
+---
+
 ## ADR-116: Direct3D-S2 Sparse-SDF Image-to-3D Integration (2026-11-29)
 
 **Context:** Add gigascale sparse-SDF image-to-3D (NeurIPS 2025, MIT) with a single UI/registry parameter (`sdf_resolution`) and no texture output.
@@ -23,16 +34,3 @@
 1. Add `backend/adapters/unirig_adapter.py` (`unirig_auto_rigging`, `enabled: true`) invoking upstream `src.data.extract` -> `run.py` -> `src.inference.merge` with per-request isolated `workdir`/`npz_dir`.
 2. Isolate T4 (`sm < 80`) workarounds (`flash_attn` SDPA shim, `AutoModelForCausalLM.from_config` SDPA fallback, `bf16-mixed` -> `16-mixed`, local checkpoint short-circuit) inside `patcher/unirig/__init__.py`; keep `sm >= 80` 100% native.
 3. Wire `RiggingPanel.tsx` with `useFeatureAvailability()` model dropdown (`UniRig` & `SkinTokens`) and model-specific settings, plus `download_models.sh` (`-m unirig`) and `manager.sh` (`[18] UniRig`).
-
----
-
-## ADR-114: Pluggable `upstream.py` Loader & Thin Adapter Rewrite (2026-11-27)
-
-**Context:** Adapters duplicated `sys.path` wiring, `os.chdir` handling, checkpoint resolution, and HuggingFace `snapshot_download` fallbacks across 15 files.
-
-**Decision:**
-1. Centralize upstream repo/weight loading in `backend/core/utils/upstream.py` (`resolve_thirdparty`, `resolve_pretrained`, `use_thirdparty`, `load_thirdparty_script`).
-2. Rewrite all 15 adapters (12 enabled + 3 disabled) from 0 as thin wrappers that apply `patcher/<model>` first, run upstream code via `use_thirdparty` / `load_thirdparty_script`, and fail fast when `backend/pretrained/<Model>` is missing.
-3. Preserve `sm >= 80` native parity and keep `pixal3d`, `trellis2`, `taoflowforge` disabled (`enabled: false`) in `models.yaml`.
-
----

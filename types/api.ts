@@ -237,6 +237,7 @@ export interface ModelRuntimeDetails {
   supported_outputs?: string[];
   model_path?: string | null;
   capabilities?: Record<string, any>;
+  default_parameters?: Record<string, unknown>;
 }
 
 export interface AvailableModels {

@@ -1,6 +1,6 @@
 # Product Requirements — ForMesh3D
 
-> **Last reviewed:** 2026-11-29 | **Scope:** `dev` branch. Authoritative model list: `backend/config/models.yaml`.
+> **Last reviewed:** 2026-11-29 | **Scope:** `dev` branch. Authoritative model list: `backend/config/models.yaml`. Per-model advanced settings render in the floating flyout from `default_parameters`.
 
 ## Product & Workflow
 ForMesh3D is a self-hosted 3D asset studio (Next.js + FastAPI) for generating, inspecting, and processing 3D meshes in a single-user local/VPS deployment:

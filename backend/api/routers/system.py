@@ -424,6 +424,7 @@ async def list_models(
                 "supported_outputs": getattr(cfg, "supported_outputs", []) if cfg else [],
                 "model_path": getattr(cfg, "model_path", None) if cfg else None,
                 "capabilities": getattr(cfg, "capabilities", {}) if cfg else {},
+                "default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {},
             }
 
     if feature:

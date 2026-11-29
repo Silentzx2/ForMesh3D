@@ -959,8 +959,37 @@ async def image_to_raw_mesh(
             image_file_path,
             mesh_request.image_file_id,
         )
-        # Filter out None values from model_parameters so pop() fallbacks work correctly
+        # Filter out None values and coerce values to the yaml default's type so a
+        # string "false" cannot become True in an adapter and bad numbers fail here.
         params = {k: v for k, v in (mesh_request.model_parameters or {}).items() if v is not None}
+        bool_model_params = {
+            "enable_flashvdm", "enable_realesrgan", "colorize_preview",
+            "save_individual_parts", "hierarchical", "use_skeleton", "use_transfer",
+            "use_postprocess", "preserve_features", "watertight", "adaptive",
+            "estimate_illumination",
+        }
+        float_model_params = {
+            "guidance_scale", "cfg_weight", "temperature", "top_p",
+            "repetition_penalty", "quad_ratio", "qem_threshold",
+            "distortion_threshold", "simplify", "foreground_ratio",
+            "ss_guidance_strength", "slat_guidance_strength", "duration",
+        }
+        int_model_params = {
+            "num_inference_steps", "num_chunks", "mc_resolution", "chunk_size",
+            "faces", "octree_resolution", "ss_sampling_steps", "slat_sampling_steps",
+            "num_parts", "min_face_island_threshold", "sample_on_faces",
+            "sample_batch_size", "top_k", "num_beams", "num_denoising_steps",
+            "faces_target_count", "sdf_resolution",
+        }
+        for key in bool_model_params.intersection(params):
+            raw = params[key]
+            params[key] = raw.strip().lower() in {"1", "true", "yes", "on"} if isinstance(raw, str) else bool(raw)
+        for keys, cast in ((int_model_params, int), (float_model_params, float)):
+            for key in keys.intersection(params):
+                try:
+                    params[key] = cast(params[key])
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(status_code=422, detail=f"Invalid value for model parameter '{key}'") from exc
         # Top-level seed takes precedence; preserve legacy model_parameters.seed
         # only when the explicit request field is omitted.
         model_parameter_seed = params.pop("seed", None)

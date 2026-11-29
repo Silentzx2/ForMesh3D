@@ -210,18 +210,20 @@ _RAW_MESH_MAX_QUALITY_PARAMETERS: Dict[str, Dict[str, Any]] = {}
 def _build_model_inference_inputs(
     inputs: Optional[Dict[str, Any]],
     model_id: Optional[str] = None,
+    model_default_params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Keep production budgets downstream and force max supported raw mesh fidelity."""
+    """Keep production budgets downstream; preserve model-owned params from UI."""
     source = inputs or {}
+    owned = set((model_default_params or {}).keys())
     model_inputs = {
         key: value for key, value in source.items()
-        if key not in _POSTPROCESS_ONLY_INPUTS
+        if key not in _POSTPROCESS_ONLY_INPUTS or key in owned
     }
     model_key = str(model_id or "").lower()
     if model_key in _ADAPTER_OWNED_INFERENCE_PROFILE_MODEL_IDS:
         model_inputs = {
             key: value for key, value in model_inputs.items()
-            if key not in _ADAPTER_OWNED_INFERENCE_INPUTS
+            if key not in _ADAPTER_OWNED_INFERENCE_INPUTS or key in owned
         }
         model_inputs["source_quality"] = "max"
     profile = _RAW_MESH_MAX_QUALITY_PARAMETERS.get(model_key)
@@ -235,6 +237,16 @@ def _build_model_inference_inputs(
         model_inputs.pop("meshQuality", None)
         model_inputs["source_quality"] = "max"
     return model_inputs
+
+
+def _inject_default_parameters(
+    model_inputs: Dict[str, Any],
+    default_params: Optional[Dict[str, Any]],
+) -> None:
+    """Fill missing/None model-owned params from models.yaml; UI values stay untouched."""
+    for key, value in (default_params or {}).items():
+        if model_inputs.get(key) is None:
+            model_inputs[key] = value
 
 
 def _resolve_seed_plan(
@@ -937,7 +949,11 @@ def _process_job_in_worker(
 
         # Section 26: Exact runtime parameter logging
         request_inputs = job_request.inputs or {}
-        model_inputs = _build_model_inference_inputs(request_inputs, model_id=model_id)
+        model_inputs = _build_model_inference_inputs(
+            request_inputs,
+            model_id=model_id,
+            model_default_params=model_config.get("default_parameters"),
+        )
 
         # Effective seed plan
         seeds_cfg = {"max_candidates": 4, "base_seed": 42891, "seed_step": 1, "early_stop_score": 0.85}
@@ -1061,11 +1077,7 @@ def _process_job_in_worker(
         _reset_cuda_peak_memory_stats(resource_plan, gpu_id)
         inference_start_time = time.time()
 
-        default_params = model_config.get("default_parameters") or {}
-        if isinstance(default_params, dict):
-            for param_key, param_val in default_params.items():
-                if model_inputs.get(param_key) is None:
-                    model_inputs[param_key] = param_val
+        _inject_default_parameters(model_inputs, model_config.get("default_parameters"))
 
         if total_seeds_to_run > 1:
             candidates_list = []

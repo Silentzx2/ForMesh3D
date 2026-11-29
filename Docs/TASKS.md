@@ -4,489 +4,327 @@
 
 ---
 
-## 📦 Direct3D-S2 Integration Plan
+# PART 1 — My Original Plan (before your correction)
 
-> **Source:** [DreamTechAI/Direct3D-S2](https://github.com/DreamTechAI/Direct3D-S2) | [Hugging Face](https://huggingface.co/wushuang98/Direct3D-S2) | [NeurIPS 2025](https://arxiv.org/abs/2505.17412) | [Demo](https://huggingface.co/spaces/wushuang98/Direct3D-S2-v1.0-demo)
+> This is the 4-step plan I gave in chat, kept verbatim in intent.
 
-### Model Overview
+## Current state (the gap)
 
-| Property | Value |
-|----------|-------|
-| **Name** | Direct3D-S2 |
-| **Version** | v1.1 (latest) |
-| **Type** | Image-to-3D (sparse SDF volume) |
-| **License** | MIT |
-| **Paper** | [arXiv:2505.17412](https://arxiv.org/abs/2505.17412) |
-| **Authors** | Shuang Wu, Youtian Lin, Feihu Zhang, et al. (Neural4D / DreamTechAI) |
-| **Repo** | `https://github.com/DreamTechAI/Direct3D-S2` |
-| **HF Model** | `wushuang98/Direct3D-S2` (subfolder: `direct3d-s2-v-1-1`) |
-| **HF Demo** | `wushuang98/Direct3D-S2-v1.0-demo` |
+| Stage | Status |
+|---|---|
+| `models.yaml` has `default_parameters` + capability ranges | ✓ |
+| Scheduler injects them when UI omits a key (`multiprocess_scheduler.py:L1064`) | ✓ |
+| API `/system/models` returns `capabilities` but **not** `default_parameters` (`system.py:L395-427`) | ✗ |
+| UI type `ModelRuntimeDetails` has no `default_parameters` (`types/api.ts:L216`) | ✗ |
+| `buildGenerationParameters` sends only `seed` in `model_parameters` (`:L255`) | ✗ |
+| Router passes `model_parameters` into job inputs (`mesh_generation.py:L1280 **params`) | ✓ |
+| GeneratePanel renders texture pills from `capabilities.supported_texture_resolutions` | ✓ (keep as-is) |
 
-### Key Innovations
+## My 4 steps
 
-1. **Spatial Sparse Attention (SSA)** — 3.9× forward / 9.6× backward speedup on sparse volumes
-2. **Unified Sparse VAE** — consistent sparse format across input/latent/output
-3. **Gigascale Training** — 1024³ resolution on 8 GPUs (vs 32 GPUs for 256³ baseline)
+1. **API expose params** — `system.py:L426`: add `"default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {}`. Keep capabilities untouched.
+2. **TS type** — `types/api.ts:L239`: add `default_parameters?: Record<string, unknown>;` beside `capabilities`.
+3. **Request pass-through** — `buildGenerationParameters.ts:L255`: `const modelParameters: Record<string, unknown> = { ...(settings.modelParameters ?? {}) };` before seed/native target.
+4. **UI control in GeneratePanel** — after Texture section (`:L920`): read `selectedModelDetail?.default_parameters`; render "Model Parameters" block; if `params.sdf_resolution` → pills from `capabilities.supported_geometry_resolutions` (512/768/1024); write into `generationSettings.modelParameters.sdf_resolution`. No hardcoded model IDs.
 
-### Technical Specs
+## My verification plan
+- `bun run test` (tsc), `python -m compileall`, one small test for `sdf_resolution` pass-through.
 
-| Spec | Detail |
-|------|--------|
-| **Resolution** | 512³ (intermediate) / 1024³ (full quality) |
-| **VRAM** | ≥10 GB (512³) / ~24 GB (1024³) |
-| **Output** | Raw mesh (OBJ/GLB) via marching cubes on SDF |
-| **Input** | Single image |
-| **Architecture** | Diffusion Transformer (DiT) on sparse volumes |
-| **Attention** | Spatial Sparse Attention (SSA) — Triton kernels |
-| **Key Files** | `direct3d_s2/pipeline.py` — `Direct3DS2Pipeline` class |
+## My stated risk
+Router strips a fixed key list from `model_parameters` (`mesh_generation.py:L972-1019`) — `sdf_resolution` not in it, so reaches adapter. Sampler-profile dicts also pass through; UI should only render scalar params.
 
 ---
 
-## 🔍 Dependency Analysis
+# PART 2 — Audit of My Plan Against Your Requirement
 
-| Package | Version | Status in ForMesh3D |
-|---------|---------|---------------------|
-| `torch` | ≥2.5.1 | ✅ `torch==2.6.0+cu124` |
-| `torchvision` | ≥0.20.1 | ✅ compatible |
-| `triton` | 3.1.0 | ⚠️ Check compatibility with torch 2.6 |
-| `flash-attn` | latest | ⚠️ May need sm>=80; pre-Ampere fallback |
-| `diffusers` | latest | ✅ Already in env |
-| `transformers` | 4.40.2 | ⚠️ Pin check (ForMesh3D uses newer) |
-| `omegaconf` | latest | ✅ `omegaconf>=2.1.1` |
-| `trimesh` | latest | ✅ `trimesh==4.12.0` |
-| `pymeshlab` / `manifold3d` | — | ✅ Already in ForMesh3D |
-| `torchsparse` | from source | ❌ **Missing** — `git+https://github.com/mit-han-lab/torchsparse` |
-| `utils3d` | from source | ❌ **Missing** — `git+https://github.com/EasternJournalist/utils3d.git` |
-| `scikit-image` | ≥0.22 | ✅ `scikit-image>=0.22` |
-| `einops` | latest | ❌ **Missing** |
-| `pymeshfix` | latest | ❌ **Missing** |
-| `pyvista` | latest | ✅ Already in ForMesh3D |
-| `igraph` | latest | ❌ **Missing** |
-| `third_party/voxelize/` | local | ⚠️ Part of repo submodule |
+## What you actually asked for
 
-**Missing → Add to `backend/requirements.txt`:**
-```
-einops
-pymeshfix
-igraph
-git+https://github.com/mit-han-lab/torchsparse
-git+https://github.com/EasternJournalist/utils3d.git
-```
+> "ui me advance panel khole jo floating wala hota na wo phir waha har model ke hisab se show ho. agar koi model 1024 support deta hai to 512 aur 768 aur 1024 aise option honge. aur kuch model specific functions v honge jaise flashvdm aur realesrgan etc. jo v function hai ye sab rahege."
 
----
+Translated to requirements:
 
-## 🚫 Explicitly NOT Needed
+| # | Requirement | My plan covered it? |
+|---|---|---|
+| R1 | Use the **existing floating Advanced panel** (`.workspace-advanced-flyout`), not a new inline section in GeneratePanel | ✗ I put it inline after Texture — **wrong location** |
+| R2 | Every model shows **its own** parameters in that panel | ✗ I only handled `sdf_resolution` — too narrow |
+| R3 | Resolution options are **real choices** from capabilities (512/768/1024 etc.) | ✓ partially — only for Direct3D-S2 |
+| R4 | Feature toggles like `enable_flashvdm`, `enable_realesrgan` must appear **per model**, not hardcoded | ✗ I ignored them |
+| R5 | Keep existing texture resolution / capability controls untouched | ✓ I said keep as-is |
+| R6 | No model-ID hardcoded switches in UI | ✓ I said no hardcoded IDs, but my rule "if params.sdf_resolution exists" only covers one key |
 
-| Feature | Reason |
-|---------|--------|
-| Texture generation | Direct3D-S2 outputs raw SDF mesh only |
-| Texture resolution param | No UVs/materials |
-| Remesh toggle | Pipeline handles internally (`remesh=False` default) |
-| Remove interior toggle | Pipeline default `True` is correct |
-| FlashVDM | Not used by this architecture |
-| PBR maps | No PBR |
-| Multi-image / Text-to-3D | Single image input only |
+## Root cause of the gap in my plan
+
+I planned a single-purpose widget for one model. Your requirement is a **generic per-model parameter renderer** driven by `default_parameters` + `capabilities` metadata from the API. The API must expose both; the UI must render by **key shape**, not by model name.
+
+## Audit findings
+
+**A1 — Wrong location.** My step 4 put controls inline in GeneratePanel. Correct target: the floating advanced flyout (`.workspace-advanced-flyout`, `app/globals.css:L2470`). TexturePanel already has an inline "Advanced & PBR Settings" accordion (`TexturePanel.tsx:L577-603`); the floating flyout is a separate surface used by workspace overlays. Need to confirm which surface GeneratePanel uses before wiring.
+
+**A2 — Only one param.** My renderer checked one key. Need a key→widget mapping table covering every scalar param across all 17 models (see PART 3).
+
+**A3 — Feature toggles missing.** `enable_flashvdm` / `enable_realesrgan` are booleans in `default_parameters` for Hunyuan3D-2.1 and 2 Mini. They must render as toggles, not be dropped.
+
+**A4 — Nested dict params.** Direct3D-S2's `dense_sampler_params`, `sparse_512_sampler_params`, `sparse_1024_sampler_params`, `resolution_768_sampler_params` are nested dicts. They must **not** be rendered as raw widgets; they are injected by scheduler and overridden only by the resolution choice.
+
+**A5 — Capability ranges exist but unused.** `capabilities.inference_steps` / `guidance_scale` have `{min,max,default,step}` for HY 2.1. These should drive sliders, not hardcoded bounds.
+
+**A6 — Router filter list.** Confirmed `sdf_resolution`, `enable_flashvdm`, `enable_realesrgan`, `num_inference_steps`, `guidance_scale`, `num_chunks`, `octree_resolution` are **not** in the strip list (`mesh_generation.py:L972-1019`). Safe to send via `model_parameters`.
+
+**A7 — One more wiring point missed.** `buildGenerationParameters` returns `modelParameters` into `body.model_parameters`, but `WorkspaceContext` also has a direct `body.model_parameters = customSettings.modelParameters` path (`:L2855, :L2925`) for specialist panels (rigging/segmentation). Generating path uses `buildGenerationParameters` only. Fine.
 
 ---
 
-## 📋 5-STEP INTEGRATION PLAN
+# PART 3 — Final Plan Using the Floating Advanced Panel
 
-### STEP 1: Environment & Dependencies
-**Goal:** All deps installed, `torchsparse`/`utils3d` build from source
+## 3.1 Full parameter table (what goes in the advanced panel)
 
-- [ ] Add missing deps to `backend/requirements.txt`:
-  ```
-  einops
-  pymeshfix
-  igraph
-  git+https://github.com/mit-han-lab/torchsparse
-  git+https://github.com/EasternJournalist/utils3d.git
-  ```
-- [ ] Install in environment: `pip install -r backend/requirements.txt`
-- [ ] **Verify:** `python -c "from direct3d_s2.pipeline import Direct3DS2Pipeline; print('import ok')"`
+Legend: **Widget** = control type. **Source** = where the value/options come from. **Keep** = existing control stays where it is.
+
+### Image-to-raw-mesh models
+
+| Model | Param | Widget | Options / Range | Source | Notes |
+|---|---|---|---|---|---|
+| `hunyuan3d_shape_v21_image_to_raw_mesh` | `num_inference_steps` | slider | 20–60, step 5 | `capabilities.inference_steps` | |
+| | `guidance_scale` | slider | 3.0–12.0, step 0.5 | `capabilities.guidance_scale` | |
+| | `octree_resolution` | pills | 256 / 384 / 512 | `capabilities.octree_resolutions` | |
+| | `enable_flashvdm` | toggle | on/off | `default_parameters` | **you asked for this** |
+| | `enable_realesrgan` | toggle | on/off | `default_parameters` | **you asked for this** |
+| | `num_chunks` | number input | int > 0 | `default_parameters` | advanced |
+| `hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh` | `num_inference_steps` | slider | 20–60, step 5 | `default_parameters` + shared HY range | no cap ranges in yaml |
+| | `guidance_scale` | slider | 3.0–12.0, step 0.5 | shared HY range | |
+| | `octree_resolution` | pills | 256 / 384 / 512 | shared HY list | |
+| | `enable_flashvdm` | toggle | on/off | `default_parameters` | |
+| | `enable_realesrgan` | toggle | on/off | `default_parameters` | |
+| | `num_chunks` | number input | int | `default_parameters` | |
+| `triposr_image_to_raw_mesh` | `mc_resolution` | number input | int (512) | `default_parameters` | |
+| | `chunk_size` | number input | int (8192) | `default_parameters` | |
+| | `foreground_ratio` | slider | 0–1 | `default_parameters` | |
+| `triposg_image_to_raw_mesh` | `num_inference_steps` | slider | 50 default | `default_parameters` | no cap range |
+| | `guidance_scale` | slider | 7.0 default | `default_parameters` | |
+| | `faces` | number input | -1 = auto | `default_parameters` | |
+| `trellis_image_to_3d` | `ss_sampling_steps` | number | 12 | `default_parameters` | |
+| | `ss_guidance_strength` | slider | 7.5 | `default_parameters` | |
+| | `slat_sampling_steps` | number | 12 | `default_parameters` | |
+| | `slat_guidance_strength` | slider | 3.0 | `default_parameters` | |
+| | `simplify` | slider | 0–1 | `default_parameters` | |
+| `direct3d_s2_image_to_raw_mesh` | `sdf_resolution` | **pills** | **512 / 768 / 1024** | `capabilities.supported_geometry_resolutions` | **your example** |
+
+### Textured / paint models
+
+| Model | Param | Widget | Options / Range | Source | Notes |
+|---|---|---|---|---|---|
+| `stable_fast_3d_image_to_textured_mesh` | `foreground_ratio` | slider | 0–1 | `default_parameters` | |
+| | `estimate_illumination` | toggle | on/off | `default_parameters` | |
+| HY 2.1 / 2.0 Paint | material style | pills | realistic/game/stylized/anime | `capabilities.supported_material_styles` | texture settings stay existing |
+| TripoSR Paint | `mc_resolution`, `chunk_size`, `foreground_ratio` | same as TripoSR | | | |
+| TRELLIS Paint / Text Paint | `ss_*`, `slat_*` | same as TRELLIS | | | |
+
+### Specialist tools (already have their own advanced UI — wire to same flyout where practical)
+
+| Model | Params | Widget |
+|---|---|---|
+| `partfield_segmentation` | `num_parts`, `method`, `min_face_island_threshold`, `colorize_preview`, `save_individual_parts`, `hierarchical`, `output_format`, `sample_on_faces`, `sample_batch_size` | number / select / toggle |
+| `skintokens_auto_rigging` | `top_k`, `top_p`, `temperature`, `repetition_penalty`, `num_beams`, `use_skeleton`, `use_transfer`, `use_postprocess` | number / slider / toggle |
+| `unirig_auto_rigging` | `faces_target_count` | number |
+| `triflow_retopology` | `quad_ratio`, `qem_threshold`, `preserve_features`, `watertight`, `adaptive`, `num_inference_steps`, `output_format` | slider / toggle / select |
+| `partuv_uv_unwrapping` | `distortion_threshold`, `output_format`, `sample_on_faces`, `sample_batch_size` | number / select |
+| `ardy_motion_generation` | `duration`, `num_denoising_steps`, `cfg_weight`, `checkpoint` | number / slider / select |
+
+### Params that stay OUT of the generic renderer
+
+| Param | Why |
+|---|---|
+| `dense_sampler_params`, `sparse_512_sampler_params`, `sparse_1024_sampler_params`, `resolution_768_sampler_params` | nested dicts — internal profiles, injected by scheduler |
+| `texture_resolution` / supported texture resolutions | existing Texture Quality pills (keep) |
+| `seed` | existing Seed control (keep) |
+| `target_polycount`, `poly_type`, `remesh_option` | UI-owned post-processing controls (keep) |
 
 ---
 
-### STEP 2: Submodule & Weights
-**Goal:** Repo pinned, weights local
+## 3.2 Implementation steps (corrected)
 
-- [ ] Add submodule: `git submodule add https://github.com/DreamTechAI/Direct3D-S2 backend/thirdparty/Direct3D-S2`
-- [ ] Download weights: `hf_download wushuang98/Direct3D-S2 --local-dir backend/pretrained/Direct3D-S2`
-- [ ] Verify 7 checkpoint files present:
-  - `config.yaml`
-  - `model_dense.ckpt`
-  - `model_sparse_512.ckpt`
-  - `model_sparse_1024.ckpt`
-  - `model_refiner.ckpt`
-  - `model_refiner_1024.ckpt`
-- [ ] **Verify:** `ls backend/pretrained/Direct3D-S2/`
-
----
-
-### STEP 3: Thin Adapter
-**Goal:** Minimal adapter using upstream pipeline directly
-
-**Create:** `backend/adapters/direct3d_s2_adapter.py`
+**Step 1 — API exposes metadata** (`backend/api/routers/system.py:L426`)
 ```python
-class Direct3DS2Adapter(BaseModel):
-    def _load_model(self):
-        with use_thirdparty("Direct3D-S2", chdir=True):
-            from direct3d_s2.pipeline import Direct3DS2Pipeline
-            self.pipeline = Direct3DS2Pipeline.from_pretrained(
-                self.model_path, subfolder="direct3d-s2-v-1-1"
-            )
-    
-    def _process_request(self, inputs):
-        image = inputs["image"]
-        sdf_res = inputs.get("sdf_resolution", 1024)
-        with use_thirdparty("Direct3D-S2", chdir=True):
-            mesh = self.pipeline(
-                image, 
-                sdf_resolution=sdf_res,
-                remove_interior=True,
-                remesh=False
-            )["mesh"]
-        # Export to workspace storage
-        return export_mesh(mesh)
+"default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {},
+```
+Also ensure `capabilities` already there (it is). No other API change.
+
+**Step 2 — Type** (`types/api.ts:L239`)
+```ts
+default_parameters?: Record<string, unknown>;
 ```
 
-**Verify:** `python -c "from backend.adapters.direct3d_s2_adapter import Direct3DS2Adapter; a=Direct3DS2Adapter(24576); a.load(); print('OK')"`
-
----
-
-### STEP 4: Pre-Ampere Patcher + Model Registry
-**Goal:** sm<80 fallback + UI registration
-
-**Patcher:** `patcher/direct3d_s2/__init__.py`
-- Detect `sm < 80` via `torch.cuda.get_device_capability()`
-- Triton SSA kernel fallback → dense attention
-- `torchsparse` unavailable → force 512³, disable 1024³
-- VRAM limits: 512³→10GB, 1024³→24GB
-
-**Model Registry:** Add to `backend/config/models.yaml`
-```yaml
-direct3d_s2_image_to_raw_mesh:
-  name: "Direct3D-S2"
-  label: "Sparse SDF"
-  description: "Gigascale sparse SDF generation (NeurIPS 2025)"
-  enabled: true
-  vram_requirement: 24576
-  max_workers: 1
-  supported_inputs: [image]
-  supported_outputs: [obj, glb]
-  model_path: backend/pretrained/Direct3D-S2
-  capabilities:
-    raw_mesh: true
-    texture_generation: false
-    image_to_3d: true
-  default_parameters:
-    sdf_resolution: 1024
+**Step 3 — Request pass-through** (`buildGenerationParameters.ts:L255`)
+```ts
+const modelParameters: Record<string, unknown> = { ...(settings.modelParameters ?? {}) };
 ```
+Specialist panels already write `body.model_parameters` directly — no change there.
 
-**Verify:**
-```bash
-python -c "import torch; print('sm:', torch.cuda.get_device_capability())"
-curl http://localhost:7842/api/v1/system/models | jq '.[] | select(.id=="direct3d_s2_image_to_raw_mesh")'
-```
+**Step 4 — Locate the floating advanced flyout**
+Inspect `features/workspace/Viewport/ViewportToolOverlay.tsx` + `app/globals.css:L2470-2485` to find which component renders `.workspace-advanced-flyout` and how it opens. Reuse that component; do **not** create a second flyout.
 
----
+**Step 5 — Generic param renderer (key-shape driven)**
+Create one small component (e.g. `features/workspace/components/ModelAdvancedParams.tsx`) that:
+- takes `modelId` + `modelDetails[modelId]` + `generationSettings.modelParameters` + `onChange`
+- reads `default_parameters` (values) and `capabilities` (ranges/options)
+- renders by **key shape**, not model ID:
+  - key ends with `_resolution` and a `supported_*_resolutions` cap exists → pills from that list
+  - `enable_*` / `use_*` / boolean value → toggle
+  - cap has `{min,max,step}` → slider
+  - `*_steps` / `num_*` / `chunk_*` → number input
+  - `method` / `output_format` / `checkpoint` / `pipeline_type` → select with known options
+  - skip nested dict values and skip keys in the do-not-render table
+- writes values to `generationSettings.modelParameters[key]`
 
-### STEP 5: UI Dynamic Params + E2E Test
-**Goal:** Dynamic param rendering + full integration
+**Step 6 — Mount renderer in the floating flyout** for Generate + specialist panels. One instance; selected model determines content.
 
-**UI Verification:**
-- Generate panel reads `default_parameters` from `/api/v1/system/models`
-- Direct3D-S2: only "Geometry Resolution" dropdown (512/1024)
-- Other models show their own params (texture res, octree, steps, etc.)
-- No hardcoded params — all from `models.yaml`
-
-**E2E Tests:**
-| GPU | Resolution | VRAM | Time | Expected |
-|-----|------------|------|------|----------|
-| A100/3090/4090 | 1024³ | ~24GB | <5 min | ✅ |
-| T4/V100 | 512³ | ~10GB | <3 min | ✅ |
-
-**Checks:**
-- Output mesh loads in MeshViewer (OBJ/GLB)
-- No texture output (raw mesh only)
-- Concurrent jobs, cancellation, error handling work
-
-**Verify:**
-```bash
-bun run test  # TypeScript compile
-python -m compileall -q backend/adapters backend/api backend/core backend/pipelines backend/scripts backend/tests backend/utils backend/loader.py patcher scripts
-```
+**Step 7 — Verification**
+- Add one small test: HY 2.1 → flyout shows flashvdm + realesrgan toggles + octree pills; Direct3D-S2 → shows 512/768/1024; TripoSR → no flashvdm.
+- `bun run test`, `python -m compileall`, manual click-through of model switching.
 
 ---
 
-## 📋 Model-Specific UI Parameters (from `models.yaml`)
+## 3.3 Phase gates
 
-| Model ID | Parameters (keys in `default_parameters`) |
-|----------|-------------------------------------------|
-| `direct3d_s2_image_to_raw_mesh` | `sdf_resolution` (512/1024) |
-| `hunyuan3d_shape_v21_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `octree_resolution`, `enable_flashvdm` |
-| `hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `octree_resolution`, `enable_flashvdm` |
-| `triposr_image_to_raw_mesh` | `mc_resolution`, `chunk_size`, `foreground_ratio` |
-| `triposg_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `faces` |
-| `trellis_image_to_3d` | `ss_sampling_steps`, `ss_guidance_strength`, `slat_sampling_steps`, `slat_guidance_strength`, `simplify` |
-| `stable_fast_3d_image_to_textured_mesh` | `foreground_ratio`, `estimate_illumination`, `remesh_option` |
-| `skintokens_auto_rigging` | `top_k`, `top_p`, `temperature`, `num_beams`, `use_skeleton`, `use_transfer` |
-| `unirig_auto_rigging` | `faces_target_count` |
-| `ardy_motion_generation` | `duration`, `num_denoising_steps`, `cfg_weight`, `checkpoint` |
-
-**UI renders ONLY params present in model's `default_parameters` — no hardcoding.**
+| Gate | Check |
+|---|---|
+| API exposes metadata | `curl /api/v1/system/models | jq '.model_details.direct3d_s2_image_to_raw_mesh.default_parameters'` |
+| Request carries params | UI test asserts `body.model_parameters.sdf_resolution` |
+| Scheduler keeps UI value | `default_parameters` injection does not overwrite non-None key (`multiprocess_scheduler.py:L1067`) |
+| Adapter receives params | Direct3D-S2 adapter reads `inputs["sdf_resolution"]` |
+| Flyout reusable | One component, mounted once, no duplicate flyout DOM |
 
 ---
 
-## ✅ Phase Gates
+## 3.4 Risks
 
-| Phase | Gate | Command |
-|-------|------|---------|
-| 1 | Deps + weights ready | `python -c "from direct3d_s2.pipeline import Direct3DS2Pipeline"` |
-| 2 | Adapter loads | `python -c "from backend.adapters.direct3d_s2_adapter import Direct3DS2Adapter; a=Direct3DS2Adapter(24576); a.load()"` |
-| 3 | Pre-Ampere works | Run on T4 with 512³ |
-| 4 | UI dynamic params | Switch models in Generate panel → params update |
-| 5 | E2E works | Generate → mesh loads in MeshViewer |
-
----
-
-## 📌 Key Implementation Rules
-
-1. **No bloated wrapper** — adapter calls `Direct3DS2Pipeline.__call__()` directly
-2. **Use `upstream.py`** — `with use_thirdparty("Direct3D-S2", chdir=True):`
-3. **Parameters from UI → models.yaml → adapter** — no hardcoding
-4. **Fail fast** — missing weights = `FileNotFoundError` immediately
-5. **Pre-Ampere isolation** — all sm<80 logic in `patcher/direct3d_s2/`
+1. **Floating flyout owner unknown** — must confirm in Step 4 before writing UI. If it belongs to `ViewportToolOverlay`, mounting there means it works across all tools (good); if it belongs to a panel, mount there instead.
+2. **Nested sampler dicts** — must be skipped or 768 profile breaks; explicit skip list required.
+3. **Router strip list** — verified safe today; if someone adds a param name to it later, UI value silently drops. Test guards this.
+4. **Capabilities gaps** — HY Mini has no `inference_steps` cap; renderer falls back to `default_parameters` value with a sensible fixed range shared with HY 2.1. Document this as a `shortcut:` if implemented.
 
 ---
 
 ## References
 
-- Project: https://neural4d.com/research/direct3d-s2
-- ArXiv: https://arxiv.org/abs/2505.17412
-- GitHub: https://github.com/DreamTechAI/Direct3D-S2
-- Hugging Face: https://huggingface.co/wushuang98/Direct3D-S2
-- Demo: https://huggingface.co/spaces/wushuang98/Direct3D-S2-v1.0-demo
----
-
-# 📊 Subagent Analysis Reports (Direct3D-S2 Repo)
-
-> Added 2026-11-29. These reports are appended from two parallel explore subagents that read the cloned repo at `backend/thirdparty/Direct3D-S2` (commit `a1cf235b2881cff04a91900060a9546b40e7ee5d`). Nothing above was modified.
+- Advanced flyout CSS: `app/globals.css:L2470-2485`
+- Existing inline advanced accordion: `features/workspace/Panels/TexturePanel.tsx:L577-603`
+- API model details: `backend/api/routers/system.py:L395-427`
+- Scheduler param injection: `backend/core/scheduler/multiprocess_scheduler.py:L1064-1068`
+- Request builder: `features/workspace/utils/buildGenerationParameters.ts:L215-389`
+- Router model_parameters filter: `backend/api/routers/mesh_generation.py:L962-1019`
 
 ---
 
-## Report A — Dependency & Setup Audit
+# PART 4 — Parameter Precedence Audit (UI vs yaml vs adapter)
 
-**Repo**: `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/Direct3D-S2` — DreamTechAI/Direct3D-S2, commit `a1cf235b2881cff04a91900060a9546b40e7ee5d` (2025-09-26, "Update project title for NeurIPS 2025"), remote `https://github.com/DreamTechAI/Direct3D-S2.git`, clean worktree.
-**Duplicate**: byte-identical `requirements.txt` + `setup.py` also at `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/triflow/third_party/Direct3D-S2` — thirdparty sync rule applies to both if any pin changes.
+## The question
 
-### 1. Dependency declaration files
+If the user picks a value in the UI, will the adapter use it, or will it use the hardcoded fallback in adapter code / the yaml default? What happens when no model is selected or no UI value is sent?
 
-#### `/…/Direct3D-S2/requirements.txt` (16 lines, no `pyproject.toml`/`setup.cfg` exists)
+## The real chain (traced end to end)
 
-| Line | Spec | Pin status |
+```
+UI (modelParameters)
+  → buildGenerationParameters.ts:255  body.model_parameters
+  → mesh_generation.py:963             params = {k:v for k,v in model_parameters if v is not None}
+  → mesh_generation.py:972-1019        params.pop(...)  ← strips a fixed blocklist
+  → mesh_generation.py:1280            **params  →  job_request.inputs
+  → multiprocess_scheduler.py:940      _build_model_inference_inputs(request_inputs, model_id)
+  → multiprocess_scheduler.py:150-162  _POSTPROCESS_ONLY_INPUTS removed (all models)
+  → multiprocess_scheduler.py:221-225  _ADAPTER_OWNED_INFERENCE_INPUTS removed (only 22 profile models)
+  → multiprocess_scheduler.py:1064-68  yaml default_parameters injected ONLY if key missing/None
+  → adapter inputs.get(key, HARDCODED_FALLBACK)
+```
+
+## The three precedence layers
+
+| Layer | When it wins | Example |
 |---|---|---|
-| 1 | `scikit-image` | unpinned |
-| 2 | `trimesh` | unpinned |
-| 3 | `omegaconf` | unpinned |
-| 4 | `tqdm` | unpinned |
-| 5 | `huggingface_hub` | unpinned |
-| 6 | `einops` | unpinned |
-| 7 | `numpy` | unpinned |
-| 8 | `transformers==4.40.2` | **pinned** |
-| 9 | `diffusers` | unpinned |
-| 10 | `triton==3.1.0` | **pinned** |
-| 11 | `flash-attn` | unpinned |
-| 12 | `pymeshfix` | unpinned |
-| 13 | `git+https://github.com/EasternJournalist/utils3d.git#egg=utils3d` | **git HEAD, unpinned commit** |
-| 14 | `pyvista` | unpinned |
-| 15 | `igraph` | unpinned |
-| 16 | `third_party/voxelize/` | local CUDA extension install path |
+| **UI value** | key survives the two strip sets at scheduler | `sdf_resolution` (not in any strip set) ✓ |
+| **yaml default** | key missing or `None` after stripping | `enable_flashvdm` stripped for HY models → yaml value wins |
+| **adapter hardcoded fallback** | key missing from UI AND yaml | `int(inputs.get("num_inference_steps", 50))` — dead in practice today because yaml has all of them |
 
-#### `/…/Direct3D-S2/setup.py`
-- L5–9: `name=direct3d_s2`, `version=1.0.0`, `python_requires=">=3.10"`.
-- L10–17 `install_requires`: `torch`, `numpy`, `cython`, `trimesh`, `diffusers`, `triton` (all unpinned). Note `torch` and `cython` are here but **not** in `requirements.txt`; `transformers/triton` pins live only in `requirements.txt`, so `pip install -e .` alone does NOT honor them.
+## Problem found — silent strip (must fix before UI wiring)
 
-#### `/…/Direct3D-S2/docker/Dockerfile`
-- L2: base `nvidia/cuda:12.1.0-devel-ubuntu22.04`. L68: conda env `python=3.10`. L75–77: conda `Ninja`, `cuda` 12.1.0, `libstdcxx-ng`.
-- L11–38 apt deps: `build-essential, git, git-lfs, cmake, pkg-config, libcgal-dev, libsparsehash-dev, libeigen3-dev, python3-dev, python3-setuptools`, Mesa/EGL/GL libs — needed by `pyvista`/`pyrender` offscreen rendering.
-- L44, L47–49: `PYOPENGL_PLATFORM=egl`, `CUDA_HOME=/usr/local/cuda`, `LD_LIBRARY_PATH` includes CUDA lib64.
-- L50: `TORCH_CUDA_ARCH_LIST="6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0"`. L53: `MAX_JOBS=2`.
-- L80: `pip install torch==2.5.1 torchvision==0.20.1 xformers --index-url .../cu121`.
-- L87 `pip install -r requirements.txt`; L90 `pip install timm kornia gradio`.
-- L93: `git clone https://github.com/mit-han-lab/torchsparse.git && python -m pip install .` — failure silently tolerated.
-- L103–121: `test_installation.sh` and `compile_torchsparse.sh` manual fallbacks.
+The audit script compared every `default_parameters` key against the two strip sets:
 
-#### `/…/Direct3D-S2/third_party/voxelize/setup.py` (the `udf_ext` extension)
-- Builds CUDA extension **`udf_ext`** from `src/udf_kernel.cu` and `src/udf_cuda.cpp`.
-- Imported at `direct3d_s2/utils/mesh.py:3` (`import udf_ext`) — importing `direct3d_s2.pipeline` requires this `.so` to exist.
+**Keys stripped for ALL models** (`_POSTPROCESS_ONLY_INPUTS`):
+- `enable_realesrgan`, `faces`, `simplify`
 
-### 2. Complete dependency inventory
+**Keys stripped for 22 "profile" models** (`_ADAPTER_OWNED_INFERENCE_INPUTS`):
+- `enable_flashvdm`, `guidance_scale`, `num_chunks`, `num_inference_steps`, `octree_resolution`, `pipeline_type`, `resolution`, `ss_sampling_steps`, `slat_sampling_steps`
 
-| Package / module | Version constraint / source | Declared in |
-|---|---|---|
-| `torch` | unpinned; tested 2.5.1+cu121 | setup.py:11; Docker:80; README:48 |
-| `torchvision` | tested 0.20.1 | Docker:80; README:48 |
-| `torchsparse` | git master (mit-han-lab/torchsparse) | README:54-56; Docker:93; **NOT in requirements.txt** |
-| `spconv` (`spconv.pytorch`) | optional alt backend | nowhere |
-| `flash-attn` | unpinned | requirements.txt:11 |
-| `triton` | **==3.1.0** | requirements.txt:10; setup.py:16 |
-| `xformers` | optional attention backend | Docker:80 only |
-| `transformers` | **==4.40.2**, needs `trust_remote_code=True` | requirements.txt:8 |
-| `diffusers` | unpinned | requirements.txt:9, setup.py:15 |
-| `huggingface_hub` | unpinned | requirements.txt:5 |
-| `numpy` | unpinned | requirements.txt:7, setup.py:12 |
-| `einops` | unpinned | requirements.txt:6 |
-| `omegaconf` | unpinned | requirements.txt:3 |
-| `scikit-image` | unpinned | requirements.txt:1 |
-| `trimesh` | unpinned | requirements.txt:2, setup.py:14 |
-| `tqdm` | unpinned | requirements.txt:4 |
-| `PIL`/Pillow | unpinned (**not declared**) | — |
-| `utils3d` | git master, unpinned commit | requirements.txt:13 |
-| `pymeshfix` | unpinned | requirements.txt:12 |
-| `igraph` | unpinned | requirements.txt:15 |
-| `pyvista` | unpinned | requirements.txt:14 |
-| `cython` | unpinned | setup.py:13 |
-| `vox2seq` | **undeclared, optional** | — |
-| `gradio` | Dockerfile:90 only | — |
-| `timm`, `kornia` | Dockerfile:90 only | — |
+**Concrete failure:** user sets `enable_flashvdm = false` in the new flyout for HY 2.1 → key is stripped → scheduler injects yaml `true` → adapter gets `true`. The UI value is silently lost.
 
-**Env-var backends**: `ATTN_BACKEND` ∈ {xformers, flash_attn, sdpa, naive} default flash_attn; `SPARSE_BACKEND` ∈ {spconv, torchsparse} default torchsparse; `SPARSE_ATTN_BACKEND` ∈ {xformers, flash_attn} default flash_attn.
+**Concrete failure:** user sets `faces = 50000` for TripoSG → stripped → yaml `-1` injected → adapter uses `-1`. UI value lost.
 
-### 3. Conflicts with ForMesh3D requirements
+**Working case:** `sdf_resolution` is in neither strip set → UI value reaches Direct3D-S2 adapter. Correct.
 
-| Package | Direct3D-S2 wants | ForMesh3D has | Verdict |
-|---|---|---|---|
-| **transformers** | `==4.40.2` | `==4.44.2` (requirements-models.txt:23) | **HARD CONFLICT** — never put 4.40.2 in unified file; smoke-test BiRefNet on 4.44.2 |
-| **triton** | `==3.1.0` | torch 2.6 bundles 3.2.0 | **CONFLICT** — do NOT add 3.1.0 pin |
-| **flash-attn** | unpinned | prebuilt wheel via install.sh:579-581 | **Do NOT add** — would trigger source compile |
-| **numpy** | unpinned | `==1.26.4` | Compatible |
-| **trimesh** | unpinned | `==4.12.0` | Compatible |
-| **scikit-image / omegaconf / pyvista / einops / diffusers / huggingface_hub** | unpinned | Already present | Covered |
-| **torch / torchvision** | 2.5.1+cu121 | 2.6.0+cu124 | Version skew risk for `udf_ext`/torchsparse ABI — verify, do not repin |
-| **utils3d** | unpinned git | install.sh pins commit `9a4eb15...` | Better; reuse, don't override |
-| **torchsparse** | git master | install.sh wheel + pinned commit | Already handled |
-| **spconv-cu124** | optional | install.sh wheel | Already handled |
-| **gradio** | app.py | deliberately removed | Do NOT add |
-| **timm / kornia / pymeshfix / igraph / safetensors** | Docker/Direct3D-S2 | req-models.txt | Already present |
+## Root cause
 
-### 4. License & attribution
-- `LICENSE.txt:1-3`: **MIT License, Copyright (c) 2025 DreamTechAI**; L12-13 require notice in all copies.
-- `README.md:110-112`: broken link `LICENSE` vs actual `LICENSE.txt`.
-- `README.md:101-108`: acknowledgements — Trellis, SparseFlex/TripoSF, native-sparse-attention-triton, diffusers.
+The two strip sets were written when adapters owned all numeric profiles. The comment at `multiprocess_scheduler.py:253-254` even says "only caller-controlled seed reaches adapters" — that assumption is now wrong once we expose model params in the UI. The strip sets must not remove keys that are explicitly declared in the selected model's `default_parameters`.
 
-### 5. Installation order constraints
-1. CUDA toolkit + `nvcc`, `CUDA_HOME`, `MAX_JOBS` cap. `udf_ext` compiled via `torch.utils.cpp_extension` → after torch install.
-2. torch/torchvision before everything (ABI for flash-attn, torchsparse, spconv, udf_ext, triton).
-3. torchsparse after torch.
-4. flash-attn needed at import time (`attention/full_attn.py:8-9`).
-5. triton must match torch major (do not force 3.1.0).
-6. `pip install -r requirements.txt` includes `third_party/voxelize/` last line — run from repo root. ForMesh3D needs a `pip install -e`/`udf_ext` build step.
+## Correct state machine (what to implement)
 
-### 6. Known issues documented
-- Windows: README:40 → issues #11/#12; no guaranteed support.
-- Tested env: Ubuntu 22.04, CUDA 12.1, torch 2.5.1+cu121.
-- VRAM: 512 ≥10 GB, 1024 ≈24 GB (README:73).
-- Docker L93 torchsparse failure silently tolerated; L52-53 MAX_JOBS=2.
-- README:36 empty Installation heading (incomplete upstream doc).
-- No `_is_pre_ampere` handling in this repo — only sdpa/naive attention fallbacks.
+Let `P` = the selected model's `default_parameters` keys (from yaml).
 
-### 7. .gitignore auditing
-- Direct3D-S2 `.gitignore:1-11`: ignores `*.so`, weights, outputs, build → nothing to clean.
-- ForMesh3D ignores `*.so`, build/, ckpt, outputs.
+| Situation | Required result |
+|---|---|
+| UI sends key in `P` | use UI value |
+| UI sends no key (or `None`) in `P` | use yaml default value |
+| Key not in `P` and not in UI | adapter fallback (legacy safety net) |
+| Key in strip set AND in `P` | **UI value must survive** |
+| Key in strip set AND not in `P` | strip as today (production budget) |
 
-### 8. Exact list — what must be added to ForMesh3D's unified requirements
-**`backend/requirements-models.txt`: nothing new for package names** — all present. Concretely:
-- Do NOT add: `triton==3.1.0`, `transformers==4.40.2`, unpinned `flash-attn`, `gradio`.
-- **Only genuinely missing artifact is a build step**: add step in `backend/scripts/install.sh` (after torch, GPU mode only) to compile local CUDA extension: `pip install --no-build-isolation ./thirdparty/Direct3D-S2/third_party/voxelize/` with `TORCH_CUDA_ARCH_LIST`/`MAX_JOBS`. Without it `direct3d_s2.utils.mesh:3` (`import udf_ext`) fails.
-- Optional/YAGNI: `vox2seq`, `spconv` only if configured.
-- Doc fix: correct README.md:112 link `LICENSE` → `LICENSE.txt` in both copies.
-- **Skipped/risk**: did not execute imports or build `udf_ext` against torch 2.6+cu124 — transformers 4.40.2→4.44.2 and triton 3.1.0→3.2.0 shifts need a real smoke test.
+So the rule is: **strip sets win only for keys that are NOT model-owned parameters.**
 
----
+## Fix design (smallest correct change)
 
-## Report B — Code / Pipeline Technical Analysis
+In `backend/core/scheduler/multiprocess_scheduler.py`:
 
-Repo root: `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/Direct3D-S2` (git commit `a1cf235...`).
+1. `_build_model_inference_inputs(inputs, model_id=None)` → add `model_default_params: Optional[Dict[str, Any]] = None`.
+2. Pass `model_config.get("default_parameters")` from `_process_job_in_worker` (line 940) — `model_config` is already in scope.
+3. When building the two filtered dicts, keep any key whose name is in `model_default_params`:
+   ```python
+   owned = set((model_default_params or {}).keys())
+   model_inputs = {k: v for k, v in source.items() if k not in _POSTPROCESS_ONLY_INPUTS or k in owned}
+   ...
+   model_inputs = {k: v for k, v in model_inputs.items() if k not in _ADAPTER_OWNED_INFERENCE_INPUTS or k in owned}
+   ```
+4. Keep the yaml injection at line 1064 unchanged — it still fills gaps, but no longer overrides UI values because surviving UI values are non-`None`.
 
-### 1. Pipeline implementation — `direct3d_s2/pipeline.py` (372 lines)
+No adapter change needed: adapters already use `inputs.get(key, fallback)` and will now receive the UI value.
 
-#### `class Direct3DS2Pipeline` (line 21)
-- `__init__` (23–52) — 13 stored components + dtype: `dense_vae`, `dense_dit`, `sparse_vae_512`, `sparse_dit_512`, `sparse_vae_1024`, `sparse_dit_1024`, `refiner`, `refiner_1024`, `dense_image_encoder`, `sparse_image_encoder`, `dense_scheduler`, `sparse_scheduler_512`, `sparse_scheduler_1024`; `dtype=torch.float16` (37).
-- `to(device)` (54–65) — moves only the 10 `nn.Module`s.
-- `from_pretrained(cls, pipeline_path, subfolder="direct3d-s2-v-1-1")` (67–172):
-  - Local dir branch (70–76): expects `config.yaml`, `model_dense.ckpt`, `model_sparse_512.ckpt`, `model_sparse_1024.ckpt`, `model_refiner.ckpt`, `model_refiner_1024.ckpt`.
-  - HF branch (77–113): `hf_hub_download(repo_id=pipeline_path, subfolder=subfolder, filename=..., repo_type="model")`.
-  - `torch.load(path, map_location="cpu", weights_only=True)` for each ckpt; state dict keys: dense → `["vae"]`, `["dit"]`; sparse → `["vae"]`, `["dit"]`; refiner → `["refiner"]`; all `strict=True`.
-  - Image encoders + schedulers instantiated from config only (DINOv2 via `torch.hub`, schedulers from diffusers).
-- `preprocess(self, image)` (174–183) — RGBA passthrough or BiRefNet background removal → `preprocess_image`.
-- `prepare_image(...)` (185–192) → `[B, 4, 518, 518]`.
-- `encode_image(...)` (194–217) → `(cond, uncond)`, wraps in `sp.SparseTensor` for sparse mode.
-- `inference(...)` (219–312): `num_inference_steps=30, guidance_scale=7.0, generator=None, latent_index=None, mode='dense', remove_interior=False, mc_threshold=0.02`.
-  - Latents fp16; scheduler denoise loop; CFG: `noise_pred = uncond + guidance_scale * (cond - uncond)`.
-  - Decode: dense `return_index=True`; sparse+remove_interior `return_feat=True`; sparse1024 `voxel_resolution=1024`.
-  - Refinement: `refiner.run` for 512, `refiner_1024.run` for 1024.
-  - **Edge-case bug**: line 305 deletes `noise_pred_uncond` whenever `remove_interior=True`; with `guidance_scale=0` that variable is never created → `UnboundLocalError`.
-- `__call__(...)` (314–371, `@torch.no_grad()`): signature `image=None`, `sdf_resolution=1024`, `dense_sampler_params={'num_inference_steps':50,'guidance_scale':7.0}`, `sparse_512_sampler_params={'num_inference_steps':30,'guidance_scale':7.0}`, `sparse_1024_sampler_params={'num_inference_steps':15,'guidance_scale':7.0}`, `generator=None`, `remesh=False`, `simplify_ratio=0.95`, `mc_threshold=0.2`, `remove_interior=True`. Returns `{"mesh": mesh}`.
+## Extra: remove the silent hardcoded fallbacks (optional, later)
 
-### 2. Modules under `direct3d_s2/`
-- `utils/`: image.py, sparse.py, mesh.py, util.py, rembg.py, fill_hole.py
-- `models/transformers/`: dense_dit.py, sparse_dit.py
-- `models/autoencoders/`: dense_vae.py, ss_vae.py, encoder.py, decoder.py, base.py, distributions.py
-- `models/refiner/`: unet_refiner.py, unet3d.py
-- `models/conditioner.py` (DINOv2)
-- `modules/attention/`, `modules/transformer/`, `modules/sparse/` (conv, attention, transformer) incl. `spatial_sparse_attention/` Triton kernels
-- Key signatures:
-  - `DenseDiT.forward(x, t, cond)` — patchifies, latent_shape `[8,16,16,16]`.
-  - `SparseDiT.forward(x: SparseTensor, t, cond)` — SSA params: num_kv_heads=2, compression_block_size=4, selection_block_size=8, topk=8, compression_version='v2', window_size=8, use_shift=True.
-  - `SparseSDFVAE.decode_mesh(latents, voxel_resolution=512, mc_threshold=0.2, ...)`.
-  - `DenseShapeVAE.decode_mesh(latents, voxel_resolution=64, mc_threshold=0.5, return_index=False)`.
-  - `Voxel_RefinerXL.run(...)` / `Voxel_RefinerXL_sign.run(...)`.
-  - `DinoEncoder(model="facebookresearch/dinov2", version="dinov2_vitl14_reg", size=518)` — `torch.hub.load`.
-  - `instantiate_from_config(config)` — generic `{target: "module.Class", params: {...}}` reflection.
+Adapters have fallback numbers (`50`, `7.5`, `512`) that mask missing yaml keys. With yaml authoritative they are dead code. Not required for this feature; leave them to avoid a wide diff. A future cleanup can replace `inputs.get(key, fallback)` with `inputs[key]` once a startup test proves every declared key exists in yaml.
 
-### 3. Gradio demo / inference scripts
-Only `app.py` (193 lines). Loads pipeline at import; `image2mesh(image, resolution='1024', simplify=True, simplify_ratio=0.95, output_path='outputs/web')`; exports `<uid>.obj` with `include_normals=True`; UI resolution radio 512/1024, simplify checkbox.
+## Verification (add with the implementation)
 
-### 4. Exact inference flow: image → mesh
-1. `prepare_image` → `preprocess` (RGBA or BiRefNet rmbg) → `preprocess_image` → `[B,4,518,518]`.
-2. Dense pass (50 steps, cfg 7.0) → occupied voxel index tensor → `sort_block`.
-3. Sparse512 (30 steps, cfg 7.0, remove_interior=True) → refiner.run (mc_threshold=0.4).
-4. If 1024: `normalize_mesh` → `mesh2index` (uses `udf_ext.compute_valid_udf` CUDA kernel) → latent index at res 128 → `sort_block`.
-5. Sparse1024 (15 steps, cfg 7.0) with `voxel_resolution=1024`; refiner is `Voxel_RefinerXL_sign.run`.
-6. Optional remesh via `postprocess_mesh`.
-7. Return `{"mesh": mesh}`.
+| Test | Expected |
+|---|---|
+| HY 2.1, UI `enable_flashvdm=false` | adapter receives `false` |
+| HY 2.1, no UI value | adapter receives yaml `true` |
+| TripoSG, UI `faces=50000` | adapter receives `50000` |
+| Direct3D-S2, UI `sdf_resolution=512` | adapter receives `512` |
+| Any model, UI `target_polycount` (not in `default_parameters`) | still stripped (production budget) |
 
-Note: `remove_interior=True` triggers coarse-to-fine refiner, not direct face deletion. Actual hole-filling in `utils/fill_hole.py` not called with default `fill_holes=False`.
+One small unit test on `_build_model_inference_inputs` with `model_default_params={"enable_flashvdm": True}` is enough to guard the rule.
 
-### 5. Checkpoints, config.yaml, from_pretrained
-- No config.yaml/ckpt in repo — all downloaded from HF `wushuang98/Direct3D-S2` subfolder `direct3d-s2-v-1-1`.
-- 5 checkpoint files: model_dense.ckpt, model_sparse_512.ckpt, model_sparse_1024.ckpt, model_refiner.ckpt, model_refiner_1024.ckpt (6 including config.yaml).
-- config.yaml top-level keys: 8 model entries + 2 image encoders + 3 schedulers (all `{target, params}`).
-- from_pretrained does no `.to(device)` or dtype conversion; caller must call `.to(...)`. Dtype split: pipeline latents fp16, module `use_fp16` config params control weights.
+## Decision log for this fix
 
-### 6. GPU/VRAM, dtypes, attention backends, Triton, torchsparse
-- VRAM: 512 ≥10 GB, 1024 ≈24 GB.
-- dtypes: latents fp16; no bf16 enabled in pipeline (bf16 only accepted in Triton asserts).
-- Dense attention: default flash_attn; env `ATTN_BACKEND` ∈ {xformers, flash_attn, sdpa, naive} — only backend with non-Flash fallback.
-- Sparse attention: default flash_attn; env `SPARSE_ATTN_BACKEND` ∈ {xformers, flash_attn} — **no sdpa/naive fallback**. Hard `import flash_attn` at module load in every sparse attention module.
-- SSA kernels: compressed_attention.py (score_kernel Triton JIT, `_get_attention_score` asserts `q.dtype ∈ {bf16,fp16}`), selection_attention.py (large set of forward/backward kernels), window_attention.py (Flash varlen).
-- torchsparse: SparseTensor wrapper; conv wrappers.
-- Custom CUDA: `udf_ext` built from `third_party/voxelize/src/udf_kernel.cu`; used by `mesh2index`.
+- Do **not** remove the strip sets — they still protect production budgets.
+- Do **not** hardcode an allowlist of param names in the scheduler — derive it from yaml per model (no duplication).
+- Do **not** change adapters — they already prefer `inputs` over fallback.
 
-### 7. Pre-Ampere (sm<80) incompatibilities / hardcoded sm≥80 assumptions
-1. **No capability checks anywhere** — no `_is_pre_ampere`, no sm checks.
-2. **FlashAttention mandatory for sparse stages** — every sparse-attention module imports `flash_attn` at module load; FA2 requires Ampere+; dense sdpa/naive fallback does NOT apply to sparse path.
-3. `flash_attn_varlen_func(..., return_attn_probs=True)` at spatial_sparse_attention.py:114-124 is FA2 API detail.
-4. bf16 `tl.dot` requires sm≥80; Triton accepts bf16 with no guard (fp16 tl.dot is sm≥70).
-5. `TORCH_CUDA_ARCH_LIST` includes Pascal/Volta/Turing for udf_ext/torchsparse builds only — does not make flash-attn work.
-6. CUDA-only hardcoding: `torch.zeros(..., device="cuda")`, `.cuda()` in mesh.py/fill_hole.py; no CPU path.
-7. Runtime downloads: DINOv2 via torch.hub, BiRefNet with trust_remote_code=True require network at first run.
+## Status
 
-### 8. Mesh export format and postprocessing
-- Object type: `trimesh.Trimesh` throughout.
-- Generation: `skimage.measure.marching_cubes(method="lewiner")`.
-- Export: `<uid>.obj` with `mesh.export(path, include_normals=True)`.
-- Postprocessing: `normalize_mesh` (recenter+rescale ±0.95); `postprocess_mesh(...)` optional simplify via pyvista decimate + optional fill_holes (default False); `remove_interior=True` = coarse-to-fine refiner with SDF inpainting — no direct face deletion.
-
-**Skipped**: exact remote config.yaml values and scheduler class names (HF-only); did not execute pipeline on any GPU. **Risk**: mandatory flash_attn imports mean pre-Ampere GPU fails before fallback; pipeline.py:305 UnboundLocalError if guidance_scale=0 with remove_interior=True.
+- [x] Step 4 fix — `_build_model_inference_inputs` preserves model-owned keys; passes `model_config.default_parameters`
+- [x] Unit test — `backend/tests/test_model_param_precedence.py` (4 tests) + `features/workspace/components/ModelAdvancedParams.test.ts` (4 tests)
+- [x] UI flyout — `system.py` exposes `default_parameters`; `types/api.ts` + `GenerationSettings` updated; `buildGenerationParameters` spreads `modelParameters`; `ModelAdvancedParams.tsx` renders native controls in `.workspace-advanced-flyout` mounted from GeneratePanel
+- [x] Docs — ARCHITECTURE, DESIGN, PRD, MEMORY, CHANGELOG, DECISIONS (ADR-117), README updated
+- [x] Ponytail review fixes — flashvdm/realesrgan now applied in HY21 adapter, model switch clears params, octree pills, string text inputs; 157 bun + 4 pytest pass
+- [x] UI/UX review fixes — flyout toggle close + focus return, close button, labelled pill group, stable live-region warning, token-only contrast, value-derived warning, lowest yaml profile default, `--progress` submodule clone
+- [x] API docs — `default_parameters` exposure documented
+- [x] Final ponytail + UI/UX review fixes — API type validation, real injection test, HY Mini unsupported flags removed, stale comment, mobile close anchor, stable warning fallback, flyout dismiss helper test, `--progress` clone

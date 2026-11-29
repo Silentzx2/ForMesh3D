@@ -250,9 +250,9 @@ export function buildGenerationParameters(
 
   const isTextured = textureEnabled;
 
-  // Runtime model parameters: only caller-controlled seed reaches adapters.
-  // Numeric inference profiles (steps, guidance, octree resolution, samplers) live in adapters.
-  const modelParameters: Record<string, unknown> = {};
+  // Runtime model parameters: UI-selected model params and seed reach adapters.
+  // Defaults come from models.yaml when the UI omits a key.
+  const modelParameters: Record<string, unknown> = { ...(settings.modelParameters ?? {}) };
   if (typeof settings.seed === 'number' && Number.isSafeInteger(settings.seed) && settings.seed >= 0) {
     modelParameters.seed = settings.seed;
   }

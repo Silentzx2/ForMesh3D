@@ -43,6 +43,8 @@ Canonical system routes include:
 - `DELETE /api/v1/system/workspace/{workspace_id}/assets/{asset_id}` (trash/delete a single derived version)
 - `GET /api/v1/system/trash`, `POST /api/v1/system/trash/{trash_id}/restore`, `DELETE /api/v1/system/trash/{trash_id}`, `DELETE /api/v1/system/trash`
 
+`GET /api/v1/system/models` returns `model_details[id].capabilities` plus `model_details[id].default_parameters`. The UI reads both to render model-specific controls in the advanced flyout; `default_parameters` keys are authoritative defaults and are injected by the scheduler when the request omits them. UI-supplied values in `model_parameters` win for any key declared in that model's `default_parameters`; other production keys are stripped.
+
 The system router also exposes Workspace storage reporting/cleanup, logs, result deletion, and candidate download/thumbnail/selection routes. The former Admin-only database, queue-control, system-storage, and cache-clear routes have been removed. Inspect `/docs` for the exact current schemas.
 
 Completed job status includes a compact `operation` object when the SQLite operation row is available. Its `input_asset_id` identifies the exact retained mesh consumed by a workspace operation; the ID can be resolved through the job-download route. The workspace operation status endpoint also exposes `input_asset_id` and `parent_operation_id` at the top level. This lineage is used by the viewport before/after comparison after a workspace is reloaded.

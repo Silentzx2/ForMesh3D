@@ -98,8 +98,6 @@ image_to_raw_mesh:
       guidance_scale: 7.5
       octree_resolution: 380
       num_chunks: 20000
-      enable_flashvdm: true
-      enable_realesrgan: true
 
   ## ============================================================================
   ## TripoSR (Fast Single-Image Mesh)

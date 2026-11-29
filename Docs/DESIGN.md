@@ -87,6 +87,8 @@ Use only the currently exported shared presets. Prefer local CSS transitions for
 - Header popovers (workspace mode, resource monitor, recent jobs, snapshots and notifications) are mutually exclusive; opening one closes the others.
 - Viewport shading modes are controlled from the bottom material dock. Camera, lighting and exposure remain in Viewport Settings; Wireframe Overlay, Auto Rotate and Ground Grid each have one primary viewport toggle.
 - Advanced tool settings use `.workspace-advanced-flyout` from `app/globals.css`. Desktop flyouts are height-bounded, internally scrollable and positioned clear of the bottom material dock. Keep each panel width in `--workspace-flyout-width` rather than adding one-off fixed positioning.
+- Model-specific parameters render in that flyout via `ModelAdvancedParams.tsx`: pills from `capabilities.supported_*_resolutions`, native `<input type="range">` sliders from `{min,max,step}` capability ranges, native checkboxes with `role="switch"` for booleans, and number inputs for numeric params. Every control has a visible label and `:focus-visible` ring using `--ring`. Colors come from CSS tokens only (`--surface-*`, `--border`, `--primary`, `--muted-foreground`) — no one-off literals.
+- Advanced values start at each model's lowest yaml-derived profile (pills first option, slider min, toggles off). A higher value shows a stable `role="status"` VRAM/OOM warning; the flyout has an explicit close button, returns focus to its trigger on Escape, and resets values on model switch and hard refresh.
 - Toggle buttons expose state with `aria-pressed` or `role="switch"` plus `aria-checked`. Tooltip-only help indicators are not inert buttons.
 
 ## 9. Route and page ownership

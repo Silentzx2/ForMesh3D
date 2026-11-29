@@ -150,7 +150,7 @@ install_sf3d_native_extensions() {
     if [[ ! -f "$texture_baker_dir/setup.py" || ! -f "$uv_unwrapper_dir/setup.py" ]]; then
         if command -v git >/dev/null 2>&1 && git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             echo "[INFO] Initializing backend/thirdparty submodule..."
-            git -C "$PROJECT_ROOT" submodule update --init --recursive backend/thirdparty || return 1
+            git -C "$PROJECT_ROOT" submodule update --init --recursive --progress backend/thirdparty || return 1
         fi
     fi
 

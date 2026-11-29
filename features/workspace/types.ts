@@ -524,6 +524,7 @@ export interface GenerationSettings {
   quadTopology: boolean;
   topologyMode?: 'triangle' | 'quad';
   seed?: number;
+  modelParameters?: Record<string, unknown>;
   removeBackground: boolean;
   autoOptimizeSettings: AutoOptimizeSettings;
   highResolutionNormalBaking?: boolean;

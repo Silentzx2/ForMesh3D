@@ -28,7 +28,7 @@ This document provides a **complete, self‑contained description** of the ForMe
 1. **UI loads** enabled models and metadata from `/api/v1/system/models` (driven by `models.yaml`).
 2. User **submits** an image/mesh and parameters (`seed`, `texture_resolution`, `poly_type`, `target_polycount`).
 3. `apiClient.ts` POSTs the request to the appropriate FastAPI endpoint.
-4. **Scheduler** (`multiprocess_scheduler.py`) injects missing `default_parameters` from `models.yaml` and dispatches the job to an **isolated model worker** (single‑process or multi‑worker via Redis).
+4. **Scheduler** (`multiprocess_scheduler.py`) keeps UI-sent model-owned parameters, injects missing `default_parameters` from `models.yaml`, and dispatches the job to an **isolated model worker** (single‑process or multi‑worker via Redis). Precedence: UI → yaml default → adapter fallback.
 5. The **Adapter** receives the request, performs any model‑specific pre‑processing, invokes the **Third‑Party Model Pipeline**, and writes the output GLB (or related asset) to `backend/storage/<workspace_id>/mesh/`.  It also records job metadata in SQLite.
 6. UI **polls** job status; once finished the mesh is fetched from storage and rendered in the `MeshViewer.tsx` component (progress bar → scan‑reveal).
 7. (Motion) Completed ARDY jobs expose a `motion_clip_id`; the frontend resolves playable `MotionClipV1` clips through the Motion Service (`/api/v1/motion/clips/{clip_id}`) without raw filesystem paths, and binds them to the active rigged mesh in the viewport animation player.
@@ -59,7 +59,8 @@ flowchart LR
 
 ## 5. Adapter Architecture (Thin Pluggable Loader)
 
-- **16 adapters** under `backend/adapters/` (13 enabled, 3 disabled: `pixal3d`, `trellis2`, `taoflowforge`) now route through `backend/core/utils/upstream.py` (`use_thirdparty`, `load_thirdparty_script`, `resolve_pretrained`, `resolve_thirdparty`).
+- **17 adapters** under `backend/adapters/` (14 enabled including Direct3D-S2, 3 disabled: `pixal3d`, `trellis2`, `taoflowforge`) route through `backend/core/utils/upstream.py` (`use_thirdparty`, `load_thirdparty_script`, `resolve_pretrained`, `resolve_thirdparty`).
+- **Model parameters:** `/api/v1/system/models` exposes `default_parameters` + `capabilities`; the workspace advanced flyout renders them with native controls (`ModelAdvancedParams.tsx`).
 - **Execution order:** `patcher.<model>.apply_patch()` runs **first** (only inside that model's worker), then `use_thirdparty(...)` / `load_thirdparty_script(...)` runs the official upstream pipeline with local weights from `backend/pretrained/<Model>` (failing fast if missing).
 - **Clean boundaries:** Each adapter carries a standard ASCII header and numbered sections; shared utilities (`BaseModel`, `upstream.py`) replace duplicated path/temp-dir/download boilerplate.
 

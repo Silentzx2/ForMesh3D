@@ -100,7 +100,7 @@ The TRELLIS text-paint entry reuses the existing TRELLIS checkpoint and adapter 
 2. **Optional Patcher:** Add `patcher/<model>/__init__.py` (`apply_patch()`) for any `sm < 80` or worker-local shims (never leak across sibling pipelines).
 3. **Thin Adapter:** Subclass `BaseModel` in `backend/adapters/<model>_adapter.py` using `resolve_pretrained("<Model>")` and `with use_thirdparty("<Repo>"):` (or `load_thirdparty_script(...)`), applying `patcher.<model>.apply_patch()` **first**.
 4. **Register:** Add the model entry to `backend/config/models.yaml` and `ModelFactory.ADAPTER_REGISTRY` in `backend/core/scheduler/model_factory.py`.
-5. **Wire tools:** Add the weights key to `backend/scripts/download_models.sh` and `manager.sh`; add any native build step (e.g. `udf_ext`) to `backend/scripts/install.sh`. UI params come from `default_parameters` — no hardcoded model lists.
+5. **Wire tools:** Add the weights key to `backend/scripts/download_models.sh` and `manager.sh`; add any native build step (e.g. `udf_ext`) to `backend/scripts/install.sh`. Model params in `default_parameters` + `capabilities` render automatically in the floating advanced flyout — no hardcoded UI lists.
 
 See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for execution and ownership boundaries, and [Docs/api-documentation.md](Docs/api-documentation.md) for API route groups.
 
