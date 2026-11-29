@@ -121,6 +121,8 @@ export const AnimationPanel: React.FC = () => {
   const loadedSkeletonBoneNames = useAnimationStore((s) => s.loadedSkeletonBoneNames);
   const retargetMapping = useAnimationStore((s) => s.retargetMapping);
   const activeMotionClip = useAnimationStore((s) => s.activeMotionClip);
+  const clipState = useAnimationStore((s) => s.clipState);
+  const isClipTransitioning = ['loading_clip', 'validating_clip', 'binding_clip'].includes(clipState);
   const hasRootMotion = useAnimationStore((s) => s.hasRootMotion);
   const setClipState = useAnimationStore((s) => s.setClipState);
   const setIsPlaying = useAnimationStore((s) => s.setIsPlaying);
@@ -272,7 +274,7 @@ export const AnimationPanel: React.FC = () => {
   };
 
   const handleSaveSelectedPresets = async () => {
-    if (useAnimationStore.getState().clipState === 'exporting') return;
+    if (isBatchExporting || isClipTransitioning || useAnimationStore.getState().clipState === 'exporting') return;
     if (!hasRiggedMesh || !activeModelObject || !targetWorkspaceId || !sourceAssetId ||
         (currentAsset as any)?.asset_type === 'animated_mesh' || selectedExportPresetIds.length === 0) {
       toast.error('Select the original rigged workspace mesh and at least one preset.');
@@ -827,7 +829,7 @@ export const AnimationPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void handleSaveSelectedPresets()}
-                      disabled={isBatchExporting || !hasRiggedMesh || !activeModelObject || selectedExportPresetIds.length === 0 ||
+                      disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject || selectedExportPresetIds.length === 0 ||
                         !targetWorkspaceId || !sourceAssetId || (currentAsset as any)?.asset_type === 'animated_mesh'}
                       className="w-full h-7 rounded-lg bg-[hsl(var(--primary))] text-black text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                       title="Each selected preset is exported as a separate immutable animated GLB in this workspace"
@@ -838,7 +840,7 @@ export const AnimationPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => void handleExportCombinedGlb()}
-                        disabled={isBatchExporting || !hasRiggedMesh || !activeModelObject}
+                        disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject}
                         className="w-full h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
                         title="Pack all selected presets into a single multi-clip .glb file for Unity, Unreal, or Godot"
                       >
@@ -854,7 +856,7 @@ export const AnimationPanel: React.FC = () => {
                       preset={preset}
                       isActive={activeMotionClip?.id === preset.id}
                       isExportSelected={selectedExportPresetIds.includes(preset.id)}
-                      isBusy={isBatchExporting}
+                      isBusy={isBatchExporting || isClipTransitioning}
                       onSelect={handleSelectPreset}
                       onToggleExport={toggleExportPreset}
                     />
