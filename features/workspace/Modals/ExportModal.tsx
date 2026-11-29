@@ -183,6 +183,7 @@ export const ExportModal: React.FC = () => {
                   if (c instanceof THREE.Mesh && c.geometry) meshes.push(c);
                 });
                 const generatedGeometries: THREE.BufferGeometry[] = [];
+                let simplifiedMeshCount = 0;
                 try {
                   for (const mesh of meshes) {
                     const vertCount = mesh.geometry.attributes.position?.count || 0;
@@ -193,12 +194,16 @@ export const ExportModal: React.FC = () => {
                         const simplified = await modifier.modify(sourceGeometry, countToRemove);
                         mesh.geometry = simplified;
                         generatedGeometries.push(simplified);
+                        simplifiedMeshCount += 1;
                         if (simplified !== sourceGeometry) sourceGeometry.dispose();
                       } catch (error) {
                         sourceGeometry.dispose();
                         throw new Error(`Could not simplify ${mesh.name || 'a mesh'} for ${lodLevel.toUpperCase()}: ${error instanceof Error ? error.message : 'unknown simplification error'}`);
                       }
                     }
+                  }
+                  if (ratio < 1.0 && simplifiedMeshCount === 0) {
+                    throw new Error(`No mesh geometry could be simplified for ${lodLevel.toUpperCase()}.`);
                   }
                   const blob = await exportThreeObject(clone, 'glb');
                   downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
@@ -208,15 +213,8 @@ export const ExportModal: React.FC = () => {
               }
             };
 
-            if (lodSelection === 'all') {
-              await exportSingleLod('lod0', 1.0);
-              await exportSingleLod('lod1', 0.5);
-              await exportSingleLod('lod2', 0.25);
-              await exportSingleLod('lod3', 0.125);
-            } else {
-              const ratio = lodSelection === 'lod1' ? 0.5 : lodSelection === 'lod2' ? 0.25 : lodSelection === 'lod3' ? 0.125 : 1.0;
-              await exportSingleLod(lodSelection, ratio);
-            }
+            const ratio = lodSelection === 'lod1' ? 0.5 : lodSelection === 'lod2' ? 0.25 : lodSelection === 'lod3' ? 0.125 : 1.0;
+            await exportSingleLod(lodSelection, ratio);
 
             setIsExportModalOpen(false);
             return;
@@ -242,8 +240,6 @@ export const ExportModal: React.FC = () => {
           return;
         } catch (clientErr: any) {
           console.error('Client export fallback failed:', clientErr);
-        } finally {
-          dispatchExport({ type: 'finish' });
         }
       }
 
