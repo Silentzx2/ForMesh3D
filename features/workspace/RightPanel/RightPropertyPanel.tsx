@@ -1169,8 +1169,8 @@ export const RightPropertyPanel: React.FC = () => {
                 {exportFormat === 'glb' && 'glTF 2.0 Binary with packed PBR textures.'}
                 {exportFormat === 'gltf' && 'glTF 2.0 JSON with embedded base64 buffers.'}
                 {exportFormat === 'fbx' && 'Autodesk FBX with skeletal data when a rigged artifact is available.'}
-                {exportFormat === 'obj' && 'Wavefront OBJ polygonal geometry.'}
-                {exportFormat === 'stl' && 'Triangular surface mesh; watertightness is not guaranteed.'}
+                {exportFormat === 'obj' && 'Wavefront static geometry; rigging and animation are not preserved.'}
+                {exportFormat === 'stl' && 'Static triangular surface; rigging is not preserved and watertightness is not guaranteed.'}
                 {exportFormat === 'ply' && 'Polygon File Format for point/face data.'}
               </div>
             </div>
