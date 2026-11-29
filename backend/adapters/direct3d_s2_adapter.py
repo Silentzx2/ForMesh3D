@@ -57,6 +57,11 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
             logger.info("Loading Direct3D-S2 from %s on %s", root, device)
             self._pipeline = Direct3DS2Pipeline.from_pretrained(str(root)).to(device)
+            logger.info(
+                "Direct3D-S2 pipeline loaded: type=%s has_device=%s",
+                type(self._pipeline).__name__,
+                hasattr(self._pipeline, "device"),
+            )
         return self._pipeline
 
     def _unload_model(self) -> None:
@@ -77,6 +82,12 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
         # try/except so a re-load failure returns a clean error instead of
         # crashing with AttributeError on self._pipeline.device.
         pipeline = self._pipeline or self.model
+        logger.debug(
+            "Direct3D-S2 _process_request: _pipeline=%s model=%s pipeline=%s",
+            type(self._pipeline).__name__ if self._pipeline is not None else None,
+            type(self.model).__name__ if self.model is not None else None,
+            type(pipeline).__name__ if pipeline is not None else None,
+        )
         if pipeline is None:
             try:
                 pipeline = self._load_model()
