@@ -197,6 +197,11 @@ export const ExportModal: React.FC = () => {
                       const sourceGeometry = mesh.geometry.clone();
                       try {
                         const simplified = await modifier.modify(sourceGeometry, countToRemove);
+                        const simplifiedVertexCount = simplified.attributes.position?.count || 0;
+                        if (simplifiedVertexCount < 3 || simplifiedVertexCount >= vertCount) {
+                          if (simplified !== sourceGeometry) simplified.dispose();
+                          throw new Error('The simplifier did not produce a smaller valid mesh.');
+                        }
                         mesh.geometry = simplified;
                         generatedGeometries.push(simplified);
                         simplifiedMeshCount += 1;
