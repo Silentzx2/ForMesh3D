@@ -485,6 +485,9 @@ export const ExportModal: React.FC = () => {
                 </button>
               ))}
             </div>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
+              GLB/GLTF preserve skinning when present, but animation clips are exported separately. OBJ/STL/PLY are static geometry formats; FBX requires a saved rigged artifact.
+            </p>
           </div>
 
           {/* Section 3: Engine Options (LOD & Optimization) */}
