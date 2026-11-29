@@ -301,7 +301,7 @@ export const RightPropertyPanel: React.FC = () => {
     // Fallback directly to client Three.js exporter when backend download URL is missing
     if (!sourceUrl) {
       if (exportFormat === 'fbx') {
-        const message = 'FBX requires a rigged skeleton. Rig this model first in the Rigging tab or export as GLB/OBJ.';
+        const message = 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or export as GLB/OBJ.';
         toast.error('FBX export requires rigging', { description: message });
         dispatchExport({ type: 'failure', message });
         scheduleExportReset();
