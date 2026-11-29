@@ -130,20 +130,21 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             params["dense_sampler_params"] = inputs["dense_sampler_params"]
 
         with use_thirdparty("Direct3D-S2", chdir=True):
-            generator = torch.Generator(device=pipeline.device).manual_seed(seed)
-            # CPU offload: move refiner components to GPU before inference,
-            # back to CPU after, to keep VRAM usage low on pre-Ampere cards.
+            # Determine GPU device dynamically from worker config (not hardcoded cuda:0)
+            gpu_device = f"cuda:{self.gpu_id}" if self.gpu_id is not None and torch.cuda.is_available() else "cpu"
+            # CPU offload: run the pipeline on CPU so the refiner's large
+            # 3D volume allocation (8GiB+) happens in system RAM instead of
+            # GPU VRAM. After inference the pipeline stays on CPU; only the
+            # GPU VRAM cache is cleared. Next call with cpu_offload=False will
+            # move it back to GPU automatically.
             if cpu_offload:
-                if hasattr(pipeline, "refiner"):
-                    pipeline.refiner = pipeline.refiner.to(pipeline.device)
-                if hasattr(pipeline, "refiner_1024"):
-                    pipeline.refiner_1024 = pipeline.refiner_1024.to(pipeline.device)
+                pipeline = pipeline.to("cpu")
+                generator = torch.Generator(device="cpu").manual_seed(seed)
+            else:
+                pipeline = pipeline.to(gpu_device)
+                generator = torch.Generator(device=gpu_device).manual_seed(seed)
             mesh = pipeline(image_path, generator=generator, **params)["mesh"]
             if cpu_offload:
-                if hasattr(pipeline, "refiner"):
-                    pipeline.refiner = pipeline.refiner.cpu()
-                if hasattr(pipeline, "refiner_1024"):
-                    pipeline.refiner_1024 = pipeline.refiner_1024.cpu()
                 torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
