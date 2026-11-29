@@ -3,14 +3,12 @@
 import React, { useState, useMemo, useEffect, useReducer, useRef } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
 import { downloadArtifact } from '../lib/artifactDownload';
 import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
-import { downloadBlob } from '../utils/clientExporters';
+import { downloadBlob, exportThreeObject } from '../utils/clientExporters';
 import {
   Bone,
   RotateCw,
@@ -272,42 +270,9 @@ export const DynamicRiggingInspector: React.FC = () => {
     toast.info(hasSkinnedRig ? 'Exporting the current rig pose...' : 'Retrieving the saved rigged model...');
     try {
       if (activeModelObject && hasSkinnedRig) {
-        // Clone the full skeleton hierarchy so the exported GLB captures the
-        // pose visible at click time without exporting viewport-only helpers.
-        const exportTarget = cloneSkeleton(activeModelObject);
-        const removeNodes: THREE.Object3D[] = [];
-        exportTarget.traverse((node) => {
-          if (
-            node.name === '__rigging_skeleton_helper' ||
-            node.userData?.__isWireframeOverlay ||
-            node.userData?.__isSeamLine
-          ) {
-            removeNodes.push(node);
-            return;
-          }
-          if (node instanceof THREE.Mesh) {
-            if (node.userData?.__hoverOriginalMaterial) {
-              node.material = node.userData.__hoverOriginalMaterial;
-            } else if (node.userData?.__originalMaterial) {
-              node.material = node.userData.__originalMaterial;
-            }
-            if (node.userData?.__origPos instanceof THREE.Vector3) {
-              node.position.copy(node.userData.__origPos);
-            }
-          }
-        });
-        removeNodes.forEach((node) => node.parent?.remove(node));
-        exportTarget.updateMatrixWorld(true);
-
-        const exporter = new GLTFExporter();
-        const result = await exporter.parseAsync(exportTarget, { binary: true });
-        if (!(result instanceof ArrayBuffer)) {
-          throw new Error('The GLB exporter did not return binary model data.');
-        }
-        downloadBlob(
-          new Blob([result], { type: 'model/gltf-binary' }),
-          `${currentAsset?.name || 'rigged_model'}.glb`,
-        );
+        // Export a skeleton-safe snapshot so the GLB captures the pose at click time.
+        const blob = await exportThreeObject(activeModelObject, 'glb');
+        downloadBlob(blob, `${currentAsset?.name || "rigged_model"}.glb`);
         toast.success('Current rig pose exported (.glb)');
         return;
       }
