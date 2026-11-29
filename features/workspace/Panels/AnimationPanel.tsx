@@ -353,13 +353,12 @@ export const AnimationPanel: React.FC = () => {
   };
 
   const handleExportCombinedGlb = async () => {
-    if (useAnimationStore.getState().clipState === 'exporting') return;
+    if (isBatchExporting || isClipTransitioning || useAnimationStore.getState().clipState === 'exporting') return;
     if (!hasRiggedMesh || !activeModelObject || selectedExportPresetIds.length < 2) {
       toast.error('Select a rigged mesh and at least two presets to export a combined GLB.');
       return;
     }
 
-    setIsBatchExporting(true);
     setIsPlaying(false);
     setClipState('exporting', null);
     const clips: THREE.AnimationClip[] = [];
@@ -392,7 +391,6 @@ export const AnimationPanel: React.FC = () => {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Combined GLB export failed');
     } finally {
-      setIsBatchExporting(false);
       if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused', null);
     }
   };
