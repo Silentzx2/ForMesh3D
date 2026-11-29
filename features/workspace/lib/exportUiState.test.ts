@@ -13,6 +13,7 @@ describe('export UI state machine', () => {
     const exporting = exportUiReducer(initialExportUiState, { type: 'start' });
     const failed = exportUiReducer(exporting, { type: 'failure', message: 'Network unavailable' });
     assert.deepEqual(failed, { status: 'failed', message: 'Network unavailable' });
+    assert.deepEqual(exportUiReducer(failed, { type: 'finish' }), failed);
     assert.deepEqual(exportUiReducer(failed, { type: 'reset' }), initialExportUiState);
     assert.deepEqual(exportUiReducer(failed, { type: 'start' }), { status: 'exporting' });
   });
