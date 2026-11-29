@@ -573,7 +573,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
       {/* Real Export ZIP */}
       <p className="text-[10px] leading-relaxed text-zinc-500">
-        Exports every part at its original position, including hidden parts. If no saved parts archive exists, the browser fallback writes geometry-only OBJ files.
+        Exports every part at its original position, including hidden parts. If no saved parts archive exists, the browser fallback writes geometry-only OBJ files without materials, textures, skin weights, or animation.
       </p>
       <button
         type="button"
