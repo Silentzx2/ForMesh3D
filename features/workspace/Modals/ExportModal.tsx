@@ -274,7 +274,7 @@ export const ExportModal: React.FC = () => {
       }
       dispatchExport({ type: 'failure', message: err instanceof Error ? err.message : 'Export failed.' });
     } finally {
-      dispatchExport({ type: 'reset' });
+      dispatchExport({ type: 'finish' });
     }
     } catch (error) {
       dispatchExport({ type: 'failure', message: error instanceof Error ? error.message : 'Export failed.' });
