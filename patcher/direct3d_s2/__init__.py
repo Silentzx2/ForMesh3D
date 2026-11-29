@@ -92,15 +92,19 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
         total_q = q.shape[0]
         total_k = k.shape[0]
 
-        # Block-diagonal mask: tokens attend only within their own sequence.
+        # Block-diagonal mask: each query sequence attends only to its own
+        # key/value sequence (paired by index), not every pair.
         mask = torch.zeros(total_q, total_k, dtype=torch.bool, device=q.device)
         q_starts = cu_seqlens_q[:-1].tolist()
         q_ends = cu_seqlens_q[1:].tolist()
         k_starts = cu_seqlens_k[:-1].tolist()
         k_ends = cu_seqlens_k[1:].tolist()
-        for qs, qe in zip(q_starts, q_ends):
-            for ks, ke in zip(k_starts, k_ends):
-                mask[qs:qe, ks:ke] = True
+        for i, (qs, qe) in enumerate(zip(q_starts, q_ends)):
+            ks = k_starts[i]
+            ke = k_ends[i]
+            if qe <= qs or ke <= ks:
+                continue
+            mask[qs:qe, ks:ke] = True
 
         # SDPA expects [batch, num_heads, seq_len, head_dim]; SDPA handles GQA.
         q4d = q.unsqueeze(0).transpose(1, 2)  # [1, H_q, total_q, D]
@@ -109,10 +113,12 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
         attn_mask = mask.unsqueeze(0).unsqueeze(0)  # [1, 1, total_q, total_k]
 
         out = F.scaled_dot_product_attention(
-            q4d, k4d, v4d,
+            q4d,
+            k4d,
+            v4d,
             attn_mask=attn_mask,
             dropout_p=dropout_p,
-            is_causal=causal,
+            is_causal=False,  # explicit mask already handles causality
         )
         # out: [1, H_q, total_q, D] -> [total_q, H_q, D]
         out = out.transpose(1, 2).squeeze(0)
