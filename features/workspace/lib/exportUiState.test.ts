@@ -21,6 +21,8 @@ describe('export UI state machine', () => {
   it('does not let reset or terminal events hide an in-flight export', () => {
     const exporting = exportUiReducer(initialExportUiState, { type: 'start' });
     assert.equal(exportUiReducer(exporting, { type: 'reset' }), exporting);
+    assert.equal(exportUiReducer(exporting, { type: 'start' }), exporting);
+    assert.deepEqual(exportUiReducer(exporting, { type: 'finish' }), initialExportUiState);
     assert.equal(exportUiReducer(exporting, { type: 'success' }).status, 'success');
     assert.equal(exportUiReducer(exporting, { type: 'failure', message: 'failed' }).status, 'failed');
   });
