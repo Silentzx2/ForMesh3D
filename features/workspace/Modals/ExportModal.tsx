@@ -225,7 +225,7 @@ export const ExportModal: React.FC = () => {
             dispatchExport({ type: 'failure', message: lodErr?.message || 'Failed to generate LOD level on demand' });
             return;
           } finally {
-            dispatchExport({ type: 'reset' });
+            dispatchExport({ type: 'finish' });
           }
         }
       }
@@ -243,7 +243,7 @@ export const ExportModal: React.FC = () => {
         } catch (clientErr: any) {
           console.error('Client export fallback failed:', clientErr);
         } finally {
-          dispatchExport({ type: 'reset' });
+          dispatchExport({ type: 'finish' });
         }
       }
 
@@ -283,7 +283,7 @@ export const ExportModal: React.FC = () => {
     } catch (error) {
       dispatchExport({ type: 'failure', message: error instanceof Error ? error.message : 'Export failed.' });
     } finally {
-      dispatchExport({ type: 'reset' });
+      dispatchExport({ type: 'finish' });
       exportLockRef.current = false;
     }
   };
