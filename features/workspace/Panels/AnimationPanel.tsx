@@ -153,7 +153,7 @@ export const AnimationPanel: React.FC = () => {
   const [presetStatus, setPresetStatus] = useState<LoadStatus>('loading');
   const [presets, setPresets] = useState<MotionPresetItem[]>([]);
   const [selectedExportPresetIds, setSelectedExportPresetIds] = useState<string[]>([]);
-  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const isBatchExporting = clipState === 'exporting';
   const [presetError, setPresetError] = useState<string | null>(null);
 
   // My Presets state (server uploads/generated copies + IndexedDB cache)
@@ -281,7 +281,6 @@ export const AnimationPanel: React.FC = () => {
       return;
     }
 
-    setIsBatchExporting(true);
     setIsPlaying(false);
     setClipState('exporting', null);
     let savedCount = 0;
@@ -349,7 +348,6 @@ export const AnimationPanel: React.FC = () => {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save selected animation presets');
     } finally {
-      setIsBatchExporting(false);
       if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused', null);
     }
   };
