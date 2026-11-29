@@ -90,6 +90,7 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs.get("seed", 0))
         sdf_resolution = int(inputs["sdf_resolution"])  # injected by scheduler from models.yaml
+        cpu_offload = bool(inputs.get("cpu_offload", False))
         # Ensure pipeline is available before inference. Prefer self._pipeline,
         # fall back to self.model, then (re)load via _load_model(). Wrap in
         # try/except so a re-load failure returns a clean error instead of
@@ -130,7 +131,20 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         with use_thirdparty("Direct3D-S2", chdir=True):
             generator = torch.Generator(device=pipeline.device).manual_seed(seed)
+            # CPU offload: move refiner components to GPU before inference,
+            # back to CPU after, to keep VRAM usage low on pre-Ampere cards.
+            if cpu_offload:
+                if hasattr(pipeline, "refiner"):
+                    pipeline.refiner = pipeline.refiner.to(pipeline.device)
+                if hasattr(pipeline, "refiner_1024"):
+                    pipeline.refiner_1024 = pipeline.refiner_1024.to(pipeline.device)
             mesh = pipeline(image_path, generator=generator, **params)["mesh"]
+            if cpu_offload:
+                if hasattr(pipeline, "refiner"):
+                    pipeline.refiner = pipeline.refiner.cpu()
+                if hasattr(pipeline, "refiner_1024"):
+                    pipeline.refiner_1024 = pipeline.refiner_1024.cpu()
+                torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
         mesh.export(str(out))

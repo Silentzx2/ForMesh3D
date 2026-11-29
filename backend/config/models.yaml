@@ -277,6 +277,7 @@ image_to_raw_mesh:
         sparse_512_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
         sparse_1024_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
         sparse_1024_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
+        cpu_offload: { widget: toggle }
     model_type: mesh
     default_parameters:
       sdf_resolution: 1024
@@ -292,6 +293,7 @@ image_to_raw_mesh:
       resolution_768_sampler_params:
         num_inference_steps: 8
         guidance_scale: 7.0
+      cpu_offload: false
     vram_requirements_per_resolution:
       "512": 10240
       "768": 16384
