@@ -220,6 +220,27 @@ export const DynamicRiggingInspector: React.FC = () => {
     invalidateViewportRender();
   };
 
+  const resetSelectedBone = () => {
+    if (!hasSkinnedRig || !activeModelObject) return;
+    const oppositeId = selectedBoneId.endsWith('_l')
+      ? selectedBoneId.replace('_l', '_r')
+      : selectedBoneId.endsWith('_r')
+      ? selectedBoneId.replace('_r', '_l')
+      : null;
+    setBones((prev) => prev.map((bone) =>
+      bone.id === selectedBoneId || (symmetrySnap && oppositeId && bone.id === oppositeId)
+        ? { ...bone, rot: [0, 0, 0] }
+        : bone,
+    ));
+    const selectedTarget = findBoneInHierarchy(activeModelObject, selectedBoneId);
+    if (selectedTarget) applyBoneRotationDeg(selectedTarget, 0, 0, 0);
+    if (symmetrySnap && oppositeId) {
+      const oppositeTarget = findBoneInHierarchy(activeModelObject, oppositeId);
+      if (oppositeTarget) applyBoneRotationDeg(oppositeTarget, 0, 0, 0);
+    }
+    invalidateViewportRender();
+  };
+
   const applyPosePreset = (pose: 't_pose' | 'a_pose' | 'combat' | 'sitting') => {
     if (!hasSkinnedRig || availableBones.length === 0) {
       toast.error('No supported rig bones are available. Load a rigged mesh first.');
@@ -329,7 +350,6 @@ export const DynamicRiggingInspector: React.FC = () => {
 
       <RealModelPreviewCanvas
         mode="rigging"
-        selectedId={selectedBoneId}
         onHoverId={(id) => setHoveredPartId(id)}
         xrayBones={xrayMode}
         orbitYaw={orbitYaw}
@@ -343,7 +363,7 @@ export const DynamicRiggingInspector: React.FC = () => {
       )}
       {!isRealRig && (
         <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
-          No skeleton is loaded. Bone editing and pose presets are disabled; load a rigged mesh to use the armature inspector.
+          No skeleton is loaded in the viewport. Bone editing and pose presets are disabled; a saved rigged GLB can still be exported when available.
         </div>
       )}
       {isRealRig && availableBones.length === 0 && (
@@ -371,9 +391,7 @@ export const DynamicRiggingInspector: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              handleRotationChange(0, 0);
-              handleRotationChange(1, 0);
-              handleRotationChange(2, 0);
+              resetSelectedBone();
               toast.info(`Reset rotation for ${selectedBone.name}`);
             }}
             disabled={availableBones.length === 0 || isExporting}
