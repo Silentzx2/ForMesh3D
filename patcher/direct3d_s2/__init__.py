@@ -18,6 +18,8 @@ import sys
 import types
 from typing import Any
 
+import torch  # noqa: WPS433  (real torch package in production)
+
 logger = logging.getLogger(__name__)
 
 
