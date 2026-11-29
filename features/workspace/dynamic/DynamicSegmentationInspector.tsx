@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useReducer, useRef } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
 import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
+import { downloadBlob } from '../utils/clientExporters';
 import {
   Scissors,
   Eye,
@@ -23,7 +24,7 @@ interface SegmentPart {
   name: string;
   color: string;
   faces: number;
-  volumePercent: number;
+  trianglePercent: number;
   visible: boolean;
 }
 
@@ -113,8 +114,10 @@ export const DynamicSegmentationInspector: React.FC = () => {
   const [colorizeViewport, setColorizeViewport] = useState(true);
   const [selectedPartId, setSelectedPartId] = useState<string | null>('p1');
   const [viewAngle, setViewAngle] = useState<'front' | 'ortho' | 'side'>('ortho');
-  const [isExportingZip, setIsExportingZip] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
+  const exportLockRef = useRef(false);
+  const isExportingZip = exportState.status === 'exporting';
+  const exportError = exportState.status === 'failed' ? exportState.message : null;
 
   // Extract REAL submesh parts from loaded model
   const { realParts, isRealModelData } = useMemo(() => {
@@ -143,7 +146,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
         name: m.name ? m.name.replace(/_/g, ' ') : `Part ${idx + 1}`,
         color: PART_PALETTE[idx % PART_PALETTE.length],
         faces: Math.round(count),
-        volumePercent: volPercent,
+        trianglePercent: volPercent,
         visible: m.visible,
       };
     });
@@ -243,7 +246,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
     if (activeModelObject) {
       let meshIdx = 0;
       activeModelObject.traverse((node) => {
-        if (node instanceof THREE.Mesh) {
+        if (node instanceof THREE.Mesh && !node.userData?.__isWireframeOverlay) {
           if (meshIdx === partIndex || node.name === part.name) {
             node.visible = nextVis;
           }
@@ -262,7 +265,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
     setParts((prev) => prev.map((p) => ({ ...p, visible: nextVis })));
     if (activeModelObject) {
       activeModelObject.traverse((node) => {
-        if (node instanceof THREE.Mesh) {
+        if (node instanceof THREE.Mesh && !node.userData?.__isWireframeOverlay) {
           node.visible = nextVis;
         }
       });
@@ -273,8 +276,9 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
   // Real Export: Downloads backend ZIP or generates real multi-part client ZIP
   const handleExportZip = async () => {
-    setIsExportingZip(true);
-    setExportError(null);
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
+    dispatchExport({ type: 'start' });
     toast.info('Packaging segmented parts into ZIP archive...');
     try {
 
@@ -295,40 +299,72 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
         const meshNodes: THREE.Mesh[] = [];
         activeModelObject.traverse((node) => {
-          if (node instanceof THREE.Mesh && node.geometry) meshNodes.push(node);
+          if (node instanceof THREE.Mesh && node.geometry && !node.userData?.__isWireframeOverlay) meshNodes.push(node);
         });
         if (meshNodes.length < 2) {
           throw new Error('Saved individual part files are unavailable. Re-run segmentation with Save Individual Part Files enabled.');
         }
 
+        const usedNames = new Set<string>();
         meshNodes.forEach((node, meshIdx) => {
           const part = parts[meshIdx];
-          const partName = (part?.name || node.name || `part_${meshIdx + 1}`).replace(/\s+/g, '_');
-          const objText = objExporter.parse(node);
-          files.push({
-            name: `${partName}.obj`,
-            data: new TextEncoder().encode(objText),
-          });
+          const rawPartName = part?.name || node.name || `part_${meshIdx + 1}`;
+          const normalized = rawPartName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+          const safeBase = normalized
+            .replace(/[\\/<>:"|?*\u0000-\u001f\u007f]/g, '_')
+            .replace(/\.\.+/g, '_')
+            .replace(/[^A-Za-z0-9._-]/g, '_')
+            .replace(/^[._-]+|[._-]+$/g, '')
+            .slice(0, 80) || `part_${meshIdx + 1}`;
+          let partName = safeBase;
+          let suffix = 2;
+          while (usedNames.has(partName.toLowerCase())) partName = `${safeBase}_${suffix++}`;
+          usedNames.add(partName.toLowerCase());
+
+          // Export all parts in their original positions, regardless of the
+          // current explode slider or visibility toggles in the preview.
+          const originalVisible = node.visible;
+          const originalPosition = node.position.clone();
+          try {
+            node.visible = true;
+            if (node.userData.__origPos instanceof THREE.Vector3) {
+              node.position.copy(node.userData.__origPos);
+            }
+            activeModelObject.updateMatrixWorld(true);
+            const objText = objExporter.parse(node);
+            files.push({
+              name: `${partName}.obj`,
+              data: new TextEncoder().encode(objText),
+            });
+          } finally {
+            node.visible = originalVisible;
+            node.position.copy(originalPosition);
+            activeModelObject.updateMatrixWorld(true);
+          }
         });
 
         const zipBlob = buildSimpleZip(files);
-        const url = URL.createObjectURL(zipBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${currentAsset?.name || 'segmented_parts'}.zip`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 500);
+        const rawArchiveName = (currentAsset?.name || 'segmented_parts').replace(/\.[^.]+$/, '');
+        const safeArchiveName = rawArchiveName
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[\\/<>:"|?*\u0000-\u001f\u007f]/g, '_')
+          .replace(/\.\.+/g, '_')
+          .replace(/[^A-Za-z0-9._-]/g, '_')
+          .replace(/^[._-]+|[._-]+$/g, '')
+          .slice(0, 80) || 'segmented_parts';
+        downloadBlob(zipBlob, `${safeArchiveName}.zip`);
         toast.success(`Exported ${files.length} parts as ZIP archive (.zip)`);
       } else {
         throw new Error('No active 3D model available to export');
       }
-    } catch (err: any) {
-      setExportError(err.message || 'Export failed');
-      toast.error(`Export failed: ${err.message || 'Unknown error'}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Segmentation ZIP export failed.';
+      dispatchExport({ type: 'failure', message });
+      toast.error('Export failed', { description: message });
     } finally {
-      setIsExportingZip(false);
+      dispatchExport({ type: 'finish' });
+      exportLockRef.current = false;
     }
   };
 
@@ -380,7 +416,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Scissors className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
-            <span className="text-xs font-semibold text-white">Parts Assembly</span>
+            <span className="text-xs font-semibold text-white">Triangle Distribution</span>
           </div>
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] font-mono font-semibold border border-[hsl(var(--primary))]/30">
             {parts.length} Parts
@@ -391,7 +427,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
             <div
               key={p.id}
               style={{
-                width: `${p.volumePercent}%`,
+                width: `${p.trianglePercent}%`,
                 backgroundColor: p.visible ? p.color : 'rgba(255,255,255,0.1)',
               }}
               className={`h-full transition-all duration-150 ${selectedPartId === p.id ? 'ring-1 ring-white' : ''}`}
@@ -485,7 +521,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                       {part.name}
                     </span>
                     <span className="text-[9px] font-mono text-zinc-400 block">
-                      {part.faces.toLocaleString()} tris · {part.volumePercent}%
+                      {part.faces.toLocaleString()} tris · {part.trianglePercent}%
                     </span>
                   </div>
                 </div>
@@ -536,14 +572,14 @@ export const DynamicSegmentationInspector: React.FC = () => {
       <button
         type="button"
         onClick={handleExportZip}
-        disabled={isExportingZip}
+        disabled={isExportingZip || (!currentAsset?.id && !activeModelObject)}
         className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
       >
         <FolderArchive className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
         <span>{isExportingZip ? 'Packaging ZIP Archive...' : 'Export Separate Parts (.ZIP)'}</span>
       </button>
       {exportError && (
-        <div className="text-[10px] text-rose-400">{exportError}</div>
+        <div role="alert" aria-live="polite" className="text-[10px] text-rose-400">{exportError}</div>
       )}
     </div>
   );
