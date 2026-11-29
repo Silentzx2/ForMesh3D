@@ -270,6 +270,7 @@ export const AnimationPanel: React.FC = () => {
   };
 
   const handleSaveSelectedPresets = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     if (!hasRiggedMesh || !activeModelObject || !targetWorkspaceId || !sourceAssetId ||
         (currentAsset as any)?.asset_type === 'animated_mesh' || selectedExportPresetIds.length === 0) {
       toast.error('Select the original rigged workspace mesh and at least one preset.');
@@ -282,10 +283,15 @@ export const AnimationPanel: React.FC = () => {
     let savedCount = 0;
     const savedAssets: any[] = [];
     const failures: string[] = [];
+    const failedPresetIds: string[] = [];
     try {
       for (const presetId of selectedExportPresetIds) {
         const preset = presets.find((item) => item.id === presetId);
-        if (!preset) continue;
+        if (!preset) {
+          failures.push(presetId + ': preset is no longer available');
+          failedPresetIds.push(presetId);
+          continue;
+        }
         try {
           const clip = await getMotionClipFromUrl(preset.clip_url);
           const { threeClip } = motionClipV1ToThreeClip(
@@ -330,19 +336,23 @@ export const AnimationPanel: React.FC = () => {
           savedCount += 1;
         } catch (error) {
           failures.push(preset.name + ': ' + (error instanceof Error ? error.message : 'save failed'));
+          failedPresetIds.push(presetId);
         }
       }
       savedAssets.forEach((asset) => addAsset(asset));
       if (savedCount > 0) toast.success('Saved ' + savedCount + ' animated mesh asset' + (savedCount === 1 ? '' : 's') + ' to workspace');
       if (failures.length > 0) toast.warning(failures.length + ' preset export(s) failed: ' + failures.slice(0, 2).join('; '));
-      setSelectedExportPresetIds([]);
+      setSelectedExportPresetIds(failedPresetIds);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save selected animation presets');
     } finally {
       setIsBatchExporting(false);
-      setClipState('paused', null);
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused', null);
     }
   };
 
   const handleExportCombinedGlb = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     if (!hasRiggedMesh || !activeModelObject || selectedExportPresetIds.length < 2) {
       toast.error('Select a rigged mesh and at least two presets to export a combined GLB.');
       return;
@@ -382,7 +392,7 @@ export const AnimationPanel: React.FC = () => {
       toast.error(error instanceof Error ? error.message : 'Combined GLB export failed');
     } finally {
       setIsBatchExporting(false);
-      setClipState('paused', null);
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused', null);
     }
   };
 
