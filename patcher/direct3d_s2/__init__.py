@@ -106,10 +106,15 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
                 continue
             mask[qs:qe, ks:ke] = True
 
-        # SDPA expects [batch, num_heads, seq_len, head_dim]; SDPA handles GQA.
+        # SDPA expects [batch, num_heads, seq_len, head_dim]; SDPA handles GQA
+        # by repeating k/v heads, but expand explicitly to be safe across
+        # PyTorch versions.
         q4d = q.unsqueeze(0).transpose(1, 2)  # [1, H_q, total_q, D]
         k4d = k.unsqueeze(0).transpose(1, 2)  # [1, H_k, total_k, D]
         v4d = v.unsqueeze(0).transpose(1, 2)  # [1, H_v, total_k, D]
+        if k4d.shape[1] != q4d.shape[1]:
+            k4d = k4d.repeat(1, q4d.shape[1] // k4d.shape[1], 1, 1)
+            v4d = v4d.repeat(1, q4d.shape[1] // v4d.shape[1], 1, 1)
         attn_mask = mask.unsqueeze(0).unsqueeze(0)  # [1, 1, total_q, total_k]
 
         out = F.scaled_dot_product_attention(
