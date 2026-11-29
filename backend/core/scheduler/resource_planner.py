@@ -122,21 +122,24 @@ class ResourcePlanner:
 
     @staticmethod
     def _get_vram_requirement(model_config: Dict[str, Any], inputs: Optional[Dict[str, Any]] = None) -> int:
-        """Get VRAM requirement for a model, considering per-resolution settings from inputs."""
-        # Check if model has per-resolution VRAM requirements and inputs specify a resolution
+        """Get VRAM requirement for a model, considering per-resolution settings from inputs.
+
+        Resolution is read from job inputs first (e.g. ``sdf_resolution`` for Direct3D-S2,
+        ``octree_resolution`` for Hunyuan3D 2.1), then from the model's ``default_parameters``
+        in models.yaml so the check works even when the UI hasn't sent an explicit value.
+        Falls back to the model's flat ``vram_requirement`` when neither is available.
+        """
+        # Collect candidate resolution values from inputs and yaml defaults
+        resolution = None
         if inputs:
-            # Direct3D-S2 uses sdf_resolution
-            sdf_res = inputs.get("sdf_resolution")
-            if sdf_res is not None:
-                per_res = model_config.get("vram_requirements_per_resolution") or {}
-                if str(sdf_res) in per_res:
-                    return int(per_res[str(sdf_res)])
-            # Hunyuan3D uses octree_resolution
-            octree_res = inputs.get("octree_resolution")
-            if octree_res is not None:
-                per_res = model_config.get("vram_requirements_per_resolution") or {}
-                if str(octree_res) in per_res:
-                    return int(per_res[str(octree_res)])
+            resolution = inputs.get("sdf_resolution") or inputs.get("octree_resolution")
+        if resolution is None:
+            defaults = model_config.get("default_parameters") or {}
+            resolution = defaults.get("sdf_resolution") or defaults.get("octree_resolution")
+        if resolution is not None:
+            per_res = model_config.get("vram_requirements_per_resolution") or {}
+            if str(resolution) in per_res:
+                return int(per_res[str(resolution)])
         # Fall back to model's default vram_requirement
         return max(1, int(model_config.get("vram_requirement", 1024)))
 
