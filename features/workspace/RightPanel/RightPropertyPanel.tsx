@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useReducer } from 'react';
 import dynamic from 'next/dynamic';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
