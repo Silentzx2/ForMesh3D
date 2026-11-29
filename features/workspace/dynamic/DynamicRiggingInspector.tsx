@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useReducer, useRef } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
@@ -275,7 +276,7 @@ export const DynamicRiggingInspector: React.FC = () => {
         removeNodes.forEach((node) => node.parent?.remove(node));
         exportTarget.updateMatrixWorld(true);
 
-        const exporter = new (await import('three/examples/jsm/exporters/GLTFExporter.js')).GLTFExporter();
+        const exporter = new GLTFExporter();
         const result = await exporter.parseAsync(exportTarget, { binary: true });
         if (!(result instanceof ArrayBuffer)) {
           throw new Error('The GLB exporter did not return binary model data.');
