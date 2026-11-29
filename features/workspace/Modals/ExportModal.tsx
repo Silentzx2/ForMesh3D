@@ -294,7 +294,7 @@ export const ExportModal: React.FC = () => {
               <HugeiconsIcon icon={FileBoxIcon} size={16} className="h-5 w-5 stroke-[2.2]" />
             </div>
             <div>
-              <DialogTitle className="text-sm font-bold text-white">Production Export Engine</DialogTitle>
+              <DialogTitle className="text-sm font-bold text-white">Export 3D Asset</DialogTitle>
               <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[200px] sm:max-w-[280px]">
                 {assetName}
               </DialogDescription>
@@ -418,7 +418,7 @@ export const ExportModal: React.FC = () => {
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'game_ready', label: 'Game-Ready', tip: 'Optimized budget' },
-                { id: 'source', label: 'Source Master', tip: 'Uncompressed raw' },
+                { id: 'source', label: 'Source Master', tip: 'Original source asset' },
                 { id: 'lod_package', label: 'LOD Package', tip: 'LOD0–LOD3 cascade' },
               ].map(v => (
                 <button
@@ -567,7 +567,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP' : variant === 'source' ? 'Source' : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
+                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.split('.').pop()?.toUpperCase() || currentAsset?.format || ''}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
               </>
             )}
           </button>
