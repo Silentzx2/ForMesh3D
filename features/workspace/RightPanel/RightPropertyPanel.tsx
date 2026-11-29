@@ -138,6 +138,7 @@ export const RightPropertyPanel: React.FC = () => {
   const [exportFormat, setExportFormat] = useState<'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply'>('glb');
   const [exportState, setExportState] = useState<'idle' | 'exporting' | 'success'>('idle');
   const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exportLockRef = useRef(false);
   const isExporting = exportState === 'exporting';
   const exportSuccess = exportState === 'success';
 
@@ -148,6 +149,10 @@ export const RightPropertyPanel: React.FC = () => {
       exportTimerRef.current = null;
     }, 3000);
   };
+
+  useEffect(() => () => {
+    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+  }, []);
 
   // Live 3D object transform synchronized to Three.js model group
   const [transform, setTransform] = useState({
@@ -258,12 +263,13 @@ export const RightPropertyPanel: React.FC = () => {
     }
   };
 
-  const buildGenerationDownloadUrl = (asset: { id: string; source?: { fileId?: string } | null }, format: string): string | undefined => {
+  const buildGenerationDownloadUrl = (asset: { id: string; format?: string; source?: { fileId?: string; filename?: string } | null }, format: string): string | undefined => {
     const fileId = asset.source?.fileId;
     if (fileId?.startsWith('job-')) {
       return `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${format}`;
     }
-    if (fileId) {
+    const sourceFormat = asset.source?.filename?.split('.').pop()?.toLowerCase() || asset.format?.toLowerCase();
+    if (fileId && sourceFormat === format.toLowerCase()) {
       return `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
     }
     if (asset.id) {
@@ -273,11 +279,15 @@ export const RightPropertyPanel: React.FC = () => {
   };
 
   const handleExportDownload = async () => {
-    if (!currentAsset) return;
+    if (!currentAsset || exportLockRef.current) return;
+    exportLockRef.current = true;
+    try {
+    const sourceFormat = currentAsset.source?.filename?.split('.').pop()?.toLowerCase() || currentAsset.format.toLowerCase();
+    const sourceFileUrl = sourceFormat === exportFormat ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined;
     const sourceUrl =
       currentAsset.artifacts?.gameReadyFormats?.[exportFormat] ||
       (exportFormat === 'glb' ? currentAsset.artifacts?.gameReady : undefined) ||
-      (exportFormat === 'glb' ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined) ||
+      sourceFileUrl ||
       (exportFormat === 'fbx' ? currentAsset.artifacts?.riggedFbx : undefined) ||
       (currentAsset.category === 'generation' ? buildGenerationDownloadUrl(currentAsset, exportFormat) : undefined);
 
@@ -339,6 +349,9 @@ export const RightPropertyPanel: React.FC = () => {
       const msg = error instanceof Error ? error.message : 'Export failed';
       toast.error('Export failed', { description: msg });
       setExportState('idle');
+    }
+    } finally {
+      exportLockRef.current = false;
     }
   };
 
