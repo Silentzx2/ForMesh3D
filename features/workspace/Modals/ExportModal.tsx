@@ -92,12 +92,8 @@ export const ExportModal: React.FC = () => {
     const zipUrl = artifacts?.zipUrl;
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
-    const sourceFormat = (
-      currentAsset?.source?.filename?.split('.').pop()?.toLowerCase() ||
-      currentAsset?.format?.toLowerCase() ||
-      currentAsset?.name?.split('.').pop()?.toLowerCase() ||
-      'glb'
-    ) as 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply';
+    const sourceFormatCandidate = currentAsset?.source?.filename?.split('.').pop()?.toLowerCase() || currentAsset?.format?.toLowerCase() || currentAsset?.name?.split('.').pop()?.toLowerCase() || '';
+    const sourceFormat = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormatCandidate) ? sourceFormatCandidate : null;
 
     let selectedUrl: string | null = null;
     let downloadExtension: string = variant === 'lod_package' ? 'glb' : exportFormat;
@@ -123,8 +119,8 @@ export const ExportModal: React.FC = () => {
         downloadExtension = 'glb';
       }
     } else if (variant === 'source') {
-      selectedUrl = sourceArtifact || null;
-      downloadExtension = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormat) ? sourceFormat : 'glb';
+      selectedUrl = sourceFormat ? sourceArtifact || null : null;
+      downloadExtension = sourceFormat || 'glb';
     } else {
       // variant === 'game_ready'
       if (exportFormat === 'glb') {
@@ -157,7 +153,7 @@ export const ExportModal: React.FC = () => {
         return;
       }
       if (variant === 'source') {
-        setExportState({ status: 'failed', message: 'The original source master is not available. A viewport export is not a substitute for the source file.' });
+        setExportState({ status: 'failed', message: sourceFormat ? 'The original source master is not available. A viewport export is not a substitute for the source file.' : 'The original source format is not supported for direct export.' });
         return;
       }
       if (exportFormat === 'fbx' && variant === 'game_ready') {
@@ -166,7 +162,7 @@ export const ExportModal: React.FC = () => {
       }
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
-      if (variant === 'lod_package') {
+      if (variant === 'lod_package' && lodSelection !== 'all') {
         const activeObj = useViewerStore.getState().activeModelObject;
         if (activeObj) {
           setExportState({ status: 'exporting' });
@@ -258,9 +254,11 @@ export const ExportModal: React.FC = () => {
       );
       setIsExportModalOpen(false);
     } catch (err) {
-      // Fallback to client-side Three.js exporter if remote artifact fetch fails
+      // Only game-ready formats can be reconstructed from the viewport. Source, LOD and ZIP outputs are not interchangeable.
       const activeObj = useViewerStore.getState().activeModelObject;
-      const clientFmt = (['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension) ? downloadExtension : null) as ClientSupportedExportFormat | null;
+      const clientFmt = variant === 'game_ready' && ['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension)
+        ? downloadExtension as ClientSupportedExportFormat
+        : null;
       if (activeObj && clientFmt) {
         try {
           const blob = await exportThreeObject(activeObj, clientFmt);
@@ -281,7 +279,7 @@ export const ExportModal: React.FC = () => {
   };
 
   return (
-    <Dialog open={isExportModalOpen} onOpenChange={setIsExportModalOpen}>
+    <Dialog open={isExportModalOpen} onOpenChange={(open) => { if (!isExporting) setIsExportModalOpen(open); }}>
       <DialogContent className="w-full max-w-lg max-w-[calc(100vw-1.5rem)] max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
@@ -340,6 +338,7 @@ export const ExportModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsCreatingProfile(true)}
+                    disabled={isExporting}
                     className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <HugeiconsIcon icon={Plus} size={14} className="w-3 h-3 text-primary" />
@@ -350,6 +349,7 @@ export const ExportModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleDeleteProfile(selectedProfileId)}
+                    disabled={isExporting}
                     className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     title="Delete profile"
                   >
@@ -366,6 +366,7 @@ export const ExportModal: React.FC = () => {
                   placeholder="Profile Name (e.g. Unity Mobile)"
                   value={newProfileName}
                   onChange={e => setNewProfileName(e.target.value)}
+                  disabled={isExporting}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveCurrentAsProfile(); } if (e.key === 'Escape') setIsCreatingProfile(false); }}
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.15] text-xs text-white outline-none focus:border-primary"
                   autoFocus
@@ -373,6 +374,7 @@ export const ExportModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSaveCurrentAsProfile}
+                  disabled={isExporting || !newProfileName.trim()}
                   className="px-2.5 py-1.5 rounded-lg bg-primary text-black font-bold text-xs hover:brightness-105 cursor-pointer"
                 >
                   Save
@@ -389,7 +391,8 @@ export const ExportModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <select
                   value={selectedProfileId}
-                  onChange={e => handleApplyProfile(e.target.value)}
+                  onChange={e => { handleApplyProfile(e.target.value); setExportState({ status: 'idle' }); }}
+                  disabled={isExporting}
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
                 >
                   {profiles.map(p => (
@@ -513,7 +516,8 @@ export const ExportModal: React.FC = () => {
               <input
                 type="checkbox"
                 checked={packageZip}
-                onChange={e => setPackageZip(e.target.checked)}
+                onChange={e => { setPackageZip(e.target.checked); setExportState({ status: 'idle' }); }}
+                disabled={isExporting}
                 className="rounded accent-primary"
               />
             </label>
