@@ -22,7 +22,7 @@
 **Decision:**
 1. Vendor `backend/thirdparty/Direct3D-S2` as plain source (no nested `.git`); use upstream `Direct3DS2Pipeline` directly via `use_thirdparty(..., chdir=True)` in `backend/adapters/direct3d_s2_adapter.py`.
 2. Register in `models.yaml` + `ModelFactory.ADAPTER_REGISTRY`; all sampler/guidance profiles live in `default_parameters` (scheduler injects into adapter; no hardcoded values in adapter code). 768 maps to the 1024 pipeline with a lighter sampler profile.
-3. Pre-Ampere (`sm < 80`) guard in `patcher/direct3d_s2/` fails fast — sparse attention hard-imports flash_attn with no upstream sdpa fallback; `sm >= 80` stays 100% native. `udf_ext` CUDA extension built in `install.sh`.
+3. Pre-Ampere (`sm < 80`) guard in `patcher/direct3d_s2/` installs an SDPA-backed `flash_attn` shim so the sparse-attention hard-import does not crash; the pipeline routes through sdpa/xformers per `ATTN_BACKEND`/`SPARSE_ATTN_BACKEND`. `sm >= 80` stays 100% native. `udf_ext` CUDA extension built in `install.sh`.
 
 ---
 
