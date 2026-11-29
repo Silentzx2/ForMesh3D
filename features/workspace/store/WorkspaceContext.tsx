@@ -1684,9 +1684,9 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       if (stopped) return;
       try {
         await Promise.all(
-          activeJobEntries.map(async ([jobId, task]) => {
+          activeJobEntries.map(async ([taskKey, task]) => {
             try {
-              const backendJobId = task.backendJobId || jobId;
+              const backendJobId = task.backendJobId || taskKey;
               const res = await fetch(`/api/v1/system/jobs/${encodeURIComponent(backendJobId)}`);
               if (!res.ok) return;
               const payload = await res.json();
@@ -1720,14 +1720,15 @@ function dataURLtoFile(dataURL: string, filename: string): File {
               if (resolvedWorkspaceId && resolvedWorkspaceId !== workspaceIdRef.current && activeTaskRef.current?.id === task.id) {
                 setWorkspaceId(resolvedWorkspaceId);
               }
-              jobsByIdRef.current[jobId] = nextTask;
+              // jobsById is keyed by the local task ID; backendJobId is only for API requests.
+              jobsByIdRef.current[taskKey] = nextTask;
 
               setJobsById(prev => {
-                const existing = prev[jobId];
+                const existing = prev[taskKey];
                 if (!existing) return prev;
                 return {
                   ...prev,
-                  [jobId]: nextTask,
+                  [taskKey]: nextTask,
                 };
               });
 
