@@ -120,29 +120,44 @@ class ResourcePlanner:
             )
         return result
 
-    def model_is_impossible(self, model_config: Dict[str, Any]) -> bool:
+    @staticmethod
+    def _get_vram_requirement(model_config: Dict[str, Any], inputs: Optional[Dict[str, Any]] = None) -> int:
+        """Get VRAM requirement for a model, considering per-resolution settings from inputs."""
+        # Check if model has per-resolution VRAM requirements and inputs specify a resolution
+        if inputs:
+            # Direct3D-S2 uses sdf_resolution
+            sdf_res = inputs.get("sdf_resolution")
+            if sdf_res is not None:
+                per_res = model_config.get("vram_requirements_per_resolution") or {}
+                if str(sdf_res) in per_res:
+                    return int(per_res[str(sdf_res)])
+            # Hunyuan3D uses octree_resolution
+            octree_res = inputs.get("octree_resolution")
+            if octree_res is not None:
+                per_res = model_config.get("vram_requirements_per_resolution") or {}
+                if str(octree_res) in per_res:
+                    return int(per_res[str(octree_res)])
+        # Fall back to model's default vram_requirement
+        return max(1, int(model_config.get("vram_requirement", 1024)))
+
+    def model_is_impossible(self, model_config: Dict[str, Any], inputs: Optional[Dict[str, Any]] = None) -> bool:
         caps = model_config.get("capabilities") or {}
         if caps.get("cpu_only") is True:
             return False
 
-        required = max(1, int(model_config.get("vram_requirement", 1024)))
+        required = self._get_vram_requirement(model_config, inputs)
         snapshot = self.gpu_capacity_snapshot()
         if not snapshot:
-            # A non-CPU model cannot be placed without a visible CUDA device.
-            # Returning False here leaves the scheduler requeueing the job until
-            # its one-hour wait timeout instead of classifying it as impossible.
             return True
         max_total = max((g["total_mb"] for g in snapshot), default=0)
         if max_total >= required:
             return False
         aggregate_total = sum(g["total_mb"] for g in snapshot)
 
-        # Multi-GPU check: if multi_gpu is supported and aggregate GPU memory is sufficient
         if supports_multi_gpu(caps):
             if aggregate_total >= required:
                 return False
 
-        # Low-VRAM / offload mode check: if supported and single GPU or aggregate memory meets low-VRAM requirement
         low_vram_supported = (
             bool(caps.get("low_vram_supported"))
             or bool(caps.get("cpu_offload"))
@@ -157,8 +172,8 @@ class ResourcePlanner:
             return aggregate_total < required
         return True
 
-    def plan(self, model_config: Dict[str, Any], active_workers: int = 1) -> Optional[ResourcePlan]:
-        required = max(1, int(model_config.get("vram_requirement", 1024)))
+    def plan(self, model_config: Dict[str, Any], active_workers: int = 1, inputs: Optional[Dict[str, Any]] = None) -> Optional[ResourcePlan]:
+        required = self._get_vram_requirement(model_config, inputs)
         caps = dict(model_config.get("capabilities") or {})
         threads = cpu_threads_for_workers(active_workers)
         if caps.get("cpu_only") is True:

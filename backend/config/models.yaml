@@ -63,6 +63,10 @@ image_to_raw_mesh:
       num_chunks: 8000
       enable_flashvdm: true
       enable_realesrgan: true
+    vram_requirements_per_resolution:
+      "256": 8192
+      "384": 9216
+      "512": 10240
 
   ## ============================================================================
   ## HY 2.0 Mini Turbo (Fast Low-VRAM Shape)
@@ -254,6 +258,10 @@ image_to_raw_mesh:
       resolution_768_sampler_params:
         num_inference_steps: 8
         guidance_scale: 7.0
+    vram_requirements_per_resolution:
+      "512": 10240
+      "768": 16384
+      "1024": 24576
 
   ## ============================================================================
   ## Pixal3D (Disabled)
