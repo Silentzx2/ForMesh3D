@@ -229,7 +229,7 @@ export const DynamicRiggingInspector: React.FC = () => {
       : null;
     setBones((prev) => prev.map((bone) =>
       bone.id === selectedBoneId || (symmetrySnap && oppositeId && bone.id === oppositeId)
-        ? { ...bone, rot: [0, 0, 0] }
+        ? { ...bone, rot: [0, 0, 0] as [number, number, number] }
         : bone,
     ));
     const selectedTarget = findBoneInHierarchy(activeModelObject, selectedBoneId);
