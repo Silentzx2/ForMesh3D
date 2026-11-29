@@ -90,7 +90,6 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs.get("seed", 0))
         sdf_resolution = int(inputs["sdf_resolution"])  # injected by scheduler from models.yaml
-        cpu_offload = bool(inputs.get("cpu_offload", False))
         # Ensure pipeline is available before inference. Prefer self._pipeline,
         # fall back to self.model, then (re)load via _load_model(). Wrap in
         # try/except so a re-load failure returns a clean error instead of
@@ -130,18 +129,8 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             params["dense_sampler_params"] = inputs["dense_sampler_params"]
 
         with use_thirdparty("Direct3D-S2", chdir=True):
-            # Determine GPU device dynamically from worker config (not hardcoded cuda:0)
-            gpu_device = f"cuda:{self.gpu_id}" if self.gpu_id is not None and torch.cuda.is_available() else "cpu"
-            # CPU offload: pipeline stays on CPU normally. During inference,
-            # move to GPU, run, then move back to CPU so VRAM is freed after
-            # each stage (dense, sparse512, refiner). This keeps VRAM low on
-            # pre-Ampere cards at the cost of some GPU<->CPU transfer time.
-            pipeline = pipeline.to(gpu_device)
-            generator = torch.Generator(device=gpu_device).manual_seed(seed)
+            generator = torch.Generator(device=pipeline.device).manual_seed(seed)
             mesh = pipeline(image_path, generator=generator, **params)["mesh"]
-            if cpu_offload:
-                pipeline = pipeline.to("cpu")
-                torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
         mesh.export(str(out))
