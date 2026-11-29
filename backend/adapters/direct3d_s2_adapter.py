@@ -147,11 +147,10 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             "remove_interior": remove_interior,
             "remesh": False,
         }
-        key = f"sparse_{sdf_resolution}_sampler_params"  # upstream implements only 512 and 1024
-        if key in inputs:
-            params[key] = inputs[key]
-        if "dense_sampler_params" in inputs:
-            params["dense_sampler_params"] = inputs["dense_sampler_params"]
+        # 1024 runs still execute the 512 stage as their seed, so forward both profiles.
+        for key in ("dense_sampler_params", "sparse_512_sampler_params", f"sparse_{sdf_resolution}_sampler_params"):
+            if key in inputs:
+                params[key] = inputs[key]
 
         self._set_offload(pipeline, bool(inputs.get("cpu_offload", False)))
         try:
