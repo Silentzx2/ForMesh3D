@@ -3,29 +3,52 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { PLYExporter } from 'three/examples/jsm/exporters/PLYExporter.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type ClientSupportedExportFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'ply';
 
-function sanitizeObjectForExport(object: THREE.Object3D): THREE.Object3D {
-  const clone = object.clone(true);
+export function cloneObjectForExport(object: THREE.Object3D): THREE.Object3D {
+  // SkeletonUtils keeps SkinnedMesh bindings intact; Object3D.clone alone can
+  // leave cloned meshes pointing at the original skeleton.
+  const clone = cloneSkeleton(object);
+  const sourceNodes: THREE.Object3D[] = [];
+  const cloneNodes: THREE.Object3D[] = [];
+  object.traverse((node) => sourceNodes.push(node));
+  clone.traverse((node) => cloneNodes.push(node));
+
   const toRemove: THREE.Object3D[] = [];
-  clone.traverse((node) => {
-    if (node.name === '__rigging_skeleton_helper' || node.userData?.__isSeamLine) {
+  cloneNodes.forEach((node, index) => {
+    const source = sourceNodes[index];
+    if (!source) return;
+
+    if (
+      source.name === '__rigging_skeleton_helper' ||
+      source.name === '__preview_skeleton_helper' ||
+      source.userData?.__isSeamLine ||
+      source.userData?.__isWireframeOverlay
+    ) {
       toRemove.push(node);
       return;
     }
-    if (node instanceof THREE.Mesh) {
-      if (node.userData?.__hoverOriginalMaterial) {
-        node.material = node.userData.__hoverOriginalMaterial;
-      } else if (node.userData?.__originalMaterial) {
-        node.material = node.userData.__originalMaterial;
+
+    if (source instanceof THREE.Mesh && node instanceof THREE.Mesh) {
+      const originalMaterial = source.userData?.__hoverOriginalMaterial || source.userData?.__originalMaterial;
+      if (
+        originalMaterial instanceof THREE.Material ||
+        (Array.isArray(originalMaterial) && originalMaterial.every((material) => material instanceof THREE.Material))
+      ) {
+        node.material = originalMaterial;
       }
-      if (node.userData?.__origPos instanceof THREE.Vector3) {
-        node.position.copy(node.userData.__origPos);
+      // Object3D cloning JSON-serializes userData, so read Vector3 references
+      // from the source object rather than from the clone's plain-object copy.
+      if (source.userData?.__origPos instanceof THREE.Vector3) {
+        node.position.copy(source.userData.__origPos);
       }
     }
   });
-  toRemove.forEach((n) => n.parent?.remove(n));
+
+  toRemove.forEach((node) => node.parent?.remove(node));
+  clone.updateMatrixWorld(true);
   return clone;
 }
 
@@ -37,7 +60,7 @@ export async function exportThreeObject(
   format: ClientSupportedExportFormat
 ): Promise<Blob> {
   const normFormat = format.toLowerCase() as ClientSupportedExportFormat;
-  const exportTarget = sanitizeObjectForExport(object);
+  const exportTarget = cloneObjectForExport(object);
 
   switch (normFormat) {
     case 'glb': {
