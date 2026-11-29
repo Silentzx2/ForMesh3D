@@ -183,19 +183,24 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     );
 
     let meshIdx = 0;
+    const viewportOverlays: THREE.Object3D[] = [];
     root.traverse((node) => {
+      if (node.userData?.__isWireframeOverlay) {
+        viewportOverlays.push(node);
+        return;
+      }
       if (node instanceof THREE.Mesh && node.geometry) {
         if (node.material) {
           node.material = Array.isArray(node.material)
-            ? node.material.map((m) => m.clone())
+            ? node.material.map((material) => material.clone())
             : node.material.clone();
         }
         node.userData.__meshIndex = meshIdx;
-
         interactivesRef.current.push({ obj: node, id: `p${meshIdx + 1}` });
         meshIdx++;
       }
     });
+    viewportOverlays.forEach((overlay) => overlay.parent?.remove(overlay));
 
     // Center & scale
     const box = new THREE.Box3().setFromObject(root);
@@ -307,16 +312,21 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
         const meshIdx = node.userData.__meshIndex as number;
 
         if (mode === 'segmentation') {
-          const part = parts[meshIdx % Math.max(1, parts.length)];
+          const part = parts[meshIdx];
           if (part) {
+            const isSelected = selectedId === `p${meshIdx + 1}`;
             node.visible = part.visible;
             if (node.material instanceof THREE.MeshStandardMaterial) {
               node.material.color.set(colorizeViewport ? part.color : '#475569');
+              node.material.emissive.set(isSelected ? 0x1d4ed8 : 0x000000);
+              node.material.emissiveIntensity = isSelected ? 0.3 : 0;
               node.material.roughness = 0.35;
               node.material.needsUpdate = true;
             } else {
               node.material = new THREE.MeshStandardMaterial({
                 color: colorizeViewport ? new THREE.Color(part.color) : 0x475569,
+                emissive: isSelected ? 0x1d4ed8 : 0x000000,
+                emissiveIntensity: isSelected ? 0.3 : 0,
                 roughness: 0.35,
               });
             }
