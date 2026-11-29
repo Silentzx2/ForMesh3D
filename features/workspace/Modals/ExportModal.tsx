@@ -508,6 +508,9 @@ export const ExportModal: React.FC = () => {
                   <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Very Low - 12.5%)</option>
                   <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (ZIP)</option>
                 </select>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
+                  Browser-generated LODs support static meshes only. Rigged models need saved LOD artifacts to preserve skin weights.
+                </p>
               </div>
 
               <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
