@@ -211,6 +211,7 @@ export const AnimationPlayerBar: React.FC = () => {
 
   const exportOptions = { activeModelObject, activeThreeClip };
   const handleDownload = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     setIsPlaying(false);
     setClipState('exporting');
     try {
@@ -220,7 +221,7 @@ export const AnimationPlayerBar: React.FC = () => {
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Export failed');
     } finally {
-      setClipState('paused');
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused');
     }
   };
 
@@ -238,6 +239,7 @@ export const AnimationPlayerBar: React.FC = () => {
   );
 
   const handleSaveToWorkspace = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     if (!canSaveToWorkspace || !targetWorkspaceId || !sourceAssetId || !activeMotionClip?.id) {
       toast.error('Select the original rigged mesh inside a workspace before saving.');
       return;
@@ -282,7 +284,7 @@ export const AnimationPlayerBar: React.FC = () => {
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not save animated mesh');
     } finally {
-      setClipState('paused');
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused');
     }
   };
 
