@@ -132,19 +132,15 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
         with use_thirdparty("Direct3D-S2", chdir=True):
             # Determine GPU device dynamically from worker config (not hardcoded cuda:0)
             gpu_device = f"cuda:{self.gpu_id}" if self.gpu_id is not None and torch.cuda.is_available() else "cpu"
-            # CPU offload: run the pipeline on CPU so the refiner's large
-            # 3D volume allocation (8GiB+) happens in system RAM instead of
-            # GPU VRAM. After inference the pipeline stays on CPU; only the
-            # GPU VRAM cache is cleared. Next call with cpu_offload=False will
-            # move it back to GPU automatically.
-            if cpu_offload:
-                pipeline = pipeline.to("cpu")
-                generator = torch.Generator(device="cpu").manual_seed(seed)
-            else:
-                pipeline = pipeline.to(gpu_device)
-                generator = torch.Generator(device=gpu_device).manual_seed(seed)
+            # CPU offload: pipeline stays on CPU normally. During inference,
+            # move to GPU, run, then move back to CPU so VRAM is freed after
+            # each stage (dense, sparse512, refiner). This keeps VRAM low on
+            # pre-Ampere cards at the cost of some GPU<->CPU transfer time.
+            pipeline = pipeline.to(gpu_device)
+            generator = torch.Generator(device=gpu_device).manual_seed(seed)
             mesh = pipeline(image_path, generator=generator, **params)["mesh"]
             if cpu_offload:
+                pipeline = pipeline.to("cpu")
                 torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
