@@ -125,7 +125,11 @@ export const ExportModal: React.FC = () => {
         downloadExtension = 'glb';
       }
     } else if (variant === 'source') {
-      selectedUrl = sourceFormat ? sourceArtifact || null : null;
+      const sourceFileId = currentAsset?.source?.fileId;
+      const directSourceUrl = sourceFileId && !sourceFileId.startsWith('job-')
+        ? `/api/v1/file-upload/download/${encodeURIComponent(sourceFileId)}`
+        : null;
+      selectedUrl = sourceFormat ? sourceArtifact || directSourceUrl : null;
       downloadExtension = sourceFormat || 'glb';
     } else {
       // variant === 'game_ready'
@@ -143,9 +147,6 @@ export const ExportModal: React.FC = () => {
         const fileId = currentAsset.source?.fileId;
         if (fileId?.startsWith('job-')) {
           selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${exportFormat}`;
-        } else if (fileId && sourceFormat === exportFormat) {
-          // Uploaded files are source bytes, not arbitrary converted formats.
-          selectedUrl = `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
         } else if (!fileId && currentAsset.id) {
           selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=${exportFormat}`;
         }
