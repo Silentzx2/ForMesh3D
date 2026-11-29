@@ -271,7 +271,7 @@ export const RightPropertyPanel: React.FC = () => {
       return `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${format}`;
     }
     if (fileId) {
-      const sourceFormat = asset.source?.filename?.split('.').pop()?.toLowerCase() || asset.format?.toLowerCase();
+      const sourceFormat = asset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || asset.format?.toLowerCase();
       return sourceFormat === format.toLowerCase()
         ? `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`
         : undefined;
@@ -287,7 +287,7 @@ export const RightPropertyPanel: React.FC = () => {
     exportLockRef.current = true;
     dispatchExport({ type: 'start' });
     try {
-    const sourceFormat = currentAsset.source?.filename?.split('.').pop()?.toLowerCase() || currentAsset.format.toLowerCase();
+    const sourceFormat = currentAsset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || currentAsset.format.toLowerCase();
     const sourceFileUrl = sourceFormat === exportFormat ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined;
     const sourceUrl =
       currentAsset.artifacts?.gameReadyFormats?.[exportFormat] ||
