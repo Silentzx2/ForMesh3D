@@ -170,7 +170,7 @@ export const ExportModal: React.FC = () => {
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
       if (variant === 'lod_package' && lodSelection === 'all') {
-        dispatchExport({ type: 'failure', message: 'The complete LOD ZIP is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
+        dispatchExport({ type: 'failure', message: 'The workspace ZIP containing the LOD artifacts is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
         return;
       }
 
@@ -506,7 +506,7 @@ export const ExportModal: React.FC = () => {
                   <option value="lod1" className="bg-[hsl(var(--surface-1))]">LOD 1 (Medium - 50%)</option>
                   <option value="lod2" className="bg-[hsl(var(--surface-1))]">LOD 2 (Low - 25%)</option>
                   <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Very Low - 12.5%)</option>
-                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (ZIP)</option>
+                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (Workspace ZIP)</option>
                 </select>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
                   Browser-generated LODs support static meshes only. Rigged models need saved LOD artifacts to preserve skin weights.
@@ -558,7 +558,7 @@ export const ExportModal: React.FC = () => {
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
           <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
+            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
           </span>
           <div className="flex items-center justify-end gap-2.5">
           <button
@@ -583,7 +583,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
+                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
               </>
             )}
           </button>
