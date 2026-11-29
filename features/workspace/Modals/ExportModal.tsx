@@ -94,7 +94,9 @@ export const ExportModal: React.FC = () => {
     const zipUrl = artifacts?.zipUrl;
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
-    const sourceFormatCandidate = currentAsset?.source?.filename?.split('.').pop()?.toLowerCase() || currentAsset?.format?.toLowerCase() || currentAsset?.name?.split('.').pop()?.toLowerCase() || '';
+    const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+    const assetNameExtension = currentAsset?.name?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+    const sourceFormatCandidate = sourceFilenameExtension || currentAsset?.format?.toLowerCase() || assetNameExtension || '';
     const sourceFormat = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormatCandidate) ? sourceFormatCandidate : null;
 
     let selectedUrl: string | null = null;
@@ -542,7 +544,7 @@ export const ExportModal: React.FC = () => {
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
           <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.split('.').pop()?.toUpperCase() || currentAsset?.format || 'Original'}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
+            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
           </span>
           <div className="flex items-center justify-end gap-2.5">
           <button
@@ -567,7 +569,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.split('.').pop()?.toUpperCase() || currentAsset?.format || ''}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
+                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
               </>
             )}
           </button>
