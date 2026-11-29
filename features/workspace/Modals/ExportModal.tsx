@@ -223,6 +223,10 @@ export const ExportModal: React.FC = () => {
                 } finally {
                   generatedGeometries.forEach((geometry) => geometry.dispose());
                 }
+              } else {
+                // LOD0 requires no simplification, but must still export the full-resolution GLB.
+                const blob = await exportThreeObject(clone, 'glb');
+                downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
               }
             };
 
