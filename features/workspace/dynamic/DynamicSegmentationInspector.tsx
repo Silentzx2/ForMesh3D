@@ -140,7 +140,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
     const computed = childMeshes.map((m, idx) => {
       const count = m.geometry.index ? m.geometry.index.count / 3 : m.geometry.attributes.position.count / 3;
-      const trianglePercent = Math.max(1, Math.round((count / Math.max(1, totalFaces)) * 1000) / 10);
+      const trianglePercent = Math.round((count / Math.max(1, totalFaces)) * 1000) / 10;
       return {
         id: `p${idx + 1}`,
         name: m.name ? m.name.replace(/_/g, ' ') : `Part ${idx + 1}`,
