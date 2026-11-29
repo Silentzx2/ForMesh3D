@@ -132,7 +132,10 @@ class ResourcePlanner:
         # Collect candidate resolution values from inputs and yaml defaults
         resolution = None
         if inputs:
-            resolution = inputs.get("sdf_resolution") or inputs.get("octree_resolution")
+            model_parameters = inputs.get("model_parameters")
+            if isinstance(model_parameters, dict):
+                resolution = model_parameters.get("sdf_resolution") or model_parameters.get("octree_resolution")
+            resolution = resolution or inputs.get("sdf_resolution") or inputs.get("octree_resolution")
         if resolution is None:
             defaults = model_config.get("default_parameters") or {}
             resolution = defaults.get("sdf_resolution") or defaults.get("octree_resolution")
