@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useReducer } from 'react';
 import * as THREE from 'three';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, BookmarkIcon, Cancel, DownloadIcon, FileBoxIcon, LoaderCircle, Plus, ShieldCheckIcon, Trash2, TriangleAlertIcon } from '@hugeicons/core-free-icons';
 import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
 import { settingsPersistence, type ExportQuickProfile } from '@/services/settingsPersistence';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
 import { exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
@@ -18,7 +19,7 @@ import {
 
 export const ExportModal: React.FC = () => {
   const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
-  const [exportState, setExportState] = useState<{ status: 'idle' } | { status: 'exporting' } | { status: 'failed'; message: string }>({ status: 'idle' });
+  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
   const exportLockRef = useRef(false);
   const isExporting = exportState.status === 'exporting';
   const error = exportState.status === 'failed' ? exportState.message : null;
@@ -87,6 +88,7 @@ export const ExportModal: React.FC = () => {
   const handleExport = async () => {
     if (exportLockRef.current) return;
     exportLockRef.current = true;
+    dispatchExport({ type: 'start' });
     try {
     const artifacts = currentAsset?.artifacts;
     const zipUrl = artifacts?.zipUrl;
@@ -149,28 +151,28 @@ export const ExportModal: React.FC = () => {
 
     if (!selectedUrl) {
       if (packageZip) {
-        setExportState({ status: 'failed', message: 'The complete workspace ZIP is not available for this asset yet. Generate or retain the ZIP artifact first.' });
+        dispatchExport({ type: 'failure', message: 'The complete workspace ZIP is not available for this asset yet. Generate or retain the ZIP artifact first.' });
         return;
       }
       if (variant === 'source') {
-        setExportState({ status: 'failed', message: sourceFormat ? 'The original source master is not available. A viewport export is not a substitute for the source file.' : 'The original source format is not supported for direct export.' });
+        dispatchExport({ type: 'failure', message: sourceFormat ? 'The original source master is not available. A viewport export is not a substitute for the source file.' : 'The original source format is not supported for direct export.' });
         return;
       }
       if (exportFormat === 'fbx' && variant === 'game_ready') {
-        setExportState({ status: 'failed', message: 'FBX export requires a rigged skeleton. Rig this model first in the Rigging tab or choose GLB/OBJ.' });
+        dispatchExport({ type: 'failure', message: 'FBX export requires a rigged skeleton. Rig this model first in the Rigging tab or choose GLB/OBJ.' });
         return;
       }
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
       if (variant === 'lod_package' && lodSelection === 'all') {
-        setExportState({ status: 'failed', message: 'The complete LOD ZIP is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
+        dispatchExport({ type: 'failure', message: 'The complete LOD ZIP is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
         return;
       }
 
       if (variant === 'lod_package' && lodSelection !== 'all') {
         const activeObj = useViewerStore.getState().activeModelObject;
         if (activeObj) {
-          setExportState({ status: 'exporting' });
+          dispatchExport({ type: 'start' });
           try {
             const modifier = new SimplifyModifier();
             const exportSingleLod = async (lodLevel: string, ratio: number) => {
@@ -220,10 +222,10 @@ export const ExportModal: React.FC = () => {
             return;
           } catch (lodErr: any) {
             console.error('On-demand LOD decimation error:', lodErr);
-            setExportState({ status: 'failed', message: lodErr?.message || 'Failed to generate LOD level on demand' });
+            dispatchExport({ type: 'failure', message: lodErr?.message || 'Failed to generate LOD level on demand' });
             return;
           } finally {
-            setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
+            dispatchExport({ type: 'reset' });
           }
         }
       }
@@ -232,7 +234,7 @@ export const ExportModal: React.FC = () => {
       const activeObj = useViewerStore.getState().activeModelObject;
       const clientFmt = (['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension) ? downloadExtension : 'glb') as ClientSupportedExportFormat;
       if (activeObj && clientFmt) {
-        setExportState({ status: 'exporting' });
+        dispatchExport({ type: 'start' });
         try {
           const blob = await exportThreeObject(activeObj, clientFmt);
           downloadBlob(blob, `${assetBaseName}.${clientFmt}`);
@@ -241,15 +243,15 @@ export const ExportModal: React.FC = () => {
         } catch (clientErr: any) {
           console.error('Client export fallback failed:', clientErr);
         } finally {
-          setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
+          dispatchExport({ type: 'reset' });
         }
       }
 
-      setExportState({ status: 'failed', message: variant === 'lod_package' ? `The requested ${lodSelection.toUpperCase()} artifact is not available yet.` : `The ${exportFormat.toUpperCase()} artifact is not available yet.` });
+      dispatchExport({ type: 'failure', message: variant === 'lod_package' ? `The requested ${lodSelection.toUpperCase()} artifact is not available yet.` : `The ${exportFormat.toUpperCase()} artifact is not available yet.` });
       return;
     }
 
-    setExportState({ status: 'exporting' });
+    dispatchExport({ type: 'start' });
 
     try {
       await downloadArtifact(
@@ -274,11 +276,14 @@ export const ExportModal: React.FC = () => {
           console.error('Client export fallback also failed:', clientErr);
         }
       }
-      setExportState({ status: 'failed', message: err instanceof Error ? err.message : 'Export failed.' });
+      dispatchExport({ type: 'failure', message: err instanceof Error ? err.message : 'Export failed.' });
     } finally {
-      setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
+      dispatchExport({ type: 'reset' });
     }
+    } catch (error) {
+      dispatchExport({ type: 'failure', message: error instanceof Error ? error.message : 'Export failed.' });
     } finally {
+      dispatchExport({ type: 'reset' });
       exportLockRef.current = false;
     }
   };
@@ -397,7 +402,7 @@ export const ExportModal: React.FC = () => {
                 <select
                   id="export-profile-select"
                   value={selectedProfileId}
-                  onChange={e => { handleApplyProfile(e.target.value); setExportState({ status: 'idle' }); }}
+                  onChange={e => { handleApplyProfile(e.target.value); dispatchExport({ type: 'reset' }); }}
                   disabled={isExporting}
                   className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
                 >
@@ -423,7 +428,7 @@ export const ExportModal: React.FC = () => {
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => { setVariant(v.id as any); setExportState({ status: 'idle' }); }}
+                  onClick={() => { setVariant(v.id as any); dispatchExport({ type: 'reset' }); }}
                   aria-pressed={variant === v.id}
                   disabled={isExporting}
                   className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
@@ -457,7 +462,7 @@ export const ExportModal: React.FC = () => {
                 <button
                   key={fmt.id}
                   type="button"
-                  onClick={() => { setExportFormat(fmt.id as any); setExportState({ status: 'idle' }); }}
+                  onClick={() => { setExportFormat(fmt.id as any); dispatchExport({ type: 'reset' }); }}
                   aria-pressed={exportFormat === fmt.id}
                   disabled={isExporting || variant === 'source'}
                   className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
@@ -484,7 +489,7 @@ export const ExportModal: React.FC = () => {
                 <select
                   id="export-lod-selection"
                   value={lodSelection}
-                  onChange={e => { setLodSelection(e.target.value); setExportState({ status: 'idle' }); }}
+                  onChange={e => { setLodSelection(e.target.value); dispatchExport({ type: 'reset' }); }}
                   disabled={isExporting || variant !== 'lod_package'}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
                 >
@@ -523,7 +528,7 @@ export const ExportModal: React.FC = () => {
               <input
                 type="checkbox"
                 checked={packageZip}
-                onChange={e => { setPackageZip(e.target.checked); setExportState({ status: 'idle' }); }}
+                onChange={e => { setPackageZip(e.target.checked); dispatchExport({ type: 'reset' }); }}
                 disabled={isExporting}
                 className="rounded accent-primary"
               />
