@@ -91,7 +91,9 @@ export const ExportModal: React.FC = () => {
     dispatchExport({ type: 'start' });
     try {
     const artifacts = currentAsset?.artifacts;
-    const zipUrl = artifacts?.zipUrl;
+    const zipUrl = artifacts?.zipUrl || (currentAsset?.category === 'generation' && currentAsset.id
+      ? `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=zip`
+      : null);
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
     const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
