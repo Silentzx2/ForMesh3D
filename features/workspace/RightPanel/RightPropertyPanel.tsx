@@ -270,9 +270,11 @@ export const RightPropertyPanel: React.FC = () => {
     if (fileId?.startsWith('job-')) {
       return `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${format}`;
     }
-    const sourceFormat = asset.source?.filename?.split('.').pop()?.toLowerCase() || asset.format?.toLowerCase();
-    if (fileId && sourceFormat === format.toLowerCase()) {
-      return `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
+    if (fileId) {
+      const sourceFormat = asset.source?.filename?.split('.').pop()?.toLowerCase() || asset.format?.toLowerCase();
+      return sourceFormat === format.toLowerCase()
+        ? `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`
+        : undefined;
     }
     if (asset.id) {
       return `/api/v1/system/jobs/${encodeURIComponent(asset.id)}/download?artifact_format=${format}`;
