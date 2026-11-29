@@ -194,6 +194,7 @@ export const DynamicAnimationInspector: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsLooping(!isLooping)}
+              disabled={isExporting}
               aria-label={isLooping ? 'Disable loop' : 'Enable loop'}
               aria-pressed={isLooping}
               className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
@@ -214,6 +215,7 @@ export const DynamicAnimationInspector: React.FC = () => {
                 key={spd}
                 type="button"
                 onClick={() => setPlaybackSpeed(spd)}
+                disabled={isExporting}
                 className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                   playbackSpeed === spd ? 'bg-[hsl(var(--accent))] text-white' : 'text-zinc-400 hover:text-white'
                 }`}
@@ -254,6 +256,7 @@ export const DynamicAnimationInspector: React.FC = () => {
             aria-checked={!hasRootMotion}
             aria-label="Toggle in-place mode"
             onClick={() => setHasRootMotion(!hasRootMotion)}
+            disabled={isExporting}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${
               !hasRootMotion ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
             }`}
