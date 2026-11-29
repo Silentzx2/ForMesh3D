@@ -8,7 +8,8 @@ export type ExportUiEvent =
   | { type: 'start' }
   | { type: 'success' }
   | { type: 'failure'; message: string }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  | { type: 'finish' };
 
 export const initialExportUiState: ExportUiState = { status: 'idle' };
 
@@ -27,6 +28,8 @@ export function exportUiReducer(state: ExportUiState, event: ExportUiEvent): Exp
       return state.status === 'exporting' ? { status: 'failed', message: event.message } : state;
     case 'reset':
       return state.status === 'exporting' ? state : initialExportUiState;
+    case 'finish':
+      return state.status === 'exporting' ? initialExportUiState : state;
     default:
       return state;
   }
