@@ -55,12 +55,79 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
             out = F.scaled_dot_product_attention(q, k, v)
             return self.out_proj(out.transpose(1, 2).contiguous().view(bsz, q_len, self.embed_dim))
 
+    def _varlen_qkvpacked_sdpa(
+        qkv: torch.Tensor,
+        cu_seqlens: torch.Tensor,
+        max_seqlen: int,
+        dropout_p: float = 0.0,
+        causal: bool = False,
+        **kwargs: Any,
+    ) -> torch.Tensor:
+        """SDPA-backed flash_attn_varlen_qkvpacked_func for pre-Ampere GPUs."""
+        q, k, v = qkv.unbind(dim=1)  # each: [total_tokens, num_heads, head_dim]
+        num_heads = q.shape[1]
+        head_dim = q.shape[2]
+        seq_starts = cu_seqlens[:-1].tolist()
+        seq_ends = cu_seqlens[1:].tolist()
+        outputs = []
+        for start, end in zip(seq_starts, seq_ends):
+            if end <= start:
+                continue
+            q_seq = q[start:end].unsqueeze(0).transpose(1, 2)  # [1, H, S, D]
+            k_seq = k[start:end].unsqueeze(0).transpose(1, 2)
+            v_seq = v[start:end].unsqueeze(0).transpose(1, 2)
+            out_seq = F.scaled_dot_product_attention(
+                q_seq, k_seq, v_seq, dropout_p=dropout_p, is_causal=causal
+            )
+            outputs.append(out_seq.transpose(1, 2).squeeze(0))  # [S, H, D]
+        if outputs:
+            return torch.cat(outputs, dim=0)
+        return q[:, 0]
+
+    def _varlen_sdpa(
+        q: torch.Tensor,
+        k: torch.Tensor,
+        v: torch.Tensor,
+        cu_seqlens_q: torch.Tensor,
+        cu_seqlens_k: torch.Tensor,
+        max_seqlen_q: int,
+        max_seqlen_k: int,
+        dropout_p: float = 0.0,
+        causal: bool = False,
+        **kwargs: Any,
+    ) -> torch.Tensor:
+        """SDPA-backed flash_attn_varlen_func for pre-Ampere GPUs."""
+        num_heads = q.shape[1]
+        head_dim = q.shape[2]
+        q_starts = cu_seqlens_q[:-1].tolist()
+        q_ends = cu_seqlens_q[1:].tolist()
+        k_starts = cu_seqlens_k[:-1].tolist()
+        k_ends = cu_seqlens_k[1:].tolist()
+        outputs = []
+        for qs, qe, ks, ke in zip(q_starts, q_ends, k_starts, k_ends):
+            if qe <= qs or ke <= ks:
+                continue
+            q_seq = q[qs:qe].unsqueeze(0).transpose(1, 2)
+            k_seq = k[ks:ke].unsqueeze(0).transpose(1, 2)
+            v_seq = v[ks:ke].unsqueeze(0).transpose(1, 2)
+            out_seq = F.scaled_dot_product_attention(
+                q_seq, k_seq, v_seq, dropout_p=dropout_p, is_causal=causal
+            )
+            outputs.append(out_seq.transpose(1, 2).squeeze(0))
+        if outputs:
+            out = torch.cat(outputs, dim=0)
+        else:
+            out = q[:, 0]
+        # Return (output, lse, None) matching flash_attn's signature.
+        lse = torch.zeros(out.shape[0], out.shape[1], device=out.device, dtype=out.dtype)
+        return out, lse, None
+
     fa_mod = types.ModuleType("flash_attn")
     fa_mod._direct3d_s2_sdpa_shim = True  # type: ignore[attr-defined]
     fa_mod.__path__ = []  # type: ignore[attr-defined]
     fa_mod.flash_attn_func = lambda *a, **kw: None  # type: ignore[assignment]
-    fa_mod.flash_attn_varlen_func = lambda *a, **kw: None  # type: ignore[assignment]
-    fa_mod.flash_attn_varlen_qkvpacked_func = lambda *a, **kw: None  # type: ignore[assignment]
+    fa_mod.flash_attn_varlen_func = _varlen_sdpa  # type: ignore[assignment]
+    fa_mod.flash_attn_varlen_qkvpacked_func = _varlen_qkvpacked_sdpa  # type: ignore[assignment]
 
     modules_mod = types.ModuleType("flash_attn.modules")
     modules_mod.__path__ = []  # type: ignore[attr-defined]
