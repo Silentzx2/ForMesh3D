@@ -77,7 +77,9 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
         if self._pipeline is None:
             self._pipeline = self.model
         if self._pipeline is None:
-            self._load_model()
+            self._pipeline = self._load_model()
+        if self._pipeline is None:
+            return {"success": False, "error": "Direct3D-S2 pipeline not loaded"}
         params = {
             "sdf_resolution": sdf_resolution,
             "remove_interior": True,
