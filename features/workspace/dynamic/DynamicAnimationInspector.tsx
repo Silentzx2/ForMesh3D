@@ -46,6 +46,7 @@ export const DynamicAnimationInspector: React.FC = () => {
 
   const isExporting = clipState === 'exporting';
   const hasClip = Boolean(activeThreeClip);
+  const canExportClip = Boolean(activeModelObject && activeThreeClip && ['ready', 'paused', 'playing'].includes(clipState));
   const safeFps = fps > 0 ? fps : 20;
   const currentFrame = Math.round(currentTime * safeFps);
   const totalFrames = Math.round(duration * safeFps);
@@ -54,7 +55,7 @@ export const DynamicAnimationInspector: React.FC = () => {
   const clipName = activeMotionClip?.name ?? activeThreeClip?.name ?? 'No Clip Attached';
 
   const handleExportClip = async () => {
-    if (useAnimationStore.getState().clipState === 'exporting') return;
+    if (!canExportClip || useAnimationStore.getState().clipState === 'exporting') return;
     setIsPlaying(false);
     setClipState('exporting');
     setExportError(null);
@@ -275,7 +276,7 @@ export const DynamicAnimationInspector: React.FC = () => {
         <button
           type="button"
           onClick={handleExportClip}
-          disabled={isExporting || !activeModelObject}
+          disabled={isExporting || !canExportClip}
           className="w-full h-8 px-3 rounded-xl bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
