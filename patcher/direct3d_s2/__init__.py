@@ -128,7 +128,7 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
         # out: [1, H_q, total_q, D] -> [total_q, H_q, D]
         out = out.transpose(1, 2).squeeze(0)
 
-        lse = torch.zeros(out.shape[0], out.shape[1], device=out.device, dtype=out.dtype)
+        lse = torch.zeros(out.shape[0], out.shape[1], device=out.device, dtype=torch.float32)
         return out, lse, None
 
     fa_mod = types.ModuleType("flash_attn")
