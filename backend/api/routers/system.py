@@ -359,7 +359,7 @@ def _model_supports_download(model_id: str) -> bool:
         for token in (
             "trellis", "triposg", "hunyuan",
             "taoflowforge", "pixal3d",
-            "skintokens", "unirig", "partuv", "ardy"
+            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2"
         )
     )
 

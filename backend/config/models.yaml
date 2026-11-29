@@ -217,6 +217,47 @@ image_to_raw_mesh:
       simplify: 0.95
 
   ## ============================================================================
+  ## Direct3D-S2 (NeurIPS 2025, sparse SDF image-to-3D)
+  ## ============================================================================
+  direct3d_s2_image_to_raw_mesh:
+    name: "Direct3D-S2"
+    label: "Sparse SDF"
+    description: "Gigascale sparse SDF generation (NeurIPS 2025), raw mesh only"
+    enabled: true
+    vram_requirement: 24576
+    max_workers: 1
+    supported_inputs:
+      - image
+    supported_outputs:
+      - glb
+      - obj
+    model_path: backend/pretrained/Direct3D-S2
+    capabilities:
+      raw_mesh: true
+      texture_generation: false
+      image_to_3d: true
+      output_resolution: 1024
+      supported_geometry_resolutions:
+        - 512
+        - 768
+        - 1024
+    model_type: mesh
+    default_parameters:
+      sdf_resolution: 1024
+      dense_sampler_params:
+        num_inference_steps: 50
+        guidance_scale: 7.0
+      sparse_512_sampler_params:
+        num_inference_steps: 30
+        guidance_scale: 7.0
+      sparse_1024_sampler_params:
+        num_inference_steps: 15
+        guidance_scale: 7.0
+      resolution_768_sampler_params:
+        num_inference_steps: 8
+        guidance_scale: 7.0
+
+  ## ============================================================================
   ## Pixal3D (Disabled)
   ## ============================================================================
   pixal3d_image_to_raw_mesh:

@@ -1,6 +1,17 @@
 # Architecture Decisions — ForMesh 3D
 
-> **Last Updated:** 2026-11-28 | **Retention Policy:** Keep only the last 3 active ADRs.
+> **Last Updated:** 2026-11-29 | **Retention Policy:** Keep only the last 3 active ADRs.
+
+---
+
+## ADR-116: Direct3D-S2 Sparse-SDF Image-to-3D Integration (2026-11-29)
+
+**Context:** Add gigascale sparse-SDF image-to-3D (NeurIPS 2025, MIT) with a single UI/registry parameter (`sdf_resolution`) and no texture output.
+
+**Decision:**
+1. Vendor `backend/thirdparty/Direct3D-S2` as plain source (no nested `.git`); use upstream `Direct3DS2Pipeline` directly via `use_thirdparty(..., chdir=True)` in `backend/adapters/direct3d_s2_adapter.py`.
+2. Register in `models.yaml` + `ModelFactory.ADAPTER_REGISTRY`; all sampler/guidance profiles live in `default_parameters` (scheduler injects into adapter; no hardcoded values in adapter code). 768 maps to the 1024 pipeline with a lighter sampler profile.
+3. Pre-Ampere (`sm < 80`) guard in `patcher/direct3d_s2/` fails fast — sparse attention hard-imports flash_attn with no upstream sdpa fallback; `sm >= 80` stays 100% native. `udf_ext` CUDA extension built in `install.sh`.
 
 ---
 
@@ -25,14 +36,3 @@
 3. Preserve `sm >= 80` native parity and keep `pixal3d`, `trellis2`, `taoflowforge` disabled (`enabled: false`) in `models.yaml`.
 
 ---
-
-## ADR-113: Immutable Workspace Animated-Mesh Assets (2026-11-26)
-
-**Context:** Motion clips were playable and reusable in My Presets, but the viewport GLB export only downloaded to the device. There was no durable animated mesh asset registered in the current workspace.
-
-**Decision:**
-1. Save each export as a separate immutable folder: `backend/storage/<workspace_id>/animation/<clip-name>_v001/{animated.glb,motion.npz}`; subsequent exports use `_v002`, `_v003`, and so on.
-2. Preserve the original rigged source mesh and the source preset/job clip. Reusable uploaded/generated clips remain in `backend/storage/presets/<preset_id>/`; workspace exports are separate retained assets.
-3. Register every animated mesh in SQLite with `asset_id=ast_<12hex>`, `operation_id=op_<12hex>`, `workspace_id`, `asset_type=animated_mesh`, `source_asset_id`, `motion_clip_id`, `operation_type=animation`, and a workspace-relative GLB path.
-4. Store the source NPZ beside the GLB. Do not create per-animation metadata JSON; project the authoritative DB state into the one workspace-root `metadata.json`.
-5. The workspace Assets panel lists saved animated meshes and selection does not alter the workspace route. GLB is the implemented export format through Three.js `GLTFExporter`.

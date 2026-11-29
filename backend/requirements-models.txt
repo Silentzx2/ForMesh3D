@@ -18,6 +18,10 @@
 #   [SKINTOKENS] backend/thirdparty/SkinTokens/requirements.txt
 #   [PARTUV] backend/thirdparty/PartUV/requirements.txt
 #   [TRELLIS] backend/thirdparty/TRELLIS.2
+#   [DIRECT3D-S2] backend/thirdparty/Direct3D-S2 — all deps already covered
+#   (scikit-image, trimesh, omegaconf, tqdm, huggingface_hub, einops, numpy,
+#   transformers 4.44.2, diffusers 0.30.3, pymeshfix, igraph, pyvista;
+#   flash-attn/torchsparse/utils3d via install.sh wheels; triton bundled with torch 2.6)
 
 # ── ML-only packages (not in core) ────────────────────────────
 transformers==4.44.2        # [HUNYUAN]==4.46.0 [PIXAL3D]==4.57.3 [FASTMESH]==4.30.2

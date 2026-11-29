@@ -137,6 +137,11 @@ class ModelFactory:
             "module": "adapters.triposg_adapter",
             "class": "TripoSGImageToRawMeshAdapter",
         },
+        # Direct3D-S2 adapter
+        "direct3d_s2_image_to_raw_mesh": {
+            "module": "adapters.direct3d_s2_adapter",
+            "class": "Direct3DS2ImageToRawMeshAdapter",
+        },
         # ARDY adapter
         "ardy_motion_generation": {
             "module": "adapters.ardy_adapter",

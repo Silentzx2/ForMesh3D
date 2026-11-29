@@ -1,307 +1,492 @@
-# ForMesh3D — Comprehensive Adapter Rewrite & Architecture Task Report
+# ForMesh3D — Task Tracker
 
-> **Branch:** `dev` | **Updated:** 2026-11-27 | **Status:** Completed & Compile-Verified  
-> **Net Diff vs `HEAD`:** `22 files changed, 1530 insertions(+), 4221 deletions(-)` (**-2,691 lines**)
-
----
-
-## 1. Executive Summary
-
-This task executed a full, from-scratch rewrite of all **15 model adapters** (`12` enabled + `3` disabled) under `backend/adapters/` on top of a single shared pluggable loader: `backend/core/utils/upstream.py` (`64` lines).
-
-Before this rewrite, every adapter duplicated:
-- `sys.path` injection and `os.chdir` management for `backend/thirdparty/<repo>`.
-- `get_model_weights_dir(...)` boilerplate and HuggingFace `snapshot_download` fallbacks.
-- Ad-hoc pre-Ampere (`sm < 80`) environment workarounds mixed into inference logic.
-- Scattered governance headers and custom wrapper functions around upstream pipelines.
-
-After this rewrite:
-- Every adapter is a thin, readable wrapper with a standard ASCII box header and numbered sections (`Adapter Class`, `Lifecycle`, `Inference & Export`, `Schema & Metadata`).
-- Every adapter loads upstream code directly through `use_thirdparty(...)` or `load_thirdparty_script(...)` and resolves local weights via `resolve_pretrained(...)`.
-- Model-specific patches (`patcher/<model>/`) run **first**, strictly inside that model's worker process, before importing upstream modules.
-- Modern GPUs (`sm >= 80`, e.g., A100, RTX 3090/4090, H100) retain native BF16 and FlashAttention parity; all pre-Ampere (`sm < 80`) workarounds remain isolated.
-- Missing local checkpoints fail fast instead of triggering implicit network downloads during inference.
-- Disabled experimental models (`pixal3d`, `trellis2`, `taoflowforge`) remain `enabled: false` in `backend/config/models.yaml`.
+> **Branch:** `dev` | **Updated:** 2026-11-29
 
 ---
 
-## 2. Core Rules & Design Principles Followed
+## 📦 Direct3D-S2 Integration Plan
 
-1. **Pluggable Upstream Loader (`backend/core/utils/upstream.py`)**
-   - Centralizes `THIRDPARTY_ROOT` (`backend/thirdparty`) and `PRETRAINED_ROOT` (`backend/pretrained`).
-   - Provides context-managed `sys.path` and optional temporary `os.chdir` restoration (`finally` block).
-   - Provides `load_thirdparty_script(repo_name, rel_path)` using unique module names (`_thirdparty_<repo>_<stem>`) to prevent package-name collisions across repos (e.g., multiple `scripts/` or `utils/` packages).
+> **Source:** [DreamTechAI/Direct3D-S2](https://github.com/DreamTechAI/Direct3D-S2) | [Hugging Face](https://huggingface.co/wushuang98/Direct3D-S2) | [NeurIPS 2025](https://arxiv.org/abs/2505.17412) | [Demo](https://huggingface.co/spaces/wushuang98/Direct3D-S2-v1.0-demo)
 
-2. **Patcher First → Upstream Second**
-   - When a model requires runtime compatibility shims (`triposg`, `triposr`, `skintokens`, `stable_fast_3d`, `pixal3d`, `trellis2`, `taoflowforge`), `patcher.<model>` is applied before or alongside upstream pipeline initialization, never globally across sibling workers.
+### Model Overview
 
-3. **Large GPU Parity (`sm >= 80`)**
-   - Pre-Ampere (`sm < 80`) fallbacks (`SPARSE_ATTN_BACKEND=sdpa` / `xformers`, `SPARSE_CONV_BACKEND=spconv`, `pre_ampere_chunked_sdpa`, `ATTN_BACKEND=sdpa`) are strictly gated on `major < 8` capability checks.
+| Property | Value |
+|----------|-------|
+| **Name** | Direct3D-S2 |
+| **Version** | v1.1 (latest) |
+| **Type** | Image-to-3D (sparse SDF volume) |
+| **License** | MIT |
+| **Paper** | [arXiv:2505.17412](https://arxiv.org/abs/2505.17412) |
+| **Authors** | Shuang Wu, Youtian Lin, Feihu Zhang, et al. (Neural4D / DreamTechAI) |
+| **Repo** | `https://github.com/DreamTechAI/Direct3D-S2` |
+| **HF Model** | `wushuang98/Direct3D-S2` (subfolder: `direct3d-s2-v-1-1`) |
+| **HF Demo** | `wushuang98/Direct3D-S2-v1.0-demo` |
 
-4. **Fail-Fast Local Weights**
-   - Checkpoints are resolved from `backend/pretrained/<Model>` via `resolve_pretrained(...)` (or `self.model_path` when explicitly provided). Missing directories or required `.pt`/`.ckpt`/`.safetensors`/`pipeline.json` files raise `FileNotFoundError` immediately rather than silently downloading gigabytes via `huggingface_hub.snapshot_download`.
+### Key Innovations
 
-5. **Contract & Registry Preservation**
-   - Every adapter preserves its exact class name required by `ModelFactory.ADAPTER_REGISTRY` in `backend/core/scheduler/model_factory.py` and `backend/adapters/__init__.py`.
-   - All API-facing return keys, schemas, and helper entrypoints expected by routers and unit tests are preserved.
+1. **Spatial Sparse Attention (SSA)** — 3.9× forward / 9.6× backward speedup on sparse volumes
+2. **Unified Sparse VAE** — consistent sparse format across input/latent/output
+3. **Gigascale Training** — 1024³ resolution on 8 GPUs (vs 32 GPUs for 256³ baseline)
 
----
+### Technical Specs
 
-## 3. Phase 0 — Shared Pluggable Loader (`backend/core/utils/upstream.py`)
-
-**File:** `backend/core/utils/upstream.py` (`64` lines)
-
-| Symbol | Purpose | Behavior |
-|---|---|---|
-| `resolve_thirdparty(repo_name)` | Locate upstream repo | Resolves `backend/thirdparty/<repo_name>`; raises `FileNotFoundError` if missing. |
-| `resolve_pretrained(model_dir)` | Locate local weights | Resolves `backend/pretrained/<model_dir>`; raises `FileNotFoundError` if missing. |
-| `use_thirdparty(repo_name, chdir=True)` | Scoped import/cwd context | Inserts repo root at `sys.path[0]`, optionally `os.chdir(repo_root)`, restores `prev_cwd` in `finally`. |
-| `load_thirdparty_script(repo_name, rel_path)` | Isolated script import | Loads `<repo>/<rel_path>` via `importlib.util.spec_from_file_location` under `_thirdparty_<repo>_<stem>` and caches in `sys.modules`. |
-
----
-
-## 4. Phase 1 — Rewritten Enabled Adapters (12 Adapters)
-
-### 4.1 `triposg_adapter.py` (`100` lines)
-- **Class:** `TripoSGImageToRawMeshAdapter`
-- **Upstream Repo:** `backend/thirdparty/TripoSG` (`triposg.pipelines.pipeline_triposg`, `scripts/briarmbg.py`, `scripts/inference_triposg.py`)
-- **Weights:** `backend/pretrained/TripoSG` + sibling `RMBG-1.4`
-- **Patcher:** `patcher.triposg.apply_patch()`
-- **Key Contracts:** Uses `load_thirdparty_script("TripoSG", "scripts/briarmbg.py")` and `load_thirdparty_script("TripoSG", "scripts/inference_triposg.py")` (`run_triposg(...)`) directly without custom mesh-generation logic.
-
-### 4.2 `triposr_adapter.py` (`201` lines)
-- **Class:** `TripoSRAdapter`
-- **Upstream Repo:** `backend/thirdparty/TripoSR` (`tsr.system.TSR`, `tsr.utils`, `tsr.bake_texture`)
-- **Weights:** `backend/pretrained/TripoSR`
-- **Patcher:** `patcher.triposr` (`ensure_torchmcubes`, `patch_texture_baker`)
-- **Key Contracts:** Supports both `image_to_raw_mesh` (Texture OFF/ON) and `image_mesh_painting` (`bake_texture()`), preserves Z-up → Y-up conversion and `Image.FLIP_TOP_BOTTOM` UV atlas orientation.
-
-### 4.3 `stable_fast_3d_adapter.py` (`172` lines)
-- **Class:** `StableFast3DAdapter`
-- **Upstream Repo:** `backend/thirdparty/StableFast3D` (`sf3d.system.SF3D`)
-- **Weights:** `backend/pretrained/stable-fast-3d`
-- **Patcher:** `patcher.stable_fast_3d.attention.pre_ampere_chunked_sdpa` (`sm < 80` only)
-- **Key Contracts:** Preloads native compiled `_C` extension cleanly via `_preload_native_ext`, handles `remesh_option` fallback when optional remesher is unavailable, exports textured GLB.
-
-### 4.4 `trellis_adapter.py` (`174` lines)
-- **Classes:** `_TrellisBaseAdapter`, `TrellisImageToRawMeshAdapter`, `TrellisImageTo3DAdapter`, `TrellisTextMeshPaintingAdapter`, `TrellisImageMeshPaintingAdapter`
-- **Upstream Repo:** `backend/thirdparty/TRELLIS` (`TrellisImageTo3DPipeline`, `to_glb`)
-- **Weights:** `backend/pretrained/TRELLIS` (or `TRELLIS/TRELLIS-image-large`)
-- **Patcher:** Sets `SPARSE_ATTN_BACKEND=sdpa` for `sm < 80` before TRELLIS import
-- **Key Contracts:** Supports raw mesh (`formats=["mesh"]`), textured mesh (`to_glb` with `texture_resolution`), and image/text mesh painting; includes `utils3d` compatibility shim where required.
-
-### 4.5 `hunyuan3d_dit_v2_mini_turbo.py` (`111` lines)
-- **Class:** `Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter` (`Hunyuan3DDiTV2MiniImageToRawMeshAdapter` alias)
-- **Upstream Repo:** `backend/thirdparty/hunyuan3d-2` (`hy3dgen.shapegen.Hunyuan3DDiTFlowMatchingPipeline`)
-- **Weights:** `backend/pretrained/tencent/Hunyuan3D-2mini`
-- **Patcher:** None
-- **Key Contracts:** Direct upstream shape generation and GLB export.
-
-### 4.6 `hunyuan3d_v20_paint_adapter.py` (`103` lines)
-- **Class:** `Hunyuan3DV20PaintImageMeshPaintingAdapter`
-- **Upstream Repo:** `backend/thirdparty/hunyuan3d-2` (`hy3dgen.texgen.Hunyuan3DPaintPipeline`)
-- **Weights:** `backend/pretrained/tencent/Hunyuan3D-2`
-- **Patcher:** None
-- **Key Contracts:** Direct upstream image-guided mesh painting onto an existing mesh.
-
-### 4.7 `hunyuan3d_21_unified.py` (`183` lines)
-- **Class:** `Hunyuan3D21UnifiedAdapter`
-- **Upstream Repo:** `backend/thirdparty/Hunyuan3D-2.1/hy3dshape` + `hy3dpaint` (with `hunyuan3d-2` paint fallback)
-- **Weights:** `backend/pretrained/tencent/Hunyuan3D-2.1` (and `backend/pretrained/tencent/Hunyuan3D-2` fallback for paint)
-- **Patcher:** None
-- **Key Contracts:** Unified shape + texture painting adapter with `enable_flashvdm` support; probes `bpy`/`mesh_inpaint_processor` before loading `hy3dpaint` and falls back to the HY 2.0 paint pipeline when either is missing (`install.sh` compiles the inpaint extension on setup).
-
-### 4.8 `ardy_adapter.py`
-- **Class:** `ArdyMotionGenerationAdapter`
-- **Upstream Repo:** `backend/thirdparty/ardy` (`ardy.model.load_model`, `ardy.tools.seed_everything`, `ardy.motion_rep.tools.length_to_mask`, `ardy.postprocess.post_process_motion`)
-- **Weights:** `backend/pretrained/ardy`
-- **Patcher:** `patcher.ardy.apply_nf4_patch()` (worker-local 4-bit NF4 LLM2Vec CUDA placement; motion core stays CPU)
-- **Key Contracts:**
-  - `num_base_steps` clamping for denoising steps.
-  - `duration > 10.0` `crop_history_length` sliding-window calculation.
-  - Positional `texts` + `pad_mask` + `text_pad_mask` + `first_heading_angle` call convention.
-  - `model.motion_rep.inverse(motion, is_normalized=True)` decoding + optional `post_process_motion`.
-  - Prompt encoder initialization fails fast; no zero-feature unconditional fallback; scheduler reserves 6144 MiB for NF4 while the motion core stays CPU.
-  - API-required return keys: `output_motion_path`, `output_path`, `file_path`, `format: "npz"`, `artifact_type: "motion"`.
-  - Full `get_parameter_schema()` (`seed`, `duration`, `checkpoint`, `cfg_weight`, `num_denoising_steps`).
-
-### 4.9 `skintokens_adapter.py` (`160` lines)
-- **Class:** `SkinTokensAdapter`
-- **Upstream Repo:** `backend/thirdparty/SkinTokens` (`bpy_server` subprocess + inference)
-- **Weights:** `backend/pretrained/SkinTokens`
-- **Patcher:** `patcher.skintokens.apply_patch()` + `bpy_server_popen_args()`
-- **Key Contracts:** Applies `patcher.skintokens` first, manages `self._server_proc` lifecycle cleanly (including `use_transfer=False` retry), and uses `use_thirdparty("SkinTokens", chdir=True)`.
-
-### 4.10 `partuv_adapter.py` (`170` lines)
-- **Class:** `PartUVUnwrappingAdapter`
-- **Upstream Repo:** `backend/thirdparty/PartUV` (`partuv.preprocess`, `pipeline_numpy`)
-- **Weights:** `backend/pretrained/PartUV` (`model_objaverse.ckpt`)
-- **Patcher:** None (worker-local Trimesh 4/5 shim + Blender UV pack subprocess)
-- **Key Contracts:** Runs learned PartUV pipeline and optional Blender pack step cleanly.
-
-### 4.11 `partfield_adapter.py` (`354` lines)
-- **Class:** `PartFieldSegmentationAdapter`
-- **Upstream Repo:** `backend/thirdparty/PartUV` (`partuv.preprocess.PFInferenceModel`)
-- **Weights:** `backend/pretrained/PartField` or `PartUV` (`model_objaverse.ckpt`)
-- **Patcher:** None (worker-local `partuv._core` & `preprocess_utils` shims)
-- **Key Contracts:**
-  - `get_readiness()` classmethod probing CUDA, checkpoint size (`>= 50_000_000` bytes), vendored PartField files, and `importlib.import_module` for all `REQUIRED_MODULES`.
-  - `_labels_from_merge_tree()` bottom-up union-find decoder with `label_for_face` helper.
-  - `_merge_small_islands()`, `colorize_preview`, `save_individual_parts` (multi-part `trimesh.Scene` export), and optional `hierarchical` PCA subassembly split.
-
-### 4.12 `triflow_adapter.py` (`333` lines)
-- **Class:** `TriFlowRetopologyAdapter`
-- **Upstream Repo:** `backend/thirdparty/triflow` (`Hydra` `trellis_slatflow_latent_512`, `FlowEulerSampler`, `topology_flow2mesh_QEM`)
-- **Weights:** `backend/pretrained/TriFlow` (`flow_model.safetensors`, `sdf_vae.safetensors`, `nvv_vae.safetensors`)
-- **Patcher:** None (worker-local `meshlib >= 3.1` `_offsetof_tp` alias)
-- **Key Contracts:**
-  - `num_inference_steps` read from `inputs` (default `50`).
-  - `_pair_triangles_to_quads()`, `_write_quad_obj()`, `_convert_obj_to_fbx()`, and `_triflow_fallback_mesh()` preserved for quad-dominant OBJ/FBX/GLB exports.
+| Spec | Detail |
+|------|--------|
+| **Resolution** | 512³ (intermediate) / 1024³ (full quality) |
+| **VRAM** | ≥10 GB (512³) / ~24 GB (1024³) |
+| **Output** | Raw mesh (OBJ/GLB) via marching cubes on SDF |
+| **Input** | Single image |
+| **Architecture** | Diffusion Transformer (DiT) on sparse volumes |
+| **Attention** | Spatial Sparse Attention (SSA) — Triton kernels |
+| **Key Files** | `direct3d_s2/pipeline.py` — `Direct3DS2Pipeline` class |
 
 ---
 
-## 5. Phase 2 — Rewritten Disabled Adapters (3 Adapters)
+## 🔍 Dependency Analysis
 
-All 3 remain `enabled: false` in `backend/config/models.yaml`:
+| Package | Version | Status in ForMesh3D |
+|---------|---------|---------------------|
+| `torch` | ≥2.5.1 | ✅ `torch==2.6.0+cu124` |
+| `torchvision` | ≥0.20.1 | ✅ compatible |
+| `triton` | 3.1.0 | ⚠️ Check compatibility with torch 2.6 |
+| `flash-attn` | latest | ⚠️ May need sm>=80; pre-Ampere fallback |
+| `diffusers` | latest | ✅ Already in env |
+| `transformers` | 4.40.2 | ⚠️ Pin check (ForMesh3D uses newer) |
+| `omegaconf` | latest | ✅ `omegaconf>=2.1.1` |
+| `trimesh` | latest | ✅ `trimesh==4.12.0` |
+| `pymeshlab` / `manifold3d` | — | ✅ Already in ForMesh3D |
+| `torchsparse` | from source | ❌ **Missing** — `git+https://github.com/mit-han-lab/torchsparse` |
+| `utils3d` | from source | ❌ **Missing** — `git+https://github.com/EasternJournalist/utils3d.git` |
+| `scikit-image` | ≥0.22 | ✅ `scikit-image>=0.22` |
+| `einops` | latest | ❌ **Missing** |
+| `pymeshfix` | latest | ❌ **Missing** |
+| `pyvista` | latest | ✅ Already in ForMesh3D |
+| `igraph` | latest | ❌ **Missing** |
+| `third_party/voxelize/` | local | ⚠️ Part of repo submodule |
 
-### 5.1 `pixal3d_adapter.py` (`186` lines)
-- **Class:** `Pixal3DImageToRawMeshAdapter`
-- **Upstream Repo:** `backend/thirdparty/Pixal3D` (`pixal3d.pipelines.Pixal3DImageTo3DPipeline`)
-- **Weights:** `backend/pretrained/Pixal3D` + local `dinov3-vitl16-pretrain-lvd1689m`
-- **Patcher:** `patcher.pixal3d.apply_patch()` before upstream pipeline load
-- **Key Contracts:** Restored `flex_gemm` import guard on `sm >= 80`, `SPARSE_ATTN_BACKEND=xformers` probe on `sm < 80`, `torchvision_fix.apply_fix()`, `sparse_config.set_conv_backend()` / `set_attn_backend()`, `low_vram` `_load_naf()` pre-load, and lazy `PIL.Image` / `trimesh` imports.
-
-### 5.2 `trellis2_adapter.py` (`200` lines) + `trellis2_mesh_validation.py` (`79` lines)
-- **Classes:** `Trellis2ImageToRawMeshAdapter`, `Trellis2ImageTo3DAdapter`, `Trellis2ImageMeshPaintingAdapter`
-- **Upstream Repo:** `backend/thirdparty/TRELLIS.2` (`Trellis2ImageTo3DPipeline`)
-- **Weights:** `backend/pretrained/TRELLIS.2` (or `TRELLIS.2/TRELLIS.2-4B`, fail-fast)
-- **Patcher:** `patcher.trellis2.apply_patch()`
-- **Key Contracts:** Restored `flex_gemm` / `xformers` backend guards, `low_vram` VRAM threshold (`< 22.0 GB`), 3-attempt hollow-box retry loop (`seed + attempt * 1337`) validated via `validate_mesh_arrays`, and lazy `PIL.Image` / `trimesh` imports.
-
-### 5.3 `taoflowforge_adapter.py` (`150` lines)
-- **Class:** `TaoFlowForgeImageToRawMeshAdapter`
-- **Upstream Repo:** `backend/thirdparty/Taobao3D/TaoFlowForge` (`TaoFlowForgePipeline`)
-- **Weights:** `backend/pretrained/Taobao3D/TaoFlowForge` (`stage0.pt`, `stage1.pt`, `stage2.pt`, fail-fast)
-- **Patcher:** `patcher.taoflowforge.apply_patch()` before upstream pipeline import
-- **Key Contracts:** Restored `TAOFLOWFORGE_FAST_STEPS`, `TAOFLOWFORGE_USE_OFFICIAL_STEPS`, and `TAOFLOWFORGE_STAGE{0,1,2}_STEPS` overrides, local DINOv3/RMBG discovery, `iter_run(...)`, and `validate_mesh_arrays`.
-
----
-
-## 6. Phase 3 — Audit & Ponytail Review Fixes
-
-Following the rewrite, a deep review (`backend/adapters/audit.md` + `/ponytail:ponytail review`) caught and resolved **11 concrete issues**:
-
-1. **ARDY return keys:** Restored `output_motion_path`, `output_path`, `file_path`, `format: "npz"`, `artifact_type: "motion"` required by `motion_generation.py`, `system.py`, and `multiprocess_scheduler.py`.
-2. **ARDY inference signature:** Restored `length_to_mask`, `texts`, `pad_mask`, `text_pad_mask`, `first_heading_angle`, and `model.motion_rep.inverse(motion, is_normalized=True)`.
-3. **ARDY parameter schema:** Restored `get_parameter_schema()` fields for UI rendering.
-4. **Pixal3D backend & NAF guards:** Restored `flex_gemm` guard, `xformers` pre-Ampere probe, `torchvision_fix`, `sparse_config` sync, and `_load_naf()` pre-load.
-5. **TRELLIS.2 fail-fast weights:** Documented fail-fast local checkpoint behavior in adapter header.
-6. **TriFlow quad pairing loop:** Replaced `sum(... and not mixed_faces.append(...))` side-effect idiom in `_pair_triangles_to_quads` with an explicit `for` loop.
-7. **TRELLIS.2 `flex_gemm` / `xformers` guards:** Added `flex_gemm` import guard for `sm >= 80` and `xformers` probe for `sm < 80`.
-8. **TaoFlowForge step overrides:** Restored `TAOFLOWFORGE_FAST_STEPS` and per-stage env-var step overrides.
-9. **PartField merge-tree readability:** Replaced `cluster_labels.setdefault(...)` comprehension with explicit `label_for_face(fid)` helper.
-10. **Lazy heavy imports:** Moved `PIL.Image` and `trimesh` imports inside `_process_request` for `pixal3d_adapter.py` and `trellis2_adapter.py`.
-11. **PartField `get_readiness()` import bug:** Fixed `importlib.util.find_spec(m)` (`AttributeError` in fresh processes because only `import importlib` was imported) by restoring `importlib.import_module(m)` inside `try/except Exception` (also catches broken CUDA extensions such as `torch_scatter`).
-
----
-
-## 7. Phase 4 — Documentation & Architecture Sync
-
-| Document | Lines | Summary of Updates |
-|---|---|---|
-| `Docs/ARCHITECTURE.md` | `76` | Updated Layer Map and Mermaid flowchart to show `upstream.py`, `patcher/<model>`, `backend/thirdparty`, and `backend/pretrained`. |
-| `Docs/MEMORY.md` | `42` | Updated Adapter Architecture section to reflect completed thin-adapter rewrite and GPU parity rules. |
-| `Docs/DECISIONS.md` | `38` | Added ADR-114 (Pluggable `upstream.py` Loader & Thin Adapter Rewrite); retained last 3 ADRs (`112`, `113`, `114`). |
-| `Docs/CHANGELOG.md` | `7` | Added `2026-11-27 (Thin Adapter Rewrite)` entry; retained last 3 entries. |
-| `Docs/TASKS.md` | `300+` | Comprehensive phase-by-phase task, adapter, audit-fix, and verification report. |
-| `README.md` | `215` | Updated Mermaid architecture diagram and added "How to Add a New Model" guide. |
-
----
-
-## 8. Verification Status
-
-| Check | Result | Notes |
-|---|---|---|
-| `python -m compileall -q backend/adapters backend/api backend/core backend/pipelines backend/scripts backend/tests backend/utils backend/loader.py patcher scripts` | **PASS** | Ran cleanly after final edit (`partfield_adapter.py` fix); zero syntax errors across all first-party Python code. |
-| `ast.parse` class-name vs `ModelFactory.ADAPTER_REGISTRY` check | **PASS** | All 15 adapters expose exact class names registered in `backend/core/scheduler/model_factory.py`. |
-| `python scripts/verify_contracts.py` | **ENV-BLOCKED** | System Python 3.14 lacks `httpx2` (`starlette.testclient` dependency). |
-| `python -m pytest backend/tests/test_partfield_adapter.py backend/tests/test_triflow_adapter.py -q` | **ENV-BLOCKED** | System Python 3.14 lacks `sqlalchemy` and `trimesh`. |
-| End-to-end GPU model inference | **NOT RUN** | No CUDA GPU / model checkpoints mounted in this workspace environment. |
-
----
-
-## 9. Completion Checklist
-
-- [x] `backend/core/utils/upstream.py` created and verified.
-- [x] All 12 enabled adapters rewritten cleanly from 0.
-- [x] All 3 disabled adapters (`pixal3d`, `trellis2`, `taoflowforge`) rewritten cleanly from 0 and kept `enabled: false` in `models.yaml`.
-- [x] `backend/adapters/trellis2_mesh_validation.py` preserved/restored.
-- [x] All 11 audit + Ponytail review findings fixed and compile-checked.
-- [x] `Docs/ARCHITECTURE.md`, `Docs/MEMORY.md`, `Docs/DECISIONS.md`, `Docs/CHANGELOG.md`, `Docs/TASKS.md`, and `README.md` updated.
-- [x] All background/subagent tasks terminated (`kill_all`).
-- [x] Working tree left uncommitted and unpushed per user instructions.
-
----
-
-## 10. Adapter Execution & Patcher Isolation Flow
-
-```mermaid
-flowchart TD
-    S["MultiprocessScheduler / ModelFactory"] --> A["Thin Adapter (backend/adapters/*_adapter.py)"]
-    A --> P{"Has patcher/<model>?"}
-    P -->|Yes| PF["1. patcher.<model>.apply_patch() (worker-local)"]
-    P -->|No| W["2. resolve_pretrained(<Model>)"]
-    PF --> W
-    W -->|Missing| FF["Raise FileNotFoundError (fail-fast)"]
-    W -->|Present| U["3. use_thirdparty(<Repo>) / load_thirdparty_script(...)"]
-    U --> G{"GPU Capability"}
-    G -->|sm >= 80| N["Native BF16 + FlashAttention / FlexGEMM"]
-    G -->|sm < 80| PA["Isolated pre-Ampere fallback (SDPA / spconv / xformers)"]
-    N --> OUT["Export GLB / OBJ / FBX / NPZ to workspace storage"]
-    PA --> OUT
+**Missing → Add to `backend/requirements.txt`:**
+```
+einops
+pymeshfix
+igraph
+git+https://github.com/mit-han-lab/torchsparse
+git+https://github.com/EasternJournalist/utils3d.git
 ```
 
 ---
 
-## 11. Adapter Registry & Line-Count Comparison (`HEAD` vs Rewrite)
+## 🚫 Explicitly NOT Needed
 
-| Adapter File | Current Lines | Registered Class(es) | `MODEL_KEY` |
-|---|---:|---|---|
-| `triposg_adapter.py` | `100` | `TripoSGImageToRawMeshAdapter` | `TripoSG` |
-| `hunyuan3d_v20_paint_adapter.py` | `103` | `Hunyuan3DV20PaintImageMeshPaintingAdapter` | `tencent/Hunyuan3D-2` |
-| `hunyuan3d_dit_v2_mini_turbo.py` | `111` | `Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter` (`Hunyuan3DDiTV2MiniImageToRawMeshAdapter` alias) | `tencent/Hunyuan3D-2mini` |
-| `taoflowforge_adapter.py` | `150` | `TaoFlowForgeImageToRawMeshAdapter` (disabled) | `Taobao3D/TaoFlowForge` |
-| `skintokens_adapter.py` | `160` | `SkinTokensAdapter` | `SkinTokens` |
-| `partuv_adapter.py` | `170` | `PartUVUnwrappingAdapter` | `PartUV` |
-| `stable_fast_3d_adapter.py` | `172` | `StableFast3DAdapter` | `stable-fast-3d` |
-| `trellis_adapter.py` | `174` | `_TrellisBaseAdapter` + 4 subclasses | `TRELLIS` |
-| `hunyuan3d_21_unified.py` | `183` | `Hunyuan3D21UnifiedAdapter` | `Hunyuan3D-2.1` |
-| `pixal3d_adapter.py` | `186` | `Pixal3DImageToRawMeshAdapter` (disabled) | `Pixal3D` |
-| `trellis2_adapter.py` | `200` | `Trellis2ImageToRawMeshAdapter` + 2 subclasses (disabled) | `TRELLIS.2` |
-| `triposr_adapter.py` | `201` | `TripoSRAdapter` | `TripoSR` |
-| `ardy_adapter.py` | — | `ArdyMotionGenerationAdapter` | `ardy` |
-| `triflow_adapter.py` | `333` | `TriFlowRetopologyAdapter` | `TriFlow` |
-| `partfield_adapter.py` | `354` | `PartFieldSegmentationAdapter` | `PartField` |
-| `upstream.py` (shared) | `64` | `resolve_thirdparty`, `resolve_pretrained`, `use_thirdparty`, `load_thirdparty_script` | `—` |
+| Feature | Reason |
+|---------|--------|
+| Texture generation | Direct3D-S2 outputs raw SDF mesh only |
+| Texture resolution param | No UVs/materials |
+| Remesh toggle | Pipeline handles internally (`remesh=False` default) |
+| Remove interior toggle | Pipeline default `True` is correct |
+| FlashVDM | Not used by this architecture |
+| PBR maps | No PBR |
+| Multi-image / Text-to-3D | Single image input only |
 
 ---
 
-## 12. Patcher Isolation Inventory
+## 📋 5-STEP INTEGRATION PLAN
 
-Model-specific runtime patches remain strictly inside `patcher/<model>/` and run only inside that model's worker process:
+### STEP 1: Environment & Dependencies
+**Goal:** All deps installed, `torchsparse`/`utils3d` build from source
 
-- `patcher/triposg/`: Upstream TripoSG runtime compatibility fixes applied before pipeline load.
-- `patcher/triposr/`: `ensure_torchmcubes` and `patch_texture_baker` for TripoSR geometry extraction and texture baking.
-- `patcher/skintokens/`: `apply_patch()` (`sm < 80` + `qwen3_compat`) and `bpy_server_popen_args()` for Blender rigging subprocess.
-- `patcher/stable_fast_3d/`: `attention.pre_ampere_chunked_sdpa` isolated for `sm < 80` GPUs.
-- `patcher/pixal3d/`: Pre-Ampere NATTEN/NAF resilience patch applied prior to `Pixal3DImageTo3DPipeline` import.
-- `patcher/trellis2/`: Sparse-structure decoder compatibility patch (`sparse_structure_decoder` negative-logits guard).
-- `patcher/taoflowforge/`: Pre-Ampere SDPA fallback applied prior to `TaoFlowForgePipeline` import.
+- [ ] Add missing deps to `backend/requirements.txt`:
+  ```
+  einops
+  pymeshfix
+  igraph
+  git+https://github.com/mit-han-lab/torchsparse
+  git+https://github.com/EasternJournalist/utils3d.git
+  ```
+- [ ] Install in environment: `pip install -r backend/requirements.txt`
+- [ ] **Verify:** `python -c "from direct3d_s2.pipeline import Direct3DS2Pipeline; print('import ok')"`
 
 ---
 
-## 13. Known Operational Notes & Constraints
+### STEP 2: Submodule & Weights
+**Goal:** Repo pinned, weights local
 
-1. **No Implicit Weight Downloads:** Because adapters fail fast on missing `backend/pretrained/<Model>` directories or files, operators must pre-install weights via `bash backend/scripts/download_models.sh -m <model>` before enabling or invoking a model.
-2. **Third-Party Submodule Compile Boundary:** `backend/thirdparty/TRELLIS/trellis/utils/postprocessing_utils.py` has a known upstream `IndentationError`; always run `compileall` on first-party directories (`backend/adapters`, `backend/api`, `backend/core`, `backend/pipelines`, `backend/scripts`, `backend/tests`, `backend/utils`, `backend/loader.py`, `patcher`, `scripts`) rather than recursing into `backend/thirdparty/`.
-3. **Working Tree State:** All changes remain uncommitted and unpushed on branch `dev` pending GPU-environment end-to-end validation.
+- [ ] Add submodule: `git submodule add https://github.com/DreamTechAI/Direct3D-S2 backend/thirdparty/Direct3D-S2`
+- [ ] Download weights: `hf_download wushuang98/Direct3D-S2 --local-dir backend/pretrained/Direct3D-S2`
+- [ ] Verify 7 checkpoint files present:
+  - `config.yaml`
+  - `model_dense.ckpt`
+  - `model_sparse_512.ckpt`
+  - `model_sparse_1024.ckpt`
+  - `model_refiner.ckpt`
+  - `model_refiner_1024.ckpt`
+- [ ] **Verify:** `ls backend/pretrained/Direct3D-S2/`
+
+---
+
+### STEP 3: Thin Adapter
+**Goal:** Minimal adapter using upstream pipeline directly
+
+**Create:** `backend/adapters/direct3d_s2_adapter.py`
+```python
+class Direct3DS2Adapter(BaseModel):
+    def _load_model(self):
+        with use_thirdparty("Direct3D-S2", chdir=True):
+            from direct3d_s2.pipeline import Direct3DS2Pipeline
+            self.pipeline = Direct3DS2Pipeline.from_pretrained(
+                self.model_path, subfolder="direct3d-s2-v-1-1"
+            )
+    
+    def _process_request(self, inputs):
+        image = inputs["image"]
+        sdf_res = inputs.get("sdf_resolution", 1024)
+        with use_thirdparty("Direct3D-S2", chdir=True):
+            mesh = self.pipeline(
+                image, 
+                sdf_resolution=sdf_res,
+                remove_interior=True,
+                remesh=False
+            )["mesh"]
+        # Export to workspace storage
+        return export_mesh(mesh)
+```
+
+**Verify:** `python -c "from backend.adapters.direct3d_s2_adapter import Direct3DS2Adapter; a=Direct3DS2Adapter(24576); a.load(); print('OK')"`
+
+---
+
+### STEP 4: Pre-Ampere Patcher + Model Registry
+**Goal:** sm<80 fallback + UI registration
+
+**Patcher:** `patcher/direct3d_s2/__init__.py`
+- Detect `sm < 80` via `torch.cuda.get_device_capability()`
+- Triton SSA kernel fallback → dense attention
+- `torchsparse` unavailable → force 512³, disable 1024³
+- VRAM limits: 512³→10GB, 1024³→24GB
+
+**Model Registry:** Add to `backend/config/models.yaml`
+```yaml
+direct3d_s2_image_to_raw_mesh:
+  name: "Direct3D-S2"
+  label: "Sparse SDF"
+  description: "Gigascale sparse SDF generation (NeurIPS 2025)"
+  enabled: true
+  vram_requirement: 24576
+  max_workers: 1
+  supported_inputs: [image]
+  supported_outputs: [obj, glb]
+  model_path: backend/pretrained/Direct3D-S2
+  capabilities:
+    raw_mesh: true
+    texture_generation: false
+    image_to_3d: true
+  default_parameters:
+    sdf_resolution: 1024
+```
+
+**Verify:**
+```bash
+python -c "import torch; print('sm:', torch.cuda.get_device_capability())"
+curl http://localhost:7842/api/v1/system/models | jq '.[] | select(.id=="direct3d_s2_image_to_raw_mesh")'
+```
+
+---
+
+### STEP 5: UI Dynamic Params + E2E Test
+**Goal:** Dynamic param rendering + full integration
+
+**UI Verification:**
+- Generate panel reads `default_parameters` from `/api/v1/system/models`
+- Direct3D-S2: only "Geometry Resolution" dropdown (512/1024)
+- Other models show their own params (texture res, octree, steps, etc.)
+- No hardcoded params — all from `models.yaml`
+
+**E2E Tests:**
+| GPU | Resolution | VRAM | Time | Expected |
+|-----|------------|------|------|----------|
+| A100/3090/4090 | 1024³ | ~24GB | <5 min | ✅ |
+| T4/V100 | 512³ | ~10GB | <3 min | ✅ |
+
+**Checks:**
+- Output mesh loads in MeshViewer (OBJ/GLB)
+- No texture output (raw mesh only)
+- Concurrent jobs, cancellation, error handling work
+
+**Verify:**
+```bash
+bun run test  # TypeScript compile
+python -m compileall -q backend/adapters backend/api backend/core backend/pipelines backend/scripts backend/tests backend/utils backend/loader.py patcher scripts
+```
+
+---
+
+## 📋 Model-Specific UI Parameters (from `models.yaml`)
+
+| Model ID | Parameters (keys in `default_parameters`) |
+|----------|-------------------------------------------|
+| `direct3d_s2_image_to_raw_mesh` | `sdf_resolution` (512/1024) |
+| `hunyuan3d_shape_v21_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `octree_resolution`, `enable_flashvdm` |
+| `hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `octree_resolution`, `enable_flashvdm` |
+| `triposr_image_to_raw_mesh` | `mc_resolution`, `chunk_size`, `foreground_ratio` |
+| `triposg_image_to_raw_mesh` | `num_inference_steps`, `guidance_scale`, `faces` |
+| `trellis_image_to_3d` | `ss_sampling_steps`, `ss_guidance_strength`, `slat_sampling_steps`, `slat_guidance_strength`, `simplify` |
+| `stable_fast_3d_image_to_textured_mesh` | `foreground_ratio`, `estimate_illumination`, `remesh_option` |
+| `skintokens_auto_rigging` | `top_k`, `top_p`, `temperature`, `num_beams`, `use_skeleton`, `use_transfer` |
+| `unirig_auto_rigging` | `faces_target_count` |
+| `ardy_motion_generation` | `duration`, `num_denoising_steps`, `cfg_weight`, `checkpoint` |
+
+**UI renders ONLY params present in model's `default_parameters` — no hardcoding.**
+
+---
+
+## ✅ Phase Gates
+
+| Phase | Gate | Command |
+|-------|------|---------|
+| 1 | Deps + weights ready | `python -c "from direct3d_s2.pipeline import Direct3DS2Pipeline"` |
+| 2 | Adapter loads | `python -c "from backend.adapters.direct3d_s2_adapter import Direct3DS2Adapter; a=Direct3DS2Adapter(24576); a.load()"` |
+| 3 | Pre-Ampere works | Run on T4 with 512³ |
+| 4 | UI dynamic params | Switch models in Generate panel → params update |
+| 5 | E2E works | Generate → mesh loads in MeshViewer |
+
+---
+
+## 📌 Key Implementation Rules
+
+1. **No bloated wrapper** — adapter calls `Direct3DS2Pipeline.__call__()` directly
+2. **Use `upstream.py`** — `with use_thirdparty("Direct3D-S2", chdir=True):`
+3. **Parameters from UI → models.yaml → adapter** — no hardcoding
+4. **Fail fast** — missing weights = `FileNotFoundError` immediately
+5. **Pre-Ampere isolation** — all sm<80 logic in `patcher/direct3d_s2/`
+
+---
+
+## References
+
+- Project: https://neural4d.com/research/direct3d-s2
+- ArXiv: https://arxiv.org/abs/2505.17412
+- GitHub: https://github.com/DreamTechAI/Direct3D-S2
+- Hugging Face: https://huggingface.co/wushuang98/Direct3D-S2
+- Demo: https://huggingface.co/spaces/wushuang98/Direct3D-S2-v1.0-demo
+---
+
+# 📊 Subagent Analysis Reports (Direct3D-S2 Repo)
+
+> Added 2026-11-29. These reports are appended from two parallel explore subagents that read the cloned repo at `backend/thirdparty/Direct3D-S2` (commit `a1cf235b2881cff04a91900060a9546b40e7ee5d`). Nothing above was modified.
+
+---
+
+## Report A — Dependency & Setup Audit
+
+**Repo**: `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/Direct3D-S2` — DreamTechAI/Direct3D-S2, commit `a1cf235b2881cff04a91900060a9546b40e7ee5d` (2025-09-26, "Update project title for NeurIPS 2025"), remote `https://github.com/DreamTechAI/Direct3D-S2.git`, clean worktree.
+**Duplicate**: byte-identical `requirements.txt` + `setup.py` also at `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/triflow/third_party/Direct3D-S2` — thirdparty sync rule applies to both if any pin changes.
+
+### 1. Dependency declaration files
+
+#### `/…/Direct3D-S2/requirements.txt` (16 lines, no `pyproject.toml`/`setup.cfg` exists)
+
+| Line | Spec | Pin status |
+|---|---|---|
+| 1 | `scikit-image` | unpinned |
+| 2 | `trimesh` | unpinned |
+| 3 | `omegaconf` | unpinned |
+| 4 | `tqdm` | unpinned |
+| 5 | `huggingface_hub` | unpinned |
+| 6 | `einops` | unpinned |
+| 7 | `numpy` | unpinned |
+| 8 | `transformers==4.40.2` | **pinned** |
+| 9 | `diffusers` | unpinned |
+| 10 | `triton==3.1.0` | **pinned** |
+| 11 | `flash-attn` | unpinned |
+| 12 | `pymeshfix` | unpinned |
+| 13 | `git+https://github.com/EasternJournalist/utils3d.git#egg=utils3d` | **git HEAD, unpinned commit** |
+| 14 | `pyvista` | unpinned |
+| 15 | `igraph` | unpinned |
+| 16 | `third_party/voxelize/` | local CUDA extension install path |
+
+#### `/…/Direct3D-S2/setup.py`
+- L5–9: `name=direct3d_s2`, `version=1.0.0`, `python_requires=">=3.10"`.
+- L10–17 `install_requires`: `torch`, `numpy`, `cython`, `trimesh`, `diffusers`, `triton` (all unpinned). Note `torch` and `cython` are here but **not** in `requirements.txt`; `transformers/triton` pins live only in `requirements.txt`, so `pip install -e .` alone does NOT honor them.
+
+#### `/…/Direct3D-S2/docker/Dockerfile`
+- L2: base `nvidia/cuda:12.1.0-devel-ubuntu22.04`. L68: conda env `python=3.10`. L75–77: conda `Ninja`, `cuda` 12.1.0, `libstdcxx-ng`.
+- L11–38 apt deps: `build-essential, git, git-lfs, cmake, pkg-config, libcgal-dev, libsparsehash-dev, libeigen3-dev, python3-dev, python3-setuptools`, Mesa/EGL/GL libs — needed by `pyvista`/`pyrender` offscreen rendering.
+- L44, L47–49: `PYOPENGL_PLATFORM=egl`, `CUDA_HOME=/usr/local/cuda`, `LD_LIBRARY_PATH` includes CUDA lib64.
+- L50: `TORCH_CUDA_ARCH_LIST="6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0"`. L53: `MAX_JOBS=2`.
+- L80: `pip install torch==2.5.1 torchvision==0.20.1 xformers --index-url .../cu121`.
+- L87 `pip install -r requirements.txt`; L90 `pip install timm kornia gradio`.
+- L93: `git clone https://github.com/mit-han-lab/torchsparse.git && python -m pip install .` — failure silently tolerated.
+- L103–121: `test_installation.sh` and `compile_torchsparse.sh` manual fallbacks.
+
+#### `/…/Direct3D-S2/third_party/voxelize/setup.py` (the `udf_ext` extension)
+- Builds CUDA extension **`udf_ext`** from `src/udf_kernel.cu` and `src/udf_cuda.cpp`.
+- Imported at `direct3d_s2/utils/mesh.py:3` (`import udf_ext`) — importing `direct3d_s2.pipeline` requires this `.so` to exist.
+
+### 2. Complete dependency inventory
+
+| Package / module | Version constraint / source | Declared in |
+|---|---|---|
+| `torch` | unpinned; tested 2.5.1+cu121 | setup.py:11; Docker:80; README:48 |
+| `torchvision` | tested 0.20.1 | Docker:80; README:48 |
+| `torchsparse` | git master (mit-han-lab/torchsparse) | README:54-56; Docker:93; **NOT in requirements.txt** |
+| `spconv` (`spconv.pytorch`) | optional alt backend | nowhere |
+| `flash-attn` | unpinned | requirements.txt:11 |
+| `triton` | **==3.1.0** | requirements.txt:10; setup.py:16 |
+| `xformers` | optional attention backend | Docker:80 only |
+| `transformers` | **==4.40.2**, needs `trust_remote_code=True` | requirements.txt:8 |
+| `diffusers` | unpinned | requirements.txt:9, setup.py:15 |
+| `huggingface_hub` | unpinned | requirements.txt:5 |
+| `numpy` | unpinned | requirements.txt:7, setup.py:12 |
+| `einops` | unpinned | requirements.txt:6 |
+| `omegaconf` | unpinned | requirements.txt:3 |
+| `scikit-image` | unpinned | requirements.txt:1 |
+| `trimesh` | unpinned | requirements.txt:2, setup.py:14 |
+| `tqdm` | unpinned | requirements.txt:4 |
+| `PIL`/Pillow | unpinned (**not declared**) | — |
+| `utils3d` | git master, unpinned commit | requirements.txt:13 |
+| `pymeshfix` | unpinned | requirements.txt:12 |
+| `igraph` | unpinned | requirements.txt:15 |
+| `pyvista` | unpinned | requirements.txt:14 |
+| `cython` | unpinned | setup.py:13 |
+| `vox2seq` | **undeclared, optional** | — |
+| `gradio` | Dockerfile:90 only | — |
+| `timm`, `kornia` | Dockerfile:90 only | — |
+
+**Env-var backends**: `ATTN_BACKEND` ∈ {xformers, flash_attn, sdpa, naive} default flash_attn; `SPARSE_BACKEND` ∈ {spconv, torchsparse} default torchsparse; `SPARSE_ATTN_BACKEND` ∈ {xformers, flash_attn} default flash_attn.
+
+### 3. Conflicts with ForMesh3D requirements
+
+| Package | Direct3D-S2 wants | ForMesh3D has | Verdict |
+|---|---|---|---|
+| **transformers** | `==4.40.2` | `==4.44.2` (requirements-models.txt:23) | **HARD CONFLICT** — never put 4.40.2 in unified file; smoke-test BiRefNet on 4.44.2 |
+| **triton** | `==3.1.0` | torch 2.6 bundles 3.2.0 | **CONFLICT** — do NOT add 3.1.0 pin |
+| **flash-attn** | unpinned | prebuilt wheel via install.sh:579-581 | **Do NOT add** — would trigger source compile |
+| **numpy** | unpinned | `==1.26.4` | Compatible |
+| **trimesh** | unpinned | `==4.12.0` | Compatible |
+| **scikit-image / omegaconf / pyvista / einops / diffusers / huggingface_hub** | unpinned | Already present | Covered |
+| **torch / torchvision** | 2.5.1+cu121 | 2.6.0+cu124 | Version skew risk for `udf_ext`/torchsparse ABI — verify, do not repin |
+| **utils3d** | unpinned git | install.sh pins commit `9a4eb15...` | Better; reuse, don't override |
+| **torchsparse** | git master | install.sh wheel + pinned commit | Already handled |
+| **spconv-cu124** | optional | install.sh wheel | Already handled |
+| **gradio** | app.py | deliberately removed | Do NOT add |
+| **timm / kornia / pymeshfix / igraph / safetensors** | Docker/Direct3D-S2 | req-models.txt | Already present |
+
+### 4. License & attribution
+- `LICENSE.txt:1-3`: **MIT License, Copyright (c) 2025 DreamTechAI**; L12-13 require notice in all copies.
+- `README.md:110-112`: broken link `LICENSE` vs actual `LICENSE.txt`.
+- `README.md:101-108`: acknowledgements — Trellis, SparseFlex/TripoSF, native-sparse-attention-triton, diffusers.
+
+### 5. Installation order constraints
+1. CUDA toolkit + `nvcc`, `CUDA_HOME`, `MAX_JOBS` cap. `udf_ext` compiled via `torch.utils.cpp_extension` → after torch install.
+2. torch/torchvision before everything (ABI for flash-attn, torchsparse, spconv, udf_ext, triton).
+3. torchsparse after torch.
+4. flash-attn needed at import time (`attention/full_attn.py:8-9`).
+5. triton must match torch major (do not force 3.1.0).
+6. `pip install -r requirements.txt` includes `third_party/voxelize/` last line — run from repo root. ForMesh3D needs a `pip install -e`/`udf_ext` build step.
+
+### 6. Known issues documented
+- Windows: README:40 → issues #11/#12; no guaranteed support.
+- Tested env: Ubuntu 22.04, CUDA 12.1, torch 2.5.1+cu121.
+- VRAM: 512 ≥10 GB, 1024 ≈24 GB (README:73).
+- Docker L93 torchsparse failure silently tolerated; L52-53 MAX_JOBS=2.
+- README:36 empty Installation heading (incomplete upstream doc).
+- No `_is_pre_ampere` handling in this repo — only sdpa/naive attention fallbacks.
+
+### 7. .gitignore auditing
+- Direct3D-S2 `.gitignore:1-11`: ignores `*.so`, weights, outputs, build → nothing to clean.
+- ForMesh3D ignores `*.so`, build/, ckpt, outputs.
+
+### 8. Exact list — what must be added to ForMesh3D's unified requirements
+**`backend/requirements-models.txt`: nothing new for package names** — all present. Concretely:
+- Do NOT add: `triton==3.1.0`, `transformers==4.40.2`, unpinned `flash-attn`, `gradio`.
+- **Only genuinely missing artifact is a build step**: add step in `backend/scripts/install.sh` (after torch, GPU mode only) to compile local CUDA extension: `pip install --no-build-isolation ./thirdparty/Direct3D-S2/third_party/voxelize/` with `TORCH_CUDA_ARCH_LIST`/`MAX_JOBS`. Without it `direct3d_s2.utils.mesh:3` (`import udf_ext`) fails.
+- Optional/YAGNI: `vox2seq`, `spconv` only if configured.
+- Doc fix: correct README.md:112 link `LICENSE` → `LICENSE.txt` in both copies.
+- **Skipped/risk**: did not execute imports or build `udf_ext` against torch 2.6+cu124 — transformers 4.40.2→4.44.2 and triton 3.1.0→3.2.0 shifts need a real smoke test.
+
+---
+
+## Report B — Code / Pipeline Technical Analysis
+
+Repo root: `/home/david/Documents/dev/ForMesh3D/backend/thirdparty/Direct3D-S2` (git commit `a1cf235...`).
+
+### 1. Pipeline implementation — `direct3d_s2/pipeline.py` (372 lines)
+
+#### `class Direct3DS2Pipeline` (line 21)
+- `__init__` (23–52) — 13 stored components + dtype: `dense_vae`, `dense_dit`, `sparse_vae_512`, `sparse_dit_512`, `sparse_vae_1024`, `sparse_dit_1024`, `refiner`, `refiner_1024`, `dense_image_encoder`, `sparse_image_encoder`, `dense_scheduler`, `sparse_scheduler_512`, `sparse_scheduler_1024`; `dtype=torch.float16` (37).
+- `to(device)` (54–65) — moves only the 10 `nn.Module`s.
+- `from_pretrained(cls, pipeline_path, subfolder="direct3d-s2-v-1-1")` (67–172):
+  - Local dir branch (70–76): expects `config.yaml`, `model_dense.ckpt`, `model_sparse_512.ckpt`, `model_sparse_1024.ckpt`, `model_refiner.ckpt`, `model_refiner_1024.ckpt`.
+  - HF branch (77–113): `hf_hub_download(repo_id=pipeline_path, subfolder=subfolder, filename=..., repo_type="model")`.
+  - `torch.load(path, map_location="cpu", weights_only=True)` for each ckpt; state dict keys: dense → `["vae"]`, `["dit"]`; sparse → `["vae"]`, `["dit"]`; refiner → `["refiner"]`; all `strict=True`.
+  - Image encoders + schedulers instantiated from config only (DINOv2 via `torch.hub`, schedulers from diffusers).
+- `preprocess(self, image)` (174–183) — RGBA passthrough or BiRefNet background removal → `preprocess_image`.
+- `prepare_image(...)` (185–192) → `[B, 4, 518, 518]`.
+- `encode_image(...)` (194–217) → `(cond, uncond)`, wraps in `sp.SparseTensor` for sparse mode.
+- `inference(...)` (219–312): `num_inference_steps=30, guidance_scale=7.0, generator=None, latent_index=None, mode='dense', remove_interior=False, mc_threshold=0.02`.
+  - Latents fp16; scheduler denoise loop; CFG: `noise_pred = uncond + guidance_scale * (cond - uncond)`.
+  - Decode: dense `return_index=True`; sparse+remove_interior `return_feat=True`; sparse1024 `voxel_resolution=1024`.
+  - Refinement: `refiner.run` for 512, `refiner_1024.run` for 1024.
+  - **Edge-case bug**: line 305 deletes `noise_pred_uncond` whenever `remove_interior=True`; with `guidance_scale=0` that variable is never created → `UnboundLocalError`.
+- `__call__(...)` (314–371, `@torch.no_grad()`): signature `image=None`, `sdf_resolution=1024`, `dense_sampler_params={'num_inference_steps':50,'guidance_scale':7.0}`, `sparse_512_sampler_params={'num_inference_steps':30,'guidance_scale':7.0}`, `sparse_1024_sampler_params={'num_inference_steps':15,'guidance_scale':7.0}`, `generator=None`, `remesh=False`, `simplify_ratio=0.95`, `mc_threshold=0.2`, `remove_interior=True`. Returns `{"mesh": mesh}`.
+
+### 2. Modules under `direct3d_s2/`
+- `utils/`: image.py, sparse.py, mesh.py, util.py, rembg.py, fill_hole.py
+- `models/transformers/`: dense_dit.py, sparse_dit.py
+- `models/autoencoders/`: dense_vae.py, ss_vae.py, encoder.py, decoder.py, base.py, distributions.py
+- `models/refiner/`: unet_refiner.py, unet3d.py
+- `models/conditioner.py` (DINOv2)
+- `modules/attention/`, `modules/transformer/`, `modules/sparse/` (conv, attention, transformer) incl. `spatial_sparse_attention/` Triton kernels
+- Key signatures:
+  - `DenseDiT.forward(x, t, cond)` — patchifies, latent_shape `[8,16,16,16]`.
+  - `SparseDiT.forward(x: SparseTensor, t, cond)` — SSA params: num_kv_heads=2, compression_block_size=4, selection_block_size=8, topk=8, compression_version='v2', window_size=8, use_shift=True.
+  - `SparseSDFVAE.decode_mesh(latents, voxel_resolution=512, mc_threshold=0.2, ...)`.
+  - `DenseShapeVAE.decode_mesh(latents, voxel_resolution=64, mc_threshold=0.5, return_index=False)`.
+  - `Voxel_RefinerXL.run(...)` / `Voxel_RefinerXL_sign.run(...)`.
+  - `DinoEncoder(model="facebookresearch/dinov2", version="dinov2_vitl14_reg", size=518)` — `torch.hub.load`.
+  - `instantiate_from_config(config)` — generic `{target: "module.Class", params: {...}}` reflection.
+
+### 3. Gradio demo / inference scripts
+Only `app.py` (193 lines). Loads pipeline at import; `image2mesh(image, resolution='1024', simplify=True, simplify_ratio=0.95, output_path='outputs/web')`; exports `<uid>.obj` with `include_normals=True`; UI resolution radio 512/1024, simplify checkbox.
+
+### 4. Exact inference flow: image → mesh
+1. `prepare_image` → `preprocess` (RGBA or BiRefNet rmbg) → `preprocess_image` → `[B,4,518,518]`.
+2. Dense pass (50 steps, cfg 7.0) → occupied voxel index tensor → `sort_block`.
+3. Sparse512 (30 steps, cfg 7.0, remove_interior=True) → refiner.run (mc_threshold=0.4).
+4. If 1024: `normalize_mesh` → `mesh2index` (uses `udf_ext.compute_valid_udf` CUDA kernel) → latent index at res 128 → `sort_block`.
+5. Sparse1024 (15 steps, cfg 7.0) with `voxel_resolution=1024`; refiner is `Voxel_RefinerXL_sign.run`.
+6. Optional remesh via `postprocess_mesh`.
+7. Return `{"mesh": mesh}`.
+
+Note: `remove_interior=True` triggers coarse-to-fine refiner, not direct face deletion. Actual hole-filling in `utils/fill_hole.py` not called with default `fill_holes=False`.
+
+### 5. Checkpoints, config.yaml, from_pretrained
+- No config.yaml/ckpt in repo — all downloaded from HF `wushuang98/Direct3D-S2` subfolder `direct3d-s2-v-1-1`.
+- 5 checkpoint files: model_dense.ckpt, model_sparse_512.ckpt, model_sparse_1024.ckpt, model_refiner.ckpt, model_refiner_1024.ckpt (6 including config.yaml).
+- config.yaml top-level keys: 8 model entries + 2 image encoders + 3 schedulers (all `{target, params}`).
+- from_pretrained does no `.to(device)` or dtype conversion; caller must call `.to(...)`. Dtype split: pipeline latents fp16, module `use_fp16` config params control weights.
+
+### 6. GPU/VRAM, dtypes, attention backends, Triton, torchsparse
+- VRAM: 512 ≥10 GB, 1024 ≈24 GB.
+- dtypes: latents fp16; no bf16 enabled in pipeline (bf16 only accepted in Triton asserts).
+- Dense attention: default flash_attn; env `ATTN_BACKEND` ∈ {xformers, flash_attn, sdpa, naive} — only backend with non-Flash fallback.
+- Sparse attention: default flash_attn; env `SPARSE_ATTN_BACKEND` ∈ {xformers, flash_attn} — **no sdpa/naive fallback**. Hard `import flash_attn` at module load in every sparse attention module.
+- SSA kernels: compressed_attention.py (score_kernel Triton JIT, `_get_attention_score` asserts `q.dtype ∈ {bf16,fp16}`), selection_attention.py (large set of forward/backward kernels), window_attention.py (Flash varlen).
+- torchsparse: SparseTensor wrapper; conv wrappers.
+- Custom CUDA: `udf_ext` built from `third_party/voxelize/src/udf_kernel.cu`; used by `mesh2index`.
+
+### 7. Pre-Ampere (sm<80) incompatibilities / hardcoded sm≥80 assumptions
+1. **No capability checks anywhere** — no `_is_pre_ampere`, no sm checks.
+2. **FlashAttention mandatory for sparse stages** — every sparse-attention module imports `flash_attn` at module load; FA2 requires Ampere+; dense sdpa/naive fallback does NOT apply to sparse path.
+3. `flash_attn_varlen_func(..., return_attn_probs=True)` at spatial_sparse_attention.py:114-124 is FA2 API detail.
+4. bf16 `tl.dot` requires sm≥80; Triton accepts bf16 with no guard (fp16 tl.dot is sm≥70).
+5. `TORCH_CUDA_ARCH_LIST` includes Pascal/Volta/Turing for udf_ext/torchsparse builds only — does not make flash-attn work.
+6. CUDA-only hardcoding: `torch.zeros(..., device="cuda")`, `.cuda()` in mesh.py/fill_hole.py; no CPU path.
+7. Runtime downloads: DINOv2 via torch.hub, BiRefNet with trust_remote_code=True require network at first run.
+
+### 8. Mesh export format and postprocessing
+- Object type: `trimesh.Trimesh` throughout.
+- Generation: `skimage.measure.marching_cubes(method="lewiner")`.
+- Export: `<uid>.obj` with `mesh.export(path, include_normals=True)`.
+- Postprocessing: `normalize_mesh` (recenter+rescale ±0.95); `postprocess_mesh(...)` optional simplify via pyvista decimate + optional fill_holes (default False); `remove_interior=True` = coarse-to-fine refiner with SDF inpainting — no direct face deletion.
+
+**Skipped**: exact remote config.yaml values and scheduler class names (HF-only); did not execute pipeline on any GPU. **Risk**: mandatory flash_attn imports mean pre-Ampere GPU fails before fallback; pipeline.py:305 UnboundLocalError if guidance_scale=0 with remove_interior=True.

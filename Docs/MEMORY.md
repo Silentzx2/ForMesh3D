@@ -1,6 +1,6 @@
 # ForMesh3D — Project Memory
 
-> **Last audited:** 2026-11-26 | **Branch:** `dev`
+> **Last audited:** 2026-11-29 | **Branch:** `dev`
 
 ## 1. Stack & Runtime
 - **Frontend:** Next.js 16, React 19, TypeScript, Three.js (`GLTFLoader` + `glbCache`), Bun 1.4.2 (port `3000`).
@@ -12,7 +12,7 @@
 - `backend/config/models.yaml` is the sole source for model metadata (`name`, `label`, `description`, `vram_requirement`), enablement, `capabilities`, and `default_parameters`.
 - `ModelFactory.ADAPTER_REGISTRY` resolves model IDs to adapter classes; `backend/adapters/__init__.py::_ADAPTER_MAP` derives from it automatically.
 - `multiprocess_scheduler.py` injects `default_parameters` before inference when keys are missing/`None` without overwriting UI-owned params (`seed`, `texture_resolution`, `poly_type`, `target_polycount`, `remesh_option`).
-- **Enabled families:** HY 2.1, HY 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS, Stable Fast 3D, HY 2.1/2.0 Paint, TripoSR Paint, TRELLIS Paint (Text Paint remains disabled), PartField, SkinTokens, UniRig, TriFlow, PartUV, ARDY.
+- **Enabled families:** HY 2.1, HY 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS, Direct3D-S2, Stable Fast 3D, HY 2.1/2.0 Paint, TripoSR Paint, TRELLIS Paint (Text Paint remains disabled), PartField, SkinTokens, UniRig, TriFlow, PartUV, ARDY.
 - **Disabled & retained:** Pixal3D, TRELLIS.2, TaoFlowForge (do not enable or delete).
 - `backend/thirdparty/` is a pinned submodule; `backend/thirdparty/TRELLIS/trellis/utils/postprocessing_utils.py` has a known upstream `IndentationError` (compile first-party code separately).
 
@@ -38,5 +38,6 @@
 ## Adapter Architecture (Pluggable Upstream Loader)
 
 - **Shared loader (`backend/core/utils/upstream.py`):** `resolve_thirdparty`, `resolve_pretrained`, `use_thirdparty`, `load_thirdparty_script`.
-- **Completed adapters:** All 16 adapters (13 enabled including `unirig_adapter.py` + 3 disabled `pixal3d`, `trellis2`, `taoflowforge`) use `upstream.py`, applying `patcher/<model>` first and failing fast on missing local assets.
+- **Completed adapters:** 17 adapters (14 enabled including `direct3d_s2_adapter.py` + `unirig_adapter.py`, 3 disabled `pixal3d`, `trellis2`, `taoflowforge`) use `upstream.py`, applying `patcher/<model>` first and failing fast on missing local assets.
+- **Direct3D-S2:** sparse SDF image-to-3D (NeurIPS 2025, MIT); raw mesh only; `sdf_resolution` 512/768/1024 from `models.yaml`; pre-Ampere guard in `patcher/direct3d_s2/` (fail-fast, no sparse-attn fallback); vendored source in `backend/thirdparty/Direct3D-S2`.
 - **GPU parity:** `sm >= 80` keeps native BF16/FlashAttention; `sm < 80` workarounds stay isolated in `patcher/<model>/`.

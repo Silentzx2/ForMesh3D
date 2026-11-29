@@ -72,7 +72,7 @@ The enabled model manifest currently covers these tools:
 
 | Workspace tool | Configured models |
 |---|---|
-| Image-to-raw-mesh | Hunyuan3D-2.1 Shape, Hunyuan3D-2 Mini Turbo, TripoSG, TripoSR, TRELLIS |
+| Image-to-raw-mesh | Hunyuan3D-2.1 Shape, Hunyuan3D-2 Mini Turbo, TripoSG, TripoSR, TRELLIS, Direct3D-S2 |
 | Image-to-textured-mesh | Stable Fast 3D |
 | Image-guided texture painting | Hunyuan3D-Paint v2.1, Hunyuan3D-Paint v2.0, TRELLIS Paint, TripoSR Paint |
 | Text-guided texture painting | TRELLIS Text Paint |
@@ -100,6 +100,7 @@ The TRELLIS text-paint entry reuses the existing TRELLIS checkpoint and adapter 
 2. **Optional Patcher:** Add `patcher/<model>/__init__.py` (`apply_patch()`) for any `sm < 80` or worker-local shims (never leak across sibling pipelines).
 3. **Thin Adapter:** Subclass `BaseModel` in `backend/adapters/<model>_adapter.py` using `resolve_pretrained("<Model>")` and `with use_thirdparty("<Repo>"):` (or `load_thirdparty_script(...)`), applying `patcher.<model>.apply_patch()` **first**.
 4. **Register:** Add the model entry to `backend/config/models.yaml` and `ModelFactory.ADAPTER_REGISTRY` in `backend/core/scheduler/model_factory.py`.
+5. **Wire tools:** Add the weights key to `backend/scripts/download_models.sh` and `manager.sh`; add any native build step (e.g. `udf_ext`) to `backend/scripts/install.sh`. UI params come from `default_parameters` — no hardcoded model lists.
 
 See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for execution and ownership boundaries, and [Docs/api-documentation.md](Docs/api-documentation.md) for API route groups.
 

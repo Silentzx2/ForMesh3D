@@ -73,6 +73,8 @@ patcher/
 ├── __init__.py           # Re-exports GPUDoctor, GPUInfo, DoctorConfig, ModelProfile, DoctorReport, StageRecord
 ├── README.md             # This architecture documentation
 ├── doctor.py             # Central GPU Doctor engine (hardware planner, chunked SDPA, recovery)
+├── direct3d_s2/          # Direct3D-S2 pre-Ampere fail-fast guard (no sparse-attn fallback)
+│   └── __init__.py
 ├── ardy/                # ARDY worker-only NF4 LLM2Vec placement patch
 │   ├── __init__.py
 │   └── text_encoder.py

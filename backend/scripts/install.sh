@@ -648,6 +648,13 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
         $UV_PIP install --no-build-isolation "git+https://github.com/mit-han-lab/torchsparse.git@385f5ce8718fcae93540511b7f5832f4e71fd835" || echo "[ERROR] torchsparse install failed — TriFlow will fail to load its SparseSDFVAE."
     fi
 
+    # udf_ext — Direct3D-S2 CUDA extension for mesh2index (imported by direct3d_s2.utils.mesh)
+    # Bundled under third_party/voxelize; needs nvcc + torch ABI. Cap parallel jobs to avoid OOM.
+    if [ -d "$THIRDPARTY_DIR/Direct3D-S2/third_party/voxelize" ]; then
+        echo "[INFO] Building Direct3D-S2 udf_ext CUDA extension..."
+        MAX_JOBS="${MAX_JOBS:-2}" $UV_PIP install --no-build-isolation "$THIRDPARTY_DIR/Direct3D-S2/third_party/voxelize" || echo "[WARN] udf_ext build failed — Direct3D-S2 pipeline import will fail (import udf_ext)."
+    fi
+
     # natten — prebuilt wheel only, no source build (Pixal3D NAF upsample attention).
     # Try wheel-house fast path first; fall back to direct URL wheel if absent.
     echo "[INFO] Installing natten..."

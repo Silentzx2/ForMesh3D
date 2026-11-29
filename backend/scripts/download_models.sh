@@ -119,7 +119,7 @@ VERIFY_ONLY=false
 FORCE_DOWNLOAD=false
 
 # Available models
-AVAILABLE_MODELS=("hunyuan21" "hunyuan2mini" "hunyuan3d_v20_paint" "stable_fast_3d" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "pixal3d" "taoflowforge" "misc" "all")
+AVAILABLE_MODELS=("hunyuan21" "hunyuan2mini" "hunyuan3d_v20_paint" "stable_fast_3d" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "direct3d_s2" "pixal3d" "taoflowforge" "misc" "all")
 
 show_help() {
     cat << EOF
@@ -147,6 +147,7 @@ Available models:
     triposg            - TripoSG and RMBG models
     triposr            - TripoSR geometry + optional base-color atlas
     ardy               - ARDY motion generation models
+    direct3d_s2        - Direct3D-S2 sparse SDF image-to-3D (NeurIPS 2025, MIT)
     hunyuan3d_v20_paint       - Hunyuan3D-2 (v2.0) Paint model (texture weights only)
     stable_fast_3d            - Stable Fast 3D — single image to textured mesh (~0.5s, ~6GB VRAM, HF-gated weights)
     pixal3d            - Pixal3D pixel-aligned image to 3D generation model
@@ -877,6 +878,49 @@ download_triposr() {
     print_success "TripoSR checkpoint is ready"
 }
 
+# Function to download Direct3D-S2 checkpoints (sparse SDF, NeurIPS 2025)
+download_direct3d_s2() {
+    print_info "========================================"
+    print_info "Downloading Direct3D-S2 Checkpoints"
+    print_info "========================================"
+
+    local model_dir="$PRETRAINED_DIR/Direct3D-S2"
+    local sub_dir="$model_dir/direct3d-s2-v-1-1"
+    local required="config.yaml model_dense.ckpt model_sparse_512.ckpt model_sparse_1024.ckpt model_refiner.ckpt model_refiner_1024.ckpt"
+    local ok=true
+    for f in $required; do
+        if [ "$FORCE_DOWNLOAD" = false ] && [ -s "$sub_dir/$f" ]; then
+            continue
+        elif [ "$FORCE_DOWNLOAD" = false ] && [ -s "$model_dir/$f" ]; then
+            continue
+        fi
+        ok=false
+        break
+    done
+
+    if [ "$ok" = true ]; then
+        print_info "Direct3D-S2 checkpoints already exist and verified"
+        return 0
+    fi
+
+    mkdir -p "$model_dir"
+    ensure_writable_model_dir "$model_dir" || return 1
+    print_info "Downloading Direct3D-S2 (wushuang98/Direct3D-S2, subfolder direct3d-s2-v-1-1)..."
+    if ! hf_download wushuang98/Direct3D-S2 --local-dir "$model_dir"; then
+        print_error "Failed to download Direct3D-S2 checkpoints"
+        return 1
+    fi
+
+    # Verify in either flat or subfolder layout (adapter handles both)
+    for f in $required; do
+        if [ ! -s "$sub_dir/$f" ] && [ ! -s "$model_dir/$f" ]; then
+            print_error "Direct3D-S2 download incomplete: missing $f"
+            return 1
+        fi
+    done
+    print_success "Direct3D-S2 checkpoints downloaded and verified"
+}
+
 # Function to download ARDY checkpoints
 download_ardy() {
     print_info "========================================"
@@ -1234,6 +1278,19 @@ verify_all_models() {
     print_info "Checking ARDY..."
     verify_directory "$PRETRAINED_DIR/ardy" 1 || all_verified=false
 
+    print_info "Checking Direct3D-S2..."
+    if [ -d "$PRETRAINED_DIR/Direct3D-S2" ]; then
+        if [ -s "$PRETRAINED_DIR/Direct3D-S2/direct3d-s2-v-1-1/config.yaml" ] || [ -s "$PRETRAINED_DIR/Direct3D-S2/config.yaml" ]; then
+            print_success "✓ Direct3D-S2 checkpoints present"
+        else
+            print_warning "Direct3D-S2 config.yaml missing"
+            all_verified=false
+        fi
+    else
+        print_warning "Direct3D-S2 not found (can be downloaded via -m direct3d_s2)"
+        all_verified=false
+    fi
+
     print_info "Checking Pixal3D..."
     if [ -d "$PRETRAINED_DIR/Pixal3D" ]; then
         pixal3d_checkpoint_complete "$PRETRAINED_DIR/Pixal3D" || all_verified=false
@@ -1345,6 +1402,9 @@ for model in "${MODELS_ARRAY[@]}"; do
         "ardy")
             download_ardy
             ;;
+        "direct3d_s2")
+            download_direct3d_s2
+            ;;
         "pixal3d")
             download_pixal3d
             ;;
@@ -1370,6 +1430,7 @@ for model in "${MODELS_ARRAY[@]}"; do
             download_triposg
             download_triposr
             download_ardy
+            download_direct3d_s2
             download_pixal3d
             ;;
         *)
