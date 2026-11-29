@@ -5,8 +5,6 @@ import { useWorkspace } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Bone,
-  SlidersHorizontal,
-  ChevronRight,
   ChevronDown,
   Cpu,
   Sparkles,
@@ -20,6 +18,7 @@ import {
   isValidMeshAsset,
   deriveDownstreamToolState,
 } from '../components';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export const RiggingPanel: React.FC = () => {
   const {
@@ -233,52 +232,34 @@ export const RiggingPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Inline Collapsible Model Parameters */}
-        <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={isSettingsOpen}
-            onClick={() => setIsSettingsOpen((prev) => !prev)}
-            className="w-full h-9 px-3 flex items-center justify-between text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-              <span className="text-xs font-medium text-zinc-200">
-                {selectedModel === 'unirig_auto_rigging' ? 'UniRig Settings' : 'SkinTokens Settings'}
-              </span>
-            </div>
-            <ChevronRight
-              className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-150 ${
-                isSettingsOpen ? 'rotate-90 text-[hsl(var(--primary))]' : ''
-              }`}
-            />
-          </button>
-
-          {isSettingsOpen && selectedModel === 'unirig_auto_rigging' && (
-            <div className="p-3 pt-2 border-t border-white/[0.08] space-y-2 bg-black/20">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="rig-faces-target" className="text-zinc-300">
-                  Target Face Count
-                </label>
-                <span className="font-mono text-[11px] text-zinc-200 font-semibold">
-                  {facesTargetCount.toLocaleString()}
-                </span>
+        {/* Model Parameters */}
+        <AdvancedSettingsFlyout label={selectedModel === 'unirig_auto_rigging' ? 'UniRig Settings' : 'SkinTokens Settings'} open={isSettingsOpen} onOpenChange={setIsSettingsOpen} id="rigging-advanced">
+          <div className="space-y-3">
+            {selectedModel === 'unirig_auto_rigging' && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="rig-faces-target" className="text-zinc-300">
+                    Target Face Count
+                  </label>
+                  <span className="font-mono text-[11px] text-zinc-200 font-semibold">
+                    {facesTargetCount.toLocaleString()}
+                  </span>
+                </div>
+                <input
+                  id="rig-faces-target"
+                  type="range"
+                  min={5000}
+                  max={100000}
+                  step={5000}
+                  value={facesTargetCount}
+                  onChange={(e) => setFacesTargetCount(parseInt(e.target.value, 10))}
+                  className="w-full h-1.5 rounded-full appearance-none bg-white/10 cursor-pointer accent-[hsl(var(--primary))]"
+                />
               </div>
-              <input
-                id="rig-faces-target"
-                type="range"
-                min={5000}
-                max={100000}
-                step={5000}
-                value={facesTargetCount}
-                onChange={(e) => setFacesTargetCount(parseInt(e.target.value, 10))}
-                className="w-full h-1.5 rounded-full appearance-none bg-white/10 cursor-pointer accent-[hsl(var(--primary))]"
-              />
-            </div>
-          )}
+            )}
 
-          {isSettingsOpen && selectedModel === 'skintokens_auto_rigging' && (
-            <div className="p-3 pt-2 border-t border-white/[0.08] space-y-3 bg-black/20">
+            {selectedModel === 'skintokens_auto_rigging' && (
+              <div className="space-y-3">
               {/* Sampling Temperature */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
@@ -461,7 +442,8 @@ export const RiggingPanel: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        </AdvancedSettingsFlyout>
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}

@@ -2469,18 +2469,16 @@ html.reduced-animations *::after {
 @media (min-width: 768px) {
   .workspace-advanced-flyout {
     position: fixed;
-    left: 300px;
-    right: auto;
-    bottom: 6.5rem;
-    width: min(var(--workspace-flyout-width, 300px), calc(100vw - 620px));
-    max-height: calc(100dvh - 8rem);
+    right: 1rem;
+    left: auto;
+    top: 4.5rem;
+    bottom: auto;
+    width: min(var(--workspace-flyout-width, 320px), calc(100vw - 2rem));
+    max-height: calc(100dvh - 6rem);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
     z-index: 60;
   }
-}
-@media (min-width: 768px) and (max-width: 1100px) {
-  .workspace-advanced-flyout { left: 280px; width: min(var(--workspace-flyout-width, 300px), calc(100vw - 580px)); }
 }

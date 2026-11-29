@@ -26,8 +26,8 @@ import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
 import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
-import { ModelAdvancedParams, buildLowDefaults } from '../components/ModelAdvancedParams';
-import { shouldCloseFlyout } from '../utils/flyoutDismiss';
+import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export { QualityBadge, computeQualityMetrics } from '../components/QualityBadge';
 export type { QualityMetrics, QualityBadgeProps } from '../components/QualityBadge';
@@ -51,28 +51,7 @@ export const GeneratePanel: React.FC = () => {
   } = useWorkspace();
 
   const [isGeneralSettingsOpen, setIsGeneralSettingsOpen] = useState(false);
-  const advancedFlyoutRef = useRef<HTMLDivElement>(null);
-  const advancedTriggerRef = useRef<HTMLButtonElement>(null);
   const lowDefaultsAppliedFor = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!isGeneralSettingsOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!shouldCloseFlyout(e.target as Node, advancedFlyoutRef.current, advancedTriggerRef.current)) return;
-      setIsGeneralSettingsOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setIsGeneralSettingsOpen(false);
-      advancedTriggerRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isGeneralSettingsOpen]);
   const [hasFailedAttempt, setHasFailedAttempt] = useState(false);
 
   useEffect(() => {
@@ -957,45 +936,22 @@ export const GeneratePanel: React.FC = () => {
         </div>
       )}
 
-      {/* 4b. Model Advanced Parameters — floating flyout (CSS: .workspace-advanced-flyout) */}
-      <div className="flex items-center justify-between">
-        <button
-          ref={advancedTriggerRef}
-          type="button"
-          onClick={() => setIsGeneralSettingsOpen((v) => !v)}
-          aria-expanded={isGeneralSettingsOpen}
-          aria-controls="model-advanced-flyout"
-          className="text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
-        >
-          Advanced {isGeneralSettingsOpen ? '▴' : '▾'}
-        </button>
-      </div>
-      {isGeneralSettingsOpen && (
-        <div
-          ref={advancedFlyoutRef}
-          id="model-advanced-flyout"
-          role="dialog"
-          aria-label="Model advanced parameters"
-          className="workspace-advanced-flyout relative p-3 rounded-xl bg-[hsl(var(--popover))] border border-[hsl(var(--border))] shadow-2xl"
-        >
-          <button
-            type="button"
-            onClick={() => { setIsGeneralSettingsOpen(false); advancedTriggerRef.current?.focus(); }}
-            aria-label="Close model advanced parameters"
-            className="absolute right-2 top-2 w-6 h-6 rounded-md text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-center cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
-          >
-            ✕
-          </button>
-          <ModelAdvancedParams
-            modelDetails={selectedModelDetail}
-            values={generationSettings.modelParameters ?? {}}
-            onChange={(key, value) => setGenerationSettings((prev) => ({
-              ...prev,
-              modelParameters: { ...(prev.modelParameters ?? {}), [key]: value },
-            }))}
-          />
-        </div>
-      )}
+      {/* 4b. Model Advanced Parameters — shared floating flyout */}
+      <AdvancedSettingsFlyout
+        label="Advanced Model Parameters"
+        open={isGeneralSettingsOpen}
+        onOpenChange={setIsGeneralSettingsOpen}
+        id="model-advanced-flyout"
+      >
+        <ModelAdvancedParams
+          modelDetails={selectedModelDetail}
+          values={generationSettings.modelParameters ?? {}}
+          onChange={(path, value) => setGenerationSettings((prev) => ({
+            ...prev,
+            modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
+          }))}
+        />
+      </AdvancedSettingsFlyout>
 
       {/* 4c. Seed & Randomizer */}
       <div className="space-y-1">

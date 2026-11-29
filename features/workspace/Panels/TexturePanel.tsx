@@ -8,8 +8,6 @@ import {
   Palette,
   ImageIcon,
   RotateCw,
-  SlidersHorizontal,
-  ChevronRight,
   ChevronDown,
   Trash2,
   Edit2,
@@ -26,6 +24,7 @@ import {
   isValidMeshAsset,
   deriveDownstreamToolState,
 } from '../components';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -574,34 +573,9 @@ export const TexturePanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Inline Collapsible Advanced / PBR Settings */}
-        <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] overflow-hidden">
-          {activeTool !== 'pbr' ? (
-            <button
-              type="button"
-              aria-expanded={showAdvancedInline}
-              onClick={() => setIsTextureSettingsOpen((prev) => !prev)}
-              className="w-full h-9 px-3 flex items-center justify-between text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                <span className="text-xs font-medium text-zinc-200">Advanced &amp; PBR Settings</span>
-              </div>
-              <ChevronRight
-                className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-150 ${
-                  showAdvancedInline ? 'rotate-90 text-[hsl(var(--primary))]' : ''
-                }`}
-              />
-            </button>
-          ) : (
-            <div className="px-3 py-2 border-b border-white/[0.08] flex items-center gap-2">
-              <Layers className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-              <span className="text-xs font-semibold text-zinc-100">PBR Map Settings</span>
-            </div>
-          )}
-
-          {showAdvancedInline && (
-            <div className="p-3 pt-2 border-t border-white/[0.08] space-y-3 bg-black/20">
+        {/* Collapsible Advanced / PBR Settings */}
+        <AdvancedSettingsFlyout label="Advanced & PBR Settings" open={showAdvancedInline} onOpenChange={setIsTextureSettingsOpen} id="texture-advanced">
+          <div className="space-y-3">
               {supportsDelighting && (
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -734,9 +708,8 @@ export const TexturePanel: React.FC = () => {
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-        </div>
+          </div>
+        </AdvancedSettingsFlyout>
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
