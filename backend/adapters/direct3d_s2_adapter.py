@@ -56,7 +56,20 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             from direct3d_s2.pipeline import Direct3DS2Pipeline
 
             logger.info("Loading Direct3D-S2 from %s on %s", root, device)
-            self._pipeline = Direct3DS2Pipeline.from_pretrained(str(root)).to(device)
+            pipeline = Direct3DS2Pipeline.from_pretrained(str(root))
+            logger.info(
+                "Direct3D-S2 from_pretrained: type=%s has_device=%s",
+                type(pipeline).__name__ if pipeline is not None else None,
+                hasattr(pipeline, "device") if pipeline is not None else False,
+            )
+            if pipeline is None:
+                return None
+            self._pipeline = pipeline.to(device)
+            if self._pipeline is None:
+                logger.error(
+                    "Direct3D-S2 .to(device) returned None for device=%s", device
+                )
+                return None
             logger.info(
                 "Direct3D-S2 pipeline loaded: type=%s has_device=%s",
                 type(self._pipeline).__name__,
