@@ -72,8 +72,10 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs.get("seed", 0))
         sdf_resolution = int(inputs["sdf_resolution"])  # injected by scheduler from models.yaml
-        # Ensure pipeline is loaded (defensive: load() may have set self.model
-        # without self._pipeline being available in this worker context).
+        # Ensure pipeline is available. load() sets both self.model and
+        # self._pipeline to the same object; fall back to either if one is None.
+        if self._pipeline is None:
+            self._pipeline = self.model
         if self._pipeline is None:
             self._load_model()
         params = {
