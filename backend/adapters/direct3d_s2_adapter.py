@@ -64,16 +64,16 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             )
             if pipeline is None:
                 return None
-            self._pipeline = pipeline.to(device)
-            if self._pipeline is None:
-                logger.error(
-                    "Direct3D-S2 .to(device) returned None for device=%s", device
-                )
-                return None
+            # .to(device) may return None on some environments; call for side
+            # effects only and keep the from_pretrained() result as the pipeline.
+            try:
+                pipeline.to(device)
+            except Exception as exc:  # noqa: BLE001 — placement is best-effort
+                logger.warning("Direct3D-S2 .to(device) raised: %s", exc)
+            self._pipeline = pipeline
             logger.info(
-                "Direct3D-S2 pipeline loaded: type=%s has_device=%s",
+                "Direct3D-S2 pipeline loaded: type=%s",
                 type(self._pipeline).__name__,
-                hasattr(self._pipeline, "device"),
             )
         return self._pipeline
 
@@ -111,11 +111,6 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             self.model = pipeline
         if pipeline is None:
             return {"success": False, "error": "Direct3D-S2 pipeline not loaded"}
-        if not hasattr(pipeline, "device"):
-            return {
-                "success": False,
-                "error": "Direct3D-S2 pipeline missing device attribute",
-            }
         params = {
             "sdf_resolution": sdf_resolution,
             "remove_interior": True,
