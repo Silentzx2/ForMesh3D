@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useReducer, useRef } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
 import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
+import { downloadBlob } from '../utils/clientExporters';
 import {
   Bone,
   RotateCw,
@@ -112,8 +114,10 @@ export const DynamicRiggingInspector: React.FC = () => {
   const [orbitYaw, setOrbitYaw] = useState<number>(0);
   const [symmetrySnap, setSymmetrySnap] = useState<boolean>(true);
   const [xrayMode, setXrayMode] = useState<boolean>(true);
-  const [isExporting, setIsExporting] = useState<boolean>(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
+  const exportLockRef = useRef(false);
+  const isExporting = exportState.status === 'exporting';
+  const exportError = exportState.status === 'failed' ? exportState.message : null;
 
   const { isRealRig, realBoneCount } = useMemo(() => {
     if (!activeModelObject) return { isRealRig: false, realBoneCount: 0 };
@@ -238,51 +242,69 @@ export const DynamicRiggingInspector: React.FC = () => {
   };
 
   const handleExportRig = async () => {
-    setIsExporting(true);
-    setExportError(null);
-    toast.info('Packaging rigged model armature and weights...');
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
+    dispatchExport({ type: 'start' });
+    toast.info(isRealRig ? 'Exporting the current rig pose...' : 'Retrieving the saved rigged model...');
     try {
-      const assetId = currentAsset?.id;
-      if (assetId) {
-        try {
-          await downloadArtifact(`/api/v1/system/jobs/${assetId}/download?artifact_format=glb`, `${currentAsset?.name || 'rigged_mesh'}.glb`, 'glb');
-          toast.success('Rigged model exported (.glb)');
-          return;
-        } catch {
-          // Fall through to client exporter
+      if (activeModelObject && isRealRig) {
+        // Clone the full skeleton hierarchy so the exported GLB captures the
+        // pose visible at click time without exporting viewport-only helpers.
+        const exportTarget = cloneSkeleton(activeModelObject);
+        const removeNodes: THREE.Object3D[] = [];
+        exportTarget.traverse((node) => {
+          if (
+            node.name === '__rigging_skeleton_helper' ||
+            node.userData?.__isWireframeOverlay ||
+            node.userData?.__isSeamLine
+          ) {
+            removeNodes.push(node);
+            return;
+          }
+          if (node instanceof THREE.Mesh) {
+            if (node.userData?.__hoverOriginalMaterial) {
+              node.material = node.userData.__hoverOriginalMaterial;
+            } else if (node.userData?.__originalMaterial) {
+              node.material = node.userData.__originalMaterial;
+            }
+            if (node.userData?.__origPos instanceof THREE.Vector3) {
+              node.position.copy(node.userData.__origPos);
+            }
+          }
+        });
+        removeNodes.forEach((node) => node.parent?.remove(node));
+        exportTarget.updateMatrixWorld(true);
+
+        const exporter = new (await import('three/examples/jsm/exporters/GLTFExporter.js')).GLTFExporter();
+        const result = await exporter.parseAsync(exportTarget, { binary: true });
+        if (!(result instanceof ArrayBuffer)) {
+          throw new Error('The GLB exporter did not return binary model data.');
         }
+        downloadBlob(
+          new Blob([result], { type: 'model/gltf-binary' }),
+          `${currentAsset?.name || 'rigged_model'}.glb`,
+        );
+        toast.success('Current rig pose exported (.glb)');
+        return;
       }
 
-      if (activeModelObject) {
-        const exporter = new GLTFExporter();
-        await new Promise<void>((resolve, reject) => {
-          exporter.parse(
-            activeModelObject,
-            (gltf) => {
-              const blob = new Blob([gltf as ArrayBuffer], { type: 'model/gltf-binary' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${currentAsset?.name || 'rigged_model'}.glb`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 500);
-              toast.success('Rigged model exported (.glb)');
-              resolve();
-            },
-            reject,
-            { binary: true }
-          );
-        });
-      } else {
-        throw new Error('No active 3D model available to export');
+      const assetId = currentAsset?.id;
+      if (!assetId) {
+        throw new Error('No rigged model is loaded and no saved rig artifact is available.');
       }
-    } catch (err: any) {
-      setExportError(err.message || 'Export failed');
-      toast.error(`Export failed: ${err.message || 'Unknown error'}`);
+      await downloadArtifact(
+        `/api/v1/system/jobs/${encodeURIComponent(assetId)}/download?artifact_format=glb`,
+        `${currentAsset?.name || 'rigged_mesh'}.glb`,
+        'glb',
+      );
+      toast.success('Saved rigged model exported (.glb)');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Rigged model export failed.';
+      dispatchExport({ type: 'failure', message });
+      toast.error('Export failed', { description: message });
     } finally {
-      setIsExporting(false);
+      dispatchExport({ type: 'finish' });
+      exportLockRef.current = false;
     }
   };
 
@@ -433,14 +455,15 @@ export const DynamicRiggingInspector: React.FC = () => {
       <button
         type="button"
         onClick={handleExportRig}
-        disabled={isExporting}
+        disabled={isExporting || (!isRealRig && !currentAsset?.id)}
+        title={isRealRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}
         className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
       >
         <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
-        <span>{isExporting ? 'Packaging Rigged Model...' : 'Export Rigged Model (.GLB)'}</span>
+        <span>{isExporting ? 'Exporting Rigged GLB...' : 'Export Rigged Model (.GLB)'}</span>
       </button>
       {exportError && (
-        <div className="text-[10px] text-rose-400">{exportError}</div>
+        <div role="alert" aria-live="polite" className="text-[10px] text-rose-400">{exportError}</div>
       )}
     </div>
   );
