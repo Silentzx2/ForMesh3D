@@ -72,14 +72,26 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs.get("seed", 0))
         sdf_resolution = int(inputs["sdf_resolution"])  # injected by scheduler from models.yaml
-        # Ensure pipeline is available. load() sets both self.model and
-        # self._pipeline to the same object; fall back to either if one is None.
-        if self._pipeline is None:
-            self._pipeline = self.model
-        if self._pipeline is None:
-            self._pipeline = self._load_model()
-        if self._pipeline is None:
+        # Ensure pipeline is available before inference. Prefer self._pipeline,
+        # fall back to self.model, then (re)load via _load_model(). Wrap in
+        # try/except so a re-load failure returns a clean error instead of
+        # crashing with AttributeError on self._pipeline.device.
+        pipeline = self._pipeline or self.model
+        if pipeline is None:
+            try:
+                pipeline = self._load_model()
+            except Exception as exc:  # noqa: BLE001 — report and degrade gracefully
+                logger.error("Direct3D-S2 _load_model failed during inference: %s", exc)
+                pipeline = None
+            self._pipeline = pipeline
+            self.model = pipeline
+        if pipeline is None:
             return {"success": False, "error": "Direct3D-S2 pipeline not loaded"}
+        if not hasattr(pipeline, "device"):
+            return {
+                "success": False,
+                "error": "Direct3D-S2 pipeline missing device attribute",
+            }
         params = {
             "sdf_resolution": sdf_resolution,
             "remove_interior": True,
@@ -98,8 +110,8 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             params["dense_sampler_params"] = inputs["dense_sampler_params"]
 
         with use_thirdparty("Direct3D-S2", chdir=True):
-            generator = torch.Generator(device=self._pipeline.device).manual_seed(seed)
-            mesh = self._pipeline(image_path, generator=generator, **params)["mesh"]
+            generator = torch.Generator(device=pipeline.device).manual_seed(seed)
+            mesh = pipeline(image_path, generator=generator, **params)["mesh"]
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
         mesh.export(str(out))
