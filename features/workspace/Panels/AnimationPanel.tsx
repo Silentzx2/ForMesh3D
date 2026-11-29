@@ -291,7 +291,6 @@ export const AnimationPanel: React.FC = () => {
         const preset = presets.find((item) => item.id === presetId);
         if (!preset) {
           failures.push(presetId + ': preset is no longer available');
-          failedPresetIds.push(presetId);
           continue;
         }
         try {
