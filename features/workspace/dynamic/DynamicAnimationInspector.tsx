@@ -54,6 +54,7 @@ export const DynamicAnimationInspector: React.FC = () => {
   const clipName = activeMotionClip?.name ?? activeThreeClip?.name ?? 'No Clip Attached';
 
   const handleExportClip = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     setIsPlaying(false);
     setClipState('exporting');
     setExportError(null);
@@ -67,7 +68,9 @@ export const DynamicAnimationInspector: React.FC = () => {
       setExportError(msg);
       toast.error(`Export failed: ${msg}`);
     } finally {
-      setClipState(hasClip ? 'paused' : 'idle');
+      if (useAnimationStore.getState().clipState === 'exporting') {
+        setClipState(hasClip ? 'paused' : 'idle');
+      }
     }
   };
 
