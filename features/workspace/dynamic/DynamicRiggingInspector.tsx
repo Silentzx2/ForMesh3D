@@ -131,6 +131,8 @@ export const DynamicRiggingInspector: React.FC = () => {
     return { isRealRig: boneCount > 0, realBoneCount: boneCount, skinnedMeshCount: skinnedCount };
   }, [activeModelObject]);
 
+  const hasSkinnedRig = isRealRig && skinnedMeshCount > 0;
+
   const availableBones = useMemo(
     () => activeModelObject ? CANONICAL_BONES.filter((bone) => Boolean(findBoneInHierarchy(activeModelObject, bone.id))) : [],
     [activeModelObject],
@@ -168,7 +170,7 @@ export const DynamicRiggingInspector: React.FC = () => {
   const selectedBone = availableBones.find((bone) => bone.id === selectedBoneId) || availableBones[0] || bones[0];
 
   const handleRotationChange = (axis: 0 | 1 | 2, val: number) => {
-    if (!availableBones.some((bone) => bone.id === selectedBoneId)) return;
+    if (!hasSkinnedRig || !availableBones.some((bone) => bone.id === selectedBoneId)) return;
     setBones((prev) =>
       prev.map((b) => {
         if (b.id === selectedBoneId) {
@@ -221,7 +223,7 @@ export const DynamicRiggingInspector: React.FC = () => {
   };
 
   const applyPosePreset = (pose: 't_pose' | 'a_pose' | 'combat' | 'sitting') => {
-    if (availableBones.length === 0) {
+    if (!hasSkinnedRig || availableBones.length === 0) {
       toast.error('No supported rig bones are available. Load a rigged mesh first.');
       return;
     }
@@ -267,9 +269,9 @@ export const DynamicRiggingInspector: React.FC = () => {
     if (exportLockRef.current) return;
     exportLockRef.current = true;
     dispatchExport({ type: 'start' });
-    toast.info(isRealRig ? 'Exporting the current rig pose...' : 'Retrieving the saved rigged model...');
+    toast.info(hasSkinnedRig ? 'Exporting the current rig pose...' : 'Retrieving the saved rigged model...');
     try {
-      if (activeModelObject && isRealRig) {
+      if (activeModelObject && hasSkinnedRig) {
         // Clone the full skeleton hierarchy so the exported GLB captures the
         // pose visible at click time without exporting viewport-only helpers.
         const exportTarget = cloneSkeleton(activeModelObject);
@@ -369,6 +371,11 @@ export const DynamicRiggingInspector: React.FC = () => {
         bones={bones}
       />
 
+      {isRealRig && skinnedMeshCount === 0 && (
+        <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
+          Skeleton bones were found, but no skinned mesh is bound to them. Pose edits will not deform the model; use a saved rig artifact or run Auto Rigging.
+        </div>
+      )}
       {!isRealRig && (
         <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
           No skeleton is loaded. Bone editing and pose presets are disabled; load a rigged mesh to use the armature inspector.
@@ -391,7 +398,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             id="rigging-bone-select"
             value={availableBones.some((bone) => bone.id === selectedBoneId) ? selectedBoneId : availableBones[0]?.id || ''}
             onChange={(event) => setSelectedBoneId(event.target.value)}
-            disabled={availableBones.length === 0 || isExporting}
+            disabled={!hasSkinnedRig || availableBones.length === 0 || isExporting}
             className="max-w-[65%] min-w-0 rounded-md border border-white/[0.12] bg-[hsl(var(--surface-2))] px-2 py-1 text-[10px] text-white disabled:opacity-40"
           >
             {availableBones.map((bone) => <option key={bone.id} value={bone.id}>{bone.name}</option>)}
@@ -497,8 +504,8 @@ export const DynamicRiggingInspector: React.FC = () => {
       <button
         type="button"
         onClick={handleExportRig}
-        disabled={isExporting || (!isRealRig && !currentAsset?.artifacts?.rigged)}
-        title={isRealRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}
+        disabled={isExporting || (!hasSkinnedRig && !currentAsset?.artifacts?.rigged)}
+        title={hasSkinnedRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}
         className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
       >
         <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
