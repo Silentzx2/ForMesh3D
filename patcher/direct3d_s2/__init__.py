@@ -65,24 +65,8 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
     ) -> torch.Tensor:
         """SDPA-backed flash_attn_varlen_qkvpacked_func for pre-Ampere GPUs."""
         q, k, v = qkv.unbind(dim=1)  # each: [total_tokens, num_heads, head_dim]
-        num_heads = q.shape[1]
-        head_dim = q.shape[2]
-        seq_starts = cu_seqlens[:-1].tolist()
-        seq_ends = cu_seqlens[1:].tolist()
-        outputs = []
-        for start, end in zip(seq_starts, seq_ends):
-            if end <= start:
-                continue
-            q_seq = q[start:end].unsqueeze(0).transpose(1, 2)  # [1, H, S, D]
-            k_seq = k[start:end].unsqueeze(0).transpose(1, 2)
-            v_seq = v[start:end].unsqueeze(0).transpose(1, 2)
-            out_seq = F.scaled_dot_product_attention(
-                q_seq, k_seq, v_seq, dropout_p=dropout_p, is_causal=causal
-            )
-            outputs.append(out_seq.transpose(1, 2).squeeze(0))  # [S, H, D]
-        if outputs:
-            return torch.cat(outputs, dim=0)
-        return q[:, 0]
+        return _varlen_sdpa(q, k, v, cu_seqlens, cu_seqlens, max_seqlen, max_seqlen,
+                            dropout_p, causal)
 
     def _varlen_sdpa(
         q: torch.Tensor,
@@ -96,29 +80,41 @@ def _install_flash_attn_sdpa_shim(torch_module: Any) -> None:
         causal: bool = False,
         **kwargs: Any,
     ) -> torch.Tensor:
-        """SDPA-backed flash_attn_varlen_func for pre-Ampere GPUs."""
-        num_heads = q.shape[1]
-        head_dim = q.shape[2]
+        """SDPA-backed flash_attn_varlen_func for pre-Ampere GPUs.
+
+        Builds a block-diagonal attention mask from cu_seqlens so that tokens
+        only attend within their own sequence, then lets native SDPA handle
+        grouped-query attention (k/v heads repeated to match q heads) natively.
+        Returns (output, lse, None) matching flash_attn's signature.
+        """
+        total_q = q.shape[0]
+        total_k = k.shape[0]
+
+        # Block-diagonal mask: tokens attend only within their own sequence.
+        mask = torch.zeros(total_q, total_k, dtype=torch.bool, device=q.device)
         q_starts = cu_seqlens_q[:-1].tolist()
         q_ends = cu_seqlens_q[1:].tolist()
         k_starts = cu_seqlens_k[:-1].tolist()
         k_ends = cu_seqlens_k[1:].tolist()
-        outputs = []
-        for qs, qe, ks, ke in zip(q_starts, q_ends, k_starts, k_ends):
-            if qe <= qs or ke <= ks:
-                continue
-            q_seq = q[qs:qe].unsqueeze(0).transpose(1, 2)
-            k_seq = k[ks:ke].unsqueeze(0).transpose(1, 2)
-            v_seq = v[ks:ke].unsqueeze(0).transpose(1, 2)
-            out_seq = F.scaled_dot_product_attention(
-                q_seq, k_seq, v_seq, dropout_p=dropout_p, is_causal=causal
-            )
-            outputs.append(out_seq.transpose(1, 2).squeeze(0))
-        if outputs:
-            out = torch.cat(outputs, dim=0)
-        else:
-            out = q[:, 0]
-        # Return (output, lse, None) matching flash_attn's signature.
+        for qs, qe in zip(q_starts, q_ends):
+            for ks, ke in zip(k_starts, k_ends):
+                mask[qs:qe, ks:ke] = True
+
+        # SDPA expects [batch, num_heads, seq_len, head_dim]; SDPA handles GQA.
+        q4d = q.unsqueeze(0).transpose(1, 2)  # [1, H_q, total_q, D]
+        k4d = k.unsqueeze(0).transpose(1, 2)  # [1, H_k, total_k, D]
+        v4d = v.unsqueeze(0).transpose(1, 2)  # [1, H_v, total_k, D]
+        attn_mask = mask.unsqueeze(0).unsqueeze(0)  # [1, 1, total_q, total_k]
+
+        out = F.scaled_dot_product_attention(
+            q4d, k4d, v4d,
+            attn_mask=attn_mask,
+            dropout_p=dropout_p,
+            is_causal=causal,
+        )
+        # out: [1, H_q, total_q, D] -> [total_q, H_q, D]
+        out = out.transpose(1, 2).squeeze(0)
+
         lse = torch.zeros(out.shape[0], out.shape[1], device=out.device, dtype=out.dtype)
         return out, lse, None
 
