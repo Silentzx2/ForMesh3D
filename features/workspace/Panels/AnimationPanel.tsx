@@ -56,11 +56,12 @@ interface PresetCardProps {
   preset: MotionPresetItem;
   isActive: boolean;
   isExportSelected: boolean;
+  isBusy: boolean;
   onSelect: (preset: MotionPresetItem) => void;
   onToggleExport: (presetId: string) => void;
 }
 
-const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelected, onSelect, onToggleExport }) => {
+const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelected, isBusy, onSelect, onToggleExport }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const thumbUrl = getPresetThumbnailUrl(preset);
 
@@ -68,7 +69,7 @@ const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelec
     <div className={`relative rounded-xl border p-2 transition-colors ${isActive
       ? 'bg-[hsl(var(--accent))]/15 border-[hsl(var(--accent))] text-white'
       : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-200'}`}>
-      <button type="button" onClick={() => onSelect(preset)} className="w-full text-left cursor-pointer flex flex-col gap-1.5">
+      <button type="button" onClick={() => onSelect(preset)} disabled={isBusy} className="w-full text-left cursor-pointer flex flex-col gap-1.5 disabled:cursor-not-allowed disabled:opacity-60">
         <div className="w-full aspect-square rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.06] overflow-hidden flex items-center justify-center">
           {thumbUrl && !imgFailed ? (
             <img src={thumbUrl} alt={preset.name} onError={() => setImgFailed(true)} className="w-full h-full object-cover" />
@@ -91,6 +92,7 @@ const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelec
       <button
         type="button"
         onClick={() => onToggleExport(preset.id)}
+        disabled={isBusy}
         aria-pressed={isExportSelected}
         aria-label={isExportSelected ? 'Remove preset from workspace export selection' : 'Select preset for workspace export'}
         className={`absolute top-3 right-3 min-w-6 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer ${isExportSelected
@@ -853,6 +855,7 @@ export const AnimationPanel: React.FC = () => {
                       preset={preset}
                       isActive={activeMotionClip?.id === preset.id}
                       isExportSelected={selectedExportPresetIds.includes(preset.id)}
+                      isBusy={isBatchExporting}
                       onSelect={handleSelectPreset}
                       onToggleExport={toggleExportPreset}
                     />
