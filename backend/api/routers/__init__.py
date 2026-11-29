@@ -3,7 +3,6 @@ import importlib
 
 __all__ = [
     "auto_rigging",
-    "database",
     "file_upload",
     "mesh_generation",
     "mesh_retopology",

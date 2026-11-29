@@ -4,8 +4,8 @@
 # Usage: ./download_models.sh [OPTIONS]
 # 
 # Available models:
-#   hunyuan2mini, hunyuan21, trellis, trellis-text, trellis2,
-#   skintokens, partuv, triposg, triposr, ardy, pixal3d, taoflowforge, misc, all
+#   hunyuan21, hunyuan2mini, trellis, trellis-text, trellis2,
+#   skintokens, unirig, partuv, triposg, triposr, ardy, pixal3d, taoflowforge, misc, all
 #
 # Options:
 #   -h, --help              Show this help message
@@ -119,7 +119,7 @@ VERIFY_ONLY=false
 FORCE_DOWNLOAD=false
 
 # Available models
-AVAILABLE_MODELS=("hunyuan2mini" "hunyuan21" "hunyuan3d_shape_v21" "hunyuan3d_paint_v21" "hunyuan3d_v20_paint" "stable_fast_3d" "hunyuan3d_dit_v2_mini_turbo" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "pixal3d" "taoflowforge" "misc" "all")
+AVAILABLE_MODELS=("hunyuan21" "hunyuan2mini" "hunyuan3d_v20_paint" "stable_fast_3d" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "direct3d_s2" "pixal3d" "taoflowforge" "misc" "all")
 
 show_help() {
     cat << EOF
@@ -135,20 +135,19 @@ Options:
     --list                  List all available models
 
 Available models:
-    hunyuan2mini       - Hunyuan3D 2.0 mini models
-    hunyuan21          - Hunyuan3D 2.1 models
-    hunyuan3d_shape_v21 - Hunyuan3D-Shape-v2-1 (3.3B shape)
-    hunyuan3d_paint_v21 - Hunyuan3D-Paint-v2-1 (2B PBR texture)
-    hunyuan3d_dit_v2_mini_turbo - Hunyuan3D-DiT-v2-mini-Turbo (0.6B low-VRAM)
+    hunyuan21          - Hunyuan3D 2.1 Shape + Paint bundle (shared weights, DINOv2, RealESRGAN)
+    hunyuan2mini       - Hunyuan3D 2.0 Mini Turbo (0.6B shape model)
     trellis            - TRELLIS image-large model
     trellis-text       - TRELLIS text-xlarge model (optional)
     trellis2           - TRELLIS.2-4B model (image-based only)
-    skintokens         - SkinTokens model for unified auto-rigging (alias: unirig)
+    skintokens         - SkinTokens model for unified auto-rigging
+    unirig             - UniRig model for skeleton & skinning auto-rigging
     partuv             - PartUV model
     triflow            - TriFlow neural quad-dominant retopology model
     triposg            - TripoSG and RMBG models
     triposr            - TripoSR geometry + optional base-color atlas
     ardy               - ARDY motion generation models
+    direct3d_s2        - Direct3D-S2 sparse SDF image-to-3D (NeurIPS 2025, MIT)
     hunyuan3d_v20_paint       - Hunyuan3D-2 (v2.0) Paint model (texture weights only)
     stable_fast_3d            - Stable Fast 3D — single image to textured mesh (~0.5s, ~6GB VRAM, HF-gated weights)
     pixal3d            - Pixal3D pixel-aligned image to 3D generation model
@@ -348,91 +347,179 @@ download_with_verify() {
     fi
 }
 
-# Function to download Hunyuan3D 2.0 mini models
+# Verify the exact Turbo Mini checkpoint files (not Standard/Fast).
+verify_hunyuan2mini_checkpoint() {
+    local model_dir="$PRETRAINED_DIR/tencent/Hunyuan3D-2mini/hunyuan3d-dit-v2-mini-turbo"
+    verify_file "$model_dir/config.yaml" 500 || return 1
+    verify_any_weight_file 1000000000 \
+        "$model_dir/model.fp16.safetensors" \
+        "$model_dir/model.fp16.ckpt"
+}
+
+# Function to download Hunyuan3D 2.0 Mini Turbo
 download_hunyuan2mini() {
     print_info "========================================"
-    print_info "Downloading Hunyuan3D 2.0 Mini Models"
+    print_info "Downloading Hunyuan3D 2.0 Mini Turbo"
     print_info "========================================"
-    
+
     local model_dir="$PRETRAINED_DIR/tencent/Hunyuan3D-2mini"
-    
-    if [ "$FORCE_DOWNLOAD" = false ] && verify_directory "$model_dir" 5; then
-        print_info "Hunyuan3D 2.0 mini models already exist and verified"
+    if [ "$FORCE_DOWNLOAD" = false ] && verify_hunyuan2mini_checkpoint; then
+        print_info "Hunyuan3D 2.0 Mini Turbo checkpoint is complete"
         return 0
     fi
-    
-    mkdir -p "$model_dir" 2>/dev/null || true
+
+    mkdir -p "$model_dir"
     ensure_writable_model_dir "$model_dir" || return 1
-    print_info "Downloading Hunyuan3D 2.0 mini (geometry)..."
-    if hf_download  tencent/Hunyuan3D-2mini \
+    print_info "Downloading Turbo Mini checkpoint (hunyuan3d-dit-v2-mini-turbo)..."
+    if ! hf_download tencent/Hunyuan3D-2mini \
         --include "hunyuan3d-dit-v2-mini-turbo/*" \
         --local-dir "$model_dir"; then
-        print_success "Hunyuan3D 2.0 mini models downloaded successfully"
-    else
-        print_error "Failed to download Hunyuan3D 2.0 mini models"
+        print_error "Failed to download Hunyuan3D 2.0 Mini Turbo"
         return 1
     fi
+
+    if ! verify_hunyuan2mini_checkpoint; then
+        print_error "Mini Turbo download is incomplete: config.yaml and model.fp16.safetensors/model.fp16.ckpt are required"
+        return 1
+    fi
+    print_success "Hunyuan3D 2.0 Mini Turbo is ready"
 }
 
-# Function to download Hunyuan3D 2.1 models
-download_hunyuan21() {
-    print_info "========================================"
-    print_info "Downloading Hunyuan3D 2.1 Models"
-    print_info "========================================"
-    
+# Verify concrete checkpoint/config files instead of relying on directory file counts.
+verify_any_weight_file() {
+    local min_size="$1"
+    shift
+    local candidate
+    for candidate in "$@"; do
+        if [ -s "$candidate" ] && verify_file "$candidate" "$min_size"; then
+            return 0
+        fi
+    done
+    print_warning "No valid model weight found in: $*"
+    return 1
+}
+
+verify_hunyuan21_checkpoint() {
     local model_dir="$PRETRAINED_DIR/tencent/Hunyuan3D-2.1"
-    
-    if [ "$FORCE_DOWNLOAD" = false ] &&        verify_directory "$model_dir/hunyuan3d-dit-v2-1" 3 &&        verify_directory "$model_dir/hunyuan3d-vae-v2-1" 3 &&        verify_directory "$model_dir/hunyuan3d-paintpbr-v2-1" 3; then
-        print_info "Hunyuan3D 2.1 shared checkpoint is complete and verified"
-        return 0
-    fi
-    
-    mkdir -p "$model_dir" 2>/dev/null || true
-    ensure_writable_model_dir "$model_dir" || return 1
-    print_info "Downloading Hunyuan3D 2.1 models..."
-    if hf_download tencent/Hunyuan3D-2.1 --local-dir "$model_dir"; then
-        print_success "Hunyuan3D 2.1 models downloaded successfully"
-    else
-        print_error "Failed to download Hunyuan3D 2.1 models"
-        return 1
-    fi
+    local shape_dir="$model_dir/hunyuan3d-dit-v2-1"
+    local vae_dir="$model_dir/hunyuan3d-vae-v2-1"
+    local paint_dir="$model_dir/hunyuan3d-paintpbr-v2-1"
+
+    print_info "Verifying Hunyuan3D-2.1 Shape checkpoint..."
+    verify_file "$shape_dir/config.yaml" 1000 || return 1
+    verify_file "$shape_dir/model.fp16.ckpt" 1000000000 || return 1
+
+    print_info "Verifying Hunyuan3D-2.1 Shape VAE checkpoint..."
+    verify_file "$vae_dir/config.yaml" 200 || return 1
+    verify_file "$vae_dir/model.fp16.ckpt" 100000000 || return 1
+
+    print_info "Verifying Hunyuan3D-2.1 Paint checkpoint..."
+    verify_file "$paint_dir/model_index.json" 200 || return 1
+    verify_file "$paint_dir/unet/config.json" 200 || return 1
+    verify_any_weight_file 50000000 \
+        "$paint_dir/unet/diffusion_pytorch_model.safetensors" \
+        "$paint_dir/unet/diffusion_pytorch_model.bin" || return 1
+    verify_file "$paint_dir/vae/config.json" 200 || return 1
+    verify_any_weight_file 100000000 \
+        "$paint_dir/vae/diffusion_pytorch_model.safetensors" \
+        "$paint_dir/vae/diffusion_pytorch_model.bin" || return 1
 }
 
-# Function to download Hunyuan3D-Shape-v2-1 models
-download_hunyuan3d_shape_v21() {
-    print_info "========================================"
-    print_info "Downloading Hunyuan3D-Shape-v2-1 Models"
-    print_info "========================================"
-
-    # Shape-v2-1 shares the full Hunyuan3D-2.1 pipeline root with Paint.
-    download_hunyuan21
-}
-
-# Function to download Hunyuan3D-Paint-v2-1 models
-download_hunyuan3d_paint_v21() {
-    print_info "========================================"
-    print_info "Downloading Hunyuan3D-Paint-v2-1 Models"
-    print_info "========================================"
-
-    # Paint uses the same Hunyuan3D-2.1 root checkpoint as Shape.
-    download_hunyuan21
-
+download_realesrgan_dependency() {
     local realesrgan_path="$PRETRAINED_DIR/misc/RealESRGAN_x4plus.pth"
-    local thirdparty_realesrgan_path="$PROJECT_ROOT/backend/thirdparty/hunyuan3d-paint-v2-1/hy3dpaint/ckpt/RealESRGAN_x4plus.pth"
+    local thirdparty_paint_dir="$THIRDPARTY_DIR/Hunyuan3D-2.1/hy3dpaint"
+    local thirdparty_realesrgan_path="$thirdparty_paint_dir/ckpt/RealESRGAN_x4plus.pth"
 
     if [ "$FORCE_DOWNLOAD" = false ] && verify_file "$realesrgan_path" 50000000; then
-        print_info "RealESRGAN_x4plus already exists and verified"
+        print_info "RealESRGAN_x4plus is already downloaded"
     else
-        print_info "Downloading RealESRGAN_x4plus.pth..."
         mkdir -p "$PRETRAINED_DIR/misc"
-        download_with_verify             "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"             "$realesrgan_path"             "RealESRGAN_x4plus model"
+        download_with_verify \
+            "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth" \
+            "$realesrgan_path" \
+            "RealESRGAN_x4plus model" || return 1
     fi
 
+    if [ ! -d "$thirdparty_paint_dir" ]; then
+        print_error "Hunyuan3D-2.1 third-party source is missing: $thirdparty_paint_dir"
+        print_error "Initialize backend/thirdparty before downloading Paint dependencies."
+        return 1
+    fi
     mkdir -p "$(dirname "$thirdparty_realesrgan_path")"
-    if [ ! -f "$thirdparty_realesrgan_path" ] || [ "$FORCE_DOWNLOAD" = true ]; then
+    if [ ! -s "$thirdparty_realesrgan_path" ] || [ "$FORCE_DOWNLOAD" = true ]; then
         cp "$realesrgan_path" "$thirdparty_realesrgan_path"
     fi
+    verify_file "$thirdparty_realesrgan_path" 50000000
 }
+
+download_dinov2_dependency() {
+    local dinov2_dir="$PRETRAINED_DIR/dinov2-giant"
+    if [ "$FORCE_DOWNLOAD" = false ] && \
+       verify_file "$dinov2_dir/config.json" 500 && \
+       verify_file "$dinov2_dir/preprocessor_config.json" 300 && \
+       verify_file "$dinov2_dir/model.safetensors" 1000000000; then
+        print_info "DINOv2-Giant checkpoint is already downloaded"
+        return 0
+    fi
+
+    mkdir -p "$dinov2_dir"
+    ensure_writable_model_dir "$dinov2_dir" || return 1
+    print_info "Downloading DINOv2-Giant runtime dependency..."
+    if ! hf_download facebook/dinov2-giant --local-dir "$dinov2_dir" --exclude "*.bin"; then
+        print_error "Failed to download DINOv2-Giant"
+        return 1
+    fi
+
+    verify_file "$dinov2_dir/config.json" 500 &&
+    verify_file "$dinov2_dir/preprocessor_config.json" 300 &&
+    verify_file "$dinov2_dir/model.safetensors" 1000000000
+}
+
+download_hunyuan21_dependencies() {
+    print_info "Preparing Hunyuan3D-2.1 Paint runtime dependencies..."
+    download_dinov2_dependency || return 1
+    download_realesrgan_dependency || return 1
+}
+
+# One shared Hugging Face snapshot contains Shape, Shape VAE and Paint.
+download_hunyuan21() {
+    print_info "========================================"
+    print_info "Downloading Hunyuan3D 2.1 Shape + Paint"
+    print_info "========================================"
+
+    local model_dir="$PRETRAINED_DIR/tencent/Hunyuan3D-2.1"
+    if [ "$FORCE_DOWNLOAD" = false ] && verify_hunyuan21_checkpoint; then
+        print_info "Shared Hunyuan3D-2.1 Shape + Paint checkpoint is complete"
+    else
+        mkdir -p "$model_dir"
+        ensure_writable_model_dir "$model_dir" || return 1
+        print_info "Downloading the shared tencent/Hunyuan3D-2.1 repository once..."
+        if ! hf_download tencent/Hunyuan3D-2.1 --local-dir "$model_dir"; then
+            print_error "Failed to download Hunyuan3D-2.1 shared checkpoint"
+            return 1
+        fi
+        if ! verify_hunyuan21_checkpoint; then
+            print_error "Hunyuan3D-2.1 download is incomplete; required Shape, VAE and Paint files are missing"
+            return 1
+        fi
+    fi
+
+    download_hunyuan21_dependencies || return 1
+
+    # Also download Hunyuan3D-2 (v2.0) Paint as fallback. When bpy/embree is
+    # broken on the host, the HY 2.1 native paint pipeline cannot load and the
+    # adapter falls back to HY 2.0 paint — which needs its own weights under
+    # backend/pretrained/tencent/Hunyuan3D-2. Without them, texture generation
+    # silently produces raw mesh only.
+    print_info "Downloading Hunyuan3D-2 (v2.0) Paint fallback weights..."
+    download_hunyuan3d_v20_paint || return 1
+
+    print_success "Hunyuan3D-2.1 Shape + Paint and runtime dependencies are ready"
+}
+
+# Backward-compatible CLI aliases; both now resolve to the same combined bundle.
+download_hunyuan3d_shape_v21() { download_hunyuan21; }
+download_hunyuan3d_paint_v21() { download_hunyuan21; }
 
 # Function to download Hunyuan3D 2.0 Paint models (texture-only, no mesh weights)
 download_hunyuan3d_v20_paint() {
@@ -510,18 +597,6 @@ download_stable_fast_3d() {
     fi
 
     print_success "Stable Fast 3D is ready"
-}
-
-# Function to download Hunyuan3D-DiT-v2-mini-Turbo models
-download_hunyuan3d_dit_v2_mini_turbo() {
-    print_info "========================================"
-    print_info "Downloading Hunyuan3D-DiT-v2-mini-Turbo Models"
-    print_info "========================================"
-
-    # The mini-turbo pipeline root is the DiT checkpoint; the bundled
-    # checkpoint already contains the VAE weights, so only the DiT
-    # subfolder needs to be downloaded.
-    download_hunyuan2mini
 }
 
 # Function to download TRELLIS models
@@ -630,6 +705,34 @@ download_skintokens() {
         print_success "SkinTokens model downloaded successfully"
     else
         print_error "Failed to download SkinTokens model"
+        return 1
+    fi
+}
+
+# Function to download UniRig model checkpoints
+download_unirig() {
+    print_info "========================================"
+    print_info "Downloading UniRig Model"
+    print_info "========================================"
+
+    local model_dir="$PRETRAINED_DIR/UniRig"
+    local exp_dir="$model_dir/experiments"
+
+    if [ "$FORCE_DOWNLOAD" = false ] && [ -s "$exp_dir/skeleton/articulation-xl_quantization_256/model.ckpt" ] && [ -s "$exp_dir/skin/articulation-xl/model.ckpt" ]; then
+        print_info "UniRig model already exists and verified"
+        return 0
+    fi
+
+    mkdir -p "$exp_dir" 2>/dev/null || true
+    ensure_writable_model_dir "$model_dir" || return 1
+    print_info "Downloading UniRig checkpoints from VAST-AI/UniRig..."
+    if hf_download VAST-AI/UniRig --local-dir "$exp_dir" --include "skeleton/articulation-xl_quantization_256/model.ckpt" "skin/articulation-xl/model.ckpt" "skin/skeleton/model.ckpt"; then
+        if [ -d "$THIRDPARTY_DIR/UniRig" ] && [ ! -e "$THIRDPARTY_DIR/UniRig/experiments" ]; then
+            ln -sf "$exp_dir" "$THIRDPARTY_DIR/UniRig/experiments" 2>/dev/null || true
+        fi
+        print_success "UniRig model downloaded successfully"
+    else
+        print_error "Failed to download UniRig model"
         return 1
     fi
 }
@@ -775,6 +878,49 @@ download_triposr() {
     print_success "TripoSR checkpoint is ready"
 }
 
+# Function to download Direct3D-S2 checkpoints (sparse SDF, NeurIPS 2025)
+download_direct3d_s2() {
+    print_info "========================================"
+    print_info "Downloading Direct3D-S2 Checkpoints"
+    print_info "========================================"
+
+    local model_dir="$PRETRAINED_DIR/Direct3D-S2"
+    local sub_dir="$model_dir/direct3d-s2-v-1-1"
+    local required="config.yaml model_dense.ckpt model_sparse_512.ckpt model_sparse_1024.ckpt model_refiner.ckpt model_refiner_1024.ckpt"
+    local ok=true
+    for f in $required; do
+        if [ "$FORCE_DOWNLOAD" = false ] && [ -s "$sub_dir/$f" ]; then
+            continue
+        elif [ "$FORCE_DOWNLOAD" = false ] && [ -s "$model_dir/$f" ]; then
+            continue
+        fi
+        ok=false
+        break
+    done
+
+    if [ "$ok" = true ]; then
+        print_info "Direct3D-S2 checkpoints already exist and verified"
+        return 0
+    fi
+
+    mkdir -p "$model_dir"
+    ensure_writable_model_dir "$model_dir" || return 1
+    print_info "Downloading Direct3D-S2 (wushuang98/Direct3D-S2, subfolder direct3d-s2-v-1-1)..."
+    if ! hf_download wushuang98/Direct3D-S2 --local-dir "$model_dir"; then
+        print_error "Failed to download Direct3D-S2 checkpoints"
+        return 1
+    fi
+
+    # Verify in either flat or subfolder layout (adapter handles both)
+    for f in $required; do
+        if [ ! -s "$sub_dir/$f" ] && [ ! -s "$model_dir/$f" ]; then
+            print_error "Direct3D-S2 download incomplete: missing $f"
+            return 1
+        fi
+    done
+    print_success "Direct3D-S2 checkpoints downloaded and verified"
+}
+
 # Function to download ARDY checkpoints
 download_ardy() {
     print_info "========================================"
@@ -782,21 +928,54 @@ download_ardy() {
     print_info "========================================"
 
     local ardy_dir="$PRETRAINED_DIR/ardy"
-    mkdir -p "$ardy_dir"
+    local kimodo_dir="$ardy_dir/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60"
+    mkdir -p "$ardy_dir" "$kimodo_dir"
+
+    local core_ok=false
+    local kimodo_ok=false
     if [ "$FORCE_DOWNLOAD" = false ] && verify_directory "$ardy_dir" 1; then
-        print_info "ARDY models already exist and verified"
+        core_ok=true
+    fi
+    if [ "$FORCE_DOWNLOAD" = false ] && verify_directory "$kimodo_dir" 1; then
+        kimodo_ok=true
+    fi
+    if [ "$core_ok" = true ] && [ "$kimodo_ok" = true ]; then
+        print_info "ARDY models (Core40 + KimodoRep 30FPS) already exist and verified"
         return 0
     fi
 
-    print_info "Downloading ARDY checkpoints from nvidia/ARDY-Core-RP-20FPS-Horizon40..."
-    if hf_download nvidia/ARDY-Core-RP-20FPS-Horizon40 --local-dir "$ardy_dir" && verify_directory "$ardy_dir" 1; then
-        print_success "ARDY checkpoints downloaded successfully"
-    else
-        print_error "Failed to download ARDY checkpoints"
-        print_warning "The nvidia/ARDY-* repositories may require acceptance of the NVIDIA Open Model Agreement."
-        print_warning "Visit https://huggingface.co/collections/nvidia/ardy and agree to the terms, then run: export HF_TOKEN=<token> and re-run this script."
-        return 1
+    if [ "$core_ok" = false ]; then
+        print_info "Downloading ARDY Core checkpoints from nvidia/ARDY-Core-RP-20FPS-Horizon40..."
+        if ! (hf_download nvidia/ARDY-Core-RP-20FPS-Horizon40 --local-dir "$ardy_dir" && verify_directory "$ardy_dir" 1); then
+            print_error "Failed to download ARDY Core checkpoints"
+            print_warning "The nvidia/ARDY-* repositories may require acceptance of the NVIDIA Open Model Agreement."
+            print_warning "Visit https://huggingface.co/collections/nvidia/ardy and agree to the terms, then run: export HF_TOKEN=<token> and re-run this script."
+            return 1
+        fi
     fi
+
+    if [ "$kimodo_ok" = false ]; then
+        print_info "Downloading ARDY KimodoRep 30FPS checkpoints from nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60..."
+        if ! (hf_download nvidia/ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 --local-dir "$kimodo_dir" && verify_directory "$kimodo_dir" 1); then
+            print_error "Failed to download ARDY KimodoRep checkpoints"
+            print_warning "Visit https://huggingface.co/collections/nvidia/ardy and agree to the terms, then run: export HF_TOKEN=<token> and re-run this script."
+            return 1
+        fi
+    fi
+
+    # Optional: LLM2Vec Llama-3-8B text encoder for prompt-conditioned motion (requires HF Llama-3 access)
+    local te_base="$ardy_dir/text_encoders/McGill-NLP/LLM2Vec-Meta-Llama-3-8B-Instruct-mntp"
+    local te_sup="$ardy_dir/text_encoders/McGill-NLP/LLM2Vec-Meta-Llama-3-8B-Instruct-mntp-supervised"
+    if [ "$FORCE_DOWNLOAD" = true ] || [ ! -d "$te_base" ] || [ -z "$(ls -A "$te_base" 2>/dev/null)" ]; then
+        print_info "Downloading ARDY LLM2Vec text encoder (McGill-NLP/LLM2Vec-Meta-Llama-3-8B-Instruct-mntp)..."
+        mkdir -p "$te_base" "$te_sup"
+        hf_download McGill-NLP/LLM2Vec-Meta-Llama-3-8B-Instruct-mntp --local-dir "$te_base" || \
+            print_warning "LLM2Vec base download skipped (requires HF_TOKEN + meta-llama/Meta-Llama-3-8B-Instruct access)"
+        hf_download McGill-NLP/LLM2Vec-Meta-Llama-3-8B-Instruct-mntp-supervised --local-dir "$te_sup" || \
+            print_warning "LLM2Vec supervised adapter download skipped"
+    fi
+
+    print_success "ARDY checkpoints (Core40 + KimodoRep 30FPS) downloaded successfully"
 }
 
 # Function to download Pixal3D models
@@ -1038,38 +1217,12 @@ download_taoflowforge() {
     fi
 }
 
-# Function to download miscellaneous models
+# Function to download miscellaneous utility dependencies.
 download_misc() {
     print_info "========================================"
     print_info "Downloading Miscellaneous Models"
     print_info "========================================"
-    
-    # RealESRGAN_x4plus for Hunyuan3D-2.1
-    local realesrgan_path="$PRETRAINED_DIR/misc/RealESRGAN_x4plus.pth"
-    if [ "$FORCE_DOWNLOAD" = false ] && verify_file "$realesrgan_path" 50000000; then # 50MB minimum
-        print_info "RealESRGAN_x4plus already exists and verified"
-    else
-        mkdir -p $PRETRAINED_DIR/misc
-        download_with_verify \
-            "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth" \
-            "$realesrgan_path" \
-            "RealESRGAN_x4plus model"
-    fi
-    
-    local dinov2_dir="$PRETRAINED_DIR/dinov2-giant"
-    if [ "$FORCE_DOWNLOAD" = false ] && verify_directory "$dinov2_dir" 5; then
-        print_info "DINOv2-giant model already exists and verified"
-    else
-        mkdir -p "$dinov2_dir"
-        print_info "Downloading DINOv2-giant model..."
-        if hf_download  facebook/dinov2-giant \
-            --local-dir "$dinov2_dir" --exclude "*.bin"; then
-            print_success "DINOv2-giant model downloaded successfully"
-        else
-            print_error "Failed to download DINOv2-giant model"
-            return 1
-        fi
-    fi
+    download_hunyuan21_dependencies
 }
 
 # Function to verify all models
@@ -1080,38 +1233,38 @@ verify_all_models() {
     
     local all_verified=true
     
-    print_info "Checking Hunyuan3D 2.1 shared checkpoint..."
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2.1/hunyuan3d-dit-v2-1" 3 || all_verified=false
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2.1/hunyuan3d-vae-v2-1" 3 || all_verified=false
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2.1/hunyuan3d-paintpbr-v2-1" 3 || all_verified=false
-    
-    print_info "Checking Hunyuan3D-Shape-v2-1..."
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2.1" 5 || all_verified=false
-    
-    print_info "Checking Hunyuan3D-Paint-v2-1..."
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2.1" 5 || all_verified=false
-    
+    print_info "Checking Hunyuan3D-2.1 Shape + Paint bundle..."
+    verify_hunyuan21_checkpoint || all_verified=false
+    verify_file "$PRETRAINED_DIR/misc/RealESRGAN_x4plus.pth" 50000000 || all_verified=false
+    verify_file "$THIRDPARTY_DIR/Hunyuan3D-2.1/hy3dpaint/ckpt/RealESRGAN_x4plus.pth" 50000000 || all_verified=false
+    verify_file "$PRETRAINED_DIR/dinov2-giant/config.json" 500 || all_verified=false
+    verify_file "$PRETRAINED_DIR/dinov2-giant/preprocessor_config.json" 300 || all_verified=false
+    verify_file "$PRETRAINED_DIR/dinov2-giant/model.safetensors" 1000000000 || all_verified=false
+
+    print_info "Checking Hunyuan3D 2.0 Mini Turbo..."
+    verify_hunyuan2mini_checkpoint || all_verified=false
+
     print_info "Checking Hunyuan3D-Paint-v2-0..."
     verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2/hunyuan3d-paint-v2-0" 3 || all_verified=false
     verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2/hunyuan3d-delight-v2-0" 3 || all_verified=false
-    
-    print_info "Checking Hunyuan3D-DiT-v2-mini-Turbo..."
-    verify_directory "$PRETRAINED_DIR/tencent/Hunyuan3D-2mini/hunyuan3d-dit-v2-mini-turbo" 3 || all_verified=false
-    
+
     print_info "Checking TRELLIS image-large..."
     verify_directory "$PRETRAINED_DIR/TRELLIS/TRELLIS-image-large" 5 || all_verified=false
-    
+
     print_info "Checking TRELLIS text-xlarge (optional)..."
     verify_directory "$PRETRAINED_DIR/TRELLIS/TRELLIS-text-xlarge" 5 || print_warning "TRELLIS text-xlarge not found (optional)"
-    
+
     print_info "Checking SkinTokens..."
     verify_directory "$PRETRAINED_DIR/SkinTokens" 2 || all_verified=false
-    
+
+    print_info "Checking UniRig..."
+    [ -s "$PRETRAINED_DIR/UniRig/experiments/skeleton/articulation-xl_quantization_256/model.ckpt" ] && [ -s "$PRETRAINED_DIR/UniRig/experiments/skin/articulation-xl/model.ckpt" ] || all_verified=false
+
     print_info "Checking PartUV..."
     verify_directory "$PRETRAINED_DIR/PartUV" 1 || all_verified=false
     print_info "Checking TriFlow..."
     verify_file "$PRETRAINED_DIR/TriFlow/flow_model.safetensors" 500000000 || print_warning "TriFlow checkpoints not found"
-    
+
     print_info "Checking TRELLIS.2-4B..."
     verify_directory "$PRETRAINED_DIR/TRELLIS.2/TRELLIS.2-4B" 5 || all_verified=false
 
@@ -1125,14 +1278,18 @@ verify_all_models() {
     print_info "Checking ARDY..."
     verify_directory "$PRETRAINED_DIR/ardy" 1 || all_verified=false
 
-    print_info "Checking miscellaneous models..."
-    verify_file "$PRETRAINED_DIR/misc/RealESRGAN_x4plus.pth" 50000000 || all_verified=false
-    verify_directory "$PRETRAINED_DIR/dinov2-giant" 5 || all_verified=false
-    
-    print_info "Checking Hunyuan3D-Paint-v2-1 RealESRGAN dependency..."
-    verify_file "$PRETRAINED_DIR/misc/RealESRGAN_x4plus.pth" 50000000 || all_verified=false
-    # Also verify the thirdparty copy expected by the Paint adapter.
-    verify_file "$PROJECT_ROOT/backend/thirdparty/hunyuan3d-paint-v2-1/hy3dpaint/ckpt/RealESRGAN_x4plus.pth" 50000000 || all_verified=false
+    print_info "Checking Direct3D-S2..."
+    if [ -d "$PRETRAINED_DIR/Direct3D-S2" ]; then
+        if [ -s "$PRETRAINED_DIR/Direct3D-S2/direct3d-s2-v-1-1/config.yaml" ] || [ -s "$PRETRAINED_DIR/Direct3D-S2/config.yaml" ]; then
+            print_success "✓ Direct3D-S2 checkpoints present"
+        else
+            print_warning "Direct3D-S2 config.yaml missing"
+            all_verified=false
+        fi
+    else
+        print_warning "Direct3D-S2 not found (can be downloaded via -m direct3d_s2)"
+        all_verified=false
+    fi
 
     print_info "Checking Pixal3D..."
     if [ -d "$PRETRAINED_DIR/Pixal3D" ]; then
@@ -1197,23 +1354,17 @@ IFS=',' read -ra MODELS_ARRAY <<< "$MODELS_TO_DOWNLOAD"
 failed=false
 for model in "${MODELS_ARRAY[@]}"; do
     case "$model" in
-        "hunyuan2mini")
+        "hunyuan2mini"|"hunyuan3d_dit_v2_mini_turbo")
             download_hunyuan2mini
             ;;
-        "hunyuan3d_shape_v21")
-            download_hunyuan3d_shape_v21
-            ;;
-        "hunyuan3d_paint_v21")
-            download_hunyuan3d_paint_v21
+        "hunyuan21"|"hunyuan3d_shape_v21"|"hunyuan3d_paint_v21")
+            download_hunyuan21
             ;;
         "hunyuan3d_v20_paint")
             download_hunyuan3d_v20_paint
             ;;
         "stable_fast_3d")
             download_stable_fast_3d
-            ;;
-        "hunyuan3d_dit_v2_mini_turbo")
-            download_hunyuan3d_dit_v2_mini_turbo
             ;;
         "hunyuan21")
             download_hunyuan21
@@ -1227,8 +1378,11 @@ for model in "${MODELS_ARRAY[@]}"; do
         "trellis2")
             download_trellis2
             ;;
-        "skintokens"|"unirig")
+        "skintokens")
             download_skintokens
+            ;;
+        "unirig")
+            download_unirig
             ;;
         "partuv")
             download_partuv
@@ -1248,6 +1402,9 @@ for model in "${MODELS_ARRAY[@]}"; do
         "ardy")
             download_ardy
             ;;
+        "direct3d_s2")
+            download_direct3d_s2
+            ;;
         "pixal3d")
             download_pixal3d
             ;;
@@ -1259,22 +1416,22 @@ for model in "${MODELS_ARRAY[@]}"; do
             ;;
         "all")
             download_hunyuan21
-            download_hunyuan3d_paint_v21
+            download_hunyuan2mini
             download_hunyuan3d_v20_paint
             download_stable_fast_3d
-            download_hunyuan2mini
             download_trellis
             download_trellis_text
             download_trellis2
             download_skintokens
+            download_unirig
             download_partuv
             download_partfield
             download_triflow
             download_triposg
             download_triposr
             download_ardy
+            download_direct3d_s2
             download_pixal3d
-            download_misc
             ;;
         *)
             print_error "Unknown model: $model"

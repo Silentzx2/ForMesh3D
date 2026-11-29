@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { GenerationPresetDrawer } from './GenerationPresetDrawer';
-import Link from 'next/link';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { apiClient } from '../lib/api';
 import {
@@ -586,15 +585,7 @@ export const SettingsModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2.5 px-5 py-3.5 bg-[hsl(var(--surface-2))] border-t border-white/[0.08] flex-shrink-0">
-          <Link
-            href={`/admin?tab=settings&section=${activeTab === 'server' ? 'api' : activeTab === 'viewport' || activeTab === 'sculpt' ? 'workspace' : 'generation'}`}
-            onClick={() => setIsSettingsOpen(false)}
-            className="text-xs text-zinc-400 hover:text-primary flex items-center gap-1.5 transition-colors"
-          >
-            <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} />
-            <span>Open All Admin Settings</span>
-          </Link>
+        <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-[hsl(var(--surface-2))] border-t border-white/[0.08] flex-shrink-0">
           <div className="flex items-center gap-2">
             <button
               type="button"

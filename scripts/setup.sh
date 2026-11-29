@@ -17,14 +17,14 @@ ensure_thirdparty_submodule() {
   log "Ensuring thirdparty submodule is present and up-to-date..."
   if [[ ! -d "backend/thirdparty" || ! -d "backend/thirdparty/.git" ]]; then
     log "Thirdparty submodule not found. Initializing..."
-    git submodule update --init --recursive
+    git submodule update --init --recursive --progress
   else
     if [[ "${UPDATE_THIRDPARTY:-0}" == "1" ]]; then
       log "Updating thirdparty submodule to latest (--update-thirdparty)..."
       git submodule update --remote --merge
     elif [[ "${WITH_THIRDPARTY:-0}" == "1" ]]; then
       log "Thirdparty submodule present; ensuring init only (no remote update)."
-      git submodule update --init --recursive
+      git submodule update --init --recursive --progress
     else
       log "Thirdparty submodule present; skipping update (use --update-thirdparty to refresh)."
     fi

@@ -1,123 +1,91 @@
-# Contributing to ForMesh3D
+# Contributing
 
-Thank you for contributing to ForMesh3D.
-
-ForMesh3D is an active beta phase project combining a Next.js 16 frontend, FastAPI backend, GPU model adapters, and production-oriented 3D post-processing. Contributions should preserve the existing architecture and keep changes focused.
+ForMesh3D is a personal self-hosted 3D studio. Contributions should preserve the existing architecture, keep changes focused, and document any behavior or contract change.
 
 ## Before changing code
 
-1. Read [AGENTS.md](AGENTS.md) first.
-2. Read the relevant document in [Docs/](Docs/) before changing architecture, APIs, UI conventions, or runtime behavior.
-3. Trace the existing flow and identify the root cause before adding a workaround.
-4. Prefer existing helpers, services, dependencies, and contracts.
-5. Keep the smallest correct diff.
-6. Update relevant documentation in the same change.
+1. Read AGENTS.md.
+2. Read the relevant architecture, API, and UI design references in Docs/.
+3. Inspect the implementation, callers, tests, and manifest before adding new logic.
+4. Preserve model adapters, generation endpoints, scheduler/worker behavior, and workspace persistence unless the task explicitly changes them.
+5. Update the relevant documentation in the same change.
 
 ## Development baseline
 
-- Linux
-- NVIDIA GPU with a CUDA 12.4-compatible driver for model inference
-- Python 3.10
-- Conda environment: `3daigc-api`
-- PyTorch 2.6.0 + CUDA 12.4
-- Bun
-- Git
+- Linux.
+- Python 3.10.
+- Node.js 24.21.x and npm 11.19.x, or Bun 1.4.2.
+- NVIDIA GPU with a compatible CUDA/PyTorch environment for GPU inference.
+- Git with submodule support.
 
 ## Setup
 
-```bash
+~~~bash
 git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
 cd ForMesh3D
-bash scripts/setup.sh
-```
-
-### CPU-only setup (no NVIDIA GPU)
-
-If you do not have an NVIDIA GPU, run setup in CPU mode. Model/CUDA dependencies are skipped; the studio, API, and post-processing tools remain available.
-
-```bash
-git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
-cd ForMesh3D
-bash scripts/setup.sh --cpu
-```
-
-Use `--cpu` to force CPU mode even if a GPU is present, or `--gpu` to force CUDA mode. Use `--with-thirdparty` to initialize third-party model sources.
-
-Third-party model sources are pinned as the `backend/thirdparty` Git submodule. You do not need to clone that repository separately; use `--recurse-submodules` on first clone, or let `scripts/setup.sh` initialize it with `git submodule update --init --recursive`. See [the ThirdParty source guide](backend/thirdparty/README.md).
-
-The maintained Wheels release is used for compatible prebuilt Python wheels; the installer falls back to source/index installation when a compatible wheel is unavailable.
-
-## Backend development
-
-- Model adapters belong in `backend/adapters/`.
-- API routes belong in `backend/api/routers/`.
-- Scheduler code belongs in `backend/core/scheduler/`.
-- Model patchers and GPU compatibility belong in `patcher/` (`patcher/doctor.py` for GPU Doctor; `patcher/<model-name>/` for model-specific patchers).
-- Configuration belongs in `backend/config/`.
-- Backend scripts belong in `backend/scripts/`.
-- Keep adapter imports lazy.
-- Preserve upstream source, license notices, and attribution.
-- Reuse canonical model configuration and registry contracts rather than adding parallel registration paths.
-
-## Frontend development
-
-- Routes live under `app/`.
-- Workspace features live under `features/workspace/`.
-- API calls use `services/apiClient.ts`.
-- Global client state uses Zustand.
-- Server state uses TanStack Query.
-- Heavy workspace panels should use `next/dynamic` where appropriate.
-- Use the HSL design tokens defined by `app/globals.css`; do not introduce isolated color literals.
-
-## Verification
-
-Run the checks used by the checked-in CI workflows when changing the corresponding area.
-
-### Frontend
-
-```bash
 bun install --frozen-lockfile
-bun run test       # TypeScript: tsc --noEmit
-bun run lint
-bun test
-bun run build
-```
+bash scripts/setup.sh
+~~~
+
+CPU-oriented development setup:
+
+~~~bash
+bash scripts/setup.sh --cpu
+~~~
+
+CPU setup does not enable GPU-only model inference. Third-party source is pinned as a Git submodule; initialize it with --recurse-submodules or git submodule update --init --recursive.
+
+## Code ownership
 
 ### Backend
 
-```bash
-python -m compileall -q backend/adapters backend/api backend/core backend/pipelines backend/scripts backend/tests backend/utils backend/loader.py patcher scripts
-python -m pytest -q backend/tests/test_batch1_regressions.py
-python -m pytest -q backend/tests/test_partfield_adapter.py
-python -m pytest -q backend/tests/test_batch3_queue_and_lifecycle.py backend/tests/test_workspace_regeneration.py backend/tests/test_batch4_api_integration.py
-bash -n backend/scripts/download_models.sh
-bash scripts/tests/compute_mode_test.sh
-bash scripts/test_env_resolution.sh
-```
+- Model adapters: backend/adapters/.
+- FastAPI entrypoints and routers: backend/api/.
+- Scheduler, resource planner, factory, and persistence: backend/core/scheduler/.
+- Model configuration: backend/config/models.yaml.
+- Upstream source/checkpoint loading: backend/core/utils/upstream.py.
+- GPU Doctor and worker-scoped model patches: patcher/.
 
-The backend compile check covers first-party Python packages and scripts. It deliberately excludes the pinned `backend/thirdparty` submodule; upstream syntax defects there are tracked separately and must not block validation of this repository's own Python sources. The backend CI suite is a selected contract suite, not a full GPU inference test. The frontend CI suite runs type-check, lint, tests and a production build. GPU/model validation requires the appropriate host, installed checkpoints and a separate recorded run. Do not report a model as verified from registry presence or CPU-only tests.
+Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. Reuse the canonical model manifest and registry rather than creating parallel registration paths.
+
+### Frontend
+
+- App routes and shell: app/.
+- Workspace features: features/workspace/.
+- Shared UI: components/.
+- API client: services/apiClient.ts.
+- Workspace state: features/workspace/store/.
+- Design tokens: app/globals.css.
+
+Use existing CSS tokens and shared components. Keep model controls driven by manifest capabilities/defaults rather than hardcoded model IDs.
+
+## Verification
+
+Run relevant CI checks before submitting changes.
+
+Frontend:
+
+~~~bash
+bun install --frozen-lockfile
+bun run test
+bun run lint
+bun test
+bun run build
+~~~
+
+Backend: use the exact commands in .github/workflows/backend-runtime-ci.yml. That workflow compiles first-party code and runs selected workspace, motion, adapter, and shell contract suites.
+
+A passing CPU CI run does not prove full GPU inference, model quality, or performance. Record actual hardware/runtime/checkpoint details for model validation.
 
 ## Pull requests
 
-Keep pull requests focused. Include:
+Include:
 
 - What changed and why.
 - Root cause for bug fixes.
-- Verification performed.
-- GPU/runtime validation performed, if available.
-- Breaking changes or known limitations.
-- Screenshots for UI changes when useful.
+- Verification performed and results.
+- GPU/runtime validation, if applicable.
+- Known limitations or compatibility changes.
+- Screenshots for visible UI changes when useful.
 
-Never commit credentials, model checkpoints, private URLs, or generated secrets.
-
-## Security
-
-Do not disclose security vulnerabilities in public issues. Follow [Docs/SECURITY.md](Docs/SECURITY.md).
-
-## Documentation
-
-When behavior, configuration, architecture, API contracts, installation, or UI conventions change, update the relevant documentation before the change is considered complete.
-
-## 2026-10-08 Implementation Note
-
-Changes in the high-fidelity generation path must preserve all existing model adapters, keep master assets immutable, and route multi-GPU loading only through declared supported strategies. Resource and quality changes should include non-hardware tests and update the relevant `Docs/` documentation in the same commit.
+Never commit credentials, access tokens, model checkpoints, private URLs, or generated secrets.

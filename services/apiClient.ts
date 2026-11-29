@@ -21,9 +21,7 @@ import {
   HealthStatus,
   SystemStatus,
   SystemStats,
-  SchedulerStatus,
   AvailableModels,
-  ModelRuntimeDetails,
   FeaturesResponse,
   JobInfo,
   JobResultInfo,
@@ -37,7 +35,6 @@ import {
   MeshUVUnwrappingRequest,
   FileUploadResponse,
   ApiError,
-  QueueStatsResponse,
   MotionGenerationRequest,
 } from '@/types/api';
 
@@ -215,13 +212,6 @@ class ApiClient {
       return response.data;
     }
 
-    async getSchedulerStatus(): Promise<SchedulerStatus> {
-    const response = await this.retry(() => 
-      this.client.get<SchedulerStatus>('/api/v1/system/scheduler-status')
-    );
-    return response.data;
-  }
-
   async getAvailableModels(feature?: string): Promise<AvailableModels> {
     const params = feature ? { feature } : {};
     const response = await this.retry(() => 
@@ -282,13 +272,6 @@ class ApiClient {
     return response.data;
   }
 
-  async getQueueStats(): Promise<QueueStatsResponse> {
-    const response = await this.retry(() =>
-      this.client.get<QueueStatsResponse>('/api/v1/system/jobs/queue/stats')
-    );
-    return response.data;
-  }
-
   async getStorageBreakdown(): Promise<{
     success: boolean;
     data: {
@@ -325,94 +308,6 @@ class ApiClient {
     return response.data;
   }
 
-  async reorderQueue(jobIds: string[]): Promise<{ success: boolean; reordered_count: number }> {
-    const response = await this.client.post(
-      '/api/v1/system/jobs/queue/reorder',
-      { job_ids: jobIds }
-    );
-    return response.data;
-  }
-
-  async cancelJob(jobId: string): Promise<{ success: boolean; job_id: string; status: string }> {
-    const response = await this.client.post(
-      `/api/v1/system/jobs/${encodeURIComponent(jobId)}/cancel`
-    );
-    return response.data;
-  }
-
-  // Database Administration Endpoints (/api/v1/system/database)
-  async getDatabaseStats(): Promise<any> {
-    const response = await this.retry(() =>
-      this.client.get('/api/v1/system/database/stats')
-    );
-    return response.data;
-  }
-
-  async getRedisKeys(params?: { pattern?: string; limit?: number }): Promise<{
-    pattern: string;
-    keys: Array<{ key: string; type: string; size: number | null; ttl: number }>;
-    count: number;
-    truncated: boolean;
-  }> {
-    const response = await this.retry(() =>
-      this.client.get('/api/v1/system/database/keys', { params })
-    );
-    return response.data;
-  }
-
-  async deleteDatabaseJobs(payload: {
-    confirm: boolean;
-    job_ids?: string[];
-    status?: string;
-    feature?: string;
-    force?: boolean;
-  }): Promise<{
-    deleted: number;
-    skipped: number;
-    failed: number;
-    results: Array<{ job_id: string; deleted: boolean; reason?: string; cleanup_error?: string | null }>;
-  }> {
-    const response = await this.client.request({
-      method: 'DELETE',
-      url: '/api/v1/system/database/jobs',
-      data: payload,
-    });
-    return response.data;
-  }
-
-  async clearDatabaseJobs(): Promise<{
-    jobs_deleted: number;
-    jobs_failed: number;
-    jobs_cancelled?: number;
-    active_unresponsive?: string[];
-    redis_keys_swept: number;
-    sqlite_rows_deleted: number;
-    workspaces_removed: number;
-    workspace_errors: string[];
-    vacuum_error: string | null;
-    message: string;
-  }> {
-    const response = await this.client.post(
-      '/api/v1/system/database/jobs/clear',
-      { confirm: 'CLEAR_ALL_JOBS' }
-    );
-    return response.data;
-  }
-
-  async clearDatabaseFiles(): Promise<{
-    file_metadata_removed: number;
-    redis_keys_swept: number;
-    errors: string[];
-    message: string;
-  }> {
-    const response = await this.client.request({
-      method: 'DELETE',
-      url: '/api/v1/system/database/files/clear',
-      data: { confirm: 'CLEAR_ALL_FILES' },
-    });
-    return response.data;
-  }
-
   // NEW File Upload Endpoints
   async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void): Promise<FileUploadResponse> {
     const formData = new FormData();
@@ -433,13 +328,32 @@ class ApiClient {
     return response.data;
   }
 
+  async downloadWorkspaceMesh(assetId: string): Promise<Blob> {
+    const response = await this.client.get(
+      `/api/v1/system/jobs/${encodeURIComponent(assetId)}/download`,
+      { responseType: 'blob' },
+    );
+    return response.data;
+  }
+
+  async replaceWorkspaceMeshFile(workspaceId: string, assetId: string, file: File): Promise<FileUploadResponse> {
+    return this.uploadMeshFile(file, undefined, undefined, workspaceId, assetId);
+  }
+
   async uploadMeshFile(
     file: File,
     onProgress?: (loadedBytes: number, totalBytes?: number) => void,
     signal?: AbortSignal,
+    workspaceId?: string,
+    assetId?: string,
   ): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
+    if (workspaceId || assetId) {
+      if (!workspaceId || !assetId) throw new Error('workspaceId and assetId must be provided together');
+      formData.append('workspace_id', workspaceId);
+      formData.append('asset_id', assetId);
+    }
 
     const response = await this.client.post<FileUploadResponse>(
       '/api/v1/file-upload/mesh',
@@ -543,11 +457,7 @@ class ApiClient {
 
 
 
-  // ─── Admin / Runtime Endpoints ──────────────────────────────────────────────
-  // ponytail: the current 3DAIGC-API backend does not expose the legacy admin
-  // /runtime, /install, /repair, /settings, or /generation-settings endpoints
-  // that the previous architecture assumed. Each method below surfaces the
-  // limitation honestly (throws) instead of silently hitting 404s.
+  // ─── Log Management Endpoints ───────────────────────────────────────────────
 
   async getLogs(limit: number = 100, level?: string): Promise<any[]> {
     const params: any = { lines: String(limit) };
@@ -565,17 +475,6 @@ class ApiClient {
 
   async clearLogs(): Promise<void> {
     await this.client.delete('/api/v1/system/logs/files/master.log');
-  }
-
-  async listModels(): Promise<ModelRuntimeDetails[]> {
-    try {
-      const response = await this.client.get<AvailableModels>('/api/v1/system/models');
-      const details = response.data?.model_details;
-      if (!details || typeof details !== 'object') return [];
-      return Object.values(details);
-    } catch {
-      return [];
-    }
   }
 
   // Utility methods

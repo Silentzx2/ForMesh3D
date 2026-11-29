@@ -55,6 +55,13 @@ image_to_raw_mesh:
       high_fidelity_geometry: true
       multi_gpu: true
       multi_gpu_strategy: accelerate_component_dispatch
+      parameter_ui:
+        num_inference_steps: { widget: slider, min: 20, max: 60, step: 5 }
+        guidance_scale: { widget: slider, min: 3.0, max: 12.0, step: 0.5 }
+        octree_resolution: { widget: pills, options: [256, 384, 512] }
+        num_chunks: { widget: number, min: 1 }
+        enable_flashvdm: { widget: toggle }
+        enable_realesrgan: { widget: toggle }
     model_type: mesh
     default_parameters:
       num_inference_steps: 50
@@ -63,6 +70,10 @@ image_to_raw_mesh:
       num_chunks: 8000
       enable_flashvdm: true
       enable_realesrgan: true
+    vram_requirements_per_resolution:
+      "256": 8192
+      "384": 9216
+      "512": 10240
 
   ## ============================================================================
   ## HY 2.0 Mini Turbo (Fast Low-VRAM Shape)
@@ -92,14 +103,17 @@ image_to_raw_mesh:
       output_resolution: 380
       high_fidelity_geometry: true
       multi_gpu: false
+      parameter_ui:
+        num_inference_steps: { widget: slider, min: 20, max: 60, step: 5 }
+        guidance_scale: { widget: slider, min: 3.0, max: 12.0, step: 0.5 }
+        octree_resolution: { widget: pills, options: [256, 384, 512] }
+        num_chunks: { widget: number, min: 1 }
     model_type: mesh
     default_parameters:
-      num_inference_steps: 5
-      guidance_scale: 5.0
-      octree_resolution: 512
-      num_chunks: 8000
-      enable_flashvdm: true
-      enable_realesrgan: true
+      num_inference_steps: 20
+      guidance_scale: 7.5
+      octree_resolution: 380
+      num_chunks: 20000
 
   ## ============================================================================
   ## TripoSR (Fast Single-Image Mesh)
@@ -132,6 +146,10 @@ image_to_raw_mesh:
       supports_quad_topology: false
       default_topology: Triangle
       multi_gpu: false
+      parameter_ui:
+        mc_resolution: { widget: number, min: 64 }
+        chunk_size: { widget: number, min: 1 }
+        foreground_ratio: { widget: slider, min: 0, max: 1, step: 0.05 }
     model_type: mesh
     default_parameters:
       mc_resolution: 512
@@ -167,6 +185,10 @@ image_to_raw_mesh:
       high_fidelity_geometry: true
       multi_gpu: true
       multi_gpu_strategy: accelerate_component_dispatch
+      parameter_ui:
+        num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
+        faces: { widget: number, min: -1 }
     model_type: mesh
     default_parameters:
       num_inference_steps: 50
@@ -208,6 +230,12 @@ image_to_raw_mesh:
       default_texture_resolution: 2K
       multi_gpu: true
       multi_gpu_strategy: accelerate_component_dispatch
+      parameter_ui:
+        ss_sampling_steps: { widget: slider, min: 1, max: 50, step: 1 }
+        ss_guidance_strength: { widget: slider, min: 0, max: 20, step: 0.5 }
+        slat_sampling_steps: { widget: slider, min: 1, max: 50, step: 1 }
+        slat_guidance_strength: { widget: slider, min: 0, max: 20, step: 0.5 }
+        simplify: { widget: slider, min: 0, max: 1, step: 0.05 }
     model_type: mesh
     default_parameters:
       ss_sampling_steps: 12
@@ -215,6 +243,59 @@ image_to_raw_mesh:
       slat_sampling_steps: 12
       slat_guidance_strength: 3.0
       simplify: 0.95
+
+  ## ============================================================================
+  ## Direct3D-S2 (NeurIPS 2025, sparse SDF image-to-3D)
+  ## ============================================================================
+  direct3d_s2_image_to_raw_mesh:
+    name: "Direct3D-S2"
+    label: "Unstable — temporarily disabled"
+    description: "UNSTABLE: temporarily disabled until the full refiner, VAE decode, and mesh extraction path is verified."
+    enabled: false
+    stability: unstable
+    vram_requirement: 24576
+    max_workers: 1
+    supported_inputs:
+      - image
+    supported_outputs:
+      - glb
+      - obj
+    model_path: backend/pretrained/Direct3D-S2
+    capabilities:
+      raw_mesh: true
+      texture_generation: false
+      image_to_3d: true
+      output_resolution: 1024
+      supported_geometry_resolutions:
+        - 512
+        - 1024
+      parameter_ui:
+        sdf_resolution: { widget: pills, options: [512, 1024] }
+        remove_interior: { widget: toggle }
+        dense_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        dense_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
+        sparse_512_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        sparse_512_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
+        sparse_1024_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        sparse_1024_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
+        cpu_offload: { widget: toggle }
+    model_type: mesh
+    default_parameters:
+      sdf_resolution: 1024
+      remove_interior: false
+      dense_sampler_params:
+        num_inference_steps: 50
+        guidance_scale: 7.0
+      sparse_512_sampler_params:
+        num_inference_steps: 30
+        guidance_scale: 7.0
+      sparse_1024_sampler_params:
+        num_inference_steps: 15
+        guidance_scale: 7.0
+      cpu_offload: false
+    vram_requirements_per_resolution:
+      "512": 10240
+      "1024": 24576
 
   ## ============================================================================
   ## Pixal3D (Disabled)
@@ -233,6 +314,8 @@ image_to_raw_mesh:
       - obj
     model_path: backend/pretrained/Pixal3D
     capabilities:
+      parameter_ui:
+        resolution: { widget: slider, min: 64, max: 1024, step: 64 }
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -257,6 +340,8 @@ image_to_raw_mesh:
       - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
+      parameter_ui:
+        pipeline_type: { widget: text }
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -323,6 +408,9 @@ image_to_textured_mesh:
       supports_delighting: true
       low_vram_supported: true
       multi_gpu: false
+      parameter_ui:
+        foreground_ratio: { widget: slider, min: 0, max: 1, step: 0.05 }
+        estimate_illumination: { widget: toggle }
     model_type: mesh
     default_parameters:
       foreground_ratio: 0.85
@@ -424,6 +512,10 @@ image_mesh_painting:
       - glb
     model_path: backend/pretrained/TripoSR
     capabilities:
+      parameter_ui:
+        mc_resolution: { widget: number, min: 64 }
+        chunk_size: { widget: number, min: 1 }
+        foreground_ratio: { widget: slider, min: 0, max: 1, step: 0.05 }
       texture_generation: true
       texture_refine: true
       supports_pbr: false
@@ -460,6 +552,11 @@ image_mesh_painting:
       - obj
     model_path: backend/pretrained/TRELLIS
     capabilities:
+      parameter_ui:
+        ss_sampling_steps: { widget: slider, min: 1, max: 50, step: 1 }
+        ss_guidance_strength: { widget: slider, min: 0, max: 20, step: 0.5 }
+        slat_sampling_steps: { widget: slider, min: 1, max: 50, step: 1 }
+        slat_guidance_strength: { widget: slider, min: 0, max: 20, step: 0.5 }
       texture_generation: true
       texture_refine: true
       supports_pbr: false
@@ -495,6 +592,8 @@ image_mesh_painting:
       - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
+      parameter_ui:
+        pipeline_type: { widget: text }
       texture_generation: true
       texture_refine: true
     model_type: texture
@@ -538,6 +637,17 @@ mesh_segmentation:
     supported_outputs:
       - glb
       - obj
+    capabilities:
+      parameter_ui:
+        num_parts: { widget: slider, min: 1, max: 32, step: 1 }
+        method: { widget: text }
+        min_face_island_threshold: { widget: slider, min: 1, max: 500, step: 1 }
+        colorize_preview: { widget: toggle }
+        save_individual_parts: { widget: toggle }
+        hierarchical: { widget: toggle }
+        output_format: { widget: select, options: [glb, obj] }
+        sample_on_faces: { widget: slider, min: 1, max: 64, step: 1 }
+        sample_batch_size: { widget: number, min: 1 }
     default_parameters:
       num_parts: 8
       method: "semantic"
@@ -571,6 +681,15 @@ auto_rig:
       - fbx
     model_path: backend/pretrained/SkinTokens
     capabilities:
+      parameter_ui:
+        top_k: { widget: slider, min: 1, max: 20, step: 1 }
+        top_p: { widget: slider, min: 0, max: 1, step: 0.05 }
+        temperature: { widget: slider, min: 0.01, max: 2, step: 0.05 }
+        repetition_penalty: { widget: slider, min: 1, max: 5, step: 0.1 }
+        num_beams: { widget: slider, min: 1, max: 20, step: 1 }
+        use_skeleton: { widget: toggle }
+        use_transfer: { widget: toggle }
+        use_postprocess: { widget: toggle }
       auto_rig: true
       character_output: true
       low_vram_supported: true
@@ -585,6 +704,35 @@ auto_rig:
       use_skeleton: false
       use_transfer: true
       use_postprocess: false
+
+  ## ============================================================================
+  ## UniRig (Unified Skeleton + Skinning Auto-Rig)
+  ## ============================================================================
+  unirig_auto_rigging:
+    name: "UniRig"
+    label: "Auto-Rig"
+    description: "Unified skeleton and skinning weight prediction (SIGGRAPH '25)"
+    enabled: true
+    vram_requirement: 8192
+    max_workers: 1
+    supported_inputs:
+      - obj
+      - glb
+      - fbx
+      - gltf
+      - dae
+      - vrm
+    supported_outputs:
+      - glb
+    model_path: backend/pretrained/UniRig
+    capabilities:
+      parameter_ui:
+        faces_target_count: { widget: slider, min: 5000, max: 100000, step: 5000 }
+      auto_rig: true
+      character_output: true
+    model_type: rigging
+    default_parameters:
+      faces_target_count: 50000
 
 mesh_retopology:
 
@@ -608,6 +756,14 @@ mesh_retopology:
       - glb
     model_path: backend/pretrained/TriFlow
     capabilities:
+      parameter_ui:
+        quad_ratio: { widget: slider, min: 0, max: 1, step: 0.05 }
+        qem_threshold: { widget: slider, min: 0, max: 50, step: 0.5 }
+        preserve_features: { widget: toggle }
+        watertight: { widget: toggle }
+        adaptive: { widget: toggle }
+        num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        output_format: { widget: select, options: [glb, obj] }
       retopology: true
       target_polycount: true
       quad_ratio: true
@@ -645,6 +801,11 @@ uv_unwrapping:
       - obj
     model_path: backend/pretrained/PartUV
     capabilities:
+      parameter_ui:
+        distortion_threshold: { widget: slider, min: 1, max: 3, step: 0.05 }
+        output_format: { widget: select, options: [glb, obj] }
+        sample_on_faces: { widget: slider, min: 1, max: 64, step: 1 }
+        sample_batch_size: { widget: number, min: 1 }
       uv_unwrap: true
     model_type: uv
     default_parameters:
@@ -656,14 +817,14 @@ uv_unwrapping:
 motion_generation:
 
   ## ============================================================================
-  ## ARDY (CPU Text-to-Motion)
+  ## ARDY (CPU Motion Core + CUDA NF4 Text Encoder)
   ## ============================================================================
   ardy_motion_generation:
     name: "ARDY"
     label: "Motion"
-    description: "Text-to-motion humanoid animation synthesis"
+    description: "Prompt-conditioned motion synthesis with a CPU motion core and 4-bit NF4 CUDA text encoder"
     enabled: true
-    vram_requirement: 0
+    vram_requirement: 6144
     max_workers: 1
     supported_inputs:
       - text
@@ -672,8 +833,15 @@ motion_generation:
       - npz
     model_path: backend/pretrained/ardy
     capabilities:
+      parameter_ui:
+        duration: { widget: slider, min: 0.5, max: 10, step: 0.5 }
+        num_denoising_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        cfg_weight: { widget: slider, min: 0, max: 20, step: 0.5 }
+        checkpoint: { widget: text }
       motion_generation: true
-      cpu_only: true
+      motion_model_cpu: true
+      text_encoder_gpu: true
+      text_encoder_quantization: nf4
     model_type: motion
     default_parameters:
       duration: 4.0

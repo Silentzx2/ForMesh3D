@@ -207,10 +207,12 @@ export const AnimationPlayerBar: React.FC = () => {
   const totalFrames = Math.round(duration * safeFps);
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
   const isExporting = clipState === 'exporting';
+  const canExportAnimation = Boolean(activeModelObject && activeThreeClip && ['ready', 'paused', 'playing'].includes(clipState));
   const clipName = activeMotionClip?.name ?? activeThreeClip.name ?? 'Motion Clip';
 
   const exportOptions = { activeModelObject, activeThreeClip };
   const handleDownload = async () => {
+    if (!canExportAnimation || useAnimationStore.getState().clipState === 'exporting') return;
     setIsPlaying(false);
     setClipState('exporting');
     try {
@@ -220,7 +222,7 @@ export const AnimationPlayerBar: React.FC = () => {
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Export failed');
     } finally {
-      setClipState('paused');
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused');
     }
   };
 
@@ -238,6 +240,7 @@ export const AnimationPlayerBar: React.FC = () => {
   );
 
   const handleSaveToWorkspace = async () => {
+    if (useAnimationStore.getState().clipState === 'exporting') return;
     if (!canSaveToWorkspace || !targetWorkspaceId || !sourceAssetId || !activeMotionClip?.id) {
       toast.error('Select the original rigged mesh inside a workspace before saving.');
       return;
@@ -282,7 +285,7 @@ export const AnimationPlayerBar: React.FC = () => {
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not save animated mesh');
     } finally {
-      setClipState('paused');
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused');
     }
   };
 
@@ -326,6 +329,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsLooping(!isLooping)}
+        disabled={isExporting}
         aria-label={isLooping ? 'Disable loop' : 'Enable loop'}
         aria-pressed={isLooping}
         title={isLooping ? 'Looping On' : 'Looping Off'}
@@ -342,6 +346,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={() => setHasRootMotion(!hasRootMotion)}
+        disabled={isExporting}
         aria-label={hasRootMotion ? 'Enable in-place mode' : 'Disable in-place mode'}
         aria-pressed={!hasRootMotion}
         title={!hasRootMotion ? 'In-Place On (X/Z root locked)' : 'Root Motion On'}
@@ -378,6 +383,7 @@ export const AnimationPlayerBar: React.FC = () => {
           max={Math.max(0.05, duration)}
           step={1 / safeFps}
           value={currentTime}
+          disabled={isExporting}
           onChange={(e) => {
             setCurrentTime(parseFloat(e.target.value));
             if (isPlaying) setIsPlaying(false);
@@ -396,6 +402,7 @@ export const AnimationPlayerBar: React.FC = () => {
             key={spd}
             type="button"
             onClick={() => setPlaybackSpeed(spd)}
+            disabled={isExporting}
             aria-label={`Playback speed ${spd}x`}
             className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
               playbackSpeed === spd
@@ -412,7 +419,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={handleSaveToWorkspace}
-        disabled={isExporting || !activeModelObject || !canSaveToWorkspace}
+        disabled={isExporting || !canExportAnimation || !canSaveToWorkspace}
         aria-label="Save animated mesh to workspace"
         title={canSaveToWorkspace ? 'Save an immutable animated mesh version to this workspace' : 'Select the original rigged workspace mesh to save'}
         className="h-7 px-2.5 rounded-lg bg-[hsl(var(--primary))] hover:opacity-90 text-black text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-40"
@@ -422,7 +429,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={handleDownload}
-        disabled={isExporting || !activeModelObject}
+        disabled={isExporting || !canExportAnimation}
         aria-label="Download animated GLB"
         title="Download animated GLB to this device"
         className="h-7 px-2.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"

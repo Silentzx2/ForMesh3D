@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { useWorkspace } from './store/WorkspaceContext';
 import { useUIStore } from '@/stores/useUIStore';
 import {
@@ -45,7 +44,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open: controlledOpen,
   onOpenChange: setControlledOpen,
 }) => {
-  const router = useRouter();
   const storeOpen = useUIStore((s) => s.isCommandPaletteOpen);
   const setStoreOpen = useUIStore((s) => s.setCommandPaletteOpen);
 
@@ -254,16 +252,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
           <CommandItem
             value="logs backend system console"
-            onSelect={() => runAction(() => router.push('/admin?tab=logs'))}
+            onSelect={() => runAction(() => navigateToMain('logs'))}
           >
             <HugeiconsIcon icon={LayersIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
-            <span>System Telemetry & Logs</span>
+            <span>Logs</span>
             <CommandShortcut>⌘ 4</CommandShortcut>
           </CommandItem>
 
           <CommandItem
             value="settings preferences configuration shortcuts"
-            onSelect={() => runAction(() => router.push('/admin?tab=settings'))}
+            onSelect={() => runAction(() => setIsSettingsOpen(true))}
           >
             <HugeiconsIcon icon={SettingsIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
             <span>Preferences & Settings</span>

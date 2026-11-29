@@ -64,8 +64,8 @@ def _validate_regeneration_parent(
     if parent_settings != settings:
         raise HTTPException(status_code=409, detail="Regeneration settings must match the parent's original snapshot")
 
-_TEXTURE_RESOLUTION_PRESETS = {"1K": 1024, "2K": 2048, "4K": 4096, "8K": 8192}
-_SUPPORTED_TEXTURE_RESOLUTIONS = {1024, 2048, 4096, 8192}
+_TEXTURE_RESOLUTION_PRESETS = {"512": 512, "1K": 1024, "2K": 2048, "4K": 4096, "8K": 8192}
+_SUPPORTED_TEXTURE_RESOLUTIONS = {512, 1024, 2048, 4096, 8192}
 
 
 def _normalize_texture_resolution(value):
@@ -81,13 +81,13 @@ def _normalize_texture_resolution(value):
             if int_val in _SUPPORTED_TEXTURE_RESOLUTIONS:
                 return int_val
         raise ValueError(
-            f"Unsupported texture resolution '{value}'. Supported values: 1K (1024), 2K (2048), 4K (4096), 8K (8192)"
+            f"Unsupported texture resolution '{value}'. Supported values: 512, 1K (1024), 2K (2048), 4K (4096), 8K (8192)"
         )
     if isinstance(value, int):
         if value in _SUPPORTED_TEXTURE_RESOLUTIONS:
             return value
         raise ValueError(
-            f"Unsupported texture resolution {value}. Supported values: 1024 (1K), 2048 (2K), 4096 (4K), 8192 (8K)"
+            f"Unsupported texture resolution {value}. Supported values: 512, 1024 (1K), 2048 (2K), 4096 (4K), 8192 (8K)"
         )
     raise ValueError(
         f"Unsupported texture resolution type: {type(value).__name__}"
@@ -959,8 +959,37 @@ async def image_to_raw_mesh(
             image_file_path,
             mesh_request.image_file_id,
         )
-        # Filter out None values from model_parameters so pop() fallbacks work correctly
+        # Filter out None values and coerce values to the yaml default's type so a
+        # string "false" cannot become True in an adapter and bad numbers fail here.
         params = {k: v for k, v in (mesh_request.model_parameters or {}).items() if v is not None}
+        bool_model_params = {
+            "enable_flashvdm", "enable_realesrgan", "colorize_preview",
+            "save_individual_parts", "hierarchical", "use_skeleton", "use_transfer",
+            "use_postprocess", "preserve_features", "watertight", "adaptive",
+            "estimate_illumination", "remove_interior",
+        }
+        float_model_params = {
+            "guidance_scale", "cfg_weight", "temperature", "top_p",
+            "repetition_penalty", "quad_ratio", "qem_threshold",
+            "distortion_threshold", "simplify", "foreground_ratio",
+            "ss_guidance_strength", "slat_guidance_strength", "duration",
+        }
+        int_model_params = {
+            "num_inference_steps", "num_chunks", "mc_resolution", "chunk_size",
+            "faces", "octree_resolution", "ss_sampling_steps", "slat_sampling_steps",
+            "num_parts", "min_face_island_threshold", "sample_on_faces",
+            "sample_batch_size", "top_k", "num_beams", "num_denoising_steps",
+            "faces_target_count", "sdf_resolution",
+        }
+        for key in bool_model_params.intersection(params):
+            raw = params[key]
+            params[key] = raw.strip().lower() in {"1", "true", "yes", "on"} if isinstance(raw, str) else bool(raw)
+        for keys, cast in ((int_model_params, int), (float_model_params, float)):
+            for key in keys.intersection(params):
+                try:
+                    params[key] = cast(params[key])
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(status_code=422, detail=f"Invalid value for model parameter '{key}'") from exc
         # Top-level seed takes precedence; preserve legacy model_parameters.seed
         # only when the explicit request field is omitted.
         model_parameter_seed = params.pop("seed", None)

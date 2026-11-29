@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useReducer } from 'react';
 import dynamic from 'next/dynamic';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
@@ -6,6 +6,7 @@ import { useWorkspace } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
 import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
 import { triggerClientExport, type ClientSupportedExportFormat } from '../utils/clientExporters';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -136,18 +137,24 @@ export const RightPropertyPanel: React.FC = () => {
   };
 
   const [exportFormat, setExportFormat] = useState<'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply'>('glb');
-  const [exportState, setExportState] = useState<'idle' | 'exporting' | 'success'>('idle');
+  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
   const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isExporting = exportState === 'exporting';
-  const exportSuccess = exportState === 'success';
+  const exportLockRef = useRef(false);
+  const isExporting = exportState.status === 'exporting';
+  const exportSuccess = exportState.status === 'success';
+  const exportFailed = exportState.status === 'failed';
 
   const scheduleExportReset = () => {
     if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
     exportTimerRef.current = setTimeout(() => {
-      setExportState('idle');
+      dispatchExport({ type: 'reset' });
       exportTimerRef.current = null;
     }, 3000);
   };
+
+  useEffect(() => () => {
+    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+  }, []);
 
   // Live 3D object transform synchronized to Three.js model group
   const [transform, setTransform] = useState({
@@ -258,13 +265,16 @@ export const RightPropertyPanel: React.FC = () => {
     }
   };
 
-  const buildGenerationDownloadUrl = (asset: { id: string; source?: { fileId?: string } | null }, format: string): string | undefined => {
+  const buildGenerationDownloadUrl = (asset: { id: string; format?: string; source?: { fileId?: string; filename?: string } | null }, format: string): string | undefined => {
     const fileId = asset.source?.fileId;
     if (fileId?.startsWith('job-')) {
       return `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${format}`;
     }
     if (fileId) {
-      return `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
+      const sourceFormat = asset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || asset.format?.toLowerCase();
+      return sourceFormat === format.toLowerCase()
+        ? `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`
+        : undefined;
     }
     if (asset.id) {
       return `/api/v1/system/jobs/${encodeURIComponent(asset.id)}/download?artifact_format=${format}`;
@@ -273,11 +283,16 @@ export const RightPropertyPanel: React.FC = () => {
   };
 
   const handleExportDownload = async () => {
-    if (!currentAsset) return;
+    if (!currentAsset || exportLockRef.current) return;
+    exportLockRef.current = true;
+    dispatchExport({ type: 'start' });
+    try {
+    const sourceFormat = currentAsset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || currentAsset.format.toLowerCase();
+    const sourceFileUrl = sourceFormat === exportFormat ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined;
     const sourceUrl =
       currentAsset.artifacts?.gameReadyFormats?.[exportFormat] ||
       (exportFormat === 'glb' ? currentAsset.artifacts?.gameReady : undefined) ||
-      (exportFormat === 'glb' ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined) ||
+      sourceFileUrl ||
       (exportFormat === 'fbx' ? currentAsset.artifacts?.riggedFbx : undefined) ||
       (currentAsset.category === 'generation' ? buildGenerationDownloadUrl(currentAsset, exportFormat) : undefined);
 
@@ -286,40 +301,43 @@ export const RightPropertyPanel: React.FC = () => {
     // Fallback directly to client Three.js exporter when backend download URL is missing
     if (!sourceUrl) {
       if (exportFormat === 'fbx') {
-        toast.error('FBX export requires rigging', {
-          description: 'FBX requires a rigged skeleton. Rig this model first in the Rigging tab or export as GLB/OBJ.',
-        });
+        const message = 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or export as GLB/OBJ.';
+        toast.error('FBX export requires rigging', { description: message });
+        dispatchExport({ type: 'failure', message });
+        scheduleExportReset();
         return;
       }
 
       if (activeModelObject) {
         if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-        setExportState('exporting');
+        dispatchExport({ type: 'start' });
         try {
           toast.info(`Generating ${exportFormat.toUpperCase()} in browser...`);
           await triggerClientExport(activeModelObject, exportFormat as ClientSupportedExportFormat, `${assetBaseName}.${exportFormat}`);
-          setExportState('success');
+          dispatchExport({ type: 'success' });
           toast.success(`${exportFormat.toUpperCase()} exported successfully!`);
           scheduleExportReset();
         } catch (err: any) {
           console.error('Client export failed:', err);
           toast.error('Export failed', { description: err?.message || 'Failed to export model' });
-          setExportState('idle');
+          dispatchExport({ type: 'failure', message: err?.message || 'Failed to export model' });
+          scheduleExportReset();
         }
         return;
       }
 
-      toast.error('Export unavailable', {
-        description: `${exportFormat.toUpperCase()} is not available for this asset yet.`,
-      });
+      const message = `${exportFormat.toUpperCase()} is not available for this asset yet.`;
+      toast.error('Export unavailable', { description: message });
+      dispatchExport({ type: 'failure', message });
+      scheduleExportReset();
       return;
     }
 
     if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-    setExportState('exporting');
+    dispatchExport({ type: 'start' });
     try {
       await downloadArtifact(sourceUrl, `${assetBaseName}.${exportFormat}`, exportFormat);
-      setExportState('success');
+      dispatchExport({ type: 'success' });
       scheduleExportReset();
     } catch (error) {
       // If remote download fails, attempt client Three.js export fallback
@@ -327,7 +345,7 @@ export const RightPropertyPanel: React.FC = () => {
         try {
           toast.info(`Backend artifact unavailable. Generating ${exportFormat.toUpperCase()} from viewport...`);
           await triggerClientExport(activeModelObject, exportFormat as ClientSupportedExportFormat, `${assetBaseName}.${exportFormat}`);
-          setExportState('success');
+          dispatchExport({ type: 'success' });
           toast.success(`${exportFormat.toUpperCase()} exported from viewport!`);
           scheduleExportReset();
           return;
@@ -338,7 +356,16 @@ export const RightPropertyPanel: React.FC = () => {
       console.error(error);
       const msg = error instanceof Error ? error.message : 'Export failed';
       toast.error('Export failed', { description: msg });
-      setExportState('idle');
+      dispatchExport({ type: 'failure', message: msg });
+      scheduleExportReset();
+    }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Export failed';
+      dispatchExport({ type: 'failure', message });
+      toast.error('Export failed', { description: message });
+      scheduleExportReset();
+    } finally {
+      exportLockRef.current = false;
     }
   };
 
@@ -1141,9 +1168,9 @@ export const RightPropertyPanel: React.FC = () => {
               <div className="text-[11px] text-[hsl(var(--muted-foreground))] leading-relaxed">
                 {exportFormat === 'glb' && 'glTF 2.0 Binary with packed PBR textures.'}
                 {exportFormat === 'gltf' && 'glTF 2.0 JSON with embedded base64 buffers.'}
-                {exportFormat === 'fbx' && 'Autodesk FBX with skeleton and skin weights.'}
-                {exportFormat === 'obj' && 'Wavefront OBJ polygonal geometry.'}
-                {exportFormat === 'stl' && 'Watertight triangular mesh for 3D printing.'}
+                {exportFormat === 'fbx' && 'Autodesk FBX with skeletal data when a rigged artifact is available.'}
+                {exportFormat === 'obj' && 'Wavefront static geometry; rigging and animation are not preserved.'}
+                {exportFormat === 'stl' && 'Static triangular surface; rigging is not preserved and watertightness is not guaranteed.'}
                 {exportFormat === 'ply' && 'Polygon File Format for point/face data.'}
               </div>
             </div>
@@ -1158,6 +1185,7 @@ export const RightPropertyPanel: React.FC = () => {
           type="button"
           onClick={handleExportDownload}
           disabled={isExporting || !currentAsset}
+          title={exportFailed ? exportState.message : `Export ${exportFormat.toUpperCase()}`}
           className="w-full h-9 rounded-xl bg-primary hover:bg-primary/90 text-[hsl(var(--primary-foreground))] font-bold text-xs flex items-center justify-center gap-2 transition-colors active:scale-[0.98] shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isExporting ? (
@@ -1168,7 +1196,7 @@ export const RightPropertyPanel: React.FC = () => {
             <HugeiconsIcon icon={DownloadIcon} size={16} className="w-4 h-4" />
           )}
           <span>
-            {isExporting ? 'Packing 3D Bundle...' : exportSuccess ? 'Export Saved!' : `Export ${exportFormat.toUpperCase()}`}
+            {isExporting ? 'Exporting…' : exportSuccess ? 'Export Saved!' : exportFailed ? 'Export Failed' : `Export ${exportFormat.toUpperCase()}`}
           </span>
         </button>
       </div>

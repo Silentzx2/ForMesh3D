@@ -1,207 +1,183 @@
-<p align="center">
-  <img src="assets/banner.png" alt="ForMesh3D — AI-powered 3D asset studio" width="100%" />
-</p>
+![ForMesh3D — AI-powered 3D asset studio](assets/banner.png)
 
 <h1 align="center">ForMesh3D</h1>
 
-<p align="center">
-  A self-hosted AI 3D asset studio for generating, editing, and preparing production-ready meshes.
-</p>
+<p align="center">A self-hosted 3D creation workspace for image-to-3D generation, mesh editing, and character workflows.</p>
 
 <p align="center">
-  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-black?logo=next.js" />
-  <img alt="React" src="https://img.shields.io/badge/React-19-149ECA?logo=react" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript" />
-  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi" />
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python" />
-  <img alt="Bun" src="https://img.shields.io/badge/Runtime-Bun_1.4.2-F9F1E1?logo=bun" />
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-181818?logo=next.js&logoColor=F5C542" />
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-181818?logo=react&logoColor=F5C542" />
+  <img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-181818?logo=typescript&logoColor=F5C542" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-181818?logo=fastapi&logoColor=F5C542" />
+  <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
+  <img alt="Bun 1.4.2" src="https://img.shields.io/badge/Runtime-Bun_1.4.2-181818?logo=bun&logoColor=F5C542" />
 </p>
 
-ForMesh3D brings image-to-3D generation and practical mesh-production tools into one local workspace. It combines a Next.js studio, a FastAPI service, model-specific inference adapters, and a persistent workspace/job layer. You run it on your own machine or VPS and install only the model checkpoints you intend to use.
+ForMesh3D brings AI model pipelines and practical 3D tools into one local workspace. The browser-based studio communicates with a FastAPI backend, which manages model adapters, queued operations, workspace assets, and persistent state. Deploy it on a Linux machine or VPS and install only the model weights you intend to use.
 
-## Workspace preview
+## Enabled model lineup
 
-<p align="center">
-  <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D studio workspace with the 3D viewport and tool panels" width="100%" />
-</p>
+The canonical registry is backend/config/models.yaml. These model entries are currently enabled on dev:
 
-## What you can do
-
-| Area | Capabilities |
+| Workflow | Enabled models |
 |---|---|
-| **Image to 3D** | Generate raw 3D geometry from a reference image with Hunyuan3D, TripoSG, and TRELLIS adapters. |
-| **Textured mesh generation** | Generate a textured mesh from an image with Stable Fast 3D. |
-| **Texture painting** | Apply image-guided or text-guided materials to an existing mesh with Hunyuan3D, TRELLIS, and TripoSR Paint. TripoSR produces base color only. |
-| **Segmentation** | Split a mesh into semantic parts with the PartField adapter. |
-| **Retopology** | Rebuild mesh topology with TriFlow. |
-| **UV unwrapping** | Generate UV layouts with PartUV. |
-| **Auto-rigging** | Generate character rigs with SkinTokens. |
-| **Motion generation** | Generate character motion with the ARDY adapter. |
-| **3D inspection** | Inspect GLB assets in the local Three.js viewport, with workspace tools and asset selection alongside it. |
+| Image → raw mesh | Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS |
+| Image → textured mesh | Stable Fast 3D |
+| Image-guided texture painting | Hunyuan3D Paint 2.1, Hunyuan3D Paint 2.0, TripoSR Paint, TRELLIS Paint |
+| Retopology | TriFlow |
+| UV unwrapping | PartUV |
+| Segmentation | PartField |
+| Auto-rigging | SkinTokens, UniRig |
+| Text → motion | ARDY |
 
-Model availability is controlled by <code>backend/config/models.yaml</code>. A model marked <code>enabled: true</code> is registered for use; it is not proof that its weights are installed or that inference has been validated on your GPU.
+**Temporarily unstable:** Direct3D-S2 remains in the repository but is disabled in the model manifest while its full inference/refiner/VAE-to-mesh path is considered unreliable. It is not offered as a normal generation choice.
+
+**Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are not selectable. A configured model is not proof that its checkpoint is installed or that inference has been validated on a particular GPU.
+
+## Features
+
+<p align="center">
+  <img alt="Generate" src="https://img.shields.io/badge/GENERATE-F5C542?style=flat-square&labelColor=181818" />
+  <img alt="3D viewport" src="https://img.shields.io/badge/3D%20VIEWPORT-9A9A9A?style=flat-square&labelColor=181818" />
+  <img alt="PBR tools" src="https://img.shields.io/badge/PBR%20TOOLS-F5C542?style=flat-square&labelColor=181818" />
+  <img alt="Workspace" src="https://img.shields.io/badge/WORKSPACE-6B6D75?style=flat-square&labelColor=181818" />
+</p>
+
+<p align="center">
+  <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
+</p>
+
+| Feature | What it provides |
+|---|---|
+| **Generate Panel** | Upload a reference image or existing mesh, choose an enabled model, configure model-specific parameters, and submit generation. |
+| **Model-aware controls** | Advanced settings are generated from the model manifest—resolution choices, sampler values, toggles, and numeric controls without per-model UI hardcoding. |
+| **Interactive 3D viewport** | Inspect GLB/GLTF and supported mesh formats with local Three.js rendering, orbit controls, material modes, orientation tools, and mesh statistics. |
+| **Texture & PBR tools** | Generate or paint textures with supported model adapters; available outputs depend on the selected model. |
+| **Mesh processing** | Run AI retopology, UV unwrapping, and semantic segmentation through dedicated workspace panels. |
+| **Character workflow** | Auto-rig with SkinTokens or UniRig, generate motion with ARDY, preview clips, and export animated GLB assets. |
+| **Workspace assets & versions** | Keep source and derived assets associated with a workspace, switch the active mesh, and revisit work through workspace routes. |
+| **Jobs, logs & resources** | Inspect recent jobs, operation progress, server logs, and runtime/GPU status from the studio. |
+| **Persistent storage** | Store workspace metadata, operations, assets, and job state on the backend rather than relying on temporary browser state. |
+
+The interface takes inspiration from focused 3D creation products such as Tripo AI: a clear tool rail, contextual panels, a central viewport, and compact controls. This is design inspiration only, not an affiliation or product integration.
 
 ## How it works
 
-The application keeps the browser UI, API, model registry, scheduler, and storage responsibilities separate. Model-specific code stays behind adapters, while job and workspace state is persisted by the backend.
-
 ~~~mermaid
 flowchart TD
-    U["User"] --> UI["Next.js Studio<br/>Workspace & 3D Viewport"]
-    UI --> API["FastAPI<br/>/api/v1"]
-    API --> REG["Model Manifest<br/>models.yaml"]
-    REG --> SCH["Model Scheduler"]
-    SCH --> AD["Model Adapter<br/>isolated worker"]
-    AD --> GPU["GPU inference<br/>or CPU processing"]
-    GPU --> OUT["Mesh / texture / motion outputs"]
-    OUT --> STORE["backend/storage<br/>files + SQLite job state"]
-    STORE --> API
-    API --> UI
+    USER["User"] --> STUDIO["Next.js Studio"]
+    STUDIO --> CLIENT["Typed API client"]
+    CLIENT --> API["FastAPI /api/v1"]
+    API --> REGISTRY["Model manifest<br/>models.yaml"]
+    API --> SCHEDULER["Scheduler and job queue"]
+    SCHEDULER --> FACTORY["Model factory"]
+    FACTORY --> ADAPTER["Model adapter<br/>isolated execution"]
+    ADAPTER --> UPSTREAM["Upstream pipeline<br/>+ local checkpoints"]
+    UPSTREAM --> OUTPUT["Generated mesh or tool output"]
+    OUTPUT --> STORAGE["Workspace storage"]
+    STORAGE --> DB[("SQLite state")]
+    DB --> API
+    STORAGE --> API
+    API --> CLIENT
+    CLIENT --> STUDIO
 ~~~
 
 ### Runtime modes
 
-- **Single-worker:** the API process owns the scheduler and its model workers.
-- **Multi-worker:** API workers communicate through Redis with a separate scheduler service.
-- **Viewport:** GLB assets are loaded and rendered locally in the browser with Three.js and <code>GLTFLoader</code>. The previous server-side WebSocket/WebRTC mesh-streaming implementation is not part of the current viewer.
-
-## Model lineup
-
-The enabled model manifest currently covers these tools:
-
-| Workspace tool | Configured models |
-|---|---|
-| Image-to-raw-mesh | Hunyuan3D-2.1 Shape, Hunyuan3D-2 Mini Turbo, TripoSG, TripoSR, TRELLIS |
-| Image-to-textured-mesh | Stable Fast 3D |
-| Image-guided texture painting | Hunyuan3D-Paint v2.1, Hunyuan3D-Paint v2.0, TRELLIS Paint, TripoSR Paint |
-| Text-guided texture painting | TRELLIS Text Paint |
-| Mesh segmentation | PartField |
-| Retopology | TriFlow |
-| UV unwrapping | PartUV |
-| Auto-rigging | SkinTokens |
-| Motion generation | ARDY |
-
-The TRELLIS text-paint entry reuses the existing TRELLIS checkpoint and adapter implementation; it is a separate feature registration, not a second set of model weights. Disabled/experimental model entries remain disabled unless deliberately changed.
-
-## Architecture
-
-- **Frontend:** Next.js 16, React 19, TypeScript, Three.js, Zustand, and TanStack Query.
-- **Backend:** FastAPI, Python 3.10, Pydantic, and SQLite-backed workspace/job persistence.
-- **Model manifest:** <code>backend/config/models.yaml</code> is the single source for enabled model IDs, VRAM budgets, supported formats, model paths, and capabilities.
-- **Adapter registration:** enabled model IDs live in <code>backend/core/scheduler/model_factory.py</code> (and <code>backend/adapters/__init__.py</code> derives <code>_ADAPTER_MAP</code> from it).
-- **Workspace route:** <code>/workspace/generate/&lt;workspace_id&gt;</code>.
-- **Persistent storage:** <code>backend/storage/</code>, including <code>backend/storage/job_queue.db</code> for the single-worker workspace flow.
-- **Third-party code:** pinned Git submodule at <code>backend/thirdparty</code>.
-
-See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for execution and ownership boundaries, and [Docs/api-documentation.md](Docs/api-documentation.md) for API route groups.
-
-## Requirements
-
-- Linux is the primary development/runtime target.
-- Python 3.10.
-- Node.js 24.21.x and Bun 1.4.2.
-- Git with submodule support.
-- NVIDIA GPU and a compatible CUDA/PyTorch environment for GPU model inference.
-- Disk space for model checkpoints and generated 3D assets.
-
-A CPU-only setup is available for development and supported CPU tasks. GPU inference requires the relevant model checkpoints and compatible hardware.
+- **Single-worker:** backend/api/main_singleworker.py hosts the API and its scheduler/worker lifecycle.
+- **Multi-worker:** backend/api/main_multiworker.py uses Redis-backed queue coordination and a separate scheduler process.
+- **Viewport:** mesh files are loaded and rendered in the browser with Three.js. The current viewer is local; the removed WebSocket/WebRTC mesh-streaming design is not part of the architecture.
 
 ## Quick start
 
-Clone the repository with its pinned third-party submodule:
+### Requirements
+
+- Linux is the primary runtime target.
+- Python 3.10.
+- Node.js 24.21.x, npm 11.19.x, or Bun 1.4.x (the lockfile/package manager is Bun 1.4.2).
+- Git with submodule support.
+- NVIDIA GPU and a compatible CUDA/PyTorch environment for GPU inference.
+- Disk space for selected model checkpoints and generated assets.
+
+### Install
 
 ~~~bash
-git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
+git clone --branch dev --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
 cd ForMesh3D
-bun install
+bun install --frozen-lockfile
 bash scripts/setup.sh
 ~~~
 
-For a CPU-only setup:
+For a CPU-oriented development setup:
 
 ~~~bash
 bash scripts/setup.sh --cpu
 ~~~
 
-Start the studio:
+CPU mode does not make GPU-only model inference available. Install checkpoints only for models you plan to use; the manifest does not download weights automatically.
+
+### Start
 
 ~~~bash
 bash scripts/start.sh
 ~~~
 
-Then open:
-
-- Studio: [http://localhost:3000](http://localhost:3000)
-- Backend API: [http://localhost:7842](http://localhost:7842)
-- Swagger UI: [http://localhost:7842/docs](http://localhost:7842/docs)
-- OpenAPI schema: [http://localhost:7842/openapi.json](http://localhost:7842/openapi.json)
-
-Install/download only the checkpoints for models you plan to use. The model manifest describes configuration; it does not download weights automatically.
-
-## Development checks
-
-Run the frontend checks:
-
-~~~bash
-bun install --frozen-lockfile
-bun run test       # TypeScript type check
-bun run lint
-bun test
-bun run build
-~~~
-
-Run the backend checks:
-
-~~~bash
-python -m compileall -q backend/adapters backend/api backend/core backend/pipelines backend/scripts backend/tests backend/utils backend/loader.py patcher scripts
-python -m pytest -q backend/tests/test_batch1_regressions.py
-python -m pytest -q backend/tests/test_partfield_adapter.py
-python -m pytest -q backend/tests/test_batch3_queue_and_lifecycle.py backend/tests/test_workspace_regeneration.py backend/tests/test_batch4_api_integration.py
-python scripts/verify_contracts.py
-bash -n backend/scripts/download_models.sh
-bash scripts/tests/compute_mode_test.sh
-bash scripts/test_env_resolution.sh
-~~~
-
-The first-party Python compile check intentionally excludes the pinned <code>backend/thirdparty</code> submodule. That upstream source has a separate known syntax issue; it should not mask syntax failures in ForMesh3D-owned code. These checks do not perform full GPU inference or certify model quality/performance.
+| Service | Local URL |
+|---|---|
+| Studio | http://localhost:3000 |
+| FastAPI | http://localhost:7842 |
+| Swagger UI | http://localhost:7842/docs |
+| OpenAPI schema | http://localhost:7842/openapi.json |
 
 ## Project structure
 
 ~~~text
 ForMesh3D/
-├── app/                    # Next.js routes and application shell
-├── assets/                 # README banner and workspace screenshots
+├── app/                       # Next.js routes and application shell
+├── components/                # Shared UI primitives and providers
+├── features/workspace/        # Workspace panels, viewer, state and tools
+├── services/                  # Typed frontend API clients and persistence
 ├── backend/
-│   ├── adapters/           # Model-specific inference adapters
-│   ├── api/                # FastAPI app and route modules
-│   ├── config/
-│   │   └── models.yaml     # Canonical model manifest
-│   ├── core/               # Config, scheduler, runtime and shared logic
-│   ├── storage/            # Runtime assets and SQLite state
-│   └── thirdparty/         # Pinned upstream submodule
-├── components/             # Shared UI components
-├── features/workspace/     # Workspace panels, viewer and state
-├── services/               # Frontend API client
-├── scripts/                # Setup, startup and verification scripts
-└── Docs/                   # Architecture, API and project documentation
+│   ├── adapters/              # Model-specific inference adapters
+│   ├── api/                   # FastAPI entrypoints and routers
+│   ├── config/models.yaml     # Canonical model manifest
+│   ├── core/scheduler/        # Queue, workers, model factory and DB
+│   ├── services/              # Backend domain services
+│   ├── storage/               # Runtime workspace data and SQLite DB
+│   └── thirdparty/            # Pinned upstream source submodule
+├── patcher/                   # GPU Doctor and worker-scoped model patches
+├── scripts/                   # Setup, start, stop and validation scripts
+├── Docs/                      # Maintained project documentation
+└── assets/                    # README banner and screenshots
 ~~~
+
+## Development and verification
+
+Frontend checks (also run by the frontend CI workflow):
+
+~~~bash
+bun install --frozen-lockfile
+bun run test
+bun run lint
+bun test
+bun run build
+~~~
+
+Backend checks are defined by .github/workflows/backend-runtime-ci.yml. They include first-party Python compilation, selected adapter/workspace/motion contract tests, shell syntax checks, and resolver tests. Run that workflow's commands for the authoritative CI baseline.
+
+These checks do not certify full GPU inference, model quality, or performance. Those require the relevant checkpoints, compatible hardware, and a recorded runtime test.
 
 ## Documentation
 
-- [Architecture](Docs/ARCHITECTURE.md)
-- [Product requirements](Docs/PRD.md)
-- [API documentation](Docs/api-documentation.md)
-- [Current implementation and verification notes](Docs/MEMORY.md)
-- [Tasks and engineering notes](Docs/TASKS.md)
-- [UI design system](Docs/DESIGN.md)
-- [Agent/project rules](AGENTS.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](Docs/SECURITY.md)
+- [Architecture](Docs/ARCHITECTURE.md) — system boundaries and execution flow.
+- [API route guide](Docs/api-documentation.md) — route groups and compatibility notes.
+- [UI design system](Docs/DESIGN.md) — current workspace layout and interaction rules.
+- [Product requirements](Docs/PRD.md) — product scope and supported workflows.
+- [Decisions](Docs/DECISIONS.md) — current architecture decisions.
+- [Changelog](Docs/CHANGELOG.md) — recent implementation changes.
+- [Project memory](Docs/MEMORY.md) — concise current implementation facts.
+- [Task tracker](Docs/TASKS.md) — active limitations and follow-up work.
+- [Security](Docs/SECURITY.md) — self-hosting and input-safety guidance.
+- [Contributing](CONTRIBUTING.md) and [agent rules](AGENTS.md).
 
-## Project status and limitations
-
-ForMesh3D is a personal self-hosted project. Model adapters, checkpoints, and hardware requirements vary; a configured model may be unavailable until its dependencies and weights are installed. Treat the live API schema and current code as authoritative when behavior differs from historical screenshots or design notes.
-
-Before changing code, read [AGENTS.md](AGENTS.md). Keep changes focused, trace callers and adapter registration end to end, preserve disabled model states, and update tests/documentation with the implementation.
-
-TripoSR uses one official TSR Python pipeline for image-to-mesh and image-guided mesh painting. On the Generate page, Texture OFF extracts raw geometry without loading the baker; Texture ON extracts geometry and calls official `bake_texture()` to create a base-color atlas. On the Texture Painting page, the same baker applies the reference image to the supplied mesh while preserving its geometry. It does not generate additional PBR maps. Source is expected at `backend/thirdparty/TripoSR`; weights are downloaded to `backend/pretrained/TripoSR` with `bash backend/scripts/download_models.sh -m triposr`.
+ForMesh3D is a personal self-hosted project. When documentation and runtime behavior disagree, prefer the current source code, backend/config/models.yaml, and the live OpenAPI schema.

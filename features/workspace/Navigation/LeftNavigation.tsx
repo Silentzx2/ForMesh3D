@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { ScrollTextIcon } from '@hugeicons/core-free-icons';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -33,7 +35,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
   onToolSelect,
   firstToolButtonRef,
 }) => {
-  const { activeTool, mainNav, navigateToTool, isExecuting, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspace();
+  const { activeTool, mainNav, navigateToTool, navigateToMain, isExecuting, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspace();
 
   const tools: ToolConfig[] = [
     {
@@ -155,8 +157,31 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
         })}
       </div>
 
-      {/* Bottom Settings Icon */}
-      <div className="w-full mt-auto flex flex-col items-center px-0.5 pb-0.5 pt-1 border-t border-white/[0.08]">
+      {/* Workspace destinations and settings */}
+      <div className="w-full mt-auto flex flex-col items-center gap-1 px-0.5 pb-0.5 pt-1 border-t border-white/[0.08]">
+        <SimpleTooltip label="View live backend logs" side="right">
+          <button
+            type="button"
+            onClick={() => {
+              navigateToMain('logs');
+              onToolSelect?.();
+            }}
+            aria-current={mainNav === 'logs' ? 'page' : undefined}
+            className={`relative group w-full py-1.5 flex flex-col items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              mainNav === 'logs'
+                ? 'text-primary bg-white/[0.08]'
+                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+            }`}
+          >
+            {mainNav === 'logs' && (
+              <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
+            )}
+            <HugeiconsIcon icon={ScrollTextIcon} size={18} className={`w-[18px] h-[18px] mb-0.5 ${mainNav === 'logs' ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-100'}`} />
+            <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'logs' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
+              Logs
+            </span>
+          </button>
+        </SimpleTooltip>
         <SimpleTooltip label="Studio Settings" side="right">
           <button
             type="button"

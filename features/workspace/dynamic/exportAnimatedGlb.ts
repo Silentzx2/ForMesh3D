@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { cloneObjectForExport, downloadBlob } from '../utils/clientExporters';
 
 export interface ExportAnimatedGlbOptions {
   activeModelObject: THREE.Object3D | null;
@@ -8,9 +9,10 @@ export interface ExportAnimatedGlbOptions {
 
 function exportClipsToGlbBlob(model: THREE.Object3D, clips: THREE.AnimationClip[]): Promise<Blob> {
   const exporter = new GLTFExporter();
+  const exportTarget = cloneObjectForExport(model);
   return new Promise<Blob>((resolve, reject) => {
     exporter.parse(
-      model,
+      exportTarget,
       (gltf) => {
         if (!(gltf instanceof ArrayBuffer)) {
           reject(new Error('GLTFExporter did not return a binary GLB payload.'));
@@ -46,12 +48,6 @@ export async function exportMultiClipGlb(
 }
 
 export function downloadAnimatedGlb(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename.endsWith('.glb') ? filename : filename + '.glb';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const downloadName = filename.toLowerCase().endsWith('.glb') ? filename : `${filename}.glb`;
+  downloadBlob(blob, downloadName);
 }

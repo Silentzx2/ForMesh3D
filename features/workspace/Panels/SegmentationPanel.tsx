@@ -4,8 +4,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
 import {
   Scissors,
-  SlidersHorizontal,
-  ChevronRight,
   Palette,
   GitFork,
   FolderArchive,
@@ -19,6 +17,7 @@ import {
   isValidMeshAsset,
   deriveDownstreamToolState,
 } from '../components';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export const SegmentationPanel: React.FC = () => {
   const {
@@ -210,27 +209,8 @@ export const SegmentationPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Inline Collapsible Advanced Segmentation Settings */}
-        <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={isAdvancedOpen}
-            onClick={() => setIsAdvancedOpen((prev) => !prev)}
-            className="w-full h-9 px-3 flex items-center justify-between text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-              <span className="text-xs font-medium text-zinc-200">Advanced Segmentation</span>
-            </div>
-            <ChevronRight
-              className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-150 ${
-                isAdvancedOpen ? 'rotate-90 text-[hsl(var(--primary))]' : ''
-              }`}
-            />
-          </button>
-
-          {isAdvancedOpen && (
-            <div className="p-3 pt-2 border-t border-white/[0.08] space-y-3 bg-black/20">
+        <AdvancedSettingsFlyout label="Advanced Segmentation" open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen} id="segmentation-advanced">
+          <div className="space-y-3">
               {/* Hierarchical Tree */}
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -352,9 +332,8 @@ export const SegmentationPanel: React.FC = () => {
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-        </div>
+          </div>
+        </AdvancedSettingsFlyout>
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}

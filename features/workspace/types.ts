@@ -68,7 +68,7 @@ export interface ActiveTask {
   sourceModelUrl?: string;
 }
 
-export type MainNavRoute = 'workspace' | 'assets' | 'system' | 'settings' | 'models' | 'jobs';
+export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs';
 
 export type ShadingMode = 
   | 'textured' 
@@ -524,6 +524,7 @@ export interface GenerationSettings {
   quadTopology: boolean;
   topologyMode?: 'triangle' | 'quad';
   seed?: number;
+  modelParameters?: Record<string, unknown>;
   removeBackground: boolean;
   autoOptimizeSettings: AutoOptimizeSettings;
   highResolutionNormalBaking?: boolean;

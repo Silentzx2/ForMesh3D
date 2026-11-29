@@ -1,48 +1,89 @@
-# ForMesh3D — Project Memory
+# Project Memory
 
-> **Last audited:** 2026-11-26 | **Branch:** `dev`
+> **Audited:** 2026-11-29  
+> **Branch:** dev  
+> **Purpose:** Compact, current implementation reference. Source code and live API contracts take precedence.
 
-## 1. Stack & Runtime
-- **Frontend:** Next.js 16, React 19, TypeScript, Three.js (`GLTFLoader` + `glbCache`), Bun 1.4.2 (port `3000`).
-- **Backend:** FastAPI, Python 3.10, SQLite (`backend/storage/job_queue.db`), port `7842`.
-- **Modes:** Single-worker (`main_singleworker.py`, embedded scheduler) and multi-worker (`main_multiworker.py`, Redis + separate scheduler).
-- **Workspace route:** `/workspace/generate/<workspace_id>`; assets live under `backend/storage/<workspace_id>/mesh/mesh.glb`.
+## Stack
 
-## 2. Model Registry & Single Source of Truth
-- `backend/config/models.yaml` is the sole source for model metadata (`name`, `label`, `description`, `vram_requirement`), enablement, `capabilities`, and `default_parameters`.
-- `ModelFactory.ADAPTER_REGISTRY` resolves model IDs to adapter classes; `backend/adapters/__init__.py::_ADAPTER_MAP` derives from it automatically.
-- `multiprocess_scheduler.py` injects `default_parameters` before inference when keys are missing/`None` without overwriting UI-owned params (`seed`, `texture_resolution`, `poly_type`, `target_polycount`, `remesh_option`).
-- **Enabled families:** HY 2.1, HY 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS, Stable Fast 3D, HY 2.1/2.0 Paint, TripoSR Paint, TRELLIS Paint (Text Paint remains disabled), PartField, SkinTokens, TriFlow, PartUV, ARDY.
-- **Disabled & retained:** Pixal3D, TRELLIS.2, TaoFlowForge (do not enable or delete).
-- `backend/thirdparty/` is a pinned submodule; `backend/thirdparty/TRELLIS/trellis/utils/postprocessing_utils.py` has a known upstream `IndentationError` (compile first-party code separately).
+- Frontend: Next.js 16, React 19, TypeScript 6, Three.js, Zustand, TanStack Query.
+- Package runtime: Bun 1.4.2; Node.js 24.21.x.
+- Backend: FastAPI, Python 3.10, Pydantic, SQLAlchemy, SQLite.
+- Backend port: 7842. Studio port: 3000.
+- Optional multi-worker queue coordination: Redis.
 
-## 3. UI, Tools & Contracts
-- `ModelsTab.tsx`, `GeneratePanel.tsx`, and `TexturePanel.tsx` load dynamically from `/api/v1/system/models` (`constants/models.ts` deleted); VRAM badges round `vram_requirement / 1024`.
-- Retopology = TriFlow AI (`_pair_triangles_to_quads` for quads), UV = PartUV AI, Segmentation = PartField AI, Rigging = SkinTokens AI, Motion = ARDY. No script fallback engine exists.
-- `MeshViewer.tsx` renders local GLBs with hardware `setScissorTest` split comparison, 3-step Wireframe (`off` -> `overlay` -> `xray`), the simple `Execution Progress Bar` (`bottom-20`) and ~0.95s `THREE.Plane` scan reveal.
-- `multiprocess_scheduler.py` and `system.py` normalize and serve durable workspace paths (`mesh/mesh.glb`) rather than `/tmp`.
-- Animation panel (`features/workspace/Panels/AnimationPanel.tsx`) creates text→motion (ARDY), lists bundled Premade and server-backed My Presets, imports user NPZ and saves generated motion, and binds clips to the active rigged mesh. `ViewportToolOverlay.tsx` mounts `CameraTriad` (interactive SVG XYZ triad via `viewportEvents.ts`) and `AnimationPlayerBar` (play/pause, loop, speed, scrub, export GLB). `ActiveMeshBar.tsx` is the compact downstream mesh selector/uploader. `QualityBadge.tsx` reports mesh QA tier.
-- `services/motionClient.ts` (typed `MotionClipV1`/preset client + validation) consumes the motion API. `services/motionStorage.ts` is an optional IndexedDB cache; backend/storage/presets/ is authoritative for user uploads/generated copies.
+## Canonical sources
 
-## 4. Motion Clip Service Layer
-- `backend/services/motion_clips.py`: bounded pure-Python ZIP+NPY parsing (no `numpy.load`/pickle), ZIP/NPY size/entry/frame/joint limits, path-traversal-safe preset thumbnails, ARDY `local_rot_mats`/`root_positions` → `MotionClipV1` (quaternion_xyzw, y-up, source_native translation units; handedness and physical units are not claimed until a real NPZ is verified).
-- Bundled premade presets are enumerated read-only from `backend/motion_presets/` and are version-controlled. User uploads/generated copies live under `backend/storage/presets/<preset_id>/motion.npz` with one `metadata.json` per directory and opaque `upl_`/`gen_` IDs. Legacy flat `motion_uploads/` entries remain read-only compatible.
-- `backend/api/routers/motion_generation.py`: `GET /api/v1/motion/presets`, `GET /api/v1/motion/presets/{id}/thumbnail`, `GET /api/v1/motion/clips/{clip_id}`, `POST /api/v1/motion/clips/preview`, `GET/POST /api/v1/motion/uploads, POST /api/v1/motion/uploads/from-clip/{clip_id}, DELETE /api/v1/motion/uploads/{clip_id}`. Existing `POST /api/v1/motion`, checkpoints, available-models, supported-formats unchanged.
-- `system.py` job results expose `motion_clip_id` + `clip_url` for completed motion artifacts; frontend resolves via `/api/v1/motion/clips/{clip_id}`.
-- Tests: `backend/tests/test_motion_clips_api.py` (normalization, ZIP security, preset scanning, preview non-persistence, job resolution, AutoRig SkinTokens alignment, OpenAPI route order).
+| Concern | Source |
+|---|---|
+| Model IDs, enablement, VRAM, capabilities, defaults | backend/config/models.yaml |
+| Adapter registration | backend/core/scheduler/model_factory.py |
+| Adapter map export | backend/adapters/__init__.py |
+| Frontend API wrapper | services/apiClient.ts |
+| Workspace composition | features/workspace/WorkspaceShell.tsx |
+| Generate panel | features/workspace/Panels/GeneratePanel.tsx |
+| Workspace state | features/workspace/store/WorkspaceContext.tsx |
+| API routes | backend/api/routers/ |
+| SQLite entities and persistence | backend/core/scheduler/database_models.py, database_manager.py |
+| Third-party source loading | backend/core/utils/upstream.py |
+| Current UI tokens | app/globals.css |
 
-## 5. Verification Baseline
-- Frontend: `bun run test` (`tsc --noEmit`), `bun run lint`, `bun test`, `bun run build`.
-- Backend: first-party `python -m compileall -q backend/adapters backend/api backend/core ...`, `python -m unittest backend/tests/test_default_parameters_injection.py`, `pytest` contracts, `bash -n backend/scripts/download_models.sh`.
+## Enabled model workflows
 
-## Adapter Architecture Overview & Vision
+- Image to raw mesh: Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS.
+- Image to textured mesh: Stable Fast 3D.
+- Texture painting: Hunyuan3D Paint 2.1/2.0, TripoSR Paint, TRELLIS Paint.
+- Retopology: TriFlow.
+- UV: PartUV.
+- Segmentation: PartField.
+- Auto-rigging: SkinTokens and UniRig.
+- Motion generation: ARDY.
 
-The **adapter layer** currently wraps each third‑party model with a large amount of duplicated boiler‑plate (environment guards, temporary‑directory handling, checkpoint download logic, schema definitions, etc.).  Our audit shows that most upstream model repositories provide a single compact implementation (typically under 100 lines) that already contains the full pipeline.
+Direct3D-S2 is retained but enabled=false because the complete inference/refiner/VAE/mesh extraction path is currently considered unstable. Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are also disabled.
 
-**Benefits of re‑using the original model code directly:**
-- **Single source of truth** – fixes, performance improvements, and new features in the upstream repo flow automatically to our system.
-- **Lean codebase** – eliminating duplicated blocks saves ~735 lines (~14 % of adapter code) and reduces cognitive load for new contributors.
-- **GPU parity compliance** – the upstream pipelines are already built for `sm >= 80` GPUs, preserving our high‑GPU‑parity rule.
-- **Simpler maintenance** – only a thin façade remains per adapter, handling input shaping and output conversion.
+## Workspace and persistence model
 
-**Vision:** Collapse each adapter to a minimal façade that configures inputs and forwards the request to the original model pipeline, while shared utilities (temp‑dir cleanup, checkpoint caching, pre‑Ampere guards) live centrally in `BaseModel` or `patcher/common.py`.  This makes the codebase easier to understand for any new AI or human reviewer lacking prior context.
+The SQLAlchemy schema defines WorkspaceModel, AssetModel, OperationModel, and JobModel.
+
+- Workspace state tracks active and source asset IDs.
+- Asset records track workspace, operation/source lineage, relative path, size, SHA-256, thumbnail, retention, and status.
+- Operation records track execution and persistence statuses separately, plus input/parent operation IDs, settings snapshot, progress, result, and error.
+- Job records preserve queued requests, model preference, status, result, and retry metadata.
+- SQLite is authoritative; filesystem manifests are projections only.
+- API responses should expose IDs and verified routes, never arbitrary storage paths.
+
+Execution terminal states: completed, failed, interrupted, cancelled. Persistence states include not_saved, saving, saved, save_failed, discarded, cleanup_pending, and preview_expired.
+
+## Workspace UI
+
+- Main shell: features/workspace/WorkspaceShell.tsx.
+- Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
+- Right panel: assets and properties.
+- Viewport: features/workspace/Viewport/MeshViewer.tsx.
+- Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout.
+- Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.
+- Mesh viewing is browser-side Three.js; the old WebSocket/WebRTC mesh stream is removed.
+
+## Motion subsystem
+
+- Backend normalization and bounded NPZ/NPY parsing: backend/services/motion_clips.py.
+- Bundled read-only presets: backend/motion_presets/.
+- User-uploaded/generated preset copies: backend/storage/presets/<preset_id>/.
+- API router: backend/api/routers/motion_generation.py.
+- Frontend typed client: services/motionClient.ts.
+- Browser cache: services/motionStorage.ts (optional cache, not authoritative).
+- Real checkpoint retargeting/coordinate semantics must not be claimed as verified unless tested with actual model output.
+
+## Runtime and GPU rules
+
+- Scheduler/resource planner owns placement decisions.
+- Do not reintroduce a CPU-only override for GPU offload requests.
+- If no valid GPU placement is available, the scheduler's resource decision remains authoritative; do not claim automatic CPU fallback.
+- Keep modern GPUs (sm >= 80) on supported native paths.
+- Model-specific patches stay isolated in patcher/<model-name>/ and inside that model's worker.
+
+## Verification
+
+Frontend CI: bun install --frozen-lockfile, bun run test, bun run lint, bun test, bun run build.
+
+Backend CI: .github/workflows/backend-runtime-ci.yml is authoritative. It compiles first-party Python packages and runs selected workspace, motion, adapter, and shell contract tests. CI does not perform full GPU inference or certify model quality.

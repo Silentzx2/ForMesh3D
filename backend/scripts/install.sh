@@ -150,7 +150,7 @@ install_sf3d_native_extensions() {
     if [[ ! -f "$texture_baker_dir/setup.py" || ! -f "$uv_unwrapper_dir/setup.py" ]]; then
         if command -v git >/dev/null 2>&1 && git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             echo "[INFO] Initializing backend/thirdparty submodule..."
-            git -C "$PROJECT_ROOT" submodule update --init --recursive backend/thirdparty || return 1
+            git -C "$PROJECT_ROOT" submodule update --init --recursive --progress backend/thirdparty || return 1
         fi
     fi
 
@@ -648,6 +648,13 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
         $UV_PIP install --no-build-isolation "git+https://github.com/mit-han-lab/torchsparse.git@385f5ce8718fcae93540511b7f5832f4e71fd835" || echo "[ERROR] torchsparse install failed — TriFlow will fail to load its SparseSDFVAE."
     fi
 
+    # udf_ext — Direct3D-S2 CUDA extension for mesh2index (imported by direct3d_s2.utils.mesh)
+    # Bundled under third_party/voxelize; needs nvcc + torch ABI. Cap parallel jobs to avoid OOM.
+    if [ -d "$THIRDPARTY_DIR/Direct3D-S2/third_party/voxelize" ]; then
+        echo "[INFO] Building Direct3D-S2 udf_ext CUDA extension..."
+        MAX_JOBS="${MAX_JOBS:-2}" $UV_PIP install --no-build-isolation "$THIRDPARTY_DIR/Direct3D-S2/third_party/voxelize" || echo "[WARN] udf_ext build failed — Direct3D-S2 pipeline import will fail (import udf_ext)."
+    fi
+
     # natten — prebuilt wheel only, no source build (Pixal3D NAF upsample attention).
     # Try wheel-house fast path first; fall back to direct URL wheel if absent.
     echo "[INFO] Installing natten..."
@@ -657,10 +664,12 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
     fi
 
     # utils3d — pure-Python 3D vision/graphics library from Git source (TRELLIS texture / Pixal3D)
+    # Pinned to the commit TRELLIS was built against: newer master removed
+    # RastContext/rasterize_triangle_faces, which TRELLIS texture baking still uses.
     echo "[INFO] Installing utils3d..."
     if ! install_local_wheel "utils3d-*.whl" "utils3d"; then
         echo "[INFO] Installing utils3d from Git source..."
-        $UV_PIP install "git+https://github.com/EasternJournalist/utils3d.git" || { echo "[ERROR] utils3d install failed"; exit 1; }
+        $UV_PIP install "git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8" || { echo "[ERROR] utils3d install failed"; exit 1; }
     fi
 
     # pyfqmr-triflow — custom constrained QEM simplification for TriFlow neural retopology
@@ -674,8 +683,29 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
     $UV_PIP install --no-deps "partuv==0.1.2" || echo "[WARN] partuv wheel install failed"
 
     # bpy — Blender Python 4.0 wheel for SkinTokens & PartUV packing (Python 3.10 compatible)
+    # bpy's __init__.so links against Intel Embree and needs rtcIsSYCLDeviceSupported.
+    # install.sh never installed embree, so bpy import fails with "undefined symbol".
+    # Install the system embree library first so bpy can load on Debian/Ubuntu.
+    if command -v apt-get >/dev/null 2>&1 || command -v apt >/dev/null 2>&1; then
+        APT_BIN="$(command -v apt-get 2>/dev/null || command -v apt 2>/dev/null)"
+        echo "[INFO] Installing embree system library required by bpy wheel..."
+        $APT_BIN install -y --no-install-recommends libembree3 2>/dev/null || \
+            echo "[WARN] libembree3 install failed — bpy may fail to import (undefined symbol: rtcIsSYCLDeviceSupported)"
+    fi
     echo "[INFO] Installing bpy==4.0.0 from Blender PyPI..."
     $UV_PIP install "bpy==4.0.0" --extra-index-url https://download.blender.org/pypi/ || echo "[WARN] bpy install failed"
+
+    # Hunyuan3D-2.1 hy3dpaint — the texture pipeline imports the compiled
+    # mesh_inpaint_processor extension; upstream ships only the .cpp source.
+    hy3dpaint_renderer_dir="$THIRDPARTY_DIR/Hunyuan3D-2.1/hy3dpaint/DifferentiableRenderer"
+    if [ -d "$hy3dpaint_renderer_dir" ]; then
+        echo "[INFO] Compiling Hunyuan3D-2.1 hy3dpaint mesh_inpaint_processor..."
+        if (cd "$hy3dpaint_renderer_dir" && bash compile_mesh_painter.sh); then
+            echo "[SUCCESS] mesh_inpaint_processor compiled."
+        else
+            echo "[WARN] mesh_inpaint_processor compile failed; Hunyuan3D-2.1 Paint will fall back to HY 2.0 paint."
+        fi
+    fi
 
     # PartField — NVIDIA 3D Feature Fields for Part Segmentation (backend/thirdparty/PartField)
     if [ -d "backend/thirdparty/PartField" ]; then
@@ -685,6 +715,12 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
     echo "[SUCCESS] Model dependencies installed."
 else
     echo "[INFO] Skipping model dependencies (no GPU detected)."
+fi
+
+# ARDY — NVIDIA Text-to-Motion (build motion_correction C++ extension if toolchain available)
+if [ -d "$THIRDPARTY_DIR/ardy" ]; then
+    echo "[INFO] Installing ARDY (including motion_correction C++ extension if toolchain available)..."
+    $UV_PIP install --no-build-isolation --no-deps -e "$THIRDPARTY_DIR/ardy" || echo "[WARN] ARDY motion_correction C++ build skipped (toolchain/cmake unavailable)"
 fi
 
 # ── System runtime libraries ─────────────────────────────────────────────────

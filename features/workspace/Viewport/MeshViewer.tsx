@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
-import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -18,7 +18,8 @@ import { useAnimationStore } from '@/stores/useAnimationStore';
 import { getApiClient } from '@/services/apiClient';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
-import { dispatchCameraOrientation, VIEWPORT_EVENTS } from './viewportEvents';
+import { VIEWPORT_EVENTS, type MeshOrientationAxis } from './viewportEvents';
+import { orientMeshAxisToView } from './meshOrientation';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -341,7 +342,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const controlsRef = useRef<TrackballControls | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   const invalidateRenderRef = useRef<() => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
   isTurntableRef.current = isTurntable;
@@ -350,6 +351,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const gridHelperRef = useRef<THREE.GridHelper | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const boundExternalClipRef = useRef<THREE.AnimationClip | null>(null);
+  const clockRef = useRef<THREE.Clock>(new THREE.Clock());
 
   const disposeMixer = useCallback((resetStore = true) => {
     const mixer = mixerRef.current;
@@ -441,17 +443,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    // TrackballControls: full 360° rotation with no gimbal lock
-    const controls = new TrackballControls(camera, renderer.domElement);
-    controls.staticMoving = false;
-    controls.dynamicDampingFactor = 0.2;
-    controls.rotateSpeed = 2.4;
-    controls.zoomSpeed = 1.2;
-    controls.panSpeed = 0.8;
+    // OrbitControls: smooth damping orbit around target (mesh center)
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 20;
     controls.minDistance = 0.5;
-    controls.handleResize();
     controlsRef.current = controls;
 
     // Lights - Natural Studio Lighting (balanced old + new for crisp details, no dark left side)
@@ -506,23 +504,23 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
     let isDisposed = false;
-    let isControlsActive = false;
-    const prevCamPos = new THREE.Vector3().copy(camera.position);
     const renderFrame = () => {
       animId = null;
       if (isDisposed) return;
 
-      prevCamPos.copy(camera.position);
+      const delta = clockRef.current.getDelta();
       controls.update();
 
-      let keepAnimating = isControlsActive || prevCamPos.distanceToSquared(camera.position) > 1e-8;
+      let keepAnimating = false;
+      if (mixerRef.current) {
+        mixerRef.current.update(delta);
+        keepAnimating = true;
+      }
+
       const animState = useAnimationStore.getState();
       if (animState.isPlaying && animState.duration > 0) {
         animState.tickPlayback(performance.now());
         keepAnimating = true;
-      }
-      if (mixerRef.current) {
-        mixerRef.current.setTime(useAnimationStore.getState().currentTime);
       }
 
       if (modelGroupRef.current && isTurntableRef.current) {
@@ -582,16 +580,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       animId = requestAnimationFrame(renderFrame);
     };
     invalidateRenderRef.current = scheduleRender;
-    const onControlsStart = () => {
-      isControlsActive = true;
-      scheduleRender();
-    };
-    const onControlsEnd = () => {
-      isControlsActive = false;
-      scheduleRender();
-    };
-    controls.addEventListener('start', onControlsStart);
-    controls.addEventListener('end', onControlsEnd);
     controls.addEventListener('change', scheduleRender);
     const handleViewportInvalidation = () => scheduleRender();
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
@@ -605,7 +593,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
-          controls.handleResize();
           invalidateRenderRef.current();
         }
       }
@@ -708,6 +695,39 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     window.addEventListener('setCameraPreset', handleCameraPreset as EventListener);
     return () => window.removeEventListener('setCameraPreset', handleCameraPreset as EventListener);
+  }, []);
+
+  // XYZ is an independent mesh-orientation controller; it never changes the viewer camera.
+  useEffect(() => {
+    const handleMeshOrientation = (e: CustomEvent<MeshOrientationAxis>) => {
+      const group = modelGroupRef.current;
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!group || !camera || !controls || group.children.length === 0) return;
+
+      const cameraDirection = camera.position.clone().sub(controls.target);
+      orientMeshAxisToView(group, e.detail, cameraDirection);
+
+      // After mesh orientation, the mesh center has moved (rotated around its world center).
+      // Update controls.target to the new mesh center so orbit controls don't feel "locked".
+      const box = new THREE.Box3().setFromObject(group);
+      const center = box.getCenter(new THREE.Vector3());
+      controls.target.copy(center);
+      controls.update();
+
+      invalidateRenderRef.current();
+    };
+
+    window.addEventListener(
+      VIEWPORT_EVENTS.SET_MESH_ORIENTATION,
+      handleMeshOrientation as EventListener,
+    );
+    return () => {
+      window.removeEventListener(
+        VIEWPORT_EVENTS.SET_MESH_ORIENTATION,
+        handleMeshOrientation as EventListener,
+      );
+    };
   }, []);
 
   // 3. Viewport Lighting & Exposure Listeners
@@ -1398,32 +1418,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     };
   }, [hoveredPartId]);
 
-  // 7. Broadcast live camera quaternion so CameraTriad reflects orientation without React re-renders
-  useEffect(() => {
-    const controls = controlsRef.current;
-    const camera = cameraRef.current;
-    if (!controls || !camera) return;
-
-    const update = () => {
-      if (!camera) return;
-      dispatchCameraOrientation([
-        camera.quaternion.x,
-        camera.quaternion.y,
-        camera.quaternion.z,
-        camera.quaternion.w,
-      ]);
-    };
-
-    // Initial broadcast so the triad reflects the starting view
-    update();
-    controls.addEventListener('change', update);
-
-    return () => {
-      controls.removeEventListener('change', update);
-    };
-  }, [webglInitKey]);
-
-  // 8. Single animation clock & external clip binding subscription
+  // 7. Single animation clock & external clip binding subscription
   useEffect(() => {
     const unsub = useAnimationStore.subscribe((state) => {
       const activeClip = state.activeThreeClip;

@@ -26,6 +26,8 @@ import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
 import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
+import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export { QualityBadge, computeQualityMetrics } from '../components/QualityBadge';
 export type { QualityMetrics, QualityBadgeProps } from '../components/QualityBadge';
@@ -49,6 +51,7 @@ export const GeneratePanel: React.FC = () => {
   } = useWorkspace();
 
   const [isGeneralSettingsOpen, setIsGeneralSettingsOpen] = useState(false);
+  const lowDefaultsAppliedFor = useRef<string | null>(null);
   const [hasFailedAttempt, setHasFailedAttempt] = useState(false);
 
   useEffect(() => {
@@ -400,9 +403,21 @@ export const GeneratePanel: React.FC = () => {
   const handleModelSelect = (modelId: string) => {
     setHasFailedAttempt(false);
     setSelectedModel(modelId);
-    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId }));
+    const low = buildLowDefaults(modelDetails[modelId]);
+    lowDefaultsAppliedFor.current = modelId;
+    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId, modelParameters: low }));
+    setIsGeneralSettingsOpen(false);
     setIsModelDropdownOpen(false);
   };
+
+  // Initial default model also starts at its lowest profile. No persistence across hard refresh.
+  useEffect(() => {
+    if (!selectedModel || lowDefaultsAppliedFor.current === selectedModel) return;
+    const detail = modelDetails[selectedModel];
+    if (!detail?.default_parameters) return;
+    lowDefaultsAppliedFor.current = selectedModel;
+    setGenerationSettings((prev) => ({ ...prev, modelParameters: buildLowDefaults(detail) }));
+  }, [selectedModel, modelDetails, setGenerationSettings]);
 
   const handleGenerate = async () => {
     if (!generationSettings.image && !imagePreview) {
@@ -921,7 +936,24 @@ export const GeneratePanel: React.FC = () => {
         </div>
       )}
 
-      {/* 4b. Seed & Randomizer */}
+      {/* 4b. Model Advanced Parameters — shared floating flyout */}
+      <AdvancedSettingsFlyout
+        label="Advanced Model Parameters"
+        open={isGeneralSettingsOpen}
+        onOpenChange={setIsGeneralSettingsOpen}
+        id="model-advanced-flyout"
+      >
+        <ModelAdvancedParams
+          modelDetails={selectedModelDetail}
+          values={generationSettings.modelParameters ?? {}}
+          onChange={(path, value) => setGenerationSettings((prev) => ({
+            ...prev,
+            modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
+          }))}
+        />
+      </AdvancedSettingsFlyout>
+
+      {/* 4c. Seed & Randomizer */}
       <div className="space-y-1">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>

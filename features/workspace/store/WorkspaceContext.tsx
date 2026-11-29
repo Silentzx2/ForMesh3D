@@ -241,6 +241,7 @@ const DERIVED_OPERATION_TYPES = new Set([
   'animation',
   'animate',
   'motion_generation',
+  'orientation',
   'edit',
   'refine',
 ]);
@@ -1273,8 +1274,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         addAsset(outputAsset);
         void refreshAssets();
       }
-      if (resolvedWorkspaceId && (isBaseMesh || isDerivedOperation)) {
-        const versionAssetId = retainedAssetId || finalAssetId;
+      // The Mesh Version selector is for retained workspace assets only; never publish preview/op IDs.
+      if (resolvedWorkspaceId && isRetainedResult && retainedAssetId && (isBaseMesh || isDerivedOperation)) {
+        const versionAssetId = retainedAssetId;
         const versionLabel = isBaseMesh
           ? 'Base'
           : operationType.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -1357,6 +1359,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const resolvedWorkspaceId = (raw as any)?.workspace_id || workspaceRouteId || undefined;
           const activeMesh = (raw as any)?.active_mesh_asset;
           const activeMeshAssetId = (raw as any)?.active_mesh_asset_id || activeMesh?.asset_id;
+          const retainedOrientationVersions = Array.isArray((raw as any)?.assets)
+            ? (raw as any).assets
+                .filter((asset: any) => asset?.file_type === 'mesh'
+                  && asset?.operation_type === 'orientation'
+                  && asset?.is_retained !== false
+                  && asset?.asset_id)
+                .map((asset: any) => ({
+                  asset_id: asset.asset_id,
+                  name: String(asset.original_filename || 'Oriented Mesh').replace(/\.[^/.]+$/, ''),
+                  version_label: (() => {
+                    const filename = String(asset.relative_path || '').split('/').pop() || '';
+                    const match = filename.match(/_v(\d{3})\.glb$/i);
+                    return `Orientation v${match?.[1] || '001'}`;
+                  })(),
+                  operation_type: 'orientation',
+                  url: `/api/v1/system/jobs/${encodeURIComponent(asset.asset_id)}/download`,
+                  thumbnail_url: asset.thumbnail_path
+                    ? `/api/v1/system/jobs/${encodeURIComponent(asset.asset_id)}/thumbnail`
+                    : null,
+                  created_at: asset.created_at,
+                  is_base: false,
+                }))
+            : [];
+          if (retainedOrientationVersions.length) {
+            setWorkspaceVersions((previous) => {
+              const merged = new Map(previous.map((version) => [version.asset_id, version]));
+              retainedOrientationVersions.forEach((version: WorkspaceVersionItem) => merged.set(version.asset_id, version));
+              return Array.from(merged.values());
+            });
+          }
           if (resolvedWorkspaceId && activeMeshAssetId) {
             const activeMeshUrl = `/api/v1/system/jobs/${encodeURIComponent(activeMeshAssetId)}/download`;
             const activeMeshName = activeMesh?.original_filename || activeMesh?.name || `Workspace_${resolvedWorkspaceId}`;
@@ -1365,7 +1397,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               id: activeMeshAssetId,
               workspace_id: resolvedWorkspaceId,
               operation_id: activeMesh?.operation_id,
-              is_base_mesh: true,
+              operation_type: activeMesh?.operation_type,
+              asset_type: activeMesh?.asset_type,
+              source_asset_id: activeMesh?.source_asset_id,
+              is_base_mesh: activeMesh?.operation_type !== 'orientation',
               name: activeMeshName,
               category: 'mesh',
               thumbnail: `/api/v1/system/jobs/${encodeURIComponent(activeMeshAssetId)}/thumbnail`,
@@ -1649,9 +1684,9 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       if (stopped) return;
       try {
         await Promise.all(
-          activeJobEntries.map(async ([jobId, task]) => {
+          activeJobEntries.map(async ([taskKey, task]) => {
             try {
-              const backendJobId = task.backendJobId || jobId;
+              const backendJobId = task.backendJobId || taskKey;
               const res = await fetch(`/api/v1/system/jobs/${encodeURIComponent(backendJobId)}`);
               if (!res.ok) return;
               const payload = await res.json();
@@ -1685,14 +1720,15 @@ function dataURLtoFile(dataURL: string, filename: string): File {
               if (resolvedWorkspaceId && resolvedWorkspaceId !== workspaceIdRef.current && activeTaskRef.current?.id === task.id) {
                 setWorkspaceId(resolvedWorkspaceId);
               }
-              jobsByIdRef.current[jobId] = nextTask;
+              // jobsById is keyed by the local task ID; backendJobId is only for API requests.
+              jobsByIdRef.current[taskKey] = nextTask;
 
               setJobsById(prev => {
-                const existing = prev[jobId];
+                const existing = prev[taskKey];
                 if (!existing) return prev;
                 return {
                   ...prev,
-                  [jobId]: nextTask,
+                  [taskKey]: nextTask,
                 };
               });
 
@@ -3387,18 +3423,10 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
   const navigateToMain = useCallback((nav: MainNavRoute) => {
     setMainNav(nav);
     mainNavRef.current = nav;
-    if (nav === 'settings') {
-      router.push('/admin?tab=settings');
-      return;
-    }
-    if (nav === 'models') {
-      router.push('/admin?tab=models');
-      return;
-    }
-
     const routeMap: Record<string, string> = {
       assets: '/workspace/assets',
       jobs: '/workspace/jobs',
+      logs: '/workspace/logs',
       workspace: '/workspace/generate',
     };
     const targetRoute = routeMap[nav];

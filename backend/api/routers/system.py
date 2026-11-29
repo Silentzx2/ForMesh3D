@@ -1,6 +1,7 @@
 """System management and health check endpoints"""
 
 import asyncio
+import hashlib
 import json
 import logging
 import mimetypes
@@ -21,14 +22,14 @@ from typing import Any, BinaryIO, Dict, List, Optional
 from pydantic import BaseModel
 
 import psutil
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from api.dependencies import get_current_settings, get_scheduler, sanitize_error_message, verify_api_key
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.artifact_utils import first_result_path, resolve_declared_artifact, resolve_manifest_path
-from core.utils.file_utils import encode_file_to_base64, get_file_size_mb, get_storage_base_dir, get_workspace_storage_manager
+from core.utils.file_utils import encode_file_to_base64, get_file_size_mb, get_storage_base_dir, get_workspace_storage_manager, validate_mesh_file
 
 DEFAULT_MESH_THUMBNAIL_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">'
@@ -42,6 +43,37 @@ DEFAULT_MESH_THUMBNAIL_SVG = (
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _ensure_production_result_urls(job_id: str, result: dict) -> dict:
+    """Guarantee canonical production artifact URLs on a completed job result.
+
+    Persisted SQLite results can predate production URL fields. These stable
+    job endpoints resolve artifacts from the canonical workspace storage.
+    """
+    if not isinstance(result, dict) or not job_id:
+        return result
+
+    base = f"/api/v1/system/jobs/{job_id}"
+    fmt = ""
+    for candidate in (result.get("output_mesh_path"), result.get("mesh_path"), result.get("output_path")):
+        if isinstance(candidate, str) and "." in candidate:
+            fmt = Path(candidate).suffix.lower().lstrip(".")
+            break
+    if not fmt:
+        gen_info = result.get("generation_info") if isinstance(result.get("generation_info"), dict) else {}
+        raw_fmt = gen_info.get("output_format") or result.get("format") or ""
+        fmt = str(raw_fmt).lower().lstrip(".")
+    if fmt not in {"glb", "gltf", "obj", "fbx", "ply", "stl"}:
+        fmt = "glb"
+
+    result.setdefault("model_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("game_ready_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("download_url", f"{base}/download?artifact_format={fmt}")
+    result.setdefault("source_model_url", f"{base}/download?artifact_format=master")
+    result.setdefault("high_fidelity_url", f"{base}/download?artifact_format=master")
+    result.setdefault("thumbnail_url", f"{base}/thumbnail")
+    return result
 
 
 @router.get("/health", summary="Health check")
@@ -327,7 +359,7 @@ def _model_supports_download(model_id: str) -> bool:
         for token in (
             "trellis", "triposg", "hunyuan",
             "taoflowforge", "pixal3d",
-            "skintokens", "unirig", "partuv", "ardy"
+            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2"
         )
     )
 
@@ -392,6 +424,7 @@ async def list_models(
                 "supported_outputs": getattr(cfg, "supported_outputs", []) if cfg else [],
                 "model_path": getattr(cfg, "model_path", None) if cfg else None,
                 "capabilities": getattr(cfg, "capabilities", {}) if cfg else {},
+                "default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {},
             }
 
     if feature:
@@ -1018,75 +1051,6 @@ async def get_scheduler_status(request: Request):
         }
     except Exception as e:
         return {"scheduler": {"running": False, "error": str(e)}}
-
-
-@router.get("/jobs/queue/stats", summary="Get job queue statistics")
-async def get_queue_stats(
-    scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
-):
-    """
-    Get current job queue statistics including pending jobs count.
-    
-    Returns detailed statistics about the job queue including:
-    - Number of pending (queued) jobs
-    - Number of processing jobs
-    - Number of completed jobs
-    - Queue utilization
-    
-    Works in both single-worker and multi-worker deployment modes.
-    """
-    try:
-        queue_status = await scheduler.job_queue.get_queue_status()
-        
-        return {
-            "success": True,
-            "data": {
-                "pending_jobs": queue_status.get("queued_jobs", queue_status.get("pending", 0)),
-                "processing_jobs": queue_status.get("processing_jobs", queue_status.get("processing", 0)),
-                "completed_jobs": queue_status.get("completed_jobs", queue_status.get("total_jobs", 0)),
-                "max_queue_size": queue_status.get("max_queue_size"),
-                "queue_utilization": queue_status.get("queue_utilization"),
-                "timestamp": time.time(),
-            }
-        }
-    except Exception as e:
-        logger.error(f"Error getting queue stats: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get queue statistics: {str(e)}"
-        )
-
-
-def _ensure_production_result_urls(job_id: str, result: dict) -> dict:
-    """Guarantee canonical production artifact URLs on a completed job result.
-
-    Jobs persist in SQLite across restarts, but persisted results can lack
-    production URLs (raw-shape workflow stages, results written before a
-    backfill). These URLs only reference the job endpoints, which resolve
-    artifacts from the on-disk canonical workspace, so they stay valid after
-    a backend restart. Values populated by post-processing always win.
-    """
-    if not isinstance(result, dict) or not job_id:
-        return result
-    base = f"/api/v1/system/jobs/{job_id}"
-    fmt = ""
-    for candidate in (result.get("output_mesh_path"), result.get("mesh_path"), result.get("output_path")):
-        if isinstance(candidate, str) and "." in candidate:
-            fmt = Path(candidate).suffix.lower().lstrip(".")
-            break
-    if not fmt:
-        gen_info = result.get("generation_info") if isinstance(result.get("generation_info"), dict) else {}
-        raw_fmt = gen_info.get("output_format") or result.get("format") or ""
-        fmt = str(raw_fmt).lower().lstrip(".")
-    if fmt not in {"glb", "gltf", "obj", "fbx", "ply", "stl"}:
-        fmt = "glb"
-    result.setdefault("model_url", f"{base}/download?artifact_format={fmt}")
-    result.setdefault("game_ready_url", f"{base}/download?artifact_format={fmt}")
-    result.setdefault("download_url", f"{base}/download?artifact_format={fmt}")
-    result.setdefault("source_model_url", f"{base}/download?artifact_format=master")
-    result.setdefault("high_fidelity_url", f"{base}/download?artifact_format=master")
-    result.setdefault("thumbnail_url", f"{base}/thumbnail")
-    return result
 
 
 @router.get("/jobs/history")
@@ -1914,6 +1878,26 @@ async def download_job_result(
                                         filename=filename or out_p_path.name,
                                         media_type=get_content_type_for_file(str(out_p_path)),
                                     )
+                            # Serve the textured mesh when requested (artifact_format=textured).
+                            if requested_artifact_format == "textured":
+                                textured_p = op_res.get("textured_mesh_path")
+                                if textured_p:
+                                    textured_path = Path(textured_p).resolve()
+                                    if textured_path.is_file():
+                                        return FileResponse(
+                                            path=str(textured_path),
+                                            filename=filename or textured_path.name,
+                                            media_type=get_content_type_for_file(str(textured_path)),
+                                        )
+                                # Fallback: workspace mesh/textured_mesh.glb
+                                if op.workspace_id:
+                                    textured_ws = (storage_base / op.workspace_id / "mesh" / "textured_mesh.glb").resolve()
+                                    if textured_ws.is_file() and textured_ws.is_relative_to(storage_base):
+                                        return FileResponse(
+                                            path=str(textured_ws),
+                                            filename=filename or "textured_mesh.glb",
+                                            media_type=get_content_type_for_file(str(textured_ws)),
+                                        )
                             rel_p = op_res.get("relative_mesh_path")
                             if rel_p and op.workspace_id:
                                 rel_path = (storage_base / op.workspace_id / rel_p).resolve()
@@ -2970,86 +2954,6 @@ def _dir_size_bytes(path: Path) -> int:
     return total
 
 
-@router.get("/storage", summary="Get system storage usage")
-async def get_system_storage():
-    """Retrieve storage breakdown and system disk usage."""
-    from core.utils.file_utils import get_storage_base_dir
-    import shutil
-
-    storage_base_dir = get_storage_base_dir()
-    stat = shutil.disk_usage(storage_base_dir)
-    total_gb = round(stat.total / (1024**3), 2)
-    used_gb = round(stat.used / (1024**3), 2)
-    free_gb = round(stat.free / (1024**3), 2)
-    used_percent = round((stat.used / stat.total) * 100, 1) if stat.total > 0 else 0.0
-
-    directories = {}
-    for sub in ["uploads", "exports", "thumbnails", "temp"]:
-        sub_path = storage_base_dir / sub
-        size_bytes = _dir_size_bytes(sub_path)
-        directories[sub] = {
-            "path": str(sub_path),
-            "size_gb": round(size_bytes / (1024**3), 3),
-            "size_mb": round(size_bytes / (1024**2), 2),
-        }
-
-    return {
-        "success": True,
-        "data": {
-            "root_path": str(storage_base_dir),
-            "total_gb": total_gb,
-            "used_gb": used_gb,
-            "free_gb": free_gb,
-            "used_percent": used_percent,
-            "directories": directories,
-        },
-    }
-
-
-@router.post("/cache/clear", summary="Clear system temporary files and cache")
-async def clear_system_cache():
-    """Clear temporary files from storage/temp and stale cache files."""
-    from core.utils.file_utils import get_storage_base_dir
-    import shutil
-
-    storage_base_dir = get_storage_base_dir()
-    freed_bytes = 0
-    files_removed = 0
-
-    temp_dirs = [
-        storage_base_dir / "temp",
-        storage_base_dir / "exports",
-    ]
-
-    for temp_dir in temp_dirs:
-        if temp_dir.is_dir():
-            for p in list(temp_dir.iterdir()):
-                try:
-                    if p.is_file() or p.is_symlink():
-                        freed_bytes += p.stat().st_size
-                        p.unlink()
-                        files_removed += 1
-                    elif p.is_dir():
-                        dsize = _dir_size_bytes(p)
-                        shutil.rmtree(p, ignore_errors=True)
-                        freed_bytes += dsize
-                        files_removed += 1
-                except Exception as e:
-                    logger.debug("Could not remove temp file %s: %s", p, e)
-
-    freed_mb = round(freed_bytes / (1024 * 1024), 2)
-    return {
-        "success": True,
-        "freed_mb": freed_mb,
-        "files_removed": files_removed,
-        "message": f"Cache cleared! Removed {files_removed} temporary files ({freed_mb} MB freed).",
-    }
-
-
-class ReorderQueuePayload(BaseModel):
-    job_ids: List[str]
-
-
 @router.get("/storage-breakdown", summary="Get storage usage breakdown by category")
 async def get_storage_breakdown():
     """Calculate real disk usage by category: master, game_ready, textures, lods, rigging, temp."""
@@ -3176,21 +3080,6 @@ async def cleanup_intermediate_storage(
     }
 
 
-@router.post("/jobs/queue/reorder", summary="Reorder pending queued jobs")
-async def reorder_queued_jobs_endpoint(
-    payload: ReorderQueuePayload,
-    request: Request,
-    _: bool = Depends(verify_api_key),
-):
-    """
-    Manually reorder pending jobs in the queue.
-    Active processing job remains untouched.
-    """
-    scheduler = await get_scheduler(request)
-    success = await scheduler.reorder_queued_jobs(payload.job_ids)
-    return {"success": success, "reordered_count": len(payload.job_ids)}
-
-
 @router.post("/jobs/{job_id}/cancel", summary="Cancel a queued or active job")
 async def cancel_job_endpoint(
     job_id: str,
@@ -3200,7 +3089,13 @@ async def cancel_job_endpoint(
     """Cancel a queued job or active processing job."""
     scheduler = await get_scheduler(request)
     cancelled = await scheduler.cancel_job(job_id)
-    return {"success": cancelled, "job_id": job_id, "status": "cancelled" if cancelled else "unchanged"}
+    return {
+        "success": cancelled,
+        "cancelled": cancelled,
+        "job_id": job_id,
+        "status": "cancelled" if cancelled else "unchanged",
+        "message": "Job cancellation requested" if cancelled else "Job state was unchanged",
+    }
 
 
 @router.delete("/jobs/{job_id}/result", summary="Delete job result file")
@@ -3533,6 +3428,8 @@ async def delete_workspace(
     except Exception as e:
         logger.error(f"Error deleting workspace {workspace_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
 
 
 @router.delete("/workspace/{workspace_id}/assets/{asset_id}", summary="Delete or trash a specific derived workspace asset")

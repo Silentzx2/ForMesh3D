@@ -210,18 +210,20 @@ _RAW_MESH_MAX_QUALITY_PARAMETERS: Dict[str, Dict[str, Any]] = {}
 def _build_model_inference_inputs(
     inputs: Optional[Dict[str, Any]],
     model_id: Optional[str] = None,
+    model_default_params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Keep production budgets downstream and force max supported raw mesh fidelity."""
+    """Keep production budgets downstream; preserve model-owned params from UI."""
     source = inputs or {}
+    owned = set((model_default_params or {}).keys())
     model_inputs = {
         key: value for key, value in source.items()
-        if key not in _POSTPROCESS_ONLY_INPUTS
+        if key not in _POSTPROCESS_ONLY_INPUTS or key in owned
     }
     model_key = str(model_id or "").lower()
     if model_key in _ADAPTER_OWNED_INFERENCE_PROFILE_MODEL_IDS:
         model_inputs = {
             key: value for key, value in model_inputs.items()
-            if key not in _ADAPTER_OWNED_INFERENCE_INPUTS
+            if key not in _ADAPTER_OWNED_INFERENCE_INPUTS or key in owned
         }
         model_inputs["source_quality"] = "max"
     profile = _RAW_MESH_MAX_QUALITY_PARAMETERS.get(model_key)
@@ -235,6 +237,16 @@ def _build_model_inference_inputs(
         model_inputs.pop("meshQuality", None)
         model_inputs["source_quality"] = "max"
     return model_inputs
+
+
+def _inject_default_parameters(
+    model_inputs: Dict[str, Any],
+    default_params: Optional[Dict[str, Any]],
+) -> None:
+    """Fill missing/None model-owned params from models.yaml; UI values stay untouched."""
+    for key, value in (default_params or {}).items():
+        if model_inputs.get(key) is None:
+            model_inputs[key] = value
 
 
 def _resolve_seed_plan(
@@ -937,7 +949,11 @@ def _process_job_in_worker(
 
         # Section 26: Exact runtime parameter logging
         request_inputs = job_request.inputs or {}
-        model_inputs = _build_model_inference_inputs(request_inputs, model_id=model_id)
+        model_inputs = _build_model_inference_inputs(
+            request_inputs,
+            model_id=model_id,
+            model_default_params=model_config.get("default_parameters"),
+        )
 
         # Effective seed plan
         seeds_cfg = {"max_candidates": 4, "base_seed": 42891, "seed_step": 1, "early_stop_score": 0.85}
@@ -1061,11 +1077,7 @@ def _process_job_in_worker(
         _reset_cuda_peak_memory_stats(resource_plan, gpu_id)
         inference_start_time = time.time()
 
-        default_params = model_config.get("default_parameters") or {}
-        if isinstance(default_params, dict):
-            for param_key, param_val in default_params.items():
-                if model_inputs.get(param_key) is None:
-                    model_inputs[param_key] = param_val
+        _inject_default_parameters(model_inputs, model_config.get("default_parameters"))
 
         if total_seeds_to_run > 1:
             candidates_list = []
@@ -1798,13 +1810,15 @@ class MultiprocessModelScheduler:
             return True, f"No compatible model available for feature: {feature}"
 
         model_config = self.model_registry[target_model_id]
-        if self.resource_planner.model_is_impossible(model_config):
+        job_inputs = job_request.inputs or {}
+        if self.resource_planner.model_is_impossible(model_config, job_inputs):
             caps = model_config.get("capabilities") or {}
+            required_vram = self.resource_planner._get_vram_requirement(model_config, job_inputs)
             if caps.get("multi_gpu"):
                 aggregate = sum(int(g.get("memory_total", 0)) for g in self.gpu_monitor.get_gpu_status())
-                return True, f"VRAM requirement ({model_config.get('vram_requirement', 0)}MB) exceeds aggregate supported capacity ({aggregate}MB)"
+                return True, f"VRAM requirement ({required_vram}MB) exceeds aggregate supported capacity ({aggregate}MB)"
             max_gpu = max((int(g.get("memory_total", 0)) for g in self.gpu_monitor.get_gpu_status()), default=0)
-            return True, f"VRAM requirement ({model_config.get('vram_requirement', 0)}MB) exceeds maximum single-GPU capacity ({max_gpu}MB)"
+            return True, f"VRAM requirement ({required_vram}MB) exceeds maximum single-GPU capacity ({max_gpu}MB)"
         return False, ""
 
     async def get_system_status(self) -> Dict:
@@ -1999,7 +2013,7 @@ class MultiprocessModelScheduler:
                     for candidate in candidates:
                         if candidate is None:
                             continue
-                        if self.resource_planner.model_is_impossible(self.model_registry[candidate]):
+                        if self.resource_planner.model_is_impossible(self.model_registry[candidate], job_request.inputs or {}):
                             continue
                         job_request.model_preference = candidate
                         fallback_result = await self._find_or_create_worker_for_job(job_request)
@@ -2563,7 +2577,7 @@ class MultiprocessModelScheduler:
                             if not _dst.exists():
                                 try:
                                     from pipelines.mesh_guard import guard_mesh_density
-                                    pipe_res = guard_mesh_density(str(_src), str(_dst), max_faces=2_000_000)
+                                    pipe_res = guard_mesh_density(str(_src), str(_dst), max_faces=5_000_000)
                                     if not pipe_res.get("success"):
                                         shutil.copy2(str(_src), str(_dst))
                                 except Exception:
@@ -2572,8 +2586,17 @@ class MultiprocessModelScheduler:
                             final_result["mesh_path"] = str(_dst)
                             final_result["output_path"] = str(_dst)
                             final_result["file_path"] = str(_dst)
-                            if final_result.get("textured_mesh_path"):
-                                final_result["textured_mesh_path"] = str(_dst)
+                            # Preserve the adapter's textured mesh path and copy it to
+                            # durable storage separately so the UI can show textured output.
+                            _textured_src = final_result.get("textured_mesh_path")
+                            if _textured_src and _textured_src != str(_dst):
+                                _textured_dst = mesh_dir / "textured_mesh.glb"
+                                try:
+                                    if not _textured_dst.exists():
+                                        shutil.copy2(str(_textured_src), str(_textured_dst))
+                                    final_result["textured_mesh_path"] = str(_textured_dst)
+                                except Exception:
+                                    final_result["textured_mesh_path"] = str(_textured_src)
                             final_result["relative_mesh_path"] = "mesh/mesh.glb"
                             final_result["asset_root"] = str(canonical_root)
                             # Register the durable generated mesh and make it the workspace active mesh.
@@ -2782,6 +2805,7 @@ class MultiprocessModelScheduler:
                     and bool(job_request.inputs.get("enable_auto_rig"))
                     and postprocess_mode == "production_mesh"
                 ):
+                    auto_rig_provider = str(job_request.inputs.get("auto_rig_model") or "skintokens_auto_rigging")
                     child_request = JobRequest(
                         feature="auto_rig",
                         inputs={
@@ -2790,7 +2814,7 @@ class MultiprocessModelScheduler:
                             "output_format": "glb",
                             "with_skinning": True,
                         },
-                        model_preference="skintokens_auto_rigging",
+                        model_preference=auto_rig_provider,
                         priority=job_request.priority,
                         timeout_seconds=job_request.timeout_seconds,
                         metadata={
@@ -2816,7 +2840,7 @@ class MultiprocessModelScheduler:
                     child_id = await self.schedule_job(child_request)
                     final_result["rigging"] = {
                         "status": "queued",
-                        "provider": "skintokens_auto_rigging",
+                        "provider": auto_rig_provider,
                         "child_job_id": child_id,
                     }
                     final_result["rigged_model_url"] = (
@@ -2940,6 +2964,13 @@ class MultiprocessModelScheduler:
                         final_result.setdefault("game_ready_url", artifact_url)
                         final_result.setdefault("source_model_url", artifact_url)
                         final_result.setdefault("download_url", artifact_url)
+                        # Textured mesh URL: serve the durable textured GLB if available.
+                        textured_path = final_result.get("textured_mesh_path")
+                        if textured_path and Path(textured_path).is_file():
+                            final_result.setdefault(
+                                "textured_model_url",
+                                f"/api/v1/system/jobs/{job_id}/download?artifact_format=textured",
+                            )
                     gen_info = final_result.get("generation_info") or {}
                     if "polygon_count" not in final_result:
                         final_result["polygon_count"] = gen_info.get("face_count") or gen_info.get("native_face_count") or 0
@@ -3235,15 +3266,17 @@ class MultiprocessModelScheduler:
             )
             ordered = ([preferred] if preferred else []) + [m for m in available_models if m != preferred]
             first_viable = None
+            job_inputs = job_request.inputs or {}
             for candidate in ordered:
                 config = self.model_registry[candidate]
-                if self.resource_planner.model_is_impossible(config):
+                if self.resource_planner.model_is_impossible(config, job_inputs):
                     continue
                 if first_viable is None:
                     first_viable = candidate
                 if self.resource_planner.plan(
                     config,
                     active_workers=self.resource_planner.cpu_worker_limit(len(self.workers)),
+                    inputs=job_inputs,
                 ) is not None:
                     return candidate
             return first_viable or ordered[0]
@@ -3337,14 +3370,16 @@ class MultiprocessModelScheduler:
                     f"per needs_eviction plan flag"
                 )
 
+        job_inputs = job_request.inputs or {}
+        required_vram = self.resource_planner._get_vram_requirement(model_config, job_inputs)
         resource_plan = self.resource_planner.plan(
             model_config,
             active_workers=self.resource_planner.cpu_worker_limit(len(self.workers)),
+            inputs=job_inputs,
         )
         if resource_plan is None and not cpu_only:
             # Multi-GPU LRU eviction: if no GPU has enough free VRAM, evict idle workers
             # starting with the oldest idle (LRU) on the GPU where the new model will fit.
-            required_vram = int(model_config.get("vram_requirement", 1024))
             caps = dict(model_config.get("capabilities") or {})
             low_vram_supported = (
                 bool(caps.get("low_vram_supported"))
@@ -3360,24 +3395,7 @@ class MultiprocessModelScheduler:
             resource_plan = self.resource_planner.plan(
                 model_config,
                 active_workers=self.resource_planner.cpu_worker_limit(len(self.workers)),
-            )
-        # CPU offload: if the planner flagged this heavy model for CPU offload
-        # (insufficient single-GPU VRAM), force the worker onto CPU regardless
-        # of GPU placement. The worker process hides CUDA when kind == "cpu".
-        job_plan = (job_request.inputs or {}).get("plan", {}) or {}
-        if job_plan.get("cpu_offload"):
-            resource_plan = ResourcePlan(
-                kind="cpu",
-                gpu_ids=(),
-                primary_gpu=None,
-                reservation_mb={},
-                max_memory_mb={"cpu_mb": int(model_config.get("vram_requirement", 0))},
-                cpu_threads=int((job_request.inputs or {}).get("cpu_threads", os.cpu_count() or 8)),
-                strategy="cpu_offload",
-                reason=job_plan.get(
-                    "offload_reason",
-                    f"CPU offload: insufficient single-GPU VRAM for {target_model_id}",
-                ),
+                inputs=job_inputs,
             )
         if resource_plan is None:
             logger.info("No supported resource placement for model %s; job will wait", target_model_id)
@@ -3386,6 +3404,7 @@ class MultiprocessModelScheduler:
         worker_id = await self._create_worker_for_model(
             target_model_id,
             resource_plan=resource_plan,
+            job_inputs=job_request.inputs or {},
         )
         if worker_id:
             return worker_id
@@ -3397,6 +3416,7 @@ class MultiprocessModelScheduler:
         model_id: str,
         gpu_id: Optional[int] = None,
         resource_plan: Optional[ResourcePlan] = None,
+        job_inputs: Optional[Dict[str, Any]] = None,
     ) -> Optional[str]:
         """Create a new worker for the specified model on the given GPU"""
         try:
@@ -3405,13 +3425,15 @@ class MultiprocessModelScheduler:
                 resource_plan = self.resource_planner.plan(
                     model_config,
                     active_workers=self.resource_planner.cpu_worker_limit(len(self.workers)),
+                    inputs=job_inputs,
                 )
                 if resource_plan is None and not (model_config.get("capabilities") or {}).get("cpu_only"):
-                    required_vram = int(model_config.get("vram_requirement", 1024))
+                    required_vram = self.resource_planner._get_vram_requirement(model_config, job_inputs)
                     await self._evict_lru_workers_to_free_vram(required_vram, model_config)
                     resource_plan = self.resource_planner.plan(
                         model_config,
                         active_workers=self.resource_planner.cpu_worker_limit(len(self.workers)),
+                        inputs=job_inputs,
                     )
                 if resource_plan is None:
                     return None

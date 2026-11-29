@@ -1,17 +1,47 @@
-# ForMesh3D — Task Plan & Status
+# Active Task Tracker
 
-> Updated: 2026-11-27 | Branch: `dev`  
-> Goal: Clean, Tripo-style Animation studio (premade/generate → apply & test → game/animation-ready export).
+> **Audited:** 2026-11-29  
+> This file contains current follow-ups and known limitations only. Completed historical plans and stale line-number audits have been removed.
 
-## Phase 1 — ARDY Backend & Retargeting Quality (Completed)
-- [x] **Fix `num_base_steps` & `crop_history_length`** (`ardy_adapter.py`): Clamp `num_denoising_steps` against `model.diffusion.num_base_steps` (not `num_timesteps`) and pass `crop_history_length` to prevent >10s jitter.
-- [x] **Wire `checkpoint`, `cfg_weight`, `num_denoising_steps`, `post_process`** (`ardy_adapter.py`, `motion_generation.py`): Load requested `checkpoint`, sync `/motion/checkpoints` with `registry.py` (`soma60`, `soma-kimodo60`), remove unimplemented `"bvh"` from `supported_formats`, call `post_process_motion` when `post_process=true`, and surface a warning when text encoder `:9550` is offline.
-- [x] **Fix `BONE_ALIASES` collisions** (`stores/useAnimationStore.ts`): Map SOMA `LeftLeg`/`RightLeg` → `upperlegl`/`upperlegr`, `LeftShin`/`RightShin` → `lowerlegl`/`lowerlegr`, and separate `shoulder`/`arm`, `foot`/`toe`, `hand`/`thumb`, `spine2`/`spine3`.
-- [x] **Fix Retargeting & In-Place Mode** (`services/motionClient.ts`): Compensate target bone rest-pose quaternions (`restQuat * deltaQuat`), add `inPlace` option (zero XZ root motion for game loops), and surface `mappedJointCount`.
+## Current status
 
-## Phase 2 — Game-Ready Export & Tripo-Style UX (Completed)
-- [x] **Multi-Clip GLB Export** (`exportAnimatedGlb.ts`, `AnimationPanel.tsx`): Pack multiple selected clips (e.g. Idle + Walk + Run) into one `.glb` for Unity/Unreal/Godot.
-- [x] **UI & Controls Cleanup** (`AnimationPanel.tsx`, `DynamicAnimationInspector.tsx`, `AnimationPlayerBar.tsx`): Added **In-Place** toggle, **Mapped Joints** badge, Premade category filter pills (`All/Idle/Walk/Run/Action`), removed redundant `Save Clip Locally` button and internal backend paths from empty-state copy.
+| Area | Status | Notes |
+|---|---|---|
+| Workspace persistence | Implemented | SQLite owns workspace, asset, job, and operation state. |
+| Model manifest and parameter UI | Implemented | Model availability and advanced controls are manifest-driven. |
+| Single-worker runtime | Implemented | API process owns scheduler/worker lifecycle. |
+| Multi-worker runtime | Implemented | Redis-backed queue coordination and separate scheduler path. |
+| Workspace assets and versions | Implemented | Asset identity and operation lineage are persisted. |
+| Motion clip service | Implemented | Bounded NPZ parsing and normalized MotionClipV1 API. |
+| Direct3D-S2 | Unstable / disabled | Retained in source and registry; not offered in normal model selection. |
+| Full GPU inference validation | Environment-dependent | Requires installed checkpoints and supported hardware. |
 
-## Completed (2026-11-27)
-- [x] Studio palette, `MeshViewer` gradient + `TrackballControls`, `MeshOrientationModal`, `RightAssetsPanel` 2-col grid + `AssetDeleteModal` + `TrashBinModal`, `workspace_trash.py` temp trash/restore, `DynamicRiggingInspector` pose presets + `RealModelPreviewCanvas` `SkeletonUtils.clone`, and `.npz` download endpoint.
+## Known limitations and follow-ups
+
+1. **Direct3D-S2 reliability:** keep disabled until the complete upstream pipeline—including its refiner, VAE decoding, and final mesh extraction—has been verified end-to-end with valid output geometry. Do not treat partial intermediate output as a completed mesh.
+2. **GPU validation:** CI uses CPU-friendly contract tests. Record actual GPU model, VRAM, driver/CUDA/PyTorch versions, checkpoint revision, parameters, and output validation when claiming model support.
+3. **Motion semantics:** validate coordinate handedness and physical translation units against real output from the supported ARDY checkpoint before documenting stronger guarantees.
+4. **Documentation drift:** when an API, route, model enablement, or storage contract changes, update its owning document in the same implementation change.
+
+## Guardrails
+
+- Do not delete disabled adapters or third-party sources merely because they are not selectable.
+- Do not remove generation endpoints, scheduler/worker logic, upload routes, workspace operations, or compatibility aliases as documentation cleanup.
+- A route without a frontend caller is not automatically dead; check scripts, external-client compatibility, and tests before removing it.
+- Keep SQLite as the source of truth for workspace/asset/operation state.
+- Keep inference execution and asset persistence as distinct lifecycle stages.
+- Use the current CI workflows rather than copied historical test commands.
+
+## Verification commands
+
+Frontend:
+
+~~~bash
+bun install --frozen-lockfile
+bun run test
+bun run lint
+bun test
+bun run build
+~~~
+
+Backend: follow .github/workflows/backend-runtime-ci.yml for the exact compile and test matrix. GPU inference validation is a separate hardware-dependent check.

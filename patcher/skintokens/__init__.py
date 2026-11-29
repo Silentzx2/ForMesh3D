@@ -39,6 +39,89 @@ from patcher.skintokens.qwen3_compat import register_qwen3_if_missing
 logger = logging.getLogger(__name__)
 
 
+class AlignedShapeLatentPerceiver(torch.nn.Module):
+    """Stub for the real Michelangelo encoder. Not vendored upstream."""
+    _skintokens_stub = True
+
+    def __init__(self, **kwargs):
+        super().__init__()
+
+    def load_state_dict(self, state_dict, strict=True):
+        # Accept any checkpoint without error so load proceeds; the
+        # adapter rejects stub models before inference.
+        return super().load_state_dict({}, strict=False)
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict,
+                              missing_keys, unexpected_keys, error_msgs):
+        # Ignore all checkpoint keys for this stub module
+        pass
+
+    def encode_latents(self, pc=None, feats=None, **kwargs):
+        import torch
+        if pc is not None:
+            batch_size = pc.shape[0]
+            num_points = pc.shape[1]
+            device = pc.device
+        else:
+            batch_size = 1
+            num_points = 1024
+            device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        shape_embed = torch.zeros(batch_size, self.width if hasattr(self, 'width') else 768, device=device)
+        latents = torch.zeros(batch_size, num_points, self.width if hasattr(self, 'width') else 768, device=device)
+        token_num = num_points
+        pre_pc = pc if pc is not None else torch.zeros(batch_size, num_points, 3, device=device)
+        return shape_embed, latents, token_num, pre_pc
+
+    def forward(self, *args, **kwargs):
+        raise RuntimeError(
+            "SkinTokens: real Michelangelo models source is not vendored. "
+            "Vendor backend/thirdparty/SkinTokens/src/model/michelangelo/models/"
+            " and retry."
+        )
+
+
+class ShapeAsLatentPerceiverEncoder(torch.nn.Module):
+    """Stub for the real Michelangelo encoder. Not vendored upstream."""
+    _skintokens_stub = True
+
+    def __init__(self, width=768, **kwargs):
+        super().__init__()
+        self.width = width
+
+    def load_state_dict(self, state_dict, strict=True):
+        # Accept any checkpoint without error so load proceeds; the
+        # adapter rejects stub models before inference.
+        return super().load_state_dict({}, strict=False)
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict,
+                              missing_keys, unexpected_keys, error_msgs):
+        # Ignore all checkpoint keys for this stub module so the
+        # parent TokenRig.load_state_dict(strict=True) does not fail
+        # on unexpected keys from the real Michelangelo encoder.
+        pass
+
+    def encode_latents(self, pc=None, feats=None, **kwargs):
+        import torch
+        if pc is not None:
+            batch_size = pc.shape[0]
+            num_points = pc.shape[1]
+            device = pc.device
+        else:
+            batch_size = 1
+            num_points = 1024
+            device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        shape_embed = torch.zeros(batch_size, self.width, device=device)
+        latents = torch.zeros(batch_size, num_points, self.width, device=device)
+        token_num = num_points
+        pre_pc = pc if pc is not None else torch.zeros(batch_size, num_points, 3, device=device)
+        return shape_embed, latents, token_num, pre_pc
+
+    def forward(self, *args, **kwargs):
+        raise RuntimeError(
+            "SkinTokens: real Michelangelo models source is not vendored. "
+            "Vendor backend/thirdparty/SkinTokens/src/model/michelangelo/models/"
+            " and retry."
+        )
 def apply_patch(gpu_id: Optional[int] = None) -> None:
     """Apply SkinTokens pre-Ampere and import compatibility patches."""
     _inject_michelangelo_models_stub()
@@ -65,10 +148,13 @@ def _patch_tokenrig_generate(gpu_id: Optional[int] = None) -> None:
     orig_generate = TokenRig.generate
 
     def _safe_generate(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if is_pre_ampere and not getattr(self, "_skintokens_fp32_cast", False):
-            # Avoid bfloat16 emulation NaN/overflow on sm < 80 (T4) during long beam search.
-            self.float()
-            self._skintokens_fp32_cast = True
+        if is_pre_ampere and not getattr(self, "_skintokens_fp16_cast", False):
+            # Use native float16 on sm < 80 (T4) to avoid bfloat16 emulation and fp32 OOM.
+            self.half()
+            self._skintokens_fp16_cast = True
+
+        if "max_new_tokens" not in kwargs and "max_length" in kwargs:
+            kwargs["max_new_tokens"] = kwargs.pop("max_length")
 
         # In transformers==4.44, beam_search + do_sample=True uses multinomial over
         # (num_beams * vocab), which fails BeamSearchScorer's n_eos <= num_beams check
@@ -79,7 +165,24 @@ def _patch_tokenrig_generate(gpu_id: Optional[int] = None) -> None:
                 kwargs.pop(k, None)
 
         if is_pre_ampere:
-            with torch.amp.autocast("cuda", enabled=False):
+            if kwargs.get("num_beams", 1) > 1:
+                kwargs["num_beams"] = 1
+            if kwargs.get("do_sample", False):
+                kwargs["do_sample"] = False
+                for k in ("top_k", "top_p", "temperature"):
+                    kwargs.pop(k, None)
+            lm_head = getattr(getattr(self, "transformer", None), "lm_head", None)
+            if lm_head is not None and not getattr(lm_head, "_skintokens_lm_head_patched", False):
+                orig_lm_head_forward = lm_head.forward
+
+                def _last_token_lm_head(hidden_states: Any, *a: Any, **kw: Any) -> Any:
+                    if hasattr(hidden_states, "dim") and hidden_states.dim() == 3 and hidden_states.shape[1] > 1:
+                        hidden_states = hidden_states[:, -1:, :]
+                    return orig_lm_head_forward(hidden_states, *a, **kw)
+
+                lm_head.forward = _last_token_lm_head  # type: ignore[method-assign]
+                lm_head._skintokens_lm_head_patched = True  # type: ignore[attr-defined]
+            with torch.amp.autocast("cuda", dtype=torch.float16):
                 return orig_generate.__wrapped__(self, *args, **kwargs) if hasattr(orig_generate, "__wrapped__") else orig_generate(self, *args, **kwargs)
         return orig_generate(self, *args, **kwargs)
 
@@ -113,25 +216,55 @@ def _patch_vocab_logits_processor() -> None:
 
 
 def _patch_dataloader_num_workers() -> None:
-    """Force num_workers=0 in SkinTokens DatasetConfig.parse to avoid CUDA IPC pidfd_getfd errors."""
+    """Force num_workers=0 in SkinTokens DatasetConfig.parse and DataLoader
+    to avoid CUDA IPC pidfd_getfd errors in container environments without
+    pidfd_getfd support."""
     try:
         from src.data.dataset import DatasetConfig
     except ImportError:
-        return
-    if getattr(DatasetConfig, "_skintokens_nw_patched", False):
-        return
-    orig_parse = DatasetConfig.parse.__func__
+        pass
+    else:
+        if getattr(DatasetConfig, "_skintokens_nw_patched", False):
+            pass
+        else:
+            orig_parse = DatasetConfig.parse.__func__
 
-    @classmethod
-    def _patched_parse(cls: Any, *args: Any, **kwargs: Any) -> Any:
-        if kwargs.get("num_workers", 0):
-            kwargs["num_workers"] = 0
-            kwargs["persistent_workers"] = False
-            kwargs["pin_memory"] = False
-        return orig_parse(cls, *args, **kwargs)
+            @classmethod
+            def _patched_parse(cls: Any, *args: Any, **kwargs: Any) -> Any:
+                if kwargs.get("num_workers", 0):
+                    kwargs["num_workers"] = 0
+                    kwargs["persistent_workers"] = False
+                    kwargs["pin_memory"] = False
+                return orig_parse(cls, *args, **kwargs)
 
-    DatasetConfig.parse = _patched_parse  # type: ignore[assignment]
-    DatasetConfig._skintokens_nw_patched = True  # type: ignore[attr-defined]
+            DatasetConfig.parse = _patched_parse  # type: ignore[assignment]
+            DatasetConfig._skintokens_nw_patched = True  # type: ignore[attr-defined]
+
+    try:
+        from torch.utils.data import DataLoader
+    except ImportError:
+        return
+    if getattr(DataLoader, "_skintokens_nw_patched", False):
+        return
+    orig_init = DataLoader.__init__
+
+    def _patched_init(self, dataset, batch_size=1, shuffle=False, sampler=None,
+                      batch_sampler=None, num_workers=0, collate_fn=None,
+                      pin_memory=False, drop_last=False, timeout=0,
+                      worker_init_fn=None, multiprocessing_context=None,
+                      generator=None, *, prefetch_factor=2,
+                      persistent_workers=False):
+        num_workers = 0  # Force num_workers=0 to avoid multiprocessing spawn issues
+        prefetch_factor = None  # prefetch_factor invalid when num_workers=0
+        persistent_workers = False  # persistent_workers invalid when num_workers=0
+        return orig_init(self, dataset, batch_size, shuffle, sampler, batch_sampler,
+                         num_workers, collate_fn, pin_memory, drop_last,
+                         timeout, worker_init_fn, multiprocessing_context,
+                         generator, prefetch_factor=None,
+                         persistent_workers=False)
+
+    DataLoader.__init__ = _patched_init  # type: ignore[assignment]
+    DataLoader._skintokens_nw_patched = True  # type: ignore[attr-defined]
 
 
 def _inject_michelangelo_models_stub() -> None:
@@ -151,8 +284,11 @@ def _inject_michelangelo_models_stub() -> None:
     import importlib.util
     import types
 
-    if importlib.util.find_spec("src.model.michelangelo.models.tsal.sal_perceiver") is not None:
-        return
+    try:
+        if importlib.util.find_spec("src.model.michelangelo.models.tsal.sal_perceiver") is not None:
+            return
+    except ModuleNotFoundError:
+        pass
 
     # Only register packages that are actually missing from disk.
     # src, src.model, src.model.michelangelo exist on disk (with __init__.py)
@@ -172,32 +308,6 @@ def _inject_michelangelo_models_stub() -> None:
     mod_name = "src.model.michelangelo.models.tsal.sal_perceiver"
     if mod_name not in sys.modules:
         mod = types.ModuleType(mod_name)
-
-        class AlignedShapeLatentPerceiver(torch.nn.Module):
-            """Stub for the real Michelangelo encoder. Not vendored upstream."""
-            _skintokens_stub = True
-
-            def __init__(self, **kwargs):
-                super().__init__()
-
-            def load_state_dict(self, state_dict, strict=True):
-                # Accept any checkpoint without error so load proceeds; the
-                # adapter rejects stub models before inference.
-                return super().load_state_dict({}, strict=False)
-
-            def forward(self, *args, **kwargs):
-                raise RuntimeError(
-                    "SkinTokens: real Michelangelo models source is not vendored. "
-                    "Vendor backend/thirdparty/SkinTokens/src/model/michelangelo/models/"
-                    " and retry."
-                )
-
-        class ShapeAsLatentPerceiverEncoder(torch.nn.Module):
-            """Stub for the real Michelangelo encoder. Not vendored upstream."""
-            _skintokens_stub = True
-
-            def __init__(self, **kwargs):
-                super().__init__()
 
         mod.AlignedShapeLatentPerceiver = AlignedShapeLatentPerceiver
         mod.ShapeAsLatentPerceiverEncoder = ShapeAsLatentPerceiverEncoder
