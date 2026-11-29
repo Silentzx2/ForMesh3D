@@ -93,8 +93,8 @@ export const ExportModal: React.FC = () => {
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
     const sourceFormat = (
-      currentAsset?.format?.toLowerCase() ||
       currentAsset?.source?.filename?.split('.').pop()?.toLowerCase() ||
+      currentAsset?.format?.toLowerCase() ||
       currentAsset?.name?.split('.').pop()?.toLowerCase() ||
       'glb'
     ) as 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply';
@@ -202,6 +202,7 @@ export const ExportModal: React.FC = () => {
                 } finally {
                   generatedGeometries.forEach((geometry) => geometry.dispose());
                 }
+              }
             };
 
             if (lodSelection === 'all') {
@@ -221,7 +222,7 @@ export const ExportModal: React.FC = () => {
             setExportState({ status: 'failed', message: lodErr?.message || 'Failed to generate LOD level on demand' });
             return;
           } finally {
-            setExportState({ status: 'idle' });
+            setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
           }
         }
       }
@@ -239,7 +240,7 @@ export const ExportModal: React.FC = () => {
         } catch (clientErr: any) {
           console.error('Client export fallback failed:', clientErr);
         } finally {
-          setExportState({ status: 'idle' });
+          setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
         }
       }
 
@@ -272,7 +273,7 @@ export const ExportModal: React.FC = () => {
       }
       setExportState({ status: 'failed', message: err instanceof Error ? err.message : 'Export failed.' });
     } finally {
-      setExportState({ status: 'idle' });
+      setExportState((previous) => previous.status === 'exporting' ? { status: 'idle' } : previous);
     }
     } finally {
       exportLockRef.current = false;
