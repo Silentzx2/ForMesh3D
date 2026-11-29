@@ -328,6 +328,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsLooping(!isLooping)}
+        disabled={isExporting}
         aria-label={isLooping ? 'Disable loop' : 'Enable loop'}
         aria-pressed={isLooping}
         title={isLooping ? 'Looping On' : 'Looping Off'}
@@ -344,6 +345,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <button
         type="button"
         onClick={() => setHasRootMotion(!hasRootMotion)}
+        disabled={isExporting}
         aria-label={hasRootMotion ? 'Enable in-place mode' : 'Disable in-place mode'}
         aria-pressed={!hasRootMotion}
         title={!hasRootMotion ? 'In-Place On (X/Z root locked)' : 'Root Motion On'}
