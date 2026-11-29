@@ -4,7 +4,8 @@
 ╠══════════════════════════════════════════════════════════════════════════════╣
 ║  Repo     : backend/thirdparty/Direct3D-S2 (direct3d_s2/pipeline.py)         ║
 ║  Weights  : backend/pretrained/Direct3D-S2[/direct3d-s2-v-1-1]               ║
-║  Patcher  : None (pre-Ampere shims planned)                                  ║
+║  Patcher  : patcher/direct3d_s2 (pre-Ampere guard)                           ║
+║  Offload  : inputs["cpu_offload"] -> accelerate hooks per module (per request) ║
 ║  States   : UNLOADED -> LOADING -> LOADED -> PROCESSING -> LOADED / ERROR    ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
@@ -37,6 +38,8 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             feature_type=kwargs.get("feature_type", self.FEATURE_TYPE),
         )
         self._pipeline: Any = None
+        self._hooks: list = []
+        self._offload: bool | None = None  # None = pipeline still on CPU after load
 
     def _weights_root(self) -> Path:
         base = Path(self.model_path) if self.model_path else resolve_pretrained(self.MODEL_KEY)
@@ -64,12 +67,8 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             )
             if pipeline is None:
                 return None
-            # .to(device) may return None on some environments; call for side
-            # effects only and keep the from_pretrained() result as the pipeline.
-            try:
-                pipeline.to(device)
-            except Exception as exc:  # noqa: BLE001 — placement is best-effort
-                logger.warning("Direct3D-S2 .to(device) raised: %s", exc)
+            pipeline.device = torch.device(device)  # placement deferred to _set_offload()
+            self._hooks, self._offload = [], None
             self._pipeline = pipeline
             logger.info(
                 "Direct3D-S2 pipeline loaded: type=%s",
@@ -77,8 +76,35 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             )
         return self._pipeline
 
+    def _set_offload(self, p: Any, on: bool) -> None:
+        """Idempotent toggle: accelerate cpu_offload_with_hook chain (call order) or fully GPU-resident."""
+        if on == self._offload:
+            return
+        from accelerate import cpu_offload_with_hook
+        from accelerate.hooks import remove_hook_from_module
+        for h in self._hooks:
+            remove_hook_from_module(h.model, recurse=False)
+        for r in (p.refiner, p.refiner_1024):  # restore class run()/forward after alias trick
+            r.__dict__.pop("run", None), r.__dict__.pop("forward", None)
+        self._hooks = []
+        if on:  # hook vae.decoder (decode_mesh bypasses vae.forward); sparse_image_encoder is shared by stage 2+3
+            mods = [p.dense_image_encoder, p.dense_dit, p.dense_vae.decoder, p.sparse_image_encoder, p.sparse_dit_512,
+                    p.sparse_vae_512.decoder, p.refiner, p.sparse_dit_1024, p.sparse_vae_1024.decoder, p.refiner_1024]
+            for i, m in enumerate(mods):
+                if i in (6, 9):
+                    m.forward = m.run  # refiner.run() never calls forward(); route it through the hook
+                prev = self._hooks[3] if i == 7 else (self._hooks[-1] if self._hooks else None)
+                self._hooks.append(cpu_offload_with_hook(m, p.device, prev)[1])
+                if i in (6, 9):
+                    m.run = m.forward
+            for v in (p.dense_vae, p.sparse_vae_512, p.sparse_vae_1024):
+                v.encoder.to("cpu")  # unused at inference
+        else:
+            p.to(p.device)
+        self._offload = on
+
     def _unload_model(self) -> None:
-        self._pipeline = None
+        self._pipeline, self._hooks, self._offload = None, [], None
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -90,6 +116,8 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs.get("seed", 0))
         sdf_resolution = int(inputs["sdf_resolution"])  # injected by scheduler from models.yaml
+        if sdf_resolution not in (512, 1024):
+            return {"success": False, "error": f"Direct3D-S2 supports sdf_resolution 512/1024, got {sdf_resolution}"}
         # Ensure pipeline is available before inference. Prefer self._pipeline,
         # fall back to self.model, then (re)load via _load_model(). Wrap in
         # try/except so a re-load failure returns a clean error instead of
@@ -116,21 +144,22 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             "remove_interior": True,
             "remesh": False,
         }
-        # Upstream only implements 512 and 1024 SDF paths; 768 uses the 1024 pipeline
-        # with the lighter sampler profile supplied by models.yaml.
-        if sdf_resolution == 768:
-            params["sdf_resolution"] = 1024
-            params["sparse_1024_sampler_params"] = inputs["resolution_768_sampler_params"]
-        else:
-            key = f"sparse_{sdf_resolution}_sampler_params"
-            if key in inputs:
-                params[key] = inputs[key]
+        key = f"sparse_{sdf_resolution}_sampler_params"  # upstream implements only 512 and 1024
+        if key in inputs:
+            params[key] = inputs[key]
         if "dense_sampler_params" in inputs:
             params["dense_sampler_params"] = inputs["dense_sampler_params"]
 
-        with use_thirdparty("Direct3D-S2", chdir=True):
-            generator = torch.Generator(device=pipeline.device).manual_seed(seed)
-            mesh = pipeline(image_path, generator=generator, **params)["mesh"]
+        self._set_offload(pipeline, bool(inputs.get("cpu_offload", False)))
+        try:
+            with use_thirdparty("Direct3D-S2", chdir=True):
+                generator = torch.Generator(device=pipeline.device).manual_seed(seed)
+                mesh = pipeline(image_path, generator=generator, **params)["mesh"]
+        finally:  # 512 ends on refiner, 1024 on refiner_1024: offload all so nothing lingers on GPU
+            for h in self._hooks:
+                h.offload()
+            if self._hooks:
+                torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
         mesh.export(str(out))
@@ -149,9 +178,9 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             "parameters": {
                 "sdf_resolution": {
                     "type": "integer",
-                    "description": "SDF grid resolution (512 fast / 768 balanced / 1024 high detail)",
+                    "description": "SDF grid resolution (512 fast / 1024 high detail)",
                     "default": 1024,
-                    "enum": [512, 768, 1024],
+                    "enum": [512, 1024],
                     "required": False,
                 }
             }
