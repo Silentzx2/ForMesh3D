@@ -140,13 +140,13 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
     const computed = childMeshes.map((m, idx) => {
       const count = m.geometry.index ? m.geometry.index.count / 3 : m.geometry.attributes.position.count / 3;
-      const volPercent = Math.max(1, Math.round((count / Math.max(1, totalFaces)) * 1000) / 10);
+      const trianglePercent = Math.max(1, Math.round((count / Math.max(1, totalFaces)) * 1000) / 10);
       return {
         id: `p${idx + 1}`,
         name: m.name ? m.name.replace(/_/g, ' ') : `Part ${idx + 1}`,
         color: PART_PALETTE[idx % PART_PALETTE.length],
         faces: Math.round(count),
-        trianglePercent: volPercent,
+        trianglePercent,
         visible: m.visible,
       };
     });
@@ -285,7 +285,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
       const assetId = currentAsset?.id;
       if (assetId) {
         try {
-          await downloadArtifact(`/api/v1/system/jobs/${assetId}/download?artifact_format=zip`, `${currentAsset?.name || 'segmented_parts'}.zip`, 'zip');
+          await downloadArtifact(`/api/v1/system/jobs/${encodeURIComponent(assetId)}/download?artifact_format=zip`, `${currentAsset?.name || 'segmented_parts'}.zip`, 'zip');
           toast.success('Segmented parts exported as ZIP archive (.zip)');
           return;
         } catch {
@@ -475,7 +475,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                     const idx = parts.findIndex((p) => p.id === selectedPartId);
                     let mIdx = 0;
                     activeModelObject.traverse((n) => {
-                      if (n instanceof THREE.Mesh) {
+                      if (n instanceof THREE.Mesh && !n.userData?.__isWireframeOverlay) {
                         n.visible = mIdx === idx;
                         mIdx++;
                       }
