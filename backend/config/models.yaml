@@ -270,6 +270,7 @@ image_to_raw_mesh:
         - 1024
       parameter_ui:
         sdf_resolution: { widget: pills, options: [512, 1024] }
+        remove_interior: { widget: toggle }
         dense_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
         dense_sampler_params.guidance_scale: { widget: slider, min: 0, max: 20, step: 0.5 }
         sparse_512_sampler_params.num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
@@ -280,6 +281,7 @@ image_to_raw_mesh:
     model_type: mesh
     default_parameters:
       sdf_resolution: 1024
+      remove_interior: false
       dense_sampler_params:
         num_inference_steps: 50
         guidance_scale: 7.0

@@ -966,7 +966,7 @@ async def image_to_raw_mesh(
             "enable_flashvdm", "enable_realesrgan", "colorize_preview",
             "save_individual_parts", "hierarchical", "use_skeleton", "use_transfer",
             "use_postprocess", "preserve_features", "watertight", "adaptive",
-            "estimate_illumination",
+            "estimate_illumination", "remove_interior",
         }
         float_model_params = {
             "guidance_scale", "cfg_weight", "temperature", "top_p",

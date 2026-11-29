@@ -139,9 +139,12 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             self.model = pipeline
         if pipeline is None:
             return {"success": False, "error": "Direct3D-S2 pipeline not loaded"}
+        # 512 refiner densifies a 32-ch 512^3 volume (~8 GiB) -> OOM on <=16 GiB GPUs.
+        # The toggle skips it on the 512 path only; 1024 keeps the upstream native chain.
+        remove_interior = bool(inputs.get("remove_interior", False)) if sdf_resolution == 512 else True
         params = {
             "sdf_resolution": sdf_resolution,
-            "remove_interior": True,
+            "remove_interior": remove_interior,
             "remesh": False,
         }
         key = f"sparse_{sdf_resolution}_sampler_params"  # upstream implements only 512 and 1024
