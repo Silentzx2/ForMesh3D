@@ -1,40 +1,29 @@
-# Pull Request Template
+# Pull Request
 
-## Description
+## Summary
 
-Briefly describe what this PR changes and why.
+Describe what changed and why.
 
-## Related Issue
+## Change type
 
-Link to the issue this PR resolves (if any).
+- [ ] Bug fix
+- [ ] Feature
+- [ ] Refactor
+- [ ] Documentation
+- [ ] Build / CI
 
-## Type of Change
+## Verification
 
-Please check all that apply:
+- [ ] Relevant frontend checks
+- [ ] Relevant backend checks
+- [ ] Documentation and links reviewed
+- [ ] No unrelated API, scheduler, worker, model, or storage behavior removed
+- [ ] No credentials, checkpoints, or generated secrets added
 
-- [ ] Bug fix (non-breaking change that fixes an issue)
-- [ ] New feature (non-breaking change that adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to change)
-- [ ] Documentation update
-- [ ] CI / build configuration
-- [ ] Refactoring (no functional change)
+## Runtime validation
 
-## Checklist
+Describe GPU/model validation when relevant. Clearly distinguish CPU contract tests from actual inference validation.
 
-Please confirm the following:
+## Screenshots
 
-- [ ] I have read `RULES.md` and followed the ponytail principles (smallest complete change, no unrequested features, no new dependencies unless necessary)
-- [ ] I have run `bun test` and all frontend tests pass
-- [ ] I have run `python -m pytest backend/tests/` and all backend tests pass
-- [ ] I have run `npx tsc --noEmit` and TypeScript is clean
-- [ ] I have updated relevant documentation in `Docs/` if behavior changed
-- [ ] I have not added mock or placeholder data
-- [ ] All changes are fully wired (backend → DB → UI), no disconnected controls
-
-## Screenshots (if applicable)
-
-Add screenshots to help explain the change.
-
-## Additional Context
-
-Add any other context about the PR here.
+Add screenshots for UI changes when useful.

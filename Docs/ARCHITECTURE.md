@@ -1,82 +1,128 @@
-# ForMesh3D Architecture Documentation
+# Architecture
 
-## 1. Introduction
+> **Scope:** Current dev branch. This document describes implemented ownership and runtime flow, not proposed architecture.
 
-This document provides a **complete, self‑contained description** of the ForMesh3D system architecture, intended for any new developer or AI that has no prior context.  It consolidates the high‑level blueprint, system boundaries, data‑flow, component responsibilities, and the vision for the adapter layer.
+## 1. System map
 
----
+| Layer | Source | Responsibility |
+|---|---|---|
+| Studio UI | app/, features/workspace/, components/ | Next.js/React application, workspace navigation, panels, viewport, and user interaction. |
+| Frontend API | services/apiClient.ts, features/workspace/lib/api.ts | Typed HTTP requests to FastAPI. |
+| API | backend/api/main_singleworker.py, main_multiworker.py, backend/api/routers/ | Request validation, authentication hooks, route handling, and response serialization. |
+| Model manifest | backend/config/models.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and default parameters. |
+| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes. |
+| Scheduler and queue | backend/core/scheduler/ | Operation/job lifecycle, resource planning, worker dispatch, and persistence. |
+| Adapters | backend/adapters/ | Model-specific input preparation, upstream invocation, and output handling. |
+| Upstream loader | backend/core/utils/upstream.py | Resolve pinned third-party source and local checkpoints; load upstream code in the intended environment. |
+| Model patches | patcher/ | GPU Doctor and model-scoped compatibility patches. |
+| Persistence | backend/core/scheduler/database_manager.py, database_models.py, backend/storage/ | SQLite workspace/asset/operation/job state and workspace files. |
+| Motion service | backend/services/motion_clips.py, backend/motion_presets/ | Safe motion archive parsing, normalized clips, bundled presets, and user preset persistence. |
 
-## 2. System Boundaries & Layer Map
+## 2. High-level request flow
 
-| Layer | Owner / Directory | Primary Responsibility |
-|------|-------------------|------------------------|
-| **Studio UI & Shell** | `app/`, `features/workspace/` | Next.js (v16) + React (v19) + TypeScript UI; three‑js viewport (`GLTFLoader`, `glbCache`), Workspace tools, assets, jobs, and the live Logs panel. Handles user input, displays progress, and renders generated meshes. |
-| **HTTP Client** | `services/apiClient.ts` | TypeScript wrapper for all REST calls to the FastAPI backend (`/api/v1`). |
-| **API Entrypoints** | `backend/api/main_singleworker.py`, `backend/api/main_multiworker.py` | FastAPI application, middleware, router mounting (`/api/v1`, `/api/v1/system`). |
-| **API Routers** | `backend/api/routers/` | Individual routes for upload, generation, retopology, UV, segmentation, rigging, motion, and shared system/log operations. |
-| **Model Registry** | `backend/config/models.yaml` | **Single source of truth** for model metadata (`name`, `label`, `description`, `vram_requirement`, `capabilities`, `default_parameters`). |
-| **Model Factory** | `backend/core/scheduler/model_factory.py`, `backend/adapters/__init__.py` | Builds `ADAPTER_REGISTRY` and derived `_ADAPTER_MAP`; selects the correct adapter class for a given model. |
-| **Adapters & Patchers** | `backend/adapters/`, `backend/core/utils/upstream.py`, `patcher/<model>/` | Thin model adapters using `use_thirdparty`/`load_thirdparty_script` and `resolve_pretrained`, with `patcher/<model>/` applied first for `sm < 80` isolation. |
-| **Storage & DB** | `backend/storage/`, `backend/core/scheduler/database_manager.py` | Persists immutable workspace assets under `<workspace_id>/mesh/` and animated exports under `<workspace_id>/animation/<clip>_vNNN/{animated.glb,motion.npz}`; SQLite is authoritative and the single workspace-root `metadata.json` is a projection. |
-| **Motion Service** | `backend/services/motion_clips.py` | Safe motion preset discovery, bounded NPZ/NPY parsing, and `MotionClipV1` normalization for ARDY and user-uploaded clips; presets in `backend/motion_presets/`, user uploads/generated copies in backend/storage/presets/<preset_id>/. |
-| **Third‑Party Source** | `backend/thirdparty/` | Pinned upstream repositories (model code, weights). |
+~~~mermaid
+flowchart TD
+    BROWSER["Workspace UI"] --> HTTP["API client"]
+    HTTP --> ROUTER["FastAPI router"]
+    ROUTER --> VALIDATE["Validate request and resolve workspace"]
+    VALIDATE --> DB["Create or update SQLite operation/job"]
+    DB --> QUEUE["Queue and scheduler"]
+    QUEUE --> PLAN["Resource plan and worker selection"]
+    PLAN --> FACTORY["ModelFactory"]
+    FACTORY --> ADAPTER["Selected adapter"]
+    ADAPTER --> PATCH["Optional model-scoped patch"]
+    PATCH --> PIPELINE["Upstream pipeline + checkpoint"]
+    PIPELINE --> RESULT["Output artifact"]
+    RESULT --> FILES["Workspace storage"]
+    FILES --> DB
+    DB --> POLL["Status endpoint"]
+    FILES --> DOWNLOAD["Verified asset/download route"]
+    POLL --> BROWSER
+    DOWNLOAD --> BROWSER
+~~~
 
----
+The frontend submits a request and tracks its backend identity. The backend owns execution state and persistent asset records. A browser route or local UI state is not the source of truth for whether an operation completed or an asset exists.
 
-## 3. Execution Flow (Data‑Path)
+## 3. Runtime modes
 
-1. **UI loads** enabled models and metadata from `/api/v1/system/models` (driven by `models.yaml`).
-2. User **submits** an image/mesh and parameters (`seed`, `texture_resolution`, `poly_type`, `target_polycount`).
-3. `apiClient.ts` POSTs the request to the appropriate FastAPI endpoint.
-4. **Scheduler** (`multiprocess_scheduler.py`) keeps UI-sent model-owned parameters, injects missing `default_parameters` from `models.yaml`, and dispatches the job to an **isolated model worker** (single‑process or multi‑worker via Redis). Precedence: UI → yaml default → adapter fallback.
-5. The **Adapter** receives the request, performs any model‑specific pre‑processing, invokes the **Third‑Party Model Pipeline**, and writes the output GLB (or related asset) to `backend/storage/<workspace_id>/mesh/`.  It also records job metadata in SQLite.
-6. UI **polls** job status; once finished the mesh is fetched from storage and rendered in the `MeshViewer.tsx` component (progress bar → scan‑reveal).
-7. (Motion) Completed ARDY jobs expose a `motion_clip_id`; the frontend resolves playable `MotionClipV1` clips through the Motion Service (`/api/v1/motion/clips/{clip_id}`) without raw filesystem paths, and binds them to the active rigged mesh in the viewport animation player.
-8. Saving an animation exports a GLB with Three.js `GLTFExporter`, then posts it with the stable source asset and motion clip IDs. The backend copies the original NPZ, publishes a versioned `animation/<clip>_vNNN/` folder atomically, records an `animated_mesh` asset plus operation lineage in SQLite, and refreshes the workspace-root manifest. Device download remains a separate client action.
+| Mode | Entrypoint | Queue / worker topology |
+|---|---|---|
+| Single-worker | backend/api/main_singleworker.py | API process owns the single-worker scheduler lifecycle. |
+| Multi-worker | backend/api/main_multiworker.py | API processes use Redis-backed queue coordination; a separate scheduler/worker service consumes jobs. |
 
-### ARDY split-device placement
+Both entrypoints mount the system router under /api/v1/system and retain direct /api/v1 system aliases. Feature routers are mounted under /api/v1.
 
-ARDY reserves 6144 MiB on one CUDA GPU for its local LLM2Vec prompt encoder, loaded with bitsandbytes NF4 4-bit quantization. The ARDY diffusion/autoencoder motion core remains on CPU. The adapter keeps the quantized encoder on its assigned GPU and the upstream model transfers prompt embeddings to the CPU motion core. Encoder initialization failures are fatal for that job; zero-feature unconditional fallback is prohibited.
+## 4. Model registration and execution
 
----
+backend/config/models.yaml is the canonical runtime manifest. It defines:
 
-## 4. Component Diagrams (Mermaid)
+- enabled, display name/label/description, and model path.
+- vram_requirement, worker limits, supported inputs and outputs.
+- capabilities, including tool support and parameter_ui metadata.
+- default_parameters, which define model-owned inference settings.
 
-```mermaid
-flowchart LR
-    UI[Next.js Studio] -->|REST| API[FastAPI /api/v1]
-    API --> Queue[Scheduler / Queue]
-    Queue -->|models.yaml defaults| Factory[ModelFactory]
-    Factory --> Adapter[Thin Model Adapter]
-    Adapter -->|1. pre-Ampere sm<80| Patcher[patcher/<model>]
-    Adapter -->|2. use_thirdparty + resolve_pretrained| Upstream[backend/thirdparty & pretrained]
-    Upstream --> Store[backend/storage/workspace/mesh/mesh.glb]
-    Store --> UI
-    API --> DB[(SQLite)]
-```
+ModelFactory.ADAPTER_REGISTRY maps registered model IDs to adapter module/class pairs. backend/adapters/__init__.py derives its adapter map from the factory registry. The scheduler injects missing model defaults while preserving UI values for model-owned parameters. Effective precedence is:
 
----
+~~~text
+request/UI value → manifest default → adapter fallback
+~~~
 
-## 5. Adapter Architecture (Thin Pluggable Loader)
+Adapters should stay thin: resolve required local weights, enter the pinned upstream source context, apply only their own worker-scoped patch when required, call the upstream pipeline, and persist the result through the existing workspace lifecycle.
 
-- **17 adapters** under `backend/adapters/` (14 enabled including Direct3D-S2, 3 disabled: `pixal3d`, `trellis2`, `taoflowforge`) route through `backend/core/utils/upstream.py` (`use_thirdparty`, `load_thirdparty_script`, `resolve_pretrained`, `resolve_thirdparty`).
-- **Model parameters:** `/api/v1/system/models` exposes `default_parameters` + `capabilities`; the workspace advanced flyout renders them with native controls (`ModelAdvancedParams.tsx`).
-- **Execution order:** `patcher.<model>.apply_patch()` runs **first** (only inside that model's worker), then `use_thirdparty(...)` / `load_thirdparty_script(...)` runs the official upstream pipeline with local weights from `backend/pretrained/<Model>` (failing fast if missing).
-- **Clean boundaries:** Each adapter carries a standard ASCII header and numbered sections; shared utilities (`BaseModel`, `upstream.py`) replace duplicated path/temp-dir/download boilerplate.
+## 5. Workspace identity and persistence
 
----
+The workspace persistence model is SQLite-backed and workspace-centric:
 
-## 6. Constraints & Rules (from AGENTS.md)
-- **GPU parity (`sm >= 80`)** must be preserved – all changes must keep native BF16, FlashAttention, etc.
-- **Model‑specific patches** belong in `patcher/<model>/` and must not leak globally.
-- **Documentation budget** limits have been respected (Architecture now ≤ 250 lines).
+- WorkspaceModel identifies a workspace and its active/source asset IDs.
+- AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
+- OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, temporary directory, result, and error.
+- JobModel preserves the job-queue request and result lifecycle.
 
----
+SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
 
-## 7. Next Steps (Integrated with Task Report)
-- See `Docs/TASKS.md` for the detailed audit, risk scores, and phased roadmap.
-- Implement the **Safety**, **Test Coverage**, **Boiler‑plate Centralisation**, **Lean‑up**, and **Verification** phases as described there.
+Execution and persistence are separate state dimensions. An operation can finish inference before its output is durably retained; the UI must not treat a preview as a saved asset until persistence succeeds.
 
----
+### Operation lifecycle
 
-*All recommendations honour the AGENTS.md priority rules (model‑specific patches, GPU‑parity, no global monkey‑patches).*
+~~~mermaid
+stateDiagram-v2
+    [*] --> queued
+    queued --> processing
+    queued --> failed
+    queued --> cancelled
+    processing --> completed
+    processing --> failed
+    processing --> interrupted
+    processing --> cancelled
+    completed --> [*]
+    failed --> [*]
+    interrupted --> [*]
+    cancelled --> [*]
+~~~
+
+Terminal execution states do not transition back to processing. A new attempt is a new operation with its own identity and lineage.
+
+## 6. GPU and patcher boundaries
+
+- Resource placement is selected by the scheduler/resource planner; adapters must not silently override the scheduler's chosen device plan.
+- Modern GPUs (sm >= 80) should retain the upstream/native execution path and supported native precision/attention implementations.
+- Hardware-specific fallbacks belong behind capability checks and must not alter modern-GPU behavior.
+- Model-specific compatibility code belongs in patcher/<model-name>/ and is applied inside that model's worker, not globally at API startup.
+- GPU Doctor utilities live in patcher/doctor.py; model patchers remain isolated from sibling adapters.
+
+## 7. Motion subsystem
+
+ARDY generates motion clips through its adapter. The motion service validates and normalizes NPZ data into MotionClipV1; browser code consumes the normalized API representation rather than parsing arbitrary NPZ files. Bundled read-only presets live in backend/motion_presets/. User uploads and generated preset copies live under backend/storage/presets/<preset_id>/.
+
+Saving an animation associates the exported animated mesh with its source asset and motion clip through workspace asset/operation lineage.
+
+## 8. Explicit non-architecture
+
+The following historical designs are not current contracts:
+
+- Server-side WebSocket/WebRTC mesh streaming.
+- A separate Admin dashboard with database/queue-control/cache-clear APIs.
+- Script-engine fallback execution for retopology, UV, or segmentation.
+- Browser-owned authority for workspace or operation persistence.
+
+Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.

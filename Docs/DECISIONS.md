@@ -1,36 +1,42 @@
-# Architecture Decisions — ForMesh 3D
+# Architecture Decisions
 
-> **Last Updated:** 2026-11-29 | **Retention Policy:** Keep only the last 3 active ADRs.
+> **Updated:** 2026-11-29  
+> Keep current decisions that materially constrain implementation. Superseded implementation history belongs in Git.
 
----
+## ADR-118 — Direct3D-S2 temporarily disabled as unstable (2026-11-29)
 
-## ADR-117: Model-Owned Advanced Parameters & Precedence (2026-11-29)
-
-**Context:** UI had no way to render per-model params; scheduler strip sets silently deleted UI values for 12 model-owned keys before adapters saw them.
-
-**Decision:**
-1. `/api/v1/system/models` now returns each model's `default_parameters` alongside `capabilities`; `ModelRuntimeDetails` carries both.
-2. One reusable `ModelAdvancedParams` renderer maps key shape → native control (pills/toggle/slider/select/number). Mounted in the existing `.workspace-advanced-flyout`; no per-model UI switches and no custom colors (CSS tokens only).
-3. `_build_model_inference_inputs` preserves UI keys declared in the selected model's `default_parameters`; strip sets still apply to all other keys. Precedence: UI value → yaml default → adapter fallback.
-
----
-
-## ADR-116: Direct3D-S2 Sparse-SDF Image-to-3D Integration (2026-11-29)
-
-**Context:** Add gigascale sparse-SDF image-to-3D (NeurIPS 2025, MIT) with a single UI/registry parameter (`sdf_resolution`) and no texture output.
+**Context:** Direct3D-S2 output reliability is not established. Partial/intermediate geometry is not sufficient evidence that the full generation path is healthy; the refiner, VAE decode, and final mesh extraction must all execute successfully.
 
 **Decision:**
-1. Vendor `backend/thirdparty/Direct3D-S2` as plain source (no nested `.git`); use upstream `Direct3DS2Pipeline` directly via `use_thirdparty(..., chdir=True)` in `backend/adapters/direct3d_s2_adapter.py`.
-2. Register in `models.yaml` + `ModelFactory.ADAPTER_REGISTRY`; all sampler/guidance profiles live in `default_parameters` (scheduler injects into adapter; no hardcoded values in adapter code). 768 maps to the 1024 pipeline with a lighter sampler profile.
-3. Pre-Ampere (`sm < 80`) guard in `patcher/direct3d_s2/` installs an SDPA-backed `flash_attn` shim so the sparse-attention hard-import does not crash; the pipeline routes through sdpa/xformers per `ATTN_BACKEND`/`SPARSE_ATTN_BACKEND`. `sm >= 80` stays 100% native. `udf_ext` CUDA extension built in `install.sh`.
 
----
+1. Retain the adapter, third-party source, patcher, and manifest entry.
+2. Set the manifest entry to enabled=false so it is not offered as a normal model choice.
+3. Mark the model description/metadata as unstable; do not claim the model is removed or fixed.
+4. Re-enable only after end-to-end inference produces valid, non-empty mesh output consistently on supported hardware.
 
-## ADR-115: UniRig Auto-Rigging Integration & Pre-Ampere Patcher (2026-11-28)
+## ADR-117 — Model-owned advanced parameters and precedence (2026-11-29)
 
-**Context:** SkinTokens requires >=14GB VRAM and long beam-search decoding on T4 (`sm_75`). Users also need VAST-AI's two-stage UniRig (SIGGRAPH '25) alongside SkinTokens without replacing SkinTokens.
+**Context:** Model controls must not be hardcoded per model in the frontend, and request-supplied model settings must reach the selected adapter.
 
 **Decision:**
-1. Add `backend/adapters/unirig_adapter.py` (`unirig_auto_rigging`, `enabled: true`) invoking upstream `src.data.extract` -> `run.py` -> `src.inference.merge` with per-request isolated `workdir`/`npz_dir`.
-2. Isolate T4 (`sm < 80`) workarounds (`flash_attn` SDPA shim, `AutoModelForCausalLM.from_config` SDPA fallback, `bf16-mixed` -> `16-mixed`, local checkpoint short-circuit) inside `patcher/unirig/__init__.py`; keep `sm >= 80` 100% native.
-3. Wire `RiggingPanel.tsx` with `useFeatureAvailability()` model dropdown (`UniRig` & `SkinTokens`) and model-specific settings, plus `download_models.sh` (`-m unirig`) and `manager.sh` (`[18] UniRig`).
+
+1. backend/config/models.yaml owns model defaults, capabilities, and parameter_ui metadata.
+2. /api/v1/system/models returns default_parameters and capabilities.
+3. ModelAdvancedParams.tsx renders supported controls in the existing floating advanced flyout.
+4. Parameter precedence is request/UI value → manifest default → adapter fallback. Scheduler filtering must preserve declared model-owned keys.
+
+## ADR-115 — UniRig alongside SkinTokens (2026-11-28)
+
+**Context:** The rigging workflow supports more than one model and must not replace the existing SkinTokens option.
+
+**Decision:**
+
+1. Keep unirig_auto_rigging registered as a separate enabled model.
+2. Keep UniRig compatibility workarounds isolated under patcher/unirig/ and within its worker.
+3. Expose model choice and model-specific settings through the existing Rigging panel and manifest-driven availability.
+
+## Decision rules
+
+- Verify current code and tests before extending or superseding an ADR.
+- Do not turn an experimental/disabled model into a selectable model without a deliberate enablement change.
+- Preserve modern GPU execution paths and isolate model-specific patches.

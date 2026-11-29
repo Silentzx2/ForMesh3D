@@ -249,9 +249,10 @@ image_to_raw_mesh:
   ## ============================================================================
   direct3d_s2_image_to_raw_mesh:
     name: "Direct3D-S2"
-    label: "Sparse SDF"
-    description: "Gigascale sparse SDF generation (NeurIPS 2025), raw mesh only"
-    enabled: true
+    label: "Unstable — temporarily disabled"
+    description: "UNSTABLE: temporarily disabled until the full refiner, VAE decode, and mesh extraction path is verified."
+    enabled: false
+    stability: unstable
     vram_requirement: 24576
     max_workers: 1
     supported_inputs:

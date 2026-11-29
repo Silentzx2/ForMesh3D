@@ -1,22 +1,71 @@
-# Product Requirements — ForMesh3D
+# Product Requirements
 
-> **Last reviewed:** 2026-11-29 | **Scope:** `dev` branch. Authoritative model list: `backend/config/models.yaml`. Per-model advanced settings render in the floating flyout from `default_parameters`.
+> **Last reviewed:** 2026-11-29  
+> **Runtime authority:** current dev code and backend/config/models.yaml.
 
-## Product & Workflow
-ForMesh3D is a self-hosted 3D asset studio (Next.js + FastAPI) for generating, inspecting, and processing 3D meshes in a single-user local/VPS deployment:
-1. Upload an image or mesh in `/workspace/generate/<workspace_id>`.
-2. Pick a model from `models.yaml`-backed dropdowns and run generation or specialist tools.
-3. Track generation with the viewport's simple progress bar and inspect the resulting GLB in the local Three.js viewport.
-4. (Motion) Load a rigged mesh, generate a text→motion clip with ARDY or preview/upload an NPZ clip, then play it back in the viewport animation player and export an animated GLB.
+## 1. Product
 
-## Active Surfaces & Models
-- **Generation:** `hunyuan3d_shape_v21_image_to_raw_mesh`, `hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh`, `triposg_image_to_raw_mesh`, `triposr_image_to_raw_mesh`, `trellis_image_to_3d`, `direct3d_s2_image_to_raw_mesh`, `stable_fast_3d_image_to_textured_mesh`.
-- **Texture Painting:** `hunyuan3d_paint_v21_image_mesh_painting`, `hunyuan3d_v20_paint_image_mesh_painting`, `trellis_image_mesh_painting`, `trellis_text_mesh_painting`, `triposr_image_mesh_painting` (base color only).
-- **Specialist Tools (AI-only):** `triflow_retopology`, `partuv_uv_unwrapping`, `partfield_segmentation`, `skintokens_auto_rigging`, `ardy_motion_generation`.
-- **Motion:** `ardy_motion_generation` (text→motion), bundled read-only premade presets in `backend/motion_presets/`, and persistent user-uploaded/generated presets under `backend/storage/presets/<preset_id>/`; clips served through the normalized `MotionClipV1` API.
-- **Disabled & Retained:** Pixal3D, TRELLIS.2, TaoFlowForge (must not be enabled or deleted during unrelated work).
+ForMesh3D is a personal, self-hosted 3D asset workspace. It combines AI generation, mesh inspection, and specialist character/mesh tools in one browser-based studio backed by a local FastAPI service.
 
-## Constraints & Non-Goals
-- Preserve immutable asset versions in SQLite/`backend/storage/<workspace_id>/`; keep `/openapi.json` and `/docs` as schema authority.
-- Keep `sm >= 80` native behavior and isolate model-specific patches in `patcher/<model-name>/`.
-- Out of scope unless re-implemented: server-side mesh streaming, script-engine fallbacks, LOD/physics packaging, arbitrary FBX conversion.
+The product prioritizes a clean visual workflow, persistent workspace assets, and a small reliable deployment footprint. It is not an enterprise multi-tenant platform.
+
+## 2. Core user journey
+
+1. Open the Generate workspace.
+2. Upload a reference image or a supported 3D mesh.
+3. Choose an enabled model and configure its supported parameters.
+4. Submit generation or a specialist operation.
+5. Track job/operation state and progress.
+6. Inspect the result in the Three.js viewport.
+7. Keep the output in the workspace, select a retained version, or use it as input for another tool.
+8. Reopen the workspace route and recover its persisted state.
+
+## 3. Current product surfaces
+
+| Surface | Current capability |
+|---|---|
+| Generate | Image-to-raw-mesh and image-to-textured-mesh using enabled model adapters. |
+| Texture | Image-guided/text-guided texture workflows for supported adapters. |
+| Retopology | TriFlow AI retopology. |
+| UV | PartUV UV unwrapping. |
+| Segmentation | PartField semantic mesh segmentation, including optional individual part persistence. |
+| Rigging | SkinTokens and UniRig auto-rigging. |
+| Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
+| Assets | Workspace/global asset discovery, selection, upload, deletion/trash, and retained asset version handling. |
+| Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |
+| Viewport | Local mesh rendering, inspection, orientation, material controls, and supported comparison behavior. |
+
+## 4. Model availability
+
+backend/config/models.yaml controls model enablement, display metadata, VRAM requirements, capabilities, and defaults.
+
+- Enabled models are eligible for normal UI selection.
+- Disabled entries may remain registered and retained for future work.
+- Checkpoint presence and GPU compatibility are separate readiness conditions.
+- Direct3D-S2 is retained but marked unstable and disabled from normal selection until its full generation path is reliable.
+- Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint remain disabled.
+
+## 5. Persistence and identity
+
+SQLite is authoritative for workspaces, assets, jobs, and operations. Asset files live under backend-managed storage. Stable workspace, asset, job, and operation identities are used for routes, API references, and lineage. A file on disk without a valid database record is not automatically a user-visible asset.
+
+Execution status and persistence status are distinct. An operation can complete inference but still fail to save its output. The UI must communicate that difference and must not mark an unsaved preview as a retained asset.
+
+## 6. Non-goals
+
+Unless explicitly planned and implemented, do not assume:
+
+- Enterprise tenancy, organization roles, or user-management features.
+- Server-side WebSocket/WebRTC mesh streaming.
+- Script-based fallback engines for AI tools.
+- Automatic model checkpoint download on first use.
+- Guaranteed inference quality based solely on model registration.
+- Automatic CPU fallback when a GPU resource plan cannot be satisfied.
+
+## 7. Acceptance principles
+
+- A visible control must be connected to a real backend or local operation.
+- Model and capability claims must match the manifest and adapter behavior.
+- Persistent assets must have verified file paths and database records.
+- Existing generation, scheduling, upload, and workspace operations must not be removed as a side effect of documentation or UI cleanup.
+- Tests and documentation should describe the current implementation, not a historical plan.

@@ -1,8 +1,14 @@
-# Change Log
+# Changelog
 
-**2026-11-29 (Direct3D-S2 refiner toggle)** – `remove_interior` is now a yaml-driven advanced toggle, **off by default**: the 512 path skips the ~8 GiB dense refiner so 16 GB GPUs fit, while 1024 keeps the native refiner chain. The 512 stage in the vendored pipeline now honors the flag instead of hardcoding `True`; 1024 runs also forward the UI's 512 sampler profile so its seed stage is controllable.
+Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
 
-**2026-11-29 (Flyout placement)** – Advanced flyout now opens just right of the left workspace panel using `--workspace-flyout-left`, adapting to collapsed/expanded panels instead of hiding behind the right inspector.
+## 2026-11-29
 
-**2026-11-29 (Yaml-driven parameter controls)** – All advanced widgets, ranges, options and low defaults now come from each model's `capabilities.parameter_ui` in `models.yaml`. No hardcoded slider ranges remain; nested sampler profiles render as sliders. All workspace Advanced panels share one right-side flyout.
+- **Direct3D-S2 marked unstable:** the adapter and upstream source are retained, but the model is disabled in models.yaml and excluded from normal model selection until the complete refiner → VAE decode → mesh extraction path is reliable.
+- **Scheduler offload behavior:** removed the scheduler's forced CPU-only override for cpu_offload; resource planning remains responsible for selecting a valid placement. Commit: 1edc0bb833c96a536ca3c7dca0cfdd4554902cc1.
+- **Model-owned advanced parameters:** the system models endpoint exposes manifest defaults and capabilities; the floating flyout renders model-specific controls from metadata.
+- **Workspace flyout positioning:** the advanced flyout accounts for the left workspace panel's open/collapsed width.
 
+## Documentation policy
+
+Keep only recent, meaningful entries here. Detailed architecture decisions belong in Docs/DECISIONS.md; current implementation facts belong in Docs/MEMORY.md.
