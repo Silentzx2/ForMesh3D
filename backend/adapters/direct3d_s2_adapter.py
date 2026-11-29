@@ -25,130 +25,6 @@ logger = logging.getLogger(__name__)
 SUBFOLDER = "direct3d-s2-v-1-1"
 
 
-def _move_direct3d_image_preprocessor(pipeline: Any, device: str) -> None:
-    """Keep the optional BiRefNet preprocessor on the same device as image prep."""
-    preprocessor = getattr(pipeline, "birefnet_model", None)
-    model = getattr(preprocessor, "birefnet_model", None)
-    if model is not None:
-        model.to(device)
-    if preprocessor is not None and hasattr(preprocessor, "device"):
-        preprocessor.device = torch.device(device)
-
-
-def _move_direct3d_outputs_to_cpu(value: Any) -> Any:
-    """Move tensor intermediates off CUDA without changing mesh objects."""
-    if isinstance(value, torch.Tensor):
-        return value.detach().cpu()
-    if isinstance(value, dict):
-        return {key: _move_direct3d_outputs_to_cpu(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return tuple(_move_direct3d_outputs_to_cpu(item) for item in value)
-    if isinstance(value, list):
-        return [_move_direct3d_outputs_to_cpu(item) for item in value]
-    if (
-        hasattr(value, "feats")
-        and hasattr(value, "coords")
-        and callable(getattr(value, "cpu", None))
-    ):
-        return value.cpu()
-    return value
-
-
-def _run_stagewise_cpu_offload(
-    pipeline: Any,
-    image_path: str,
-    generator: Any,
-    params: Dict[str, Any],
-    gpu_device: str,
-) -> Any:
-    """Run each Direct3D-S2 inference stage with only its own modules on GPU."""
-    # The upstream .to() method mutates in place and leaves every component on CPU
-    # between inference stages. Image preprocessing (including BiRefNet) stays CPU.
-    pipeline.to("cpu")
-    _move_direct3d_image_preprocessor(pipeline, "cpu")
-    pipeline.device = torch.device("cpu")
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-
-    original_inference = pipeline.inference
-
-    def _stagewise_inference(
-        image: Any,
-        vae: Any,
-        dit: Any,
-        conditioner: Any,
-        scheduler: Any,
-        *args: Any,
-        **kwargs: Any,
-    ) -> Any:
-        mode = kwargs.get("mode", "unknown")
-        components = [vae, dit, conditioner]
-        if kwargs.get("remove_interior", False):
-            if mode == "sparse512":
-                components.append(getattr(pipeline, "refiner", None))
-            elif mode == "sparse1024":
-                components.append(getattr(pipeline, "refiner_1024", None))
-
-        # Preserve order while avoiding duplicate .to() calls.
-        unique_components = []
-        seen = set()
-        for component in components:
-            if component is None or id(component) in seen:
-                continue
-            seen.add(id(component))
-            if callable(getattr(component, "to", None)):
-                unique_components.append(component)
-
-        stage_kwargs = dict(kwargs)
-        moved_components = []
-        image_on_device = None
-        pipeline.device = torch.device(gpu_device)
-        logger.info("Direct3D-S2 CPU offload: running %s stage on %s", mode, gpu_device)
-        try:
-            for component in unique_components:
-                moved_components.append(component)
-                component.to(gpu_device)
-
-            image_on_device = image.to(gpu_device)
-            latent_index = stage_kwargs.get("latent_index")
-            if latent_index is not None:
-                stage_kwargs["latent_index"] = latent_index.to(gpu_device)
-
-            outputs = original_inference(
-                image_on_device,
-                vae,
-                dit,
-                conditioner,
-                scheduler,
-                *args,
-                **stage_kwargs,
-            )
-            cpu_outputs = _move_direct3d_outputs_to_cpu(outputs)
-            outputs = None
-            return cpu_outputs
-        finally:
-            if "latent_index" in stage_kwargs:
-                stage_kwargs["latent_index"] = None
-            latent_index = None
-            image_on_device = None
-            for component in reversed(moved_components):
-                component.to("cpu")
-            pipeline.device = torch.device("cpu")
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-
-    pipeline.inference = _stagewise_inference
-    try:
-        return pipeline(image_path, generator=generator, **params)["mesh"]
-    finally:
-        # Remove the temporary instance override and restore the upstream method.
-        pipeline.__dict__.pop("inference", None)
-        pipeline.to("cpu")
-        _move_direct3d_image_preprocessor(pipeline, "cpu")
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-
-
 class Direct3DS2ImageToRawMeshAdapter(BaseModel):
     MODEL_KEY = "Direct3D-S2"
     FEATURE_TYPE = "image_to_raw_mesh"
@@ -256,21 +132,16 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
         with use_thirdparty("Direct3D-S2", chdir=True):
             # Determine GPU device dynamically from worker config (not hardcoded cuda:0)
             gpu_device = f"cuda:{self.gpu_id}" if self.gpu_id is not None and torch.cuda.is_available() else "cpu"
+            # CPU offload: pipeline stays on CPU normally. During inference,
+            # move to GPU, run, then move back to CPU so VRAM is freed after
+            # each stage (dense, sparse512, refiner). This keeps VRAM low on
+            # pre-Ampere cards at the cost of some GPU<->CPU transfer time.
+            pipeline = pipeline.to(gpu_device)
             generator = torch.Generator(device=gpu_device).manual_seed(seed)
+            mesh = pipeline(image_path, generator=generator, **params)["mesh"]
             if cpu_offload:
-                mesh = _run_stagewise_cpu_offload(
-                    pipeline,
-                    image_path,
-                    generator,
-                    params,
-                    gpu_device,
-                )
-            else:
-                # Keep the original full-pipeline GPU path when CPU offload is disabled.
-                # Upstream .to() mutates the pipeline in place and returns None.
-                pipeline.to(gpu_device)
-                _move_direct3d_image_preprocessor(pipeline, gpu_device)
-                mesh = pipeline(image_path, generator=generator, **params)["mesh"]
+                pipeline = pipeline.to("cpu")
+                torch.cuda.empty_cache()
 
         out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
         mesh.export(str(out))
