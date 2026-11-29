@@ -281,6 +281,9 @@ export const AnimationPanel: React.FC = () => {
       return;
     }
 
+    const previousClipState = useAnimationStore.getState().clipState;
+    const previousClipError = useAnimationStore.getState().clipError;
+    const restoreClipState = previousClipState === 'playing' ? 'paused' : previousClipState;
     setIsPlaying(false);
     setClipState('exporting', null);
     let savedCount = 0;
@@ -348,7 +351,7 @@ export const AnimationPanel: React.FC = () => {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save selected animation presets');
     } finally {
-      if (useAnimationStore.getState().clipState === 'exporting') setClipState('paused', null);
+      if (useAnimationStore.getState().clipState === 'exporting') setClipState(restoreClipState, previousClipError);
     }
   };
 
