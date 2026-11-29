@@ -7,35 +7,15 @@
 <p align="center">A self-hosted 3D creation workspace for image-to-3D generation, mesh editing, and character workflows.</p>
 
 <p align="center">
-  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-black?logo=next.js" />
-  <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?logo=react" />
-  <img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript" />
-  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi" />
-  <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python" />
-  <img alt="Bun 1.4.2" src="https://img.shields.io/badge/Runtime-Bun_1.4.2-F9F1E1?logo=bun" />
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-181818?logo=next.js&logoColor=F5C542" />
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-181818?logo=react&logoColor=F5C542" />
+  <img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-181818?logo=typescript&logoColor=F5C542" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-181818?logo=fastapi&logoColor=F5C542" />
+  <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
+  <img alt="Bun 1.4.2" src="https://img.shields.io/badge/Runtime-Bun_1.4.2-181818?logo=bun&logoColor=F5C542" />
 </p>
 
 ForMesh3D brings AI model pipelines and practical 3D tools into one local workspace. The browser-based studio communicates with a FastAPI backend, which manages model adapters, queued operations, workspace assets, and persistent state. Deploy it on a Linux machine or VPS and install only the model weights you intend to use.
-
-## Features
-
-<p align="center">
-  <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
-</p>
-
-| Feature | What it provides |
-|---|---|
-| **Generate Panel** | Upload a reference image or existing mesh, choose an enabled model, configure model-specific parameters, and submit generation. |
-| **Model-aware controls** | Advanced settings are generated from the model manifest—resolution choices, sampler values, toggles, and numeric controls without per-model UI hardcoding. |
-| **Interactive 3D viewport** | Inspect GLB/GLTF and supported mesh formats with local Three.js rendering, orbit controls, material modes, orientation tools, and mesh statistics. |
-| **Texture & PBR tools** | Generate or paint textures with supported model adapters; available outputs depend on the selected model. |
-| **Mesh processing** | Run AI retopology, UV unwrapping, and semantic segmentation through dedicated workspace panels. |
-| **Character workflow** | Auto-rig with SkinTokens or UniRig, generate motion with ARDY, preview clips, and export animated GLB assets. |
-| **Workspace assets & versions** | Keep source and derived assets associated with a workspace, switch the active mesh, and revisit work through workspace routes. |
-| **Jobs, logs & resources** | Inspect recent jobs, operation progress, server logs, and runtime/GPU status from the studio. |
-| **Persistent storage** | Store workspace metadata, operations, assets, and job state on the backend rather than relying on temporary browser state. |
-
-The interface takes inspiration from focused 3D creation products such as Tripo AI: a clear tool rail, contextual panels, a central viewport, and compact controls. This is design inspiration only, not an affiliation or product integration.
 
 ## Enabled model lineup
 
@@ -55,6 +35,33 @@ The canonical registry is backend/config/models.yaml. These model entries are cu
 **Temporarily unstable:** Direct3D-S2 remains in the repository but is disabled in the model manifest while its full inference/refiner/VAE-to-mesh path is considered unreliable. It is not offered as a normal generation choice.
 
 **Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are not selectable. A configured model is not proof that its checkpoint is installed or that inference has been validated on a particular GPU.
+
+## Features
+
+<p align="center">
+  <img alt="Generate" src="https://img.shields.io/badge/GENERATE-F5C542?style=flat-square&labelColor=181818" />
+  <img alt="3D viewport" src="https://img.shields.io/badge/3D%20VIEWPORT-9A9A9A?style=flat-square&labelColor=181818" />
+  <img alt="PBR tools" src="https://img.shields.io/badge/PBR%20TOOLS-F5C542?style=flat-square&labelColor=181818" />
+  <img alt="Workspace" src="https://img.shields.io/badge/WORKSPACE-6B6D75?style=flat-square&labelColor=181818" />
+</p>
+
+<p align="center">
+  <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
+</p>
+
+| Feature | What it provides |
+|---|---|
+| **Generate Panel** | Upload a reference image or existing mesh, choose an enabled model, configure model-specific parameters, and submit generation. |
+| **Model-aware controls** | Advanced settings are generated from the model manifest—resolution choices, sampler values, toggles, and numeric controls without per-model UI hardcoding. |
+| **Interactive 3D viewport** | Inspect GLB/GLTF and supported mesh formats with local Three.js rendering, orbit controls, material modes, orientation tools, and mesh statistics. |
+| **Texture & PBR tools** | Generate or paint textures with supported model adapters; available outputs depend on the selected model. |
+| **Mesh processing** | Run AI retopology, UV unwrapping, and semantic segmentation through dedicated workspace panels. |
+| **Character workflow** | Auto-rig with SkinTokens or UniRig, generate motion with ARDY, preview clips, and export animated GLB assets. |
+| **Workspace assets & versions** | Keep source and derived assets associated with a workspace, switch the active mesh, and revisit work through workspace routes. |
+| **Jobs, logs & resources** | Inspect recent jobs, operation progress, server logs, and runtime/GPU status from the studio. |
+| **Persistent storage** | Store workspace metadata, operations, assets, and job state on the backend rather than relying on temporary browser state. |
+
+The interface takes inspiration from focused 3D creation products such as Tripo AI: a clear tool rail, contextual panels, a central viewport, and compact controls. This is design inspiration only, not an affiliation or product integration.
 
 ## How it works
 
