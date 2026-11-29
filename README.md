@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/banner.png" alt="ForMesh3D — AI-powered 3D asset studio" width="100%" />
-</p>
+![ForMesh3D — AI-powered 3D asset studio](assets/banner.png)
 
 <h1 align="center">ForMesh3D</h1>
 

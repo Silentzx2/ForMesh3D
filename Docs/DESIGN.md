@@ -11,16 +11,26 @@ ForMesh3D is a focused 3D studio. Its visual direction takes cues from modern br
 
 The current interface uses a dark studio surface with a gold primary accent. Use existing CSS variables and Tailwind token classes; do not add isolated color literals or a second theme system.
 
-| Token family | Purpose |
-|---|---|
-| --background, --foreground | Application canvas and primary text |
-| --surface-0 … --surface-4 | Viewport, panels, nested and raised surfaces |
-| --card, --popover, --muted | Cards and floating surfaces |
-| --primary, --primary-foreground, --ring | Gold action accent and keyboard focus |
-| --muted-foreground, --border | Secondary text and separators |
-| --destructive | Destructive actions and error states |
+### Color palette reference
 
-The values in app/globals.css are authoritative if a written example drifts.
+![ForMesh3D color palette reference](../assets/colors.jpeg)
+
+The image above is the project's supplied visual color reference. The exact runtime values are defined by `app/globals.css`; use those CSS tokens when implementing UI so the code remains the source of truth.
+
+| Token | Value | Purpose |
+|---|---|---|
+| `--background` | `hsl(228 10% 6%)` | Application canvas |
+| `--foreground` | `hsl(0 0% 96%)` | Primary text |
+| `--card` | `hsl(228 10% 10%)` | Cards and panels |
+| `--popover` / `--surface-2` | `hsl(228 10% 13.5%)` | Floating and nested surfaces |
+| `--border` | `hsl(228 10% 17%)` | Borders and separators |
+| `--surface-4` | `hsl(228 10% 22%)` | Raised surfaces |
+| `--primary` / `--ring` | `hsl(44 90% 61%)` | Gold actions and focus |
+| `--accent` | `hsl(241 73% 63%)` | Violet-blue accent |
+| `--muted-foreground` | `hsl(228 6% 64%)` | Secondary text |
+| `--destructive` | `hsl(0 72% 56%)` | Destructive actions and errors |
+
+The values in `app/globals.css` are authoritative if a written example or palette artwork drifts.
 
 ## 3. Workspace hierarchy
 
