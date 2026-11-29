@@ -353,7 +353,10 @@ export const WorkspaceShell: React.FC = () => {
         <TopHeader onMobileMenuToggle={() => setIsMobileNavOpen(!isMobileNavOpen)} isMobileNavOpen={isMobileNavOpen} />
       </div>
       <MeshOrientationModal />
-      <div className="flex flex-1 overflow-hidden relative bg-[hsl(var(--surface-0))]">
+      <div
+        className="flex flex-1 overflow-hidden relative bg-[hsl(var(--surface-0))]"
+        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '332px' : '8px' }}
+      >
         {/* Mobile navigation drawer overlay */}
         <AnimatePresence>
           {isMobileNavOpen && (
