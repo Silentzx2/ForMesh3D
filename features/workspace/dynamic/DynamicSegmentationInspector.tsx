@@ -304,6 +304,9 @@ export const DynamicSegmentationInspector: React.FC = () => {
         if (meshNodes.length < 2) {
           throw new Error('Saved individual part files are unavailable. Re-run segmentation with Save Individual Part Files enabled.');
         }
+        if (meshNodes.some((mesh) => mesh instanceof THREE.SkinnedMesh)) {
+          throw new Error('The browser OBJ fallback cannot preserve skin weights or animation. Use the saved segmentation archive for rigged parts.');
+        }
 
         const usedNames = new Set<string>();
         meshNodes.forEach((node, meshIdx) => {
