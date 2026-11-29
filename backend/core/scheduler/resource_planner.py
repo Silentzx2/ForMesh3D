@@ -147,36 +147,9 @@ class ResourcePlanner:
         return max(1, int(model_config.get("vram_requirement", 1024)))
 
     def model_is_impossible(self, model_config: Dict[str, Any], inputs: Optional[Dict[str, Any]] = None) -> bool:
-        caps = model_config.get("capabilities") or {}
-        if caps.get("cpu_only") is True:
-            return False
-
-        required = self._get_vram_requirement(model_config, inputs)
-        snapshot = self.gpu_capacity_snapshot()
-        if not snapshot:
-            return True
-        max_total = max((g["total_mb"] for g in snapshot), default=0)
-        if max_total >= required:
-            return False
-        aggregate_total = sum(g["total_mb"] for g in snapshot)
-
-        if supports_multi_gpu(caps):
-            if aggregate_total >= required:
-                return False
-
-        low_vram_supported = (
-            bool(caps.get("low_vram_supported"))
-            or bool(caps.get("cpu_offload"))
-            or "low_vram_requirement" in model_config
-        )
-        if low_vram_supported:
-            low_vram_req = int(model_config.get("low_vram_requirement") or 10240)
-            if max_total >= low_vram_req or aggregate_total >= low_vram_req:
-                return False
-
-        if supports_multi_gpu(caps):
-            return aggregate_total < required
-        return True
+        # Manifest VRAM values are advisory estimates; allow trial inference and
+        # report capacity pressure through the planner/worker logs instead.
+        return False
 
     def plan(self, model_config: Dict[str, Any], active_workers: int = 1, inputs: Optional[Dict[str, Any]] = None) -> Optional[ResourcePlan]:
         required = self._get_vram_requirement(model_config, inputs)
@@ -201,6 +174,21 @@ class ResourcePlanner:
         )
         if not snapshot:
             return None
+
+        # Estimated model demand must not make a model unselectable. If the
+        # estimate exceeds free VRAM, try the GPU with the most available memory;
+        # the model loader may still succeed with its own offload behavior.
+        if not any(gpu["available_mb"] >= required for gpu in snapshot):
+            gpu = snapshot[0]
+            logger.warning(
+                "Model %s estimates %dMB VRAM, but GPU %s has %dMB available; attempting inference may cause CUDA OOM",
+                model_config.get("model_id") or model_config.get("name", "unknown"),
+                required,
+                gpu["id"],
+                gpu["available_mb"],
+            )
+            if gpu["available_mb"] > 0:
+                return ResourcePlan("single_gpu", (gpu["id"],), gpu["id"], {gpu["id"]: gpu["available_mb"]}, {str(gpu["id"]): gpu["available_mb"]}, threads, "single_gpu_overcommit", "VRAM estimate exceeded; attempting with available GPU memory.")
 
         for gpu in snapshot:
             if gpu["available_mb"] >= required:
