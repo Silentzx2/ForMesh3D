@@ -299,9 +299,10 @@ export const RightPropertyPanel: React.FC = () => {
     // Fallback directly to client Three.js exporter when backend download URL is missing
     if (!sourceUrl) {
       if (exportFormat === 'fbx') {
-        toast.error('FBX export requires rigging', {
-          description: 'FBX requires a rigged skeleton. Rig this model first in the Rigging tab or export as GLB/OBJ.',
-        });
+        const message = 'FBX requires a rigged skeleton. Rig this model first in the Rigging tab or export as GLB/OBJ.';
+        toast.error('FBX export requires rigging', { description: message });
+        dispatchExport({ type: 'failure', message });
+        scheduleExportReset();
         return;
       }
 
@@ -323,9 +324,10 @@ export const RightPropertyPanel: React.FC = () => {
         return;
       }
 
-      toast.error('Export unavailable', {
-        description: `${exportFormat.toUpperCase()} is not available for this asset yet.`,
-      });
+      const message = `${exportFormat.toUpperCase()} is not available for this asset yet.`;
+      toast.error('Export unavailable', { description: message });
+      dispatchExport({ type: 'failure', message });
+      scheduleExportReset();
       return;
     }
 
@@ -355,6 +357,11 @@ export const RightPropertyPanel: React.FC = () => {
       dispatchExport({ type: 'failure', message: msg });
       scheduleExportReset();
     }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Export failed';
+      dispatchExport({ type: 'failure', message });
+      toast.error('Export failed', { description: message });
+      scheduleExportReset();
     } finally {
       exportLockRef.current = false;
     }
