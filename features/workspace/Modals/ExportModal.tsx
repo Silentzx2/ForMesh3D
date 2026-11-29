@@ -7,7 +7,7 @@ import { downloadArtifact } from '../lib/artifactDownload';
 import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
 import { settingsPersistence, type ExportQuickProfile } from '@/services/settingsPersistence';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
+import { cloneObjectForExport, exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
 import { useViewerStore } from '@/stores/useViewerStore';
 import {
   Dialog,
@@ -181,12 +181,15 @@ export const ExportModal: React.FC = () => {
           try {
             const modifier = new SimplifyModifier();
             const exportSingleLod = async (lodLevel: string, ratio: number) => {
-              const clone = activeObj.clone(true);
+              const clone = cloneObjectForExport(activeObj);
               if (ratio < 1.0) {
                 const meshes: THREE.Mesh[] = [];
-                clone.traverse((c) => {
-                  if (c instanceof THREE.Mesh && c.geometry) meshes.push(c);
+                clone.traverse((node) => {
+                  if (node instanceof THREE.Mesh && node.geometry) meshes.push(node);
                 });
+                if (meshes.some((mesh) => mesh instanceof THREE.SkinnedMesh)) {
+                  throw new Error('Local LOD simplification does not preserve skin weights. Generate a saved LOD artifact for rigged models.');
+                }
                 const generatedGeometries: THREE.BufferGeometry[] = [];
                 let simplifiedMeshCount = 0;
                 try {
