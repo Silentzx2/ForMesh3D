@@ -662,7 +662,10 @@ def _artifact_path(workspace: Path, artifact_format: str, job_id: str) -> Option
         elif selector == "glb":
             candidates.extend([
                 workspace / "rigging" / "rigged.glb",
+                workspace / "texture" / "pbr" / "textured.glb",
             ])
+            candidates.extend(sorted((workspace / "rigging").glob("*.glb")))
+            candidates.extend(sorted((workspace / "texture" / "pbr").glob("*.glb")))
     elif selector == "textured":
         names = ["textured.glb"]
         if asset_name:
