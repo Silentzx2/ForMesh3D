@@ -18,9 +18,17 @@ from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import generate_operation_id
 from core.scheduler.job_queue import JobRequest
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
-from core.utils.file_utils import get_storage_base_dir, get_workspace_storage_manager
+from core.utils.file_utils import (
+    get_storage_base_dir,
+    get_workspace_storage_manager,
+    SUPPORTED_MESH_FORMATS,
+)
 
 logger = logging.getLogger(__name__)
+
+# Mesh format extensions (without leading dot) derived from the manifest-supported
+# list in core.utils.file_utils.SUPPORTED_MESH_FORMATS.
+MESH_FORMAT_EXTS = {ext.lstrip(".") for ext in SUPPORTED_MESH_FORMATS}
 
 router = APIRouter(prefix="/retopo", tags=["retopology"])
 
@@ -75,9 +83,9 @@ class MeshRetopologyRequest(BaseModel):
     )
     output_format: str = Field("obj", description="Output format for retopologized mesh")
     seed: Optional[int] = Field(None, description="Random seed for reproducibility")
-    model_preference: str = Field(
-        "triflow_retopology",
-        description="Retopology model preference: triflow_retopology",
+    model_preference: Optional[str] = Field(
+        None,
+        description="Retopology model preference. Resolved from registered models if omitted.",
     )
     model_parameters: Optional[dict] = Field(
         None, 
@@ -87,7 +95,7 @@ class MeshRetopologyRequest(BaseModel):
     @field_validator("output_format")
     @classmethod
     def validate_output_format(cls, v):
-        allowed_formats = ["obj", "fbx", "glb", "ply"]
+        allowed_formats = sorted(MESH_FORMAT_EXTS)
         if v not in allowed_formats:
             raise ValueError(f"Output format must be one of: {allowed_formats}")
         return v
@@ -233,6 +241,20 @@ async def retopologize_mesh(
             )
 
         scheduler = await get_scheduler(http_request)
+        # Resolve default model from scheduler's registered models for the feature
+        if not request.model_preference:
+            available = scheduler.get_available_models("mesh_retopology")
+            default_retopo_model = (
+                available.get("mesh_retopology", [None])[0] if available else None
+            )
+            if default_retopo_model:
+                request.model_preference = default_retopo_model
+            else:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No mesh-retopology model is registered. Enable one in models.yaml.",
+                )
+        assert request.model_preference is not None
         validate_model_preference(request.model_preference, "mesh_retopology", scheduler)
 
         operation_id = None

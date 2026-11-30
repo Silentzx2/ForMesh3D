@@ -84,8 +84,9 @@ class AutoRigRequest(BaseModel):
     )
     rig_mode: str = Field("skeleton", description="Rig mode for auto-rigging")
     output_format: str = Field("fbx", description="Output format for rigged mesh")
-    model_preference: str = Field(
-        "skintokens_auto_rigging", description="Name of the auto-rigging model to use"
+    model_preference: Optional[str] = Field(
+        None,
+        description="Auto-rigging model preference. Resolved from registered models if omitted.",
     )
     use_skeleton: Optional[bool] = Field(None, description="Use existing mesh skeleton")
     use_transfer: Optional[bool] = Field(None, description="Transfer original textures and scale")
@@ -181,7 +182,18 @@ async def generate_rig(
         )
 
     try:
-        # Validate model preference
+        # Resolve default model from scheduler's registered models for the feature
+        if not request.model_preference:
+            available = scheduler.get_available_models("auto_rig")
+            default_rig_model = available.get("auto_rig", [None])[0] if available else None
+            if default_rig_model:
+                request.model_preference = default_rig_model
+            else:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No auto-rigging model is registered. Enable one in models.yaml.",
+                )
+        assert request.model_preference is not None
         validate_model_preference(request.model_preference, "auto_rig", scheduler)
 
         db = DatabaseManager()

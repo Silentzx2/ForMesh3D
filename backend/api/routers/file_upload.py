@@ -648,59 +648,66 @@ def _artifact_path(workspace: Path, artifact_format: str, job_id: str) -> Option
     except (OSError, json.JSONDecodeError):
         asset_name = None
 
-    if selector == "master":
-        candidates = [workspace / "mesh" / "mesh.glb"]
-    elif selector in {"glb", "gltf", "fbx", "obj", "stl", "ply", "quad_obj", "usdz"}:
-        extension = "obj" if selector == "quad_obj" else selector
-        stems = list(dict.fromkeys(stem for stem in (asset_name, workspace.name) if stem))
-        candidates = [workspace / "mesh" / f"mesh.{extension}" for stem in stems]
-        if selector == "fbx":
-            candidates.extend([
-                workspace / "rigging" / "rigged.fbx",
-            ])
-            candidates.extend(sorted((workspace / "rigging").glob("*.fbx")))
-        elif selector == "glb":
-            candidates.extend([
-                workspace / "rigging" / "rigged.glb",
-                workspace / "texture" / "pbr" / "textured.glb",
-            ])
-            candidates.extend(sorted((workspace / "rigging").glob("*.glb")))
-            candidates.extend(sorted((workspace / "texture" / "pbr").glob("*.glb")))
-    elif selector == "textured":
-        names = ["textured.glb"]
-        if asset_name:
-            names.append(f"{asset_name}_textured.glb")
-        candidates = [workspace / "texture" / name for name in names]
+    # Fallback: smart directory-agnostic + format-agnostic search.
+    # Search every known output subdirectory for any file matching the
+    # workspace name or asset name with a compatible mesh extension.
+    output_subdirs = [
+        "mesh",
+        "texture/pbr",
+        "segmentation",
+        "retopology",
+        "uv",
+        "rigging",
+        "animation",
+    ]
+
+    # Extensions accepted for this selector; None means any mesh format.
+    selector_exts: Optional[set[str]] = None
+    if selector in {"glb", "gltf"}:
+        selector_exts = {".glb", ".gltf"}
+    elif selector == "fbx":
+        selector_exts = {".fbx"}
+    elif selector == "obj":
+        selector_exts = {".obj"}
+    elif selector == "stl":
+        selector_exts = {".stl"}
+    elif selector == "ply":
+        selector_exts = {".ply"}
+    elif selector == "usdz":
+        selector_exts = {".usdz"}
+    elif selector == "master":
+        selector_exts = {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"}
     elif selector == "derived":
-        candidates = []
-    else:
-        fixed_paths = {
-            "rigged": workspace / "rigging" / "rigged.glb",
-            "rigged_fbx": workspace / "rigging" / "rigged.fbx",
-            "thumbnail": workspace / "previews" / "thumbnail.png",
-            "qa_report": workspace / "metadata" / "quality_report.json",
-            "job_json": workspace / "metadata" / "job.json",
-            "asset_json": workspace / "metadata" / "asset.json",
-            "physics_json": workspace / "metadata" / "physics.json",
-        }
-        if selector.startswith("texture_"):
-            candidates = [workspace / "texture" / f"{selector.removeprefix('texture_')}.png"]
-        elif selector == "rigged":
-            candidates = [
-                workspace / "rigging" / "rigged.glb",
-            ]
-            candidates.extend(sorted((workspace / "rigging").glob("*.glb")))
-        elif selector == "rigged_fbx":
-            candidates = [
-                workspace / "rigging" / "rigged.fbx",
-            ]
-            candidates.extend(sorted((workspace / "rigging").glob("*.fbx")))
-        else:
-            candidates = [fixed_paths[selector]]
-    for candidate in candidates:
-        safe_path = _storage_path(candidate)
-        if safe_path:
-            return safe_path
+        return None
+    elif selector == "textured":
+        selector_exts = {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"}
+
+    stems = [s for s in {asset_name, workspace.name} if s]
+    best_match: Optional[Path] = None
+    for subdir in output_subdirs:
+        subdir_path = workspace / subdir
+        if not subdir_path.is_dir():
+            continue
+        for stem in stems:
+            for pattern in (f"{stem}*.*", f"*{stem}*.*"):
+                for candidate in subdir_path.glob(pattern):
+                    if not candidate.is_file():
+                        continue
+                    if selector_exts is not None and candidate.suffix.lower() not in selector_exts:
+                        continue
+                    # Prefer exact-stem matches (workspace_id.ext) over versioned ones.
+                    score = 0
+                    if candidate.stem == stem:
+                        score += 2
+                    if candidate.suffix.lower() == ".glb":
+                        score += 1
+                    if best_match is None or score > getattr(best_match, "_score", -1):
+                        candidate._score = score  # type: ignore[attr-defined]
+                        best_match = candidate
+    if best_match is not None:
+        safe = _storage_path(best_match)
+        if safe:
+            return safe
     return None
 
 
