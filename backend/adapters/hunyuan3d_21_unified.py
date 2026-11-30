@@ -87,6 +87,8 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                     "Hunyuan3D-2.1 Paint dependencies are incomplete: " + ", ".join(missing)
                 )
 
+            from patcher.hunyuan3d_paint import apply_patch
+            apply_patch(self.gpu_id)
             with use_thirdparty("Hunyuan3D-2.1/hy3dpaint", chdir=False):
                 from textureGenPipeline import Hunyuan3DPaintConfig, Hunyuan3DPaintPipeline as Hy3DPaintV21
 

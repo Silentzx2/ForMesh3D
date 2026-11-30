@@ -22,6 +22,7 @@
 2. **GPU validation:** CI uses CPU-friendly contract tests. Record actual GPU model, VRAM, driver/CUDA/PyTorch versions, checkpoint revision, parameters, and output validation when claiming model support.
 3. **Motion semantics:** validate coordinate handedness and physical translation units against real output from the supported ARDY checkpoint before documenting stronger guarantees.
 4. **Documentation drift:** when an API, route, model enablement, or storage contract changes, update its owning document in the same implementation change.
+5. **Model parameter flyout on all workspace panels:** currently only GeneratePanel shows the selected model's parameters in the advanced flyout. Add the same model-parameter section (from models.yaml default_parameters + capabilities.parameter_ui) plus a small usage-steps guide (scale, etc.) below each panel's own settings on Texture, Remesh/Retopology, UV, Segmentation, Rigging, and Animation panels. Each page's existing settings stay untouched; the model-parameter block is an additive section in the same flyout. Do not implement yet — document only.
 
 ## Guardrails
 

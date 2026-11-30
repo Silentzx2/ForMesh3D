@@ -1889,15 +1889,23 @@ async def download_job_result(
                                             filename=filename or textured_path.name,
                                             media_type=get_content_type_for_file(str(textured_path)),
                                         )
-                                # Fallback: workspace mesh/textured_mesh.glb
+                                # Fallback: scan workspace mesh directory for any textured mesh
+                                # (no hardcoded filename).
                                 if op.workspace_id:
-                                    textured_ws = (storage_base / op.workspace_id / "mesh" / "textured_mesh.glb").resolve()
-                                    if textured_ws.is_file() and textured_ws.is_relative_to(storage_base):
-                                        return FileResponse(
-                                            path=str(textured_ws),
-                                            filename=filename or "textured_mesh.glb",
-                                            media_type=get_content_type_for_file(str(textured_ws)),
-                                        )
+                                    mesh_dir = (storage_base / op.workspace_id / "mesh").resolve()
+                                    if mesh_dir.is_dir():
+                                        matches = [
+                                            p for p in sorted(mesh_dir.iterdir())
+                                            if p.is_file() and not p.is_symlink()
+                                        ]
+                                        if matches:
+                                            textured_ws = matches[0]
+                                            if textured_ws.is_relative_to(storage_base):
+                                                return FileResponse(
+                                                    path=str(textured_ws),
+                                                    filename=filename or textured_ws.name,
+                                                    media_type=get_content_type_for_file(str(textured_ws)),
+                                                )
                             rel_p = op_res.get("relative_mesh_path")
                             if rel_p and op.workspace_id:
                                 rel_path = (storage_base / op.workspace_id / rel_p).resolve()
@@ -2182,15 +2190,23 @@ async def download_job_result(
                     if p.is_file() and (canonical_format == "motion" or p.suffix.lower() == f".{canonical_format}"):
                         output_path = p
             elif canonical_format == "textured":
-                output_path = asset_root_path / "texture" / "textured.glb"
-                if not output_path.exists() and asset_name:
-                    alt = asset_root_path / "texture" / f"{asset_name}_textured.glb"
-                    if alt.exists():
-                        output_path = alt
-                if not output_path.exists():
-                    matches = list((asset_root_path / "texture").glob("*_textured.glb"))
-                    if matches:
-                        output_path = matches[0]
+                # Prefer the durable textured path recorded by the scheduler in the
+                # job result (no hardcoded filename). Fall back to scanning the
+                # texture directory for any exported mesh.
+                textured_from_result = result.get("textured_mesh_path")
+                if textured_from_result:
+                    p = Path(textured_from_result).resolve()
+                    if p.is_file() and p.is_relative_to(asset_root_path):
+                        output_path = p
+                if output_path is None:
+                    texture_dir = asset_root_path / "texture"
+                    if texture_dir.is_dir():
+                        matches = [
+                            p for p in sorted(texture_dir.iterdir())
+                            if p.is_file() and not p.is_symlink()
+                        ]
+                        if matches:
+                            output_path = matches[0]
             elif canonical_format == "thumbnail":
                 output_path = asset_root_path / "previews" / "thumbnail.png"
             elif canonical_format == "qa_report":

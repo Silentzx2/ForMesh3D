@@ -2589,14 +2589,28 @@ class MultiprocessModelScheduler:
                             # Preserve the adapter's textured mesh path and copy it to
                             # durable storage separately so the UI can show textured output.
                             _textured_src = final_result.get("textured_mesh_path")
-                            if _textured_src and _textured_src != str(_dst):
-                                _textured_dst = mesh_dir / "textured_mesh.glb"
+                            if _textured_src:
+                                # Derive textured mesh name from the adapter's output
+                                # (no hardcoded filename).
+                                _textured_name = Path(_textured_src).name
+                                _textured_dst = mesh_dir / _textured_name
+                                # Also expose a copy under texture/ using the same filename.
+                                _texture_dst = canonical_root / "texture" / _textured_name
+                                # If the adapter's textured path IS the mesh path
+                                # (already textured, e.g. TripoSR paint), copy mesh.glb
+                                # to textured_mesh.glb so the download endpoint finds it.
+                                _src_for_textured = (
+                                    str(_dst) if _textured_src == str(_dst) else _textured_src
+                                )
                                 try:
                                     if not _textured_dst.exists():
-                                        shutil.copy2(str(_textured_src), str(_textured_dst))
+                                        shutil.copy2(_src_for_textured, str(_textured_dst))
+                                    if not _texture_dst.exists():
+                                        _texture_dst.parent.mkdir(parents=True, exist_ok=True)
+                                        shutil.copy2(_src_for_textured, str(_texture_dst))
                                     final_result["textured_mesh_path"] = str(_textured_dst)
                                 except Exception:
-                                    final_result["textured_mesh_path"] = str(_textured_src)
+                                    final_result["textured_mesh_path"] = str(_dst)
                             final_result["relative_mesh_path"] = "mesh/mesh.glb"
                             final_result["asset_root"] = str(canonical_root)
                             # Register the durable generated mesh and make it the workspace active mesh.
