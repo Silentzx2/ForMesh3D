@@ -280,19 +280,21 @@ export const SnapshotMenu: React.FC = () => {
                         type="button"
                         onClick={() => handleRestore(snap)}
                         className="flex items-center gap-1 px-2 py-1 rounded bg-[hsl(var(--surface-0))] hover:bg-primary hover:text-black text-zinc-300 transition-colors text-[10px] font-bold"
-                        title="Restore this session state"
                       >
-                        <HugeiconsIcon icon={RotateCcwIcon} size={12} />
-                        <span>Restore</span>
+                        <SimpleTooltip label="Restore this session state">
+                          <HugeiconsIcon icon={RotateCcwIcon} size={12} />
+                          <span>Restore</span>
+                        </SimpleTooltip>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleDelete(snap.id, snap.name)}
                         className="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                        title="Delete snapshot"
                       >
-                        <HugeiconsIcon icon={Delete02Icon} size={14} />
+                        <SimpleTooltip label="Delete snapshot">
+                          <HugeiconsIcon icon={Delete02Icon} size={14} />
+                        </SimpleTooltip>
                       </button>
                     </div>
                   </div>

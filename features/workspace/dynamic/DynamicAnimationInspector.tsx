@@ -13,6 +13,7 @@ import {
   Repeat,
   Download,
 } from '@/components/icons/hugeicons-components';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
 
 export const DynamicAnimationInspector: React.FC = () => {
@@ -187,9 +188,10 @@ export const DynamicAnimationInspector: React.FC = () => {
               disabled={!hasClip || isExporting}
               className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-3))] text-zinc-300 hover:text-white border border-white/[0.08] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
               aria-label="Reset to start"
-              title="Reset to start"
             >
-              <RotateCcw className="w-3 h-3" />
+              <SimpleTooltip label="Reset to start">
+                <RotateCcw className="w-3 h-3" />
+              </SimpleTooltip>
             </button>
 
             <button
@@ -203,9 +205,10 @@ export const DynamicAnimationInspector: React.FC = () => {
                   ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
                   : 'bg-[hsl(var(--surface-1))] border-white/[0.08] text-zinc-400 hover:text-white'
               }`}
-              title={isLooping ? 'Looping Active' : 'Looping Off'}
             >
-              <Repeat className="w-3 h-3" />
+              <SimpleTooltip label={isLooping ? 'Looping Active' : 'Looping Off'}>
+                <Repeat className="w-3 h-3" />
+              </SimpleTooltip>
             </button>
           </div>
 

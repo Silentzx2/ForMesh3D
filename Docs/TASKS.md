@@ -108,7 +108,7 @@
 - [ ] Keep Direct3D-S2 disabled until refiner, VAE decode, and final mesh extraction produce valid geometry end-to-end; record GPU, VRAM, driver/CUDA/PyTorch, checkpoint, parameters, and output validation before re-enabling.
 - [ ] Record full GPU validation for each model claimed as supported; CPU contract tests do not certify GPU inference or output quality.
 - [ ] Validate ARDY coordinate handedness and physical translation units against real output from the supported checkpoint.
-- [ ] Add manifest-driven model-parameter sections and concise usage guidance to Texture, Retopology, UV, Segmentation, Rigging, and Animation advanced flyouts. Keep each panel's existing settings unchanged; additive UI only.
+- [x] Add manifest-driven model-parameter sections and concise usage guidance to Texture, Retopology, UV, Segmentation, Rigging, and Animation advanced flyouts. Keep each panel's existing settings unchanged; additive UI only.
 
 ## 7. Verification commands
 

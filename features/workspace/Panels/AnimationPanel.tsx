@@ -21,6 +21,7 @@ import {
   type MotionPresetItem,
   type MotionClipV1,
 } from '@/services/motionClient';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
   listSavedMotionClips,
   saveMotionClip,
@@ -569,10 +570,11 @@ export const AnimationPanel: React.FC = () => {
           onClick={() => npzInputRef.current?.click()}
           disabled={isPreviewUploading}
           className="h-7 px-2.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          title="Import an NPZ motion clip into My Presets"
         >
-          <HugeiconsIcon icon={UploadIcon} size={14} className="text-[hsl(var(--primary))]" />
-          <span>{isPreviewUploading ? 'Importing...' : 'Import NPZ'}</span>
+          <SimpleTooltip label="Import an NPZ motion clip into My Presets">
+            <HugeiconsIcon icon={UploadIcon} size={14} className="text-[hsl(var(--primary))]" />
+            <span>{isPreviewUploading ? 'Importing...' : 'Import NPZ'}</span>
+          </SimpleTooltip>
         </button>
         <input
           ref={npzInputRef}
@@ -676,11 +678,12 @@ export const AnimationPanel: React.FC = () => {
               type="button"
               onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
               aria-label="Randomize seed"
-              title="Randomize seed"
               className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-white/15 border border-white/[0.08] text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
             >
-              <RotateCw className="w-3 h-3" />
-              <span>New</span>
+              <SimpleTooltip label="Randomize seed">
+                <RotateCw className="w-3 h-3" />
+                <span>New</span>
+              </SimpleTooltip>
             </button>
           </div>
 
@@ -796,10 +799,11 @@ export const AnimationPanel: React.FC = () => {
               type="button"
               onClick={() => (activeTab === 'preset' ? void loadPresets() : void loadSaved())}
               aria-label="Refresh motion list"
-              title="Refresh"
               className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
-              <RotateCw className="w-3.5 h-3.5" />
+              <SimpleTooltip label="Refresh">
+                <RotateCw className="w-3.5 h-3.5" />
+              </SimpleTooltip>
             </button>
           </div>
 
@@ -872,27 +876,29 @@ export const AnimationPanel: React.FC = () => {
               {presetStatus === 'ready' && filteredPresets.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex flex-col gap-1.5">
+                    <SimpleTooltip label="Each selected preset is exported as a separate immutable animated GLB in this workspace">
                     <button
                       type="button"
                       onClick={() => void handleSaveSelectedPresets()}
                       disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject || selectedExportPresetIds.length === 0 ||
                         !targetWorkspaceId || !sourceAssetId || (currentAsset as any)?.asset_type === 'animated_mesh'}
                       className="w-full h-7 rounded-lg bg-[hsl(var(--primary))] text-black text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
-                      title="Each selected preset is exported as a separate immutable animated GLB in this workspace"
                     >
                       {isBatchExporting ? 'Saving selected...' : 'Save selected to Workspace (' + selectedExportPresetIds.length + ')'}
                     </button>
+                    </SimpleTooltip>
                     {selectedExportPresetIds.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => void handleExportCombinedGlb()}
-                        disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject}
-                        className="w-full h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-                        title="Pack all selected presets into a single multi-clip .glb file for Unity, Unreal, or Godot"
-                      >
-                        <Download className="w-3 h-3 text-[hsl(var(--primary))]" />
-                        <span>{isBatchExporting ? 'Exporting Combined...' : `Export Combined GLB (${selectedExportPresetIds.length})`}</span>
-                      </button>
+                      <SimpleTooltip label="Pack all selected presets into a single multi-clip .glb file for Unity, Unreal, or Godot">
+                        <button
+                          type="button"
+                          onClick={() => void handleExportCombinedGlb()}
+                          disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject}
+                          className="w-full h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Download className="w-3 h-3 text-[hsl(var(--primary))]" />
+                          <span>{isBatchExporting ? 'Exporting Combined...' : `Export Combined GLB (${selectedExportPresetIds.length})`}</span>
+                        </button>
+                      </SimpleTooltip>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -983,16 +989,17 @@ export const AnimationPanel: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {item.isServerUpload && (
-                            <a
-                              href={`/api/v1/motion/clips/${encodeURIComponent(item.id)}/download`}
-                              download={`${item.name.replace(/[^a-zA-Z0-9_-]/g, '_') || item.id}.npz`}
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label={`Download ${item.name} NPZ`}
-                              title="Download .npz"
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-primary hover:bg-white/10 cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </a>
+                            <SimpleTooltip label="Download .npz">
+                              <a
+                                href={`/api/v1/motion/clips/${encodeURIComponent(item.id)}/download`}
+                                download={`${item.name.replace(/[^a-zA-Z0-9_-]/g, '_') || item.id}.npz`}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={`Download ${item.name} NPZ`}
+                                className="p-1.5 rounded-lg text-zinc-400 hover:text-primary hover:bg-white/10 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </a>
+                            </SimpleTooltip>
                           )}
                           <button
                             type="button"

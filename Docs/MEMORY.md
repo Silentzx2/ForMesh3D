@@ -59,7 +59,7 @@ Execution terminal states: completed, failed, interrupted, cancelled. Persistenc
 - Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
 - Right panel: assets and properties.
 - Viewport: features/workspace/Viewport/MeshViewer.tsx.
-- Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout.
+- Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout (Generate, Texture, Rigging, Segmentation, UV, Remesh, Animation panels).
 - Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.
 - Mesh viewing is browser-side Three.js; the old WebSocket/WebRTC mesh stream is removed.
 

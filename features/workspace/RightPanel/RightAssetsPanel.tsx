@@ -30,11 +30,11 @@ import {
 import { QualityBadge } from '../Panels/GeneratePanel';
 
 export const RightAssetsPanel: React.FC = () => {
-  const { 
-    assets, 
-    currentAsset, 
-    setCurrentAsset, 
-    assetFilter, 
+  const {
+    assets,
+    currentAsset,
+    setCurrentAsset,
+    assetFilter,
     setAssetFilter,
     duplicateAsset,
     deleteAsset,
@@ -430,12 +430,11 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-all aspect-square flex flex-col ${
+                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-all flex flex-col h-44 min-h-[140px] ${
                   isSelected
                     ? 'ring-2 ring-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-md shadow-[hsl(var(--primary))]/15'
                     : 'border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60 hover:border-[hsl(var(--foreground))]/25 hover:bg-[hsl(var(--surface-2))]'
                 }`}
-                title={`Click or drag "${asset.name}" into 3D Viewport`}
               >
                 {/* 3D Asset Thumbnail */}
                 <div
@@ -466,38 +465,35 @@ export const RightAssetsPanel: React.FC = () => {
                     </div>
                   )}
 
-                  {asset.thumbnail && (
-                    <div
-                      className="absolute top-1.5 left-1.5 z-20 opacity-0 group-hover:opacity-100 transition-opacity"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                  {/* Top-right action buttons: zoom + delete, grouped, no overlap */}
+                  <div className="absolute top-1.5 right-1.5 z-20 flex flex-row gap-1.5 pointer-events-none group-hover:pointer-events-auto">
+                    {asset.thumbnail && (
                       <SimpleTooltip label="Zoom preview" side="top">
                         <a
                           href={asset.thumbnail}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex p-1 rounded-md bg-black/75 hover:bg-black text-zinc-200 hover:text-primary border border-white/15 shadow transition-colors"
+                          className="inline-flex p-1.5 rounded-lg bg-black/80 backdrop-blur-sm hover:bg-black text-zinc-200 hover:text-primary border border-white/15 shadow-lg transition-all"
                           aria-label={`Zoom preview for ${asset.name}`}
                         >
-                          <HugeiconsIcon icon={ZoomInIcon} size={14} className="w-3.5 h-3.5" />
+                          <HugeiconsIcon icon={ZoomInIcon} size={13} className="w-3.5 h-3.5" />
                         </a>
                       </SimpleTooltip>
-                    </div>
-                  )}
-
-                  <SimpleTooltip label="Delete asset" side="top">
-                    <button
-                      type="button"
-                      aria-label={`Delete ${asset.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDeleteModal(asset);
-                      }}
-                      className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 hover:bg-black text-zinc-200 hover:text-rose-400 border border-white/15 shadow opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
-                    >
-                      <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
-                    </button>
-                  </SimpleTooltip>
+                    )}
+                    <SimpleTooltip label="Delete asset" side="top">
+                      <button
+                        type="button"
+                        aria-label={`Delete ${asset.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDeleteModal(asset);
+                        }}
+                        className="inline-flex p-1.5 rounded-lg bg-black/80 backdrop-blur-sm hover:bg-black text-zinc-200 hover:text-rose-400 border border-white/15 shadow-lg transition-all"
+                      >
+                        <HugeiconsIcon icon={Trash2} size={13} className="w-3.5 h-3.5" />
+                      </button>
+                    </SimpleTooltip>
+                  </div>
 
                   {isSelected && (
                     <div className="absolute bottom-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-primary flex items-center justify-center text-black shadow-md">
@@ -609,12 +605,12 @@ export const RightAssetsPanel: React.FC = () => {
                           </button>
 
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              duplicateAsset(asset.id);
-                              setActiveMenuAssetId(null);
-                            }}
-                           className="w-full text-left px-2.5 py-1.5 text-zinc-200 hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer"
+                           onClick={(e) => {
+                             e.stopPropagation();
+                             duplicateAsset(asset.id);
+                             setActiveMenuAssetId(null);
+                           }}
+                          className="w-full text-left px-2.5 py-1.5 text-zinc-200 hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer"
                          >
                            <HugeiconsIcon icon={Copy} size={16} className="w-3 h-3 text-primary" />
                            <span>Duplicate</span>
@@ -631,9 +627,9 @@ export const RightAssetsPanel: React.FC = () => {
                            <HugeiconsIcon icon={Trash2} size={16} className="w-3 h-3" />
                            <span>Delete</span>
                          </button>
-                        </div>
-                      )}
-                   </div>
+                       </div>
+                     )}
+                  </div>
                 </div>
               </div>
             );

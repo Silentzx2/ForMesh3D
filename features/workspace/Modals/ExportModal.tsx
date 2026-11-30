@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 export const ExportModal: React.FC = () => {
   const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
@@ -374,9 +375,10 @@ export const ExportModal: React.FC = () => {
                     onClick={() => handleDeleteProfile(selectedProfileId)}
                     disabled={isExporting}
                     className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    title="Delete profile"
                   >
-                    <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                    <SimpleTooltip label="Delete profile">
+                      <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                    </SimpleTooltip>
                   </button>
                 )}
               </div>

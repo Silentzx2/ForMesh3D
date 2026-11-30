@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiClient } from "@/services/apiClient";
 import { LOG_VIEW_INITIAL_TAIL, LOG_VIEW_MAX_LINES } from "@/constants/logs";
 import { toast } from "sonner";
+import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 
 type ConnStatus = "CONNECTING" | "STREAMING" | "PAUSED" | "DISCONNECTED" | "ERROR";
 
@@ -359,9 +360,10 @@ export function LogsPanel() {
             <button
               onClick={handleRefresh}
               className="hover:text-white transition-colors"
-              title="Restart the live tail from recent lines"
             >
-              Refresh
+              <SimpleTooltip label="Restart the live tail from recent lines">
+                Refresh
+              </SimpleTooltip>
             </button>
             <button
               onClick={() => setLive((current) => !current)}

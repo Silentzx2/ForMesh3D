@@ -15,7 +15,6 @@ import {
   Edit2,
   ThumbsUp,
   Dices,
-  Loader2,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -28,6 +27,7 @@ import { getApiClient } from '@/services/apiClient';
 import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
 import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 export { QualityBadge, computeQualityMetrics } from '../components/QualityBadge';
 export type { QualityMetrics, QualityBadgeProps } from '../components/QualityBadge';
@@ -503,10 +503,11 @@ export const GeneratePanel: React.FC = () => {
                   ? 'bg-white text-black shadow-sm'
                   : 'text-zinc-300 hover:text-white'
               }`}
-              title="Image to 3D"
             >
-              <ImageIcon className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-              <span>Image</span>
+              <SimpleTooltip label="Image to 3D">
+                <ImageIcon className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                <span>Image</span>
+              </SimpleTooltip>
             </button>
             <button
               type="button"
@@ -520,10 +521,11 @@ export const GeneratePanel: React.FC = () => {
                   ? 'bg-white text-black shadow-sm'
                   : 'text-zinc-300 hover:text-white'
               }`}
-              title="Upload 3D Mesh"
             >
-              <Box className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-              <span>3D Mesh</span>
+              <SimpleTooltip label="Upload 3D Mesh">
+                <Box className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                <span>3D Mesh</span>
+              </SimpleTooltip>
             </button>
           </div>
 
@@ -542,10 +544,11 @@ export const GeneratePanel: React.FC = () => {
                   type="button"
                   onClick={handleRemoveImage}
                   aria-label="Remove uploaded image"
-                  title="Remove image"
                   className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/10 shadow-lg cursor-pointer transition-all group-hover/preview:scale-105"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-white" />
+                  <SimpleTooltip label="Remove image">
+                    <Trash2 className="w-3.5 h-3.5 text-white" />
+                  </SimpleTooltip>
                 </button>
 
                 {/* Bottom Floating Replace Action */}
@@ -553,11 +556,12 @@ export const GeneratePanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    title="Replace Image"
                     className="pointer-events-auto h-7 px-3 rounded-full bg-[#1b1c2b]/90 hover:bg-[#25273b] border border-white/10 text-white text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-all active:scale-95"
                   >
-                    <Edit2 className="w-3 h-3 text-white" />
-                    <span>Replace</span>
+                    <SimpleTooltip label="Replace Image">
+                      <Edit2 className="w-3 h-3 text-white" />
+                      <span>Replace</span>
+                    </SimpleTooltip>
                   </button>
                 </div>
               </div>
@@ -585,9 +589,11 @@ export const GeneratePanel: React.FC = () => {
               >
                 {/* Top Right Tip Lightbulb */}
                 <div className="w-full flex justify-end">
-                  <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors" title="Image prompt tips">
-                    <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                  </span>
+                  <SimpleTooltip label="Image prompt tips">
+                    <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors">
+                      <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                    </span>
+                  </SimpleTooltip>
                 </div>
 
                 {/* Center Upload Prompt */}
@@ -841,9 +847,10 @@ export const GeneratePanel: React.FC = () => {
                           <span className="font-semibold leading-tight break-words">{m.label}</span>
                           <span
                             className={`px-1.5 py-0.5 text-[8px] font-mono rounded flex-shrink-0 ${capabilityColors[capability.capability]}`}
-                            title={capability.semantics}
                           >
-                            {capabilityLabels[capability.capability]}
+                            <SimpleTooltip label={capability.semantics}>
+                              {capabilityLabels[capability.capability]}
+                            </SimpleTooltip>
                           </span>
                         </div>
                         <span className="text-[9px] opacity-75 leading-tight">{m.note}</span>
@@ -873,46 +880,80 @@ export const GeneratePanel: React.FC = () => {
           <div className="flex items-center justify-between py-0.5">
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
-              <span title="Generate PBR texture map on output mesh" className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-              </span>
+              <SimpleTooltip label="Generate PBR texture map on output mesh">
+                <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                </span>
+              </SimpleTooltip>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enableTexture}
-              aria-disabled={modelRequiresTexture}
-              disabled={modelRequiresTexture}
-              title={modelRequiresTexture ? "This model requires textured output" : undefined}
-              onClick={() => {
-                const next = !enableTexture;
-                setEnableTexture(next);
-                setGenerationSettings((prev) => ({
-                  ...prev,
-                  generateTexture: next,
-                  texture_enabled: next,
-                  textureEnabled: next,
-                }));
-              }}
-              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
-                enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
-              } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-            >
-              <div
-                className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                  enableTexture ? 'translate-x-3.5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            {modelRequiresTexture ? (
+              <SimpleTooltip label="This model requires textured output">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enableTexture}
+                  aria-disabled={modelRequiresTexture}
+                  disabled={modelRequiresTexture}
+                  onClick={() => {
+                    const next = !enableTexture;
+                    setEnableTexture(next);
+                    setGenerationSettings((prev) => ({
+                      ...prev,
+                      generateTexture: next,
+                      texture_enabled: next,
+                      textureEnabled: next,
+                    }));
+                  }}
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                    enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
+                  } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                >
+                  <div
+                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                      enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </SimpleTooltip>
+            ) : (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enableTexture}
+                aria-disabled={modelRequiresTexture}
+                disabled={modelRequiresTexture}
+                onClick={() => {
+                  const next = !enableTexture;
+                  setEnableTexture(next);
+                  setGenerationSettings((prev) => ({
+                    ...prev,
+                    generateTexture: next,
+                    texture_enabled: next,
+                    textureEnabled: next,
+                  }));
+                }}
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                  enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
+                } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+              >
+                <div
+                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                    enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            )}
           </div>
           {/* Texture Quality: Dynamic pills filtered by model capability */}
           {enableTexture && supportedResolutions.length > 0 && (
             <div className="space-y-1 pt-0.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
-                <span title="Texture map resolution based on model pipeline" className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                </span>
+                <SimpleTooltip label="Texture map resolution based on model pipeline">
+                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                  </span>
+                </SimpleTooltip>
               </div>
               <div className={`grid gap-1.5 p-1 rounded-xl bg-black/30 border border-white/[0.06] ${
                 Array.from(new Set(supportedResolutions)).length === 3 ? 'grid-cols-3' : 'grid-cols-2'
@@ -1008,10 +1049,11 @@ export const GeneratePanel: React.FC = () => {
               toast.info(`New random seed: ${newSeed}`);
             }}
             className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/15 text-zinc-100 hover:text-white text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border border-white/[0.08] active:scale-95"
-            title="Generate new random seed"
           >
-            <RotateCw className="w-2.5 h-2.5" />
-            <span>New</span>
+            <SimpleTooltip label="Generate new random seed">
+              <RotateCw className="w-2.5 h-2.5" />
+              <span>New</span>
+            </SimpleTooltip>
           </button>
         </div>
       </div>
@@ -1044,36 +1086,37 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            title="Cancel the in-flight generation"
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-rose-600/80 backdrop-blur-sm border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
           >
-            <Loader2 className="w-4 h-4 animate-spin text-white" />
-            <span>Cancel Generation</span>
+            <SimpleTooltip label="Cancel the in-flight generation">
+              <span>Cancel Generation</span>
+            </SimpleTooltip>
           </button>
         ) : (
           <button
             type="button"
             disabled={!generationSettings.image && !imagePreview}
             onClick={handleGenerate}
-            title={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'}
             className={`w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
               hasFailedAttempt
                 ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                 : 'bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black shadow-lg shadow-[hsl(var(--primary))]/25 active:scale-[0.98]'
             } disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none`}
           >
-            {hasFailedAttempt ? (
-              <>
-                <RotateCw className="w-4 h-4 text-black" />
-                <span>Retry Generation</span>
-              </>
-            ) : (
+            <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'}>
+              {hasFailedAttempt ? (
+                <>
+                  <RotateCw className="w-4 h-4 text-black" />
+                  <span>Retry Generation</span>
+                </>
+              ) : (
               <>
                 <Sparkles className="w-4 h-4 fill-current text-black" />
                 <span>Generate 3D Model</span>
-              </>
-            )}
-          </button>
+                </>
+                )}
+                </SimpleTooltip>
+                </button>
         )}
       </div>
     </div>

@@ -5,6 +5,7 @@ import {
   dispatchMeshOrientation,
   type MeshOrientationAxis,
 } from './viewportEvents';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 interface AxisPole {
   id: string;
@@ -63,28 +64,29 @@ export const CameraTriad: React.FC = () => (
     </svg>
 
     {AXIS_POLES.map((pole) => (
-      <button
-        key={pole.id}
-        type="button"
-        onClick={() => dispatchMeshOrientation(pole.axis)}
-        aria-label={pole.ariaLabel}
-        title={pole.ariaLabel}
-        style={{
-          backgroundColor: pole.color,
-          width: pole.isPositive ? 16 : 10,
-          height: pole.isPositive ? 16 : 10,
-          left: pole.x,
-          top: pole.y,
-          transform: 'translate(-50%, -50%)',
-        }}
-        className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-shadow hover:ring-2 hover:ring-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-          pole.isPositive
-            ? 'text-[9px] font-bold leading-none text-zinc-950 shadow-sm'
-            : 'border border-black/30'
-        }`}
-      >
-        {pole.isPositive ? pole.label : null}
-      </button>
+      <SimpleTooltip label={pole.ariaLabel} key={`tooltip-${pole.id}`}>
+        <button
+          key={pole.id}
+          type="button"
+          onClick={() => dispatchMeshOrientation(pole.axis)}
+          aria-label={pole.ariaLabel}
+          style={{
+            backgroundColor: pole.color,
+            width: pole.isPositive ? 16 : 10,
+            height: pole.isPositive ? 16 : 10,
+            left: pole.x,
+            top: pole.y,
+            transform: 'translate(-50%, -50%)',
+          }}
+          className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-shadow hover:ring-2 hover:ring-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            pole.isPositive
+              ? 'text-[9px] font-bold leading-none text-zinc-950 shadow-sm'
+              : 'border border-black/30'
+          }`}
+        >
+          {pole.isPositive ? pole.label : null}
+        </button>
+      </SimpleTooltip>
     ))}
   </div>
 );

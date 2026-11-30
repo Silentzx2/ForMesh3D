@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, FolderOpenIcon, UploadIcon } from '@hugeicons/core-free-icons';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
 import { useWorkspace } from '../store/WorkspaceContext';
 import type { ModelAsset } from '../types';
@@ -190,9 +191,11 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-zinc-100 truncate" title={validMesh.name}>
-                {validMesh.name}
-              </p>
+              <SimpleTooltip label={validMesh.name}>
+                <p className="text-xs font-semibold text-zinc-100 truncate">
+                  {validMesh.name}
+                </p>
+              </SimpleTooltip>
               <div className="flex items-center gap-1 text-[10px] font-mono text-zinc-400 whitespace-nowrap truncate">
                 <span>{validMesh.format || 'GLB'}</span>
                 {faceCount > 0 && (
@@ -206,23 +209,25 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
           </div>
 
           <div className="flex items-center gap-1 flex-shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenAssets}
-              className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
-              title="Switch active mesh from Assets"
-            >
-              Switch
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
-              title="Upload a new 3D mesh"
-            >
-              <HugeiconsIcon icon={UploadIcon} size={12} />
-              <span>Upload</span>
-            </button>
+            <SimpleTooltip label="Switch active mesh from Assets">
+              <button
+                type="button"
+                onClick={handleOpenAssets}
+                className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
+              >
+                Switch
+              </button>
+            </SimpleTooltip>
+            <SimpleTooltip label="Upload a new 3D mesh">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <HugeiconsIcon icon={UploadIcon} size={12} />
+                <span>Upload</span>
+              </button>
+            </SimpleTooltip>
           </div>
         </div>
       ) : (

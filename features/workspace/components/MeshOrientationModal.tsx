@@ -12,6 +12,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { RotateCcw, X, Check, AlertCircle } from 'lucide-react';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 interface PendingOrientationRequest {
   file: File;
@@ -474,11 +475,12 @@ export function MeshOrientationModal() {
               <button
                 type="button"
                 onClick={() => applyRotation({ x: 0, y: 0, z: 0 })}
-                title="Reset rotation"
                 aria-label="Reset rotation"
                 className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--surface-2))] transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <SimpleTooltip label="Reset rotation">
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </SimpleTooltip>
               </button>
               {(['x', 'y', 'z'] as const).map((axis) => (
                 <label key={axis} className="flex items-center gap-1 text-xs">

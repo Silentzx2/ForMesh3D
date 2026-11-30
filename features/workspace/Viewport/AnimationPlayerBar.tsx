@@ -13,6 +13,7 @@ import {
 } from '@/services/motionClient';
 import { saveMotionClip } from '@/services/motionStorage';
 import { downloadAnimatedGlb, exportAnimatedModelAsGlb } from '../dynamic/exportAnimatedGlb';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
   Play,
   Pause,
@@ -319,10 +320,11 @@ export const AnimationPlayerBar: React.FC = () => {
         }}
         disabled={isExporting}
         aria-label="Reset animation to start"
-        title="Reset to start"
         className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] text-zinc-300 hover:text-white border border-white/[0.08] flex items-center justify-center transition-colors cursor-pointer shrink-0"
       >
-        <RotateCcw className="w-3 h-3" />
+        <SimpleTooltip label="Reset to start">
+          <RotateCcw className="w-3 h-3" />
+        </SimpleTooltip>
       </button>
 
       {/* Loop */}
@@ -332,14 +334,15 @@ export const AnimationPlayerBar: React.FC = () => {
         disabled={isExporting}
         aria-label={isLooping ? 'Disable loop' : 'Enable loop'}
         aria-pressed={isLooping}
-        title={isLooping ? 'Looping On' : 'Looping Off'}
         className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
           isLooping
             ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
             : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-400 hover:text-white'
         }`}
       >
-        <Repeat className="w-3 h-3" />
+        <SimpleTooltip label={isLooping ? 'Looping On' : 'Looping Off'}>
+          <Repeat className="w-3 h-3" />
+        </SimpleTooltip>
       </button>
 
       {/* In-Place */}
@@ -349,23 +352,25 @@ export const AnimationPlayerBar: React.FC = () => {
         disabled={isExporting}
         aria-label={hasRootMotion ? 'Enable in-place mode' : 'Disable in-place mode'}
         aria-pressed={!hasRootMotion}
-        title={!hasRootMotion ? 'In-Place On (X/Z root locked)' : 'Root Motion On'}
         className={`h-7 px-2 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
           !hasRootMotion
             ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
             : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-400 hover:text-white'
         }`}
       >
-        In-Place
+        <SimpleTooltip label={!hasRootMotion ? 'In-Place On (X/Z root locked)' : 'Root Motion On'}>
+          In-Place
+        </SimpleTooltip>
       </button>
 
       {activeMotionClip && (
-        <span
-          title={`${mappedJointCount} of ${activeMotionClip.joint_names.length} clip joints mapped to skeleton`}
-          className="px-1.5 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.08] text-[10px] font-mono text-zinc-300 shrink-0"
-        >
-          Mapped Joints {mappedJointCount}/{activeMotionClip.joint_names.length}
-        </span>
+        <SimpleTooltip label={`${mappedJointCount} of ${activeMotionClip.joint_names.length} clip joints mapped to skeleton`}>
+          <span
+            className="px-1.5 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.08] text-[10px] font-mono text-zinc-300 shrink-0"
+          >
+            Mapped Joints {mappedJointCount}/{activeMotionClip.joint_names.length}
+          </span>
+        </SimpleTooltip>
       )}
 
       {/* Scrubber & Time */}
@@ -421,21 +426,23 @@ export const AnimationPlayerBar: React.FC = () => {
         onClick={handleSaveToWorkspace}
         disabled={isExporting || !canExportAnimation || !canSaveToWorkspace}
         aria-label="Save animated mesh to workspace"
-        title={canSaveToWorkspace ? 'Save an immutable animated mesh version to this workspace' : 'Select the original rigged workspace mesh to save'}
         className="h-7 px-2.5 rounded-lg bg-[hsl(var(--primary))] hover:opacity-90 text-black text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-40"
       >
-        <span>{isExporting ? 'Saving...' : 'Save'}</span>
+        <SimpleTooltip label={canSaveToWorkspace ? 'Save an immutable animated mesh version to this workspace' : 'Select the original rigged workspace mesh to save'}>
+          <span>{isExporting ? 'Saving...' : 'Save'}</span>
+        </SimpleTooltip>
       </button>
       <button
         type="button"
         onClick={handleDownload}
         disabled={isExporting || !canExportAnimation}
         aria-label="Download animated GLB"
-        title="Download animated GLB to this device"
         className="h-7 px-2.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
       >
-        <Download className="w-3 h-3 text-[hsl(var(--primary))]" />
-        <span>Download</span>
+        <SimpleTooltip label="Download animated GLB to this device">
+          <Download className="w-3 h-3 text-[hsl(var(--primary))]" />
+          <span>Download</span>
+        </SimpleTooltip>
       </button>
     </div>
   );
