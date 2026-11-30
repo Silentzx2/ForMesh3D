@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type * as THREE from 'three';
 import { useWorkspace } from '../store/WorkspaceContext';
+import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { ActiveMeshBar, isValidMeshAsset } from '../components';
 import { useAnimationStore } from '@/stores/useAnimationStore';
 import { useViewerStore } from '@/stores/useViewerStore';
@@ -31,9 +32,13 @@ import {
   RotateCw,
   Trash2,
   Download,
+  Settings2,
+  ChevronRight,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, SearchIcon, UploadIcon } from '@hugeicons/core-free-icons';
+import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 import { toast } from 'sonner';
 
 type LibraryTab = 'preset' | 'saved';
@@ -143,6 +148,12 @@ export const AnimationPanel: React.FC = () => {
   const [seed, setSeed] = useState<number | ''>('');
   const [checkpoint, setCheckpoint] = useState<string>('ARDY-Core-RP-20FPS-Horizon40');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { modelDetails } = useFeatureAvailability();
+  const ardyDetail = modelDetails?.ardy_motion_generation;
+
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
   // Library tabs & search
   const [activeTab, setActiveTab] = useState<LibraryTab>('preset');
@@ -483,7 +494,7 @@ export const AnimationPanel: React.FC = () => {
         prompt: motionPrompt.trim(),
         duration: clampedDuration,
         seed: seed === '' ? undefined : Number(seed),
-        modelParameters: { checkpoint },
+        modelParameters: { checkpoint, ...modelAdvancedParams },
       });
     } catch (err: unknown) {
       toast.error(`Animation generation failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
@@ -672,6 +683,42 @@ export const AnimationPanel: React.FC = () => {
               <span>New</span>
             </button>
           </div>
+
+          {/* Advanced Settings Flyout Trigger */}
+          <button
+            type="button"
+            onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
+            aria-expanded={isAdvancedOpen}
+            className="w-full h-9 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] flex items-center justify-between text-left hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
+          >
+            <span className="flex items-center gap-2">
+              <Settings2 size={14} className="text-[hsl(var(--primary))]" />
+              <span className="text-xs font-medium text-[hsl(var(--foreground))]">Advanced Motion Settings</span>
+            </span>
+            <ChevronRight
+              className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] transition-transform duration-150 ${
+                isAdvancedOpen ? 'rotate-90 text-[hsl(var(--primary))]' : ''
+              }`}
+            />
+          </button>
+
+          {isAdvancedOpen && (
+            <AdvancedSettingsFlyout
+              label="Advanced Motion Settings"
+              open={isAdvancedOpen}
+              onOpenChange={setIsAdvancedOpen}
+              id="animation-advanced"
+            >
+              <ModelAdvancedParams
+                modelDetails={ardyDetail}
+                values={modelAdvancedParams}
+                onChange={(path, value) => {
+                  setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+                }}
+                skipKeys={['checkpoint']}
+              />
+            </AdvancedSettingsFlyout>
+          )}
 
           {/* Primary Generate / Progress Line */}
           {isExecuting ? (

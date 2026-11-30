@@ -498,6 +498,7 @@ export interface TextureSettings {
   maskImageFileId?: string | null;
   prompt: string;
   modelId: string;
+  modelParameters?: Record<string, unknown>;
   maps: {
     albedo: boolean;
     normal: boolean;

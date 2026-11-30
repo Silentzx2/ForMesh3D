@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
+import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Grid3X3,
   Sparkles,
@@ -18,6 +19,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 
 export const UVPanel: React.FC = () => {
   const {
@@ -36,6 +38,9 @@ export const UVPanel: React.FC = () => {
   const isMeshUploading =
     meshUpload.state.status === 'uploading' || meshUpload.state.status === 'verifying';
 
+  const { modelDetails } = useFeatureAvailability();
+  const partUvDetail = modelDetails?.partuv_uv_unwrapping;
+
   // Core Smart UV parameter state
   const [unwrapStrategy, setUnwrapStrategy] = useState<'organic' | 'hard_surface'>('organic');
   const [atlasResolution, setAtlasResolution] = useState<'1K' | '2K' | '4K'>('2K');
@@ -47,6 +52,7 @@ export const UVPanel: React.FC = () => {
   const [symmetryStacking, setSymmetryStacking] = useState<boolean>(true);
   const [saveIndividualParts, setSaveIndividualParts] = useState<boolean>(true);
   const [outputFormat, setOutputFormat] = useState<'obj' | 'glb'>('glb');
+  const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
   const hasValidMesh = useMemo(() => isValidMeshAsset(currentAsset), [currentAsset]);
   const panelState = deriveDownstreamToolState({
@@ -77,6 +83,7 @@ export const UVPanel: React.FC = () => {
           atlas_resolution: atlasResolution,
           island_margin: islandMargin,
           symmetry_stacking: symmetryStacking,
+          ...modelAdvancedParams,
         },
       });
     } catch (err: unknown) {
@@ -358,6 +365,16 @@ export const UVPanel: React.FC = () => {
                 </div>
               </div>
           </div>
+
+          {/* Model-native parameters from manifest (auto-added when YAML gains new keys) */}
+          <ModelAdvancedParams
+            modelDetails={partUvDetail}
+            values={modelAdvancedParams}
+            onChange={(path, value) => {
+              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+            }}
+            skipKeys={['distortion_threshold', 'output_format']}
+          />
         </AdvancedSettingsFlyout>
       </div>
 

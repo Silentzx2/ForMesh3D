@@ -164,6 +164,7 @@ interface WorkspaceContextType {
     adaptiveDensity?: boolean;
     watertightHealing?: boolean;
     outputFormat?: string;
+    modelParameters?: Record<string, any>;
   }) => Promise<void>;
   runTextureGeneration: () => Promise<void>;
   runUVUnwrapGeneration: (customSettings?: {
@@ -931,6 +932,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     referenceImage: null,
     prompt: '',
     modelId: '',
+    modelParameters: {},
     maps: { albedo: true, normal: true, roughness: true, metallic: true, ao: true, height: false },
   });
 
@@ -2598,6 +2600,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     adaptiveDensity?: boolean;
     watertightHealing?: boolean;
     outputFormat?: string;
+    modelParameters?: Record<string, any>;
   }) => {
     const localTaskId = startTask(
       'remesh',
@@ -2628,6 +2631,9 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
         workspace_id: currentAsset?.workspace_id || workspaceIdRef.current || undefined,
         ...meshRef,
       };
+      if (customSettings?.modelParameters) {
+        body.model_parameters = customSettings.modelParameters;
+      }
 
       const res = await fetch('/api/v1/retopo', {
         method: 'POST',
@@ -2689,6 +2695,10 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
           fileId: referenceImageFileId,
         },
       );
+
+      if (textureSettings.modelParameters) {
+        body.model_parameters = textureSettings.modelParameters;
+      }
 
       const res = await fetch(endpoint, {
         method: 'POST',
