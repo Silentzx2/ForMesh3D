@@ -561,9 +561,8 @@ export const RightPropertyPanel: React.FC = () => {
                     <span className="text-[hsl(var(--muted-foreground))] block text-[10px] font-sans">Topology</span>
                     <span className="font-semibold text-[hsl(var(--foreground))] truncate block">{currentAsset.topology || 'Triangle'}</span>
                   </div>
-                   </div>
-                 </div>
-               </CollapsibleContent>
+                </div>
+              </CollapsibleContent>
 
                 {currentAsset.dimensions && (
                   <div className="flex items-center justify-between text-xs text-[hsl(var(--muted-foreground))] pt-1.5 border-t border-[hsl(var(--border))]/50">
