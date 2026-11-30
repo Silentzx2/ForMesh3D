@@ -18,7 +18,7 @@
 
 ## Known limitations and follow-ups
 
-1. **Direct3D-S2 reliability:** keep disabled until the complete upstream pipeline—including its refiner, VAE decoding, and final mesh extraction—has been verified end-to-end with valid output geometry. Do not treat partial intermediate output as a completed mesh.
+1. **Direct3D-S2 reliability:** keep disabled until the complete upstream pipeline—including its refiner, VAE decoding, and final mesh extraction—has been verified end-to-end with valid output geometry. Do not treat partial intermediate output as a completed mesh. The 512 refiner is now default-off (its dense 512³ volume needs ~8 GiB extra); 1024 still needs ≥24 GB VRAM. A manual 512 run with the refiner disabled completed, but recorded GPU/version/parameter/output validation is still required before re-enabling.
 2. **GPU validation:** CI uses CPU-friendly contract tests. Record actual GPU model, VRAM, driver/CUDA/PyTorch versions, checkpoint revision, parameters, and output validation when claiming model support.
 3. **Motion semantics:** validate coordinate handedness and physical translation units against real output from the supported ARDY checkpoint before documenting stronger guarantees.
 4. **Documentation drift:** when an API, route, model enablement, or storage contract changes, update its owning document in the same implementation change.

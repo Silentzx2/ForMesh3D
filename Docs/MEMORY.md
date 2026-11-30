@@ -39,7 +39,7 @@
 - Auto-rigging: SkinTokens and UniRig.
 - Motion generation: ARDY.
 
-Direct3D-S2 is retained but enabled=false because the complete inference/refiner/VAE/mesh extraction path is currently considered unstable. Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are also disabled.
+Direct3D-S2 is retained but enabled=false because the complete inference/refiner/VAE/mesh extraction path is currently considered unstable. Its 512 refiner is a manifest toggle (`remove_interior`, default false) that skips an ~8 GiB dense 512³ volume; 1024 keeps the native refiner chain and forwards the UI's 512 sampler profile. Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are also disabled.
 
 ## Workspace and persistence model
 

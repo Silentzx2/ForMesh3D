@@ -2,6 +2,10 @@
 
 Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
 
+## 2026-11-30
+
+- **Direct3D-S2 refiner toggle:** `remove_interior` is a manifest-driven advanced toggle, default false. The 512 path skips the refiner's ~8 GiB dense 512³ volume (fits 16 GB GPUs); 1024 keeps the native refiner chain. The vendored 512 stage now honors the flag, and 1024 runs forward the UI's 512 sampler profile so its seed stage is controllable.
+
 ## 2026-11-29
 
 - **Direct3D-S2 marked unstable:** the adapter and upstream source are retained, but the model is disabled in models.yaml and excluded from normal model selection until the complete refiner → VAE decode → mesh extraction path is reliable.

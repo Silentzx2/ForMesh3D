@@ -302,7 +302,7 @@ export const ExportModal: React.FC = () => {
   };
 
   return (
-    <Dialog open={isExportModalOpen} onOpenChange={(open) => { if (!isExporting) setIsExportModalOpen(open); }}>
+    <Dialog open={isExportModalOpen} onOpenChange={(open) => setIsExportModalOpen(open)}>
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">

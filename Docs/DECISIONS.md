@@ -14,6 +14,8 @@
 3. Mark the model description/metadata as unstable; do not claim the model is removed or fixed.
 4. Re-enable only after end-to-end inference produces valid, non-empty mesh output consistently on supported hardware.
 
+**Update (2026-11-30):** the 512 refiner is now an opt-in manifest toggle (`remove_interior`, default false) so 16 GB GPUs can complete the 512 path; 1024 keeps the native refiner chain. Re-enablement still requires recorded end-to-end validation (GPU/VRAM, driver/CUDA/PyTorch, checkpoint, parameters, output geometry).
+
 ## ADR-117 — Model-owned advanced parameters and precedence (2026-11-29)
 
 **Context:** Model controls must not be hardcoded per model in the frontend, and request-supplied model settings must reach the selected adapter.
