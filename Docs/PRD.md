@@ -17,7 +17,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 4. Submit generation or a specialist operation.
 5. Track job/operation state and progress.
 6. Inspect the result in the Three.js viewport.
-7. Keep the output in the workspace, select a retained version, or use it as input for another tool.
+7. Use the automatically retained output, select a workspace version, or use it as input for another tool.
 8. Reopen the workspace route and recover its persisted state.
 
 ## 3. Current product surfaces
@@ -49,7 +49,7 @@ backend/config/models.yaml controls model enablement, display metadata, VRAM req
 
 SQLite is authoritative for workspaces, assets, jobs, and operations. Asset files live under backend-managed storage. Stable workspace, asset, job, and operation identities are used for routes, API references, and lineage. A file on disk without a valid database record is not automatically a user-visible asset.
 
-Execution status and persistence status are distinct. An operation can complete inference but still fail to save its output. The UI must communicate that difference and must not mark an unsaved preview as a retained asset.
+Execution status and persistence status are distinct. Successful mesh outputs are saved automatically under the workspace; a persistence failure is reported separately from inference completion. There is no Keep/Discard preview gate.
 
 ## 6. Non-goals
 

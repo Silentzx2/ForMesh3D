@@ -38,7 +38,7 @@ describe('Batch 5: Workspace State & Identity Alignment', () => {
     assert.equal(useViewerStore.getState().executionState, 'interrupted');
   });
 
-  it('models persistenceState across retention and discard paths', () => {
+  it('models persistenceState across automatic retention outcomes', () => {
     const viewer = useViewerStore.getState();
     assert.equal(viewer.persistenceState, 'not_saved');
 
@@ -51,8 +51,6 @@ describe('Batch 5: Workspace State & Identity Alignment', () => {
     useViewerStore.getState().setPersistenceState('save_failed');
     assert.equal(useViewerStore.getState().persistenceState, 'save_failed');
 
-    useViewerStore.getState().setPersistenceState('discarded');
-    assert.equal(useViewerStore.getState().persistenceState, 'discarded');
   });
 
   it('sets and updates backend workspace_id and active_mesh_asset_id', () => {

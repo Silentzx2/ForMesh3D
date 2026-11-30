@@ -17,7 +17,7 @@ export interface AssetItem {
 export type ShadingPreset = 'default' | 'clay' | 'metallic' | 'wireframe' | 'normal' | 'gold' | 'cyberpunk' | 'uv';
 
 export type WorkspaceExecutionState = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed' | 'discarded';
+export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed';
 
 export interface ModelMeshStats {
   vertices: number;

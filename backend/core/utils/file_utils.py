@@ -871,17 +871,21 @@ class WorkspaceStorageManager:
             (ws_dir / "mesh").mkdir(exist_ok=True)
         return ws_dir
 
-    def create_operation_temp(self, operation_id: str) -> Path:
-        """Stage temporary operation resources under storage/temp/<operation_id>/."""
-        self.assert_safe_id(operation_id)
-        op_temp = (self.temp_root / operation_id).resolve()
-        if not op_temp.is_relative_to(self.temp_root):
-            raise ValueError(f"Path traversal detected in operation_id: {operation_id}")
-        op_temp.mkdir(parents=True, exist_ok=True)
-        return op_temp
 
     def get_version_mesh_path(self, workspace_id: str, operation_type: str, ext: str, dest_dir: Path) -> Path:
         """Generate collision-safe/version-safe mesh filename (_v002, _v003, etc.)."""
+        if operation_type == "generate":
+            final_mesh_path = dest_dir / f"{workspace_id}{ext}"
+            legacy_base_paths = (dest_dir / "mesh.glb", dest_dir / f"{workspace_id}_generate{ext}")
+            if final_mesh_path.exists() or any(path.exists() for path in legacy_base_paths):
+                version = 2
+                while True:
+                    final_mesh_path = dest_dir / f"{workspace_id}_v{version:03d}{ext}"
+                    if not final_mesh_path.exists():
+                        break
+                    version += 1
+            return final_mesh_path
+
         final_mesh_name = f"{workspace_id}_{operation_type}{ext}"
         final_mesh_path = dest_dir / final_mesh_name
         version = 2
@@ -902,6 +906,7 @@ class WorkspaceStorageManager:
         self.assert_safe_id(operation_type)
         ws_dir = self.get_workspace_dir(workspace_id)
         tool_folder_map = {
+            "generate": ws_dir / "mesh",
             "texture": ws_dir / "texture" / "pbr",
             "segmentation": ws_dir / "segmentation",
             "retopology": ws_dir / "retopology",
@@ -924,14 +929,28 @@ class WorkspaceStorageManager:
         thumb_staging = None
         final_thumb_path = None
         try:
-            shutil.copy2(temp_mesh_path, staging_path)
+            mesh_source = Path(temp_mesh_path)
+            if mesh_source.is_symlink() or not mesh_source.is_file():
+                raise FileNotFoundError("Operation mesh output is missing or unsafe")
+            mesh_source = mesh_source.resolve(strict=True)
+            if mesh_source.is_relative_to(ws_dir):
+                os.replace(mesh_source, staging_path)
+            else:
+                shutil.copy2(mesh_source, staging_path)
             staging_path.replace(final_mesh_path)
 
             if temp_thumbnail_path and Path(temp_thumbnail_path).exists():
                 # Keep each retained mesh version paired with its own thumbnail.
+                thumbnail_source = Path(temp_thumbnail_path)
+                if thumbnail_source.is_symlink() or not thumbnail_source.is_file():
+                    raise ValueError("Operation thumbnail is unsafe")
+                thumbnail_source = thumbnail_source.resolve(strict=True)
                 final_thumb_path = dest_dir / f"{final_mesh_path.stem}_thumbnail.png"
                 thumb_staging = dest_dir / f".staging_thumb_{uuid.uuid4().hex}"
-                shutil.copy2(temp_thumbnail_path, thumb_staging)
+                if thumbnail_source.is_relative_to(ws_dir):
+                    os.replace(thumbnail_source, thumb_staging)
+                else:
+                    shutil.copy2(thumbnail_source, thumb_staging)
                 thumb_staging.replace(final_thumb_path)
 
             relative_mesh_path = str(final_mesh_path.relative_to(ws_dir))

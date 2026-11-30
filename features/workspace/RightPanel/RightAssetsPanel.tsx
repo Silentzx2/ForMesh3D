@@ -210,13 +210,7 @@ export const RightAssetsPanel: React.FC = () => {
     const isDerivedOrTempAsset = (asset: typeof assets[number]) => {
       if (asset.isLocalDuplicate) return false;
       if (asset.asset_type === 'animated_mesh' || String(asset.format || '').toLowerCase() === 'npz') return true;
-      if (asset.id.startsWith('preview_')) return true;
       if (asset.is_base_mesh === false) return true;
-
-      // Exclude temp / unsaved generation previews
-      const persistenceStatus = (asset as { persistence_status?: string }).persistence_status;
-      if (persistenceStatus === 'not_saved' || persistenceStatus === 'discarded') return true;
-      if (asset.source?.subfolder === 'temp' || asset.source?.type === 'temp') return true;
 
       // Exclude post-operation derived meshes unless explicitly marked as a base mesh
       const opType = String(asset.operation_type || '').toLowerCase();

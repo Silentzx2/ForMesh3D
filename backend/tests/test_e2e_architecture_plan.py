@@ -5,14 +5,14 @@ Target Specification:
 - Docs/TASKS.md Section 15 ("Acceptance Criteria and Verification")
 - Docs/TASKS.md Section 15.4 ("Focused Verification Requirements")
 - Docs/TASKS.md Section 21 ("Final Agreed Workspace Storage Structure")
-- Docs/TASKS.md Section 22 ("Workspace Ownership, Active Mesh, Operation Previews, and Mesh Versions")
+- Docs/TASKS.md Section 22 ("Workspace Ownership, Active Mesh, and Mesh Versions")
 - Docs/TASKS.md Section 7 ("Job States and State Transitions")
 
 Test Structure:
-- Tier 1: Primary Feature Coverage (Upload, Job Creation, Lifecycle, Dual State Machine, Keep/Discard)
+- Tier 1: Primary Feature Coverage (Upload, Job Creation, Lifecycle, Dual State Machine, Workspace Persistence)
 - Tier 2: Boundary & Corner Cases (Path Traversal, Byte Preservation, ID Collision, Queue Cap, Dedupe, Thumbnail Independence)
 - Tier 3: Cross-Feature Interactions (Multi-Tool Pipeline, Input Snapshot Immutability, Standalone Upload Isolation, Versions Dropdown, Stale Fetch Race)
-- Tier 4: Real-World Scenarios (Deep Link Restoration, API Restart with Live Worker, Worker Crash Recovery, Manifest Repair, Preview TTL Cleanup)
+- Tier 4: Real-World Scenarios (Deep Link Restoration, API Restart with Live Worker, Worker Crash Recovery, Manifest Repair)
 """
 
 from __future__ import annotations
@@ -83,18 +83,12 @@ class PersistenceStatus:
     SAVING = "saving"
     SAVED = "saved"
     SAVE_FAILED = "save_failed"
-    DISCARDED = "discarded"
-    CLEANUP_PENDING = "cleanup_pending"
-    PREVIEW_EXPIRED = "preview_expired"
 
     ALLOWED_TRANSITIONS = {
-        NOT_SAVED: {SAVING, DISCARDED, CLEANUP_PENDING, PREVIEW_EXPIRED},
-        SAVING: {SAVED, SAVE_FAILED, CLEANUP_PENDING},
+        NOT_SAVED: {SAVING},
+        SAVING: {SAVED, SAVE_FAILED},
         SAVED: set(),  # Terminal for retained asset
-        SAVE_FAILED: {SAVING, DISCARDED, CLEANUP_PENDING},
-        DISCARDED: set(),  # Terminal
-        CLEANUP_PENDING: {DISCARDED},
-        PREVIEW_EXPIRED: set(),  # Terminal
+        SAVE_FAILED: {SAVING},
     }
 
 
@@ -139,7 +133,6 @@ class WorkspaceContractSchema:
         worker_lease = Column(String(64), nullable=True)
         lease_heartbeat = Column(DateTime, nullable=True)
         settings_snapshot = Column(Text, nullable=True)
-        temp_dir = Column(String(512), nullable=True)
         result_json = Column(Text, nullable=True)
         error_json = Column(Text, nullable=True)
         created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
@@ -152,8 +145,6 @@ class WorkspaceStorageManager:
     def __init__(self, storage_root: Path):
         self.storage_root = storage_root.resolve()
         self.storage_root.mkdir(parents=True, exist_ok=True)
-        self.temp_root = self.storage_root / "temp"
-        self.temp_root.mkdir(parents=True, exist_ok=True)
 
     def mint_workspace_id(self, stem: str, existing_ids: set[str]) -> str:
         clean = re.sub(r"[^a-zA-Z0-9_-]", "_", stem).strip("_").lower()[:32] or "workspace"
@@ -183,11 +174,9 @@ class WorkspaceStorageManager:
         (ws_dir / "mesh").mkdir(exist_ok=True)
         return ws_dir
 
-    def create_operation_temp(self, operation_id: str) -> Path:
+    def create_adapter_output_dir(self, operation_id: str) -> Path:
         self.assert_safe_id(operation_id)
-        op_temp = self.temp_root / operation_id
-        op_temp.mkdir(parents=True, exist_ok=True)
-        return op_temp
+        return Path(tempfile.mkdtemp(prefix=f"formesh3d_{operation_id}_"))
 
     def publish_derived_mesh(
         self,
@@ -313,7 +302,7 @@ def sample_glb_bytes() -> bytes:
 # ==============================================================================
 
 class TestTier1FeatureCoverage:
-    """Tier 1: Feature Coverage (Upload, Job Creation, Lifecycle, Dual States, Keep/Discard)."""
+    """Tier 1: Feature Coverage (Upload, Job Creation, Lifecycle, Dual States, Automatic Workspace Persistence)."""
 
     def test_image_and_mesh_upload_contracts(
         self, sandbox_env, sample_image_bytes, sample_glb_bytes
@@ -518,56 +507,11 @@ class TestTier1FeatureCoverage:
         with Session() as session:
             op = session.query(WorkspaceContractSchema.OperationRow).filter_by(operation_id=op_id).one()
             assert op.execution_status == ExecutionStatus.COMPLETED
-            # Preview exists in temp only; not a permanent workspace asset
+            # Inference may complete before the scheduler confirms durable workspace persistence
             assert op.persistence_status == PersistenceStatus.NOT_SAVED
 
         # Illegal transition attempt: from SAVED to NOT_SAVED is forbidden
         assert PersistenceStatus.NOT_SAVED not in PersistenceStatus.ALLOWED_TRANSITIONS[PersistenceStatus.SAVED]
-
-    def test_keep_transaction_and_discard_purge(self, sandbox_env, sample_glb_bytes):
-        """Verify Keep commits files to tool directory; Discard purges temp without touching saved assets."""
-        manager: WorkspaceStorageManager = sandbox_env["manager"]
-        Session = sandbox_env["Session"]
-
-        ws_id = manager.mint_workspace_id("dragon", set())
-        ws_dir = manager.create_workspace_tree(ws_id)
-        op_id = f"op_{uuid.uuid4().hex[:12]}"
-
-        # 1. Output generated into temp staging
-        op_temp = manager.create_operation_temp(op_id)
-        temp_mesh = op_temp / "preview.glb"
-        temp_mesh.write_bytes(sample_glb_bytes)
-        assert temp_mesh.exists()
-
-        # 2. Keep in Workspace action
-        published = manager.publish_derived_mesh(
-            workspace_id=ws_id,
-            operation_type="texture",
-            temp_mesh_path=temp_mesh,
-        )
-        final_mesh: Path = published["mesh_path"]
-        assert final_mesh.exists()
-        assert final_mesh.read_bytes() == sample_glb_bytes
-        assert final_mesh.parent == ws_dir / "texture" / "pbr"
-
-        # Purge temporary directory
-        shutil.rmtree(op_temp)
-        assert not op_temp.exists()
-        assert final_mesh.exists()  # Retained asset unaffected by temp purge
-
-        # 3. Discard action on a second temp op
-        op_id_2 = f"op_{uuid.uuid4().hex[:12]}"
-        op_temp_2 = manager.create_operation_temp(op_id_2)
-        discard_mesh = op_temp_2 / "discard_preview.glb"
-        discard_mesh.write_bytes(sample_glb_bytes)
-        assert discard_mesh.exists()
-
-        # Discard deletes temp files
-        shutil.rmtree(op_temp_2)
-        assert not op_temp_2.exists()
-        # Ensure final mesh from op 1 is completely preserved
-        assert final_mesh.exists()
-
 
 # ==============================================================================
 # Tier 2: Boundary & Corner Cases (Adversarial)
@@ -794,7 +738,7 @@ class TestTier2BoundaryAndCornerCases:
         ws_dir = manager.create_workspace_tree(ws_id)
         op_id = f"op_{uuid.uuid4().hex[:12]}"
 
-        op_temp = manager.create_operation_temp(op_id)
+        op_temp = manager.create_adapter_output_dir(op_id)
         temp_mesh = op_temp / "output.glb"
         temp_mesh.write_bytes(sample_glb_bytes)
 
@@ -822,7 +766,7 @@ class TestTier3CrossFeatureInteractions:
     """Tier 3: Cross-Feature Interactions (Lineage, Snapshot Immutability, Isolation, Versions)."""
 
     def test_multitool_pipeline_lineage(self, sandbox_env, sample_glb_bytes):
-        """Upload -> generate raw mesh -> keep active -> derived tool -> verify lineage."""
+        """Upload -> generate raw mesh -> select active -> derived tool -> verify lineage."""
         manager: WorkspaceStorageManager = sandbox_env["manager"]
         Session = sandbox_env["Session"]
 
@@ -858,11 +802,11 @@ class TestTier3CrossFeatureInteractions:
 
         # 2. Run Texture tool on active mesh
         tex_op_id = f"op_{uuid.uuid4().hex[:12]}"
-        tex_temp = manager.create_operation_temp(tex_op_id)
+        tex_temp = manager.create_adapter_output_dir(tex_op_id)
         tex_temp_mesh = tex_temp / "textured.glb"
         tex_temp_mesh.write_bytes(sample_glb_bytes)
 
-        # Keep Texture output
+        # Persist Texture output
         tex_published = manager.publish_derived_mesh(
             workspace_id=ws_id,
             operation_type="texture",
@@ -948,7 +892,7 @@ class TestTier3CrossFeatureInteractions:
     def test_initial_image_to_mesh_regeneration_creates_v002_base(
         self, sandbox_env, sample_glb_bytes
     ):
-        """Regenerating initial base mesh creates _v002, keeps old base selectable, and updates active mesh only on commit (Section 15.4)."""
+        """Regenerating initial base mesh creates _v002, preserves old base selectable, and updates active mesh only on commit (Section 15.4)."""
         manager: WorkspaceStorageManager = sandbox_env["manager"]
         Session = sandbox_env["Session"]
 
@@ -986,7 +930,7 @@ class TestTier3CrossFeatureInteractions:
         # User clicks "Regenerate" on initial base mesh
         # Step 1: Output generated in temp
         reg_op_id = f"op_base_reg_{uuid.uuid4().hex[:8]}"
-        reg_temp = manager.create_operation_temp(reg_op_id)
+        reg_temp = manager.create_adapter_output_dir(reg_op_id)
         reg_temp_mesh = reg_temp / "new_base.glb"
         reg_temp_mesh.write_bytes(sample_glb_bytes)
 
@@ -995,7 +939,7 @@ class TestTier3CrossFeatureInteractions:
             ws = session.query(WorkspaceContractSchema.WorkspaceRow).filter_by(workspace_id=ws_id).one()
             assert ws.active_mesh_asset_id == base_v1_id
 
-        # Step 2: Commit / Keep new base version
+        # Step 2: Persist new base version
         # Section 21 & 22: Generates _v002
         dest_mesh_dir = ws_dir / "mesh"
         v2_mesh_path = dest_mesh_dir / f"{ws_id}_v002.glb"
@@ -1357,84 +1301,3 @@ class TestTier4RealWorldScenarios:
         assert restored is not None
         assert restored["workspace_id"] == ws_id
         assert restored["assets"][0]["verified_on_disk"] is True
-
-    def test_unretained_preview_ttl_cleanup(self, sandbox_env, sample_glb_bytes):
-        """Unretained temp previews past 24-hr TTL are cleaned safely without touching saved assets."""
-        manager: WorkspaceStorageManager = sandbox_env["manager"]
-        Session = sandbox_env["Session"]
-
-        ws_id = manager.mint_workspace_id("pyramid", set())
-        ws_dir = manager.create_workspace_tree(ws_id)
-
-        # Saved permanent asset
-        saved_mesh = ws_dir / "mesh" / f"{ws_id}.glb"
-        saved_mesh.write_bytes(sample_glb_bytes)
-
-        # Expired temporary preview (25 hours old)
-        expired_op_id = f"op_expired_{uuid.uuid4().hex[:8]}"
-        expired_temp = manager.create_operation_temp(expired_op_id)
-        expired_file = expired_temp / "temp_mesh.glb"
-        expired_file.write_bytes(sample_glb_bytes)
-
-        # Recent temporary preview (1 hour old)
-        recent_op_id = f"op_recent_{uuid.uuid4().hex[:8]}"
-        recent_temp = manager.create_operation_temp(recent_op_id)
-        recent_file = recent_temp / "recent_mesh.glb"
-        recent_file.write_bytes(sample_glb_bytes)
-
-        with Session() as session:
-            session.add(
-                WorkspaceContractSchema.OperationRow(
-                    operation_id=expired_op_id,
-                    workspace_id=ws_id,
-                    operation_type="texture",
-                    execution_status=ExecutionStatus.COMPLETED,
-                    persistence_status=PersistenceStatus.NOT_SAVED,
-                    temp_dir=str(expired_temp),
-                    created_at=datetime.utcnow() - timedelta(hours=25),
-                )
-            )
-            session.add(
-                WorkspaceContractSchema.OperationRow(
-                    operation_id=recent_op_id,
-                    workspace_id=ws_id,
-                    operation_type="texture",
-                    execution_status=ExecutionStatus.COMPLETED,
-                    persistence_status=PersistenceStatus.NOT_SAVED,
-                    temp_dir=str(recent_temp),
-                    created_at=datetime.utcnow() - timedelta(hours=1),
-                )
-            )
-            session.commit()
-
-        # TTL Cleanup routine execution (24 hour TTL)
-        cutoff = datetime.utcnow() - timedelta(hours=24)
-        with Session() as session:
-            expired_ops = (
-                session.query(WorkspaceContractSchema.OperationRow)
-                .filter(
-                    WorkspaceContractSchema.OperationRow.persistence_status == PersistenceStatus.NOT_SAVED,
-                    WorkspaceContractSchema.OperationRow.created_at < cutoff,
-                )
-                .all()
-            )
-
-            for op in expired_ops:
-                if op.temp_dir and Path(op.temp_dir).exists():
-                    shutil.rmtree(op.temp_dir)
-                op.persistence_status = PersistenceStatus.PREVIEW_EXPIRED
-            session.commit()
-
-        # Assertions
-        assert not expired_temp.exists(), "Expired temp directory must be purged"
-        assert recent_temp.exists(), "Recent temp directory within TTL must remain"
-        assert saved_mesh.exists(), "Saved permanent asset must never be touched by TTL cleanup"
-
-        with Session() as session:
-            op_exp = session.query(WorkspaceContractSchema.OperationRow).filter_by(operation_id=expired_op_id).one()
-            assert op_exp.persistence_status == PersistenceStatus.PREVIEW_EXPIRED
-            # Execution history is preserved
-            assert op_exp.execution_status == ExecutionStatus.COMPLETED
-
-            op_rec = session.query(WorkspaceContractSchema.OperationRow).filter_by(operation_id=recent_op_id).one()
-            assert op_rec.persistence_status == PersistenceStatus.NOT_SAVED

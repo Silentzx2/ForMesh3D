@@ -46,12 +46,12 @@ The SQLAlchemy schema defines WorkspaceModel, AssetModel, OperationModel, and Jo
 
 - Workspace state tracks active and source asset IDs.
 - Asset records track workspace, operation/source lineage, relative path, size, SHA-256, thumbnail, retention, and status.
-- Operation records track execution and persistence statuses separately, plus input/parent operation IDs, settings snapshot, progress, result, and error.
+- Operation records track execution and persistence statuses separately, plus input/parent operation IDs, settings snapshot, progress, result, and error. Mesh outputs are retained automatically under `<workspace_id>`; adapter output is staged in `<workspace_id>/.operations/<operation_id>` and moved into its final workspace folder. `storage/temp` is not used for mesh outputs.
 - Job records preserve queued requests, model preference, status, result, and retry metadata.
 - SQLite is authoritative; filesystem manifests are projections only.
 - API responses should expose IDs and verified routes, never arbitrary storage paths.
 
-Execution terminal states: completed, failed, interrupted, cancelled. Persistence states include not_saved, saving, saved, save_failed, discarded, cleanup_pending, and preview_expired.
+Execution terminal states: completed, failed, interrupted, cancelled. Persistence states: not_saved, saving, saved, save_failed. The old mesh Preview/Keep/Discard and preview-TTL lifecycle is removed.
 
 ## Workspace UI
 

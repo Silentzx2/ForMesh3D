@@ -2,6 +2,7 @@ import logging
 import shutil
 import tempfile
 import time
+import uuid
 from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
@@ -156,14 +157,19 @@ class BaseModel(ABC):
             raise Exception(f"Failed to unload model {self.model_id}: {str(e)}")
 
     def _create_temporary_output_dir(self, model_prefix: str) -> Path:
-        """Create a tracked, adapter-owned directory in the system temp root."""
+        """Create a tracked output directory inside the current workspace operation when available."""
         safe_prefix = "".join(
             char for char in str(model_prefix).lower()
             if char.isalnum() or char in {"_", "-"}
         ).strip("_-")
         if not safe_prefix:
-            raise ValueError("A non-empty temporary output prefix is required")
-        directory = Path(tempfile.mkdtemp(prefix=f"formesh3d_{safe_prefix}_")).resolve()
+            raise ValueError("A non-empty operation output prefix is required")
+        workspace_output_root = getattr(self, "_active_workspace_output_root", None)
+        if workspace_output_root is not None:
+            directory = workspace_output_root / f"{safe_prefix}_{uuid.uuid4().hex[:8]}"
+            directory.mkdir(parents=True, exist_ok=False)
+        else:
+            directory = Path(tempfile.mkdtemp(prefix=f"formesh3d_{safe_prefix}_")).resolve()
         active = getattr(self, "_active_temporary_output_dirs", None)
         if active is None:
             active = []
@@ -172,10 +178,11 @@ class BaseModel(ABC):
         return directory
 
     def _cleanup_active_temporary_output_dirs(self) -> None:
-        """Delete only tracked Formesh3D temp directories created by this adapter call."""
+        """Delete only output directories created by this adapter call."""
         directories = list(getattr(self, "_active_temporary_output_dirs", []) or [])
         self._active_temporary_output_dirs = []
         temp_root = Path(tempfile.gettempdir()).resolve()
+        workspace_output_root = getattr(self, "_active_workspace_output_root", None)
         for directory in directories:
             try:
                 candidate = Path(directory)
@@ -183,11 +190,19 @@ class BaseModel(ABC):
                     logger.warning("Refusing to clean symlinked adapter output: %s", candidate)
                     continue
                 resolved = candidate.resolve(strict=True)
-                if (
-                    not resolved.is_dir()
-                    or resolved.parent != temp_root
-                    or not resolved.name.startswith("formesh3d_")
-                ):
+                if workspace_output_root is not None:
+                    allowed = (
+                        not workspace_output_root.is_symlink()
+                        and resolved.is_dir()
+                        and resolved.parent == workspace_output_root.resolve()
+                    )
+                else:
+                    allowed = (
+                        resolved.is_dir()
+                        and resolved.parent == temp_root
+                        and resolved.name.startswith("formesh3d_")
+                    )
+                if not allowed:
                     logger.warning("Refusing to clean untrusted adapter output directory: %s", directory)
                     continue
                 shutil.rmtree(resolved)
@@ -195,9 +210,17 @@ class BaseModel(ABC):
                 continue
             except Exception:
                 logger.warning("Could not clean adapter output directory %s", directory, exc_info=True)
+        if workspace_output_root is not None:
+            try:
+                workspace_output_root.rmdir()
+                operations_root = workspace_output_root.parent
+                if operations_root.is_dir() and not any(operations_root.iterdir()):
+                    operations_root.rmdir()
+            except OSError:
+                pass
 
     def process(self, inputs: Dict[str, Any], progress_callback: Optional[Callable[[str, float, str], None]] = None) -> Dict[str, Any]:
-        """Process one request and hand successful temporary outputs to the scheduler."""
+        """Process one request and hand successful workspace-scoped outputs to the scheduler."""
         if self.status != ModelStatus.LOADED:
             raise Exception(
                 f"Model {self.model_id} is not ready for processing, its status is {self.status}"
@@ -206,12 +229,34 @@ class BaseModel(ABC):
         start_time = time.time()
         succeeded = False
         self._active_temporary_output_dirs = []
+        self._active_workspace_output_root = None
         logger.info(
             f"[MODEL INFERENCE START] model={self.model_id} "
             f"gpu={self.gpu_id if self.gpu_id is not None else 'cpu'}"
         )
         try:
             self.status = ModelStatus.PROCESSING
+            workspace_id = inputs.get("workspace_id")
+            operation_id = inputs.get("operation_id")
+            if workspace_id and operation_id:
+                from core.utils.file_utils import get_workspace_storage_manager
+
+                storage_manager = get_workspace_storage_manager()
+                storage_manager.assert_safe_id(str(workspace_id))
+                storage_manager.assert_safe_id(str(operation_id))
+                workspace_dir = storage_manager.get_workspace_dir(str(workspace_id))
+                if not workspace_dir.is_dir():
+                    raise FileNotFoundError(f"Workspace directory does not exist: {workspace_id}")
+                operations_dir = workspace_dir / ".operations"
+                if operations_dir.is_symlink():
+                    raise ValueError("Workspace operations directory must not be a symlink")
+                operation_output_root = operations_dir / str(operation_id)
+                if operation_output_root.is_symlink():
+                    raise ValueError("Operation output directory must not be a symlink")
+                resolved_output_root = operation_output_root.resolve()
+                if not resolved_output_root.is_relative_to(workspace_dir):
+                    raise ValueError("Operation output directory is outside its workspace")
+                self._active_workspace_output_root = resolved_output_root
             if progress_callback:
                 inputs = {**inputs, "progress_callback": progress_callback}
             result = self._process_request(inputs)

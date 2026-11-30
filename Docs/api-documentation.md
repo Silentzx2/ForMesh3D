@@ -61,7 +61,7 @@ A regular mesh upload creates a workspace asset. The orientation-save flow can s
 - GET /api/v1/generate/supported-formats
 - POST /api/v1/generate/cancel/{job_id}
 
-Model availability and parameters are discovered through GET /api/v1/system/models. The manifest's enabled flag controls normal model selection. A listed model may still be unavailable if its local checkpoint or compatible runtime is missing.
+Workspace texture requests include `workspace_id`; they create a `texture` operation and automatically retain the result under that workspace. Requests without a workspace ID keep the legacy standalone-job behavior. Model availability and parameters are discovered through GET /api/v1/system/models. The manifest's enabled flag controls normal model selection. A listed model may still be unavailable if its local checkpoint or compatible runtime is missing.
 
 ### Specialist tools
 

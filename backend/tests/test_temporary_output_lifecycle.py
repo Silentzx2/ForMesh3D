@@ -7,6 +7,7 @@ import pytest
 
 from backend.core.models.base import BaseModel, ModelStatus
 from backend.core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
+from core.utils.file_utils import WorkspaceStorageManager
 
 
 class _TemporaryOutputAdapter(BaseModel):
@@ -80,3 +81,61 @@ def test_scheduler_refuses_symlinked_temp_output(tmp_path):
         assert link.is_symlink()
     finally:
         link.unlink(missing_ok=True)
+
+
+def test_workspace_operation_writes_output_inside_workspace(tmp_path, monkeypatch):
+    storage = WorkspaceStorageManager(storage_root=tmp_path / "storage")
+    workspace_id = "rabbit_abcdef"
+    operation_id = "op_123456789abc"
+    workspace_dir = storage.create_workspace_tree(workspace_id)
+    monkeypatch.setattr(
+        "core.utils.file_utils.get_workspace_storage_manager",
+        lambda: storage,
+    )
+
+    adapter = _TemporaryOutputAdapter()
+    result = adapter.process({"workspace_id": workspace_id, "operation_id": operation_id})
+    output_dir = adapter.created_dir
+
+    assert output_dir.is_dir()
+    assert output_dir.parent == workspace_dir / ".operations" / operation_id
+    assert (output_dir / "mesh.glb").is_file()
+    assert not storage.temp_root.exists()
+
+    scheduler = object.__new__(MultiprocessModelScheduler)
+    scheduler._cleanup_adapter_temporary_output(
+        result,
+        nested=False,
+        workspace_id=workspace_id,
+        operation_id=operation_id,
+    )
+
+    assert not output_dir.exists()
+    assert not (workspace_dir / ".operations" / operation_id).exists()
+
+
+def test_base_mesh_publication_uses_immutable_workspace_versions(tmp_path):
+    storage = WorkspaceStorageManager(storage_root=tmp_path / "storage")
+    workspace_id = "rabbit_abcdef"
+    storage.create_workspace_tree(workspace_id)
+
+    first_source = tmp_path / "base_v1.glb"
+    first_source.write_bytes(b"base mesh version one")
+    first = storage.publish_derived_mesh(
+        workspace_id=workspace_id,
+        operation_type="generate",
+        temp_mesh_path=first_source,
+    )
+
+    second_source = tmp_path / "base_v2.glb"
+    second_source.write_bytes(b"base mesh version two")
+    second = storage.publish_derived_mesh(
+        workspace_id=workspace_id,
+        operation_type="generate",
+        temp_mesh_path=second_source,
+    )
+
+    assert first["mesh_path"].name == f"{workspace_id}.glb"
+    assert second["mesh_path"].name == f"{workspace_id}_v002.glb"
+    assert first["mesh_path"].read_bytes() == b"base mesh version one"
+    assert second["mesh_path"].read_bytes() == b"base mesh version two"

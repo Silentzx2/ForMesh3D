@@ -1,11 +1,10 @@
 import type { JobDiagnostic } from '@/lib/jobDiagnostics';
-import type { WorkspacePreviewBaselineSnapshot } from './lib/workspacePreviewSnapshot';
 import { getApiClient } from '@/services/apiClient';
 import { validate3DFile } from './lib/fileValidation';
 import { requireUploadFileId } from './lib/uploadResponse';
 
 export type WorkspaceExecutionState = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed' | 'discarded';
+export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed';
 
 export interface WorkspaceVersionItem {
   asset_id: string;
@@ -41,8 +40,6 @@ export interface ActiveTask {
   operationId?: string;
   /** Exact image-to-mesh request used to create this operation; retained for deterministic regeneration. */
   submissionSnapshot?: { endpoint: string; body: Record<string, unknown> };
-  /** Immutable pre-operation viewer/workspace state used by Discard restoration. */
-  previewBaseline?: WorkspacePreviewBaselineSnapshot;
   isLocal?: boolean;
   type: 'image-to-3d' | 'segment' | 'remesh' | 'texture' | 'animation' | 'rigging' | 'uv' | 'edit' | 'refine';
   title: string;

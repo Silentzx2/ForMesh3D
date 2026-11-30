@@ -181,6 +181,35 @@ def _is_explicit_model_preference(model_preference: Optional[str]) -> bool:
     )
 
 
+def _create_workspace_texture_operation(
+    workspace_id: Optional[str],
+    mesh_file_id: Optional[str],
+    settings: Dict[str, Any],
+) -> tuple[Optional[str], Optional[str]]:
+    """Create a durable operation record when mesh painting targets a workspace."""
+    from core.scheduler.database_manager import DatabaseManager
+
+    db = DatabaseManager()
+    input_asset = db.get_asset(mesh_file_id) if mesh_file_id else None
+    target_workspace_id = workspace_id or (input_asset.workspace_id if input_asset else None)
+    if not target_workspace_id:
+        return None, None
+    if input_asset and input_asset.workspace_id != target_workspace_id:
+        raise HTTPException(status_code=400, detail="Input mesh belongs to a different workspace")
+    if db.get_workspace(target_workspace_id) is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+
+    operation_id = generate_operation_id()
+    db.enqueue_operation(
+        operation_id=operation_id,
+        workspace_id=target_workspace_id,
+        operation_type="texture",
+        input_asset_id=input_asset.asset_id if input_asset else None,
+        settings=settings,
+    )
+    return target_workspace_id, operation_id
+
+
 # Enhanced Request models with file upload support
 class TextMeshPaintingRequest(BaseModel):
     """Request for text-based mesh painting"""
@@ -193,6 +222,7 @@ class TextMeshPaintingRequest(BaseModel):
     mesh_file_id: Optional[str] = Field(
         None, description="File ID from upload endpoint"
     )
+    workspace_id: Optional[str] = Field(None, description="Target workspace for the retained texture result")
     seed: Optional[int] = Field(None, ge=0, description="Random seed for reproducibility")
     texture_resolution: int = Field(
         1024, description="Texture resolution"
@@ -496,6 +526,7 @@ class ImageMeshPaintingRequest(BaseModel):
     mesh_file_id: Optional[str] = Field(
         None, description="File ID from upload endpoint"
     )
+    workspace_id: Optional[str] = Field(None, description="Target workspace for the retained texture result")
     seed: Optional[int] = Field(None, ge=0, description="Random seed for reproducibility")
     texture_resolution: int = Field(
         1024, description="Texture resolution"
@@ -804,6 +835,16 @@ async def _schedule_text_mesh_painting(
                 tracked_temp_dirs=tracked_temp_dirs,
             )
 
+        target_ws_id, operation_id = _create_workspace_texture_operation(
+            mesh_request.workspace_id,
+            mesh_request.mesh_file_id,
+            {
+                "model_preference": mesh_request.model_preference,
+                "texture_resolution": mesh_request.texture_resolution,
+                "text_prompt": mesh_request.text_prompt,
+            },
+        )
+
         job_request = JobRequest(
             feature="text_mesh_painting",
             inputs={
@@ -814,6 +855,7 @@ async def _schedule_text_mesh_painting(
                 "texture_resolution": mesh_request.texture_resolution,
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 **_clean_paint_parameters(mesh_request.model_parameters),
             },
             model_preference=mesh_request.model_preference,
@@ -822,6 +864,7 @@ async def _schedule_text_mesh_painting(
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 "enable_postprocess": False,
                 "feature_type": "text_mesh_painting",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 "physics_enabled": getattr(mesh_request, "physics_enabled", False),
                 "physics_config": getattr(mesh_request, "physics_config", None),
                 "temp_input_dirs": list(tracked_temp_dirs),
@@ -835,6 +878,9 @@ async def _schedule_text_mesh_painting(
             job_id=job_id,
             status="queued",
             message="Text-based mesh painting job queued successfully",
+            workspace_id=target_ws_id,
+            operation_id=operation_id,
+            route_path=f"/workspace/texture/{target_ws_id}" if target_ws_id else None,
         )
 
     except HTTPException:
@@ -1463,6 +1509,17 @@ async def _schedule_image_mesh_painting(
                 tracked_temp_dirs=tracked_temp_dirs,
             )
 
+        target_ws_id, operation_id = _create_workspace_texture_operation(
+            mesh_request.workspace_id,
+            mesh_request.mesh_file_id,
+            {
+                "model_preference": model_preference,
+                "texture_resolution": mesh_request.texture_resolution,
+                "image_file_id": mesh_request.image_file_id,
+                "text_prompt": mesh_request.text_prompt,
+            },
+        )
+
         job_request = JobRequest(
             feature="image_mesh_painting",
             inputs={
@@ -1486,6 +1543,7 @@ async def _schedule_image_mesh_painting(
                 **({"prompt": mesh_request.text_prompt.strip()} if mesh_request.text_prompt and "paint_v21" not in model_preference else {}),
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 **_clean_paint_parameters(mesh_request.model_parameters),
             },
             model_preference=model_preference,
@@ -1494,6 +1552,7 @@ async def _schedule_image_mesh_painting(
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 "enable_postprocess": False,
                 "feature_type": "image_mesh_painting",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 "physics_enabled": getattr(mesh_request, "physics_enabled", False),
                 "physics_config": getattr(mesh_request, "physics_config", None),
                 "temp_input_dirs": list(tracked_temp_dirs),
@@ -1507,6 +1566,9 @@ async def _schedule_image_mesh_painting(
             job_id=job_id,
             status="queued",
             message="Image-based mesh painting job queued successfully",
+            workspace_id=target_ws_id,
+            operation_id=operation_id,
+            route_path=f"/workspace/texture/{target_ws_id}" if target_ws_id else None,
         )
 
     except HTTPException:

@@ -8,6 +8,7 @@ export interface TextureGenerationRequestInput {
   prompt?: string | null;
   referenceImage?: string | null;
   referenceImageFileId?: string | null;
+  workspaceId?: string | null;
 }
 
 export interface TextureMeshReference {
@@ -69,6 +70,7 @@ export function buildTextureGenerationParameters(
     enable_postprocess: false,
     postprocess_mode: 'manual_mesh_tool',
     ...meshReference,
+    ...(settings.workspaceId ? { workspace_id: settings.workspaceId } : {}),
   };
 
   if (referenceFileId) {

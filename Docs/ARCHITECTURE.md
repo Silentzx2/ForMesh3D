@@ -75,12 +75,12 @@ The workspace persistence model is SQLite-backed and workspace-centric:
 
 - WorkspaceModel identifies a workspace and its active/source asset IDs.
 - AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
-- OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, temporary directory, result, and error.
+- OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, result, and error.
 - JobModel preserves the job-queue request and result lifecycle.
 
 SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
 
-Execution and persistence are separate state dimensions. An operation can finish inference before its output is durably retained; the UI must not treat a preview as a saved asset until persistence succeeds.
+Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is staged under `<workspace_id>/.operations/<operation_id>` and moved into the final workspace folder.
 
 ### Operation lifecycle
 

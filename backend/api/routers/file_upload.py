@@ -33,7 +33,6 @@ from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import (
     AssetModel, OperationModel, WorkspaceModel, generate_workspace_id, generate_asset_id,
-    generate_operation_id,
 )
 from core.utils.artifact_utils import resolve_declared_artifact
 from core.utils.file_utils import (
@@ -1189,9 +1188,12 @@ async def upload_mesh(
             raise HTTPException(status_code=400, detail="Workspace orientation saves must be binary .glb files")
 
         ws_manager = get_workspace_storage_manager()
-        operation_temp = ws_manager.create_operation_temp(generate_operation_id())
-        temp_mesh_path = operation_temp / "oriented.glb"
-        temp_thumbnail_path = operation_temp / "thumbnail.png"
+        workspace_dir = ws_manager.get_workspace_dir(workspace_id)
+        if not workspace_dir.is_dir():
+            raise HTTPException(status_code=404, detail="Workspace not found")
+        upload_token = uuid.uuid4().hex
+        temp_mesh_path = workspace_dir / f".orientation_upload_{upload_token}.glb"
+        temp_thumbnail_path = workspace_dir / f".orientation_upload_{upload_token}.png"
         total_bytes = 0
         digest = hashlib.sha256()
         max_size_bytes = MAX_MESH_UPLOAD_SIZE_MB * 1024 * 1024
@@ -1269,7 +1271,8 @@ async def upload_mesh(
             raise HTTPException(status_code=500, detail="Failed to save mesh orientation") from exc
         finally:
             await file.close()
-            shutil.rmtree(operation_temp, ignore_errors=True)
+            temp_mesh_path.unlink(missing_ok=True)
+            temp_thumbnail_path.unlink(missing_ok=True)
 
     stem = Path(file.filename).stem or "mesh"
     ws_manager = get_workspace_storage_manager()
