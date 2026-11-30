@@ -16,3 +16,7 @@ Recent implementation notes for the dev branch. This is a concise project log, n
 ## Documentation policy
 
 Keep only recent, meaningful entries here. Detailed architecture decisions belong in Docs/DECISIONS.md; current implementation facts belong in Docs/MEMORY.md.
+
+## 2026-11-30
+
+- Unified image-to-3D generation under the image_to_3d feature and generate operation. Raw/textured output is selected through texture_enabled and model capability metadata; model adapters and the separate mesh-painting endpoint remain intact.

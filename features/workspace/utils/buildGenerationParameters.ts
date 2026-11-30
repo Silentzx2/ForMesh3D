@@ -52,7 +52,7 @@ export interface NativeTargetMappingEx extends NativeTargetMapping {
 
 /** Per-model native target capability registry (evidence-backed, Part I §4 research gate). */
 const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
-  stable_fast_3d_image_to_textured_mesh: {
+  stable_fast_3d_image_to_3d: {
     capability: 'NATIVE_INDIRECT_CONTROL',
     parameterName: 'vertex_count',
     parameterUnit: 'vertices',
@@ -61,7 +61,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     evidence: 'Adapter derives vertex_count = native_target_polycount // 2 and passes to upstream SF3D generation pipeline (target_vertex_count).',
     mapValue: (triangles) => Math.max(100, Math.floor(triangles / 2)),
   },
-  triposg_image_to_raw_mesh: {
+  triposg_image_to_3d: {
     capability: 'NATIVE_MAX_LIMIT',
     parameterName: 'faces',
     parameterUnit: 'faces',
@@ -70,7 +70,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     evidence: 'TripoSG adapter maps native_target_polycount to upstream `faces` only when enable_postprocess is true; count forcing removed from the raw path.',
     mapValue: (triangles) => triangles,
   },
-  hunyuan3d_shape_v21_image_to_raw_mesh: {
+  hunyuan3d_shape_v21_image_to_3d: {
     capability: 'NATIVE_INDIRECT_CONTROL',
     parameterName: 'octree_resolution',
     parameterUnit: 'resolution',
@@ -79,7 +79,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     evidence: 'Hunyuan3D-2.1 uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists.',
     mapValue: (triangles) => Math.min(512, Math.max(160, Math.round(Math.sqrt(triangles / 1000)) * 16)),
   },
-  hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh: {
+  hunyuan3d_dit_v2_mini_turbo_image_to_3d: {
     capability: 'NATIVE_INDIRECT_CONTROL',
     parameterName: 'octree_resolution',
     parameterUnit: 'resolution',
@@ -88,7 +88,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     evidence: 'Hunyuan3D Mini Turbo uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists.',
     mapValue: (triangles) => Math.min(512, Math.max(160, Math.round(Math.sqrt(triangles / 1000)) * 16)),
   },
-  pixal3d_image_to_raw_mesh: {
+  pixal3d_image_to_3d: {
     capability: 'NATIVE_INDIRECT_CONTROL',
     parameterName: 'pipeline_type',
     parameterUnit: null,
@@ -97,7 +97,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     evidence: 'Pixal3D exposes pipeline_type presets as indirect resolution controls; no direct face-count parameter exists.',
     mapValue: () => '1536_cascade',
   },
-  trellis_image_to_raw_mesh: {
+  trellis_image_to_3d: {
     capability: 'UNSUPPORTED',
     parameterName: null,
     parameterUnit: null,
@@ -105,7 +105,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     reachesUpstream: false,
     evidence: 'TRELLIS upstream path exposes no direct generation-time face-count control.',
   },
-  trellis2_image_to_raw_mesh: {
+  trellis2_image_to_3d: {
     capability: 'UNSUPPORTED',
     parameterName: null,
     parameterUnit: null,
@@ -113,7 +113,7 @@ const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
     reachesUpstream: false,
     evidence: 'TRELLIS.2 upstream path exposes no direct generation-time face-count control.',
   },
-  taoflowforge_image_to_raw_mesh: {
+  taoflowforge_image_to_3d: {
     capability: 'UNVERIFIED',
     parameterName: null,
     parameterUnit: null,
@@ -203,7 +203,7 @@ export function resolveGenerationModelCapabilities(
   modelId: string,
   declaredCapabilities: Record<string, unknown> = {},
 ): ModelCapabilities {
-  const rawMesh = declaredCapabilities.raw_mesh === true || modelId.endsWith('_image_to_raw_mesh');
+  const rawMesh = declaredCapabilities.raw_mesh === true;
   const textureCapability = declaredCapabilities.texture_generation;
   return {
     raw_mesh: rawMesh,
@@ -299,7 +299,7 @@ export function buildGenerationParameters(
     : 'full';
   const lodCount = Math.max(2, Math.min(4, Math.floor(Number(settings.lodCount) || 4)));
 
-  // The selected model's registry feature determines raw vs textured-only dispatch.
+  // One image-to-3D route is used; model capabilities and texture_enabled select the output mode.
   const endpoint = '/api/v1/generate';
 
   const rawTargetPolycount =
@@ -368,7 +368,6 @@ export function buildGenerationParameters(
     slicer_handoff: enablePostprocess ? Boolean(settings.slicerHandoff) : undefined,
     bake_normal_maps: Boolean(settings.highResolutionNormalBaking ?? true),
     texture_enabled: textureEnabled,
-    generate_texture: textureEnabled,
     ...(textureEnabled ? {
       texture_resolution: numericTextureResolution,
       texture_resolution_preset: textureResolutionPreset,

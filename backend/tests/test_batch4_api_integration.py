@@ -54,6 +54,11 @@ class MockScheduler:
         self.db = db_manager
         self.scheduled_jobs: Dict[str, JobRequest] = {}
         self.cancelled_jobs = set()
+        self.model_registry = {
+            "stable_fast_3d_image_to_3d": {"capabilities": {"raw_mesh": False, "texture_generation": True}},
+            "hunyuan3d_shape_v21_image_to_3d": {"capabilities": {"raw_mesh": True, "texture_generation": True}},
+            "trellis2_image_to_3d": {"capabilities": {"raw_mesh": True, "texture_generation": False}},
+        }
 
     async def schedule_job(self, job_request: JobRequest) -> str:
         job_id = getattr(job_request, "job_id", None) or str(uuid.uuid4())
@@ -80,8 +85,8 @@ class MockScheduler:
         return True
 
     def validate_model_preference(self, model_id: str, feature: str) -> bool:
-        if model_id == "stable_fast_3d_image_to_textured_mesh":
-            return feature == "image_to_textured_mesh"
+        if model_id == "stable_fast_3d_image_to_3d":
+            return feature == "image_to_3d"
         return True
 
     def get_available_models(self, feature: Optional[str] = None) -> Dict[str, Any]:
@@ -178,7 +183,7 @@ def _create_sample_mesh(path: Path) -> bytes:
 # B4-T1: Existing API Endpoint Refactor
 # ==============================================================================
 
-def test_b4_t1_image_to_raw_mesh_response_and_operation_registration(batch4_app_client):
+def test_b4_t1_image_to_3d_response_and_operation_registration(batch4_app_client):
     """Verify /api/v1/generate resolves workspace_id, enqueues operation, and returns canonical envelope."""
     client = batch4_app_client["client"]
     db = batch4_app_client["db"]
@@ -196,14 +201,14 @@ def test_b4_t1_image_to_raw_mesh_response_and_operation_registration(batch4_app_
     asset_id = up_data["asset_id"]
     ws_id = up_data["workspace_id"]
 
-    # Trigger image-to-raw-mesh
+    # Trigger image-to-3D
     gen_resp = client.post(
         "/api/v1/generate",
         json={
             "image_file_id": asset_id,
             "workspace_id": ws_id,
             "quality_mode": "high",
-            "model_preference": "hunyuan3d_shape_v21_image_to_raw_mesh",
+            "model_preference": "hunyuan3d_shape_v21_image_to_3d",
         },
     )
     assert gen_resp.status_code == 200, gen_resp.text
@@ -219,15 +224,15 @@ def test_b4_t1_image_to_raw_mesh_response_and_operation_registration(batch4_app_
     # Verify operation record created in SQLite DB
     op = db.get_operation(gen_data["operation_id"])
     assert op is not None
-    assert op.operation_type == "generate_raw_mesh"
+    assert op.operation_type == "generate"
     assert op.workspace_id == ws_id
     assert op.execution_status == ExecutionStatus.QUEUED
     assert op.persistence_status == PersistenceStatus.NOT_SAVED
 
 
 
-def test_b4_t1_generate_dispatches_textured_only_model_and_registers_operation(batch4_app_client):
-    """The single /generate endpoint dispatches textured-only models by their registry feature."""
+def test_b4_t1_generate_uses_texture_capability_for_default_mode(batch4_app_client):
+    """The single /generate endpoint uses model capabilities to choose the default texture mode."""
     client = batch4_app_client["client"]
     db = batch4_app_client["db"]
     scheduler = batch4_app_client["scheduler"]
@@ -246,7 +251,7 @@ def test_b4_t1_generate_dispatches_textured_only_model_and_registers_operation(b
         json={
             "image_file_id": upload.json()["asset_id"],
             "workspace_id": workspace_id,
-            "model_preference": "stable_fast_3d_image_to_textured_mesh",
+            "model_preference": "stable_fast_3d_image_to_3d",
             "model_parameters": {"texture_resolution": "4K"},
         },
     )
@@ -259,15 +264,15 @@ def test_b4_t1_generate_dispatches_textured_only_model_and_registers_operation(b
     assert data["workspace_id"] == workspace_id
     assert data["route_path"] == f"/workspace/generate/{workspace_id}"
     assert operation is not None
-    assert operation.operation_type == "generate_textured_mesh"
-    assert job.feature == "image_to_textured_mesh"
+    assert operation.operation_type == "generate"
+    assert job.feature == "image_to_3d"
     assert job.inputs["texture_enabled"] is True
     assert job.inputs["texture_resolution"] == 4096
     assert job.inputs["production_texture_resolution"] == 4096
 
 
-def test_b4_t1_generate_keeps_raw_models_on_raw_feature(batch4_app_client):
-    """Texture generation on a raw-capable adapter stays inside the raw feature."""
+def test_b4_t1_generate_keeps_texture_mode_inside_unified_feature(batch4_app_client):
+    """Texture generation on a raw-capable adapter stays inside the unified image_to_3d feature."""
     client = batch4_app_client["client"]
     scheduler = batch4_app_client["scheduler"]
 
@@ -284,13 +289,13 @@ def test_b4_t1_generate_keeps_raw_models_on_raw_feature(batch4_app_client):
         json={
             "image_file_id": upload.json()["asset_id"],
             "workspace_id": upload.json()["workspace_id"],
-            "model_preference": "hunyuan3d_shape_v21_image_to_raw_mesh",
+            "model_preference": "hunyuan3d_shape_v21_image_to_3d",
             "texture_enabled": True,
         },
     )
     assert response.status_code == 200, response.text
     job = scheduler.scheduled_jobs[response.json()["job_id"]]
-    assert job.feature == "image_to_raw_mesh"
+    assert job.feature == "image_to_3d"
     assert job.inputs["texture_enabled"] is True
 
 
@@ -361,8 +366,6 @@ def test_b4_t1_legacy_workspace_routes_are_not_mounted(batch4_app_client):
         "/api/v1/segment",
     }
     retired = {
-        "/api/v1/mesh-generation/image-to-raw-mesh",
-        "/api/v1/mesh-generation/image-to-textured-mesh",
         "/api/v1/mesh-generation/text-mesh-painting",
         "/api/v1/mesh-generation/image-mesh-painting",
         "/api/v1/mesh-retopology/retopologize-mesh",
@@ -395,7 +398,7 @@ def test_b4_t1_regeneration_creates_new_operation_with_parent_lineage(batch4_app
         "image_file_id": asset_id,
         "workspace_id": workspace_id,
         "quality_mode": "high",
-        "model_preference": "trellis2_image_to_raw_mesh",
+        "model_preference": "trellis2_image_to_3d",
     }
     first = client.post("/api/v1/generate", json=original_request)
     assert first.status_code == 200, first.text
@@ -438,15 +441,15 @@ def test_b4_t1_regeneration_creates_new_operation_with_parent_lineage(batch4_app
     assert child is not None
     assert child.parent_operation_id == parent_id
     assert child.input_asset_id == parent.input_asset_id == asset_id
-    assert child.operation_type == parent.operation_type == "generate_raw_mesh"
+    assert child.operation_type == parent.operation_type == "generate"
     assert parent_after is not None
     assert parent_after.execution_status == ExecutionStatus.COMPLETED
     assert json.loads(parent_after.result_json) == {"preview": "parent-output"}
     assert json.loads(child.settings_snapshot) == json.loads(parent.settings_snapshot)
 
 
-def test_b4_t1_image_to_textured_mesh_response_and_operation_registration(batch4_app_client):
-    """An explicit textured-only model dispatches to the textured operation type."""
+def test_b4_t1_image_to_3d_textured_model_registers_unified_operation(batch4_app_client):
+    """A textured-only model uses texture_enabled while retaining operation_type=generate."""
     client = batch4_app_client["client"]
     db = batch4_app_client["db"]
 
@@ -467,7 +470,7 @@ def test_b4_t1_image_to_textured_mesh_response_and_operation_registration(batch4
             "image_file_id": asset_id,
             "workspace_id": ws_id,
             "quality_mode": "high",
-            "model_preference": "stable_fast_3d_image_to_textured_mesh",
+            "model_preference": "stable_fast_3d_image_to_3d",
         },
     )
     assert gen_resp.status_code == 200, gen_resp.text
@@ -480,7 +483,7 @@ def test_b4_t1_image_to_textured_mesh_response_and_operation_registration(batch4
 
     op = db.get_operation(gen_data["operation_id"])
     assert op is not None
-    assert op.operation_type == "generate_textured_mesh"
+    assert op.operation_type == "generate"
     assert op.workspace_id == gen_data["workspace_id"]
 
 
@@ -518,7 +521,7 @@ def test_b4_t2_system_job_status_sqlite_fallback(batch4_app_client):
     db.enqueue_operation(
         operation_id="op_gen_123456",
         workspace_id=ws_id,
-        operation_type="generate_raw_mesh",
+        operation_type="generate",
         input_asset_id=None,
         settings={},
     )
@@ -794,7 +797,7 @@ def test_b4_t4_cancel_delegation_to_system_endpoint(batch4_app_client):
 
     job_id = "test_cancel_job_99"
     scheduler.scheduled_jobs[job_id] = JobRequest(
-        feature="image_to_raw_mesh",
+        feature="image_to_3d",
         model_preference="triposr",
         inputs={},
     )

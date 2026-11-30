@@ -61,8 +61,6 @@ def check_backend_routes():
         assert ep in paths, f"Missing required endpoint in FastAPI app: {ep}"
 
     retired_endpoints = [
-        "/api/v1/mesh-generation/image-to-raw-mesh",
-        "/api/v1/mesh-generation/image-to-textured-mesh",
         "/api/v1/mesh-generation/text-mesh-painting",
         "/api/v1/mesh-generation/image-mesh-painting",
         "/api/v1/mesh-generation/supported-formats",
@@ -94,8 +92,7 @@ def check_model_config():
         config = yaml.safe_load(f)
 
     expected_features = [
-        "image_to_raw_mesh",
-        "image_to_textured_mesh",
+        "image_to_3d",
         "text_mesh_painting",
         "image_mesh_painting",
         "motion_generation",
@@ -149,8 +146,6 @@ def check_frontend_drift(openapi_paths):
         "/api/v1/realtime/ws",
         "/api/v1/upload/assets",
         "/api/v1/upload/model",
-        "/api/v1/mesh-generation/image-to-raw-mesh",
-        "/api/v1/mesh-generation/image-to-textured-mesh",
         "/api/v1/mesh-generation/text-mesh-painting",
         "/api/v1/mesh-generation/image-mesh-painting",
         "/api/v1/mesh-retopology/retopologize-mesh",

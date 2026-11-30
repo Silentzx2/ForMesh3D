@@ -37,7 +37,7 @@ TEXTURE_RESOLUTIONS = (1024, 2048, 4096)
 
 class TripoSRAdapter(BaseModel):
     MODEL_KEY = "TripoSR"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -175,7 +175,7 @@ class TripoSRAdapter(BaseModel):
                 output_mesh, temp = self._export_mesh(
                     mesh, baked, resolution, "triposr_textured" if texture_enabled else "triposr_raw"
                 )
-                mode = "image_to_textured_mesh" if texture_enabled else "image_to_raw_mesh"
+                mode = "textured" if texture_enabled else "raw"
                 geometry_generated = True
 
         return {

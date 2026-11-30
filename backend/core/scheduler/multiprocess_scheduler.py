@@ -163,27 +163,15 @@ _POSTPROCESS_ONLY_INPUTS = frozenset({
 
 # Adapter-owned numerical profiles live in adapter code; these sets hold only IDs and key names.
 _ADAPTER_OWNED_INFERENCE_PROFILE_MODEL_IDS = frozenset({
-    "hunyuan3d_shape_v21_image_to_raw_mesh",
     "hunyuan3d_shape_v21_image_to_3d",
-    "hunyuan3d_shape_v21_image_to_textured_mesh",
-    "hunyuan3dv21_image_to_raw_mesh",
-    "hunyuan3dv21_image_to_3d",
-    "hunyuan3dv21_image_to_textured_mesh",
-    "hunyuan3dv21_image_mesh_painting",
-    "hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh",
     "hunyuan3d_dit_v2_mini_turbo_image_to_3d",
-    "triposg_image_to_raw_mesh",
-    "trellis_image_to_raw_mesh",
+    "triposg_image_to_3d",
     "trellis_image_to_3d",
-    "trellis_image_to_textured_mesh",
     "trellis_image_mesh_painting",
-    "trellis2_image_to_raw_mesh",
     "trellis2_image_to_3d",
-    "trellis2_image_to_textured_mesh",
     "trellis2_image_mesh_painting",
-    "pixal3d_image_to_raw_mesh",
     "pixal3d_image_to_3d",
-    "taoflowforge_image_to_raw_mesh",
+    "taoflowforge_image_to_3d",
     "hunyuan3d_paint_v21_image_mesh_painting",
 })
 _ADAPTER_OWNED_INFERENCE_INPUTS = frozenset({
@@ -734,9 +722,7 @@ def _attach_raw_geometry_telemetry(
     inference_seconds: Optional[float] = None,
 ) -> None:
     """Attach common model/input/output provenance to every raw image geometry job."""
-    if str(getattr(job_request, "feature", "") or "").lower().replace("-", "_") not in {
-        "image_to_raw_mesh", "image_to_textured_mesh", "image_to_3d"
-    }:
+    if str(getattr(job_request, "feature", "") or "").lower().replace("-", "_") != "image_to_3d":
         return
     output_path = (
         result.get("output_mesh_path") or result.get("mesh_path")
@@ -1447,8 +1433,8 @@ class MultiprocessModelScheduler:
         max_workers = model_config.get("max_workers", 1) if cpu_only else max(model_config.get("max_workers", 1), gpu_count)
         capabilities.setdefault("image_to_3d", feature_type.startswith("image_to_"))
         capabilities.setdefault("multiview", False)
-        capabilities.setdefault("raw_mesh", feature_type.endswith("raw_mesh"))
-        capabilities.setdefault("texture_generation", feature_type in {"image_to_textured_mesh", "image_mesh_painting", "text_mesh_painting"})
+        capabilities.setdefault("raw_mesh", feature_type == "image_to_3d")
+        capabilities.setdefault("texture_generation", feature_type in {"image_mesh_painting", "text_mesh_painting"})
         capabilities.setdefault("native_pbr", False)
         capabilities.setdefault("high_fidelity_geometry", False)
         capabilities.setdefault("multi_gpu", False)

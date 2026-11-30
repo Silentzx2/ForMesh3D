@@ -35,9 +35,7 @@ export interface UseFeatureAvailabilityReturn {
 }
 
 const FEATURE_NAME_MAPPING: Record<string, string> = {
-  'image-to-mesh': 'image_to_mesh', 
-  'image-to-raw-mesh': 'image_to_raw_mesh',
-  'image-to-textured-mesh': 'image_to_textured_mesh',
+  'image-to-mesh': 'image_to_3d', 
   'mesh-painting': 'mesh_painting',
   'text-mesh-painting': 'text_mesh_painting',
   'image-mesh-painting': 'image_mesh_painting',
@@ -109,7 +107,7 @@ export const useFeatureAvailability = (): UseFeatureAvailabilityReturn => {
             key => FEATURE_NAME_MAPPING[key] === apiFeatureName
           );
 
-          // Populate under both raw API name (image_to_raw_mesh) and UI hyphenated names (image-to-raw-mesh)
+          // Populate under the canonical API feature and its single UI-facing name.
           const allFeatureKeys = Array.from(new Set([apiFeatureName, ...uiFeatureNames]));
           if (Array.isArray(models)) {
             allFeatureKeys.forEach(key => {

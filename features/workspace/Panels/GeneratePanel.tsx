@@ -75,12 +75,7 @@ export const GeneratePanel: React.FC = () => {
       const feat = detail.feature || '';
       return (
         type === 'mesh' ||
-        feat === 'image_to_raw_mesh' ||
-        feat === 'image-to-raw-mesh' ||
-        feat === 'image_to_mesh' ||
-        feat === 'image-to-mesh' ||
-        feat === 'image_to_textured_mesh' ||
-        feat === 'image-to-textured-mesh'
+        feat === 'image_to_3d'
       );
     });
     const uniqueCandidates = Array.from(new Set(candidatePool));
@@ -140,6 +135,20 @@ export const GeneratePanel: React.FC = () => {
   const supportedResolutions: ('512' | '1K' | '2K' | '4K')[] =
     (modelCapabilities.supported_texture_resolutions as any) || ['1K', '2K', '4K'];
   const modelSupportsTexture = modelCapabilities.texture_generation !== false;
+  const modelRequiresTexture = modelCapabilities.raw_mesh === false && modelSupportsTexture;
+
+  // Textured-only models cannot produce a raw mesh. Keep the output switch enabled.
+  useEffect(() => {
+    if (modelRequiresTexture && !enableTexture) {
+      setEnableTexture(true);
+      setGenerationSettings((prev) => ({
+        ...prev,
+        generateTexture: true,
+        texture_enabled: true,
+        textureEnabled: true,
+      }));
+    }
+  }, [modelRequiresTexture, enableTexture, setGenerationSettings]);
 
   // Sync texture resolution fallback if model changes
   useEffect(() => {
@@ -872,6 +881,9 @@ export const GeneratePanel: React.FC = () => {
               type="button"
               role="switch"
               aria-checked={enableTexture}
+              aria-disabled={modelRequiresTexture}
+              disabled={modelRequiresTexture}
+              title={modelRequiresTexture ? "This model requires textured output" : undefined}
               onClick={() => {
                 const next = !enableTexture;
                 setEnableTexture(next);
@@ -882,9 +894,9 @@ export const GeneratePanel: React.FC = () => {
                   textureEnabled: next,
                 }));
               }}
-              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer ${
+              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
                 enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
-              }`}
+              } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
             >
               <div
                 className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${

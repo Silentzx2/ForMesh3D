@@ -52,7 +52,7 @@ def _preload_native_ext(pkg_root: Path, pkg_name: str) -> None:
 
 class StableFast3DAdapter(BaseModel):
     MODEL_KEY = "stable-fast-3d"
-    FEATURE_TYPE = "image_to_textured_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(

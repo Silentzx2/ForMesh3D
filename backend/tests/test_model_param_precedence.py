@@ -39,7 +39,7 @@ class ModelParamPrecedenceTest(unittest.TestCase):
         owned = {"enable_flashvdm": True, "num_inference_steps": 50}
         result = _build_model_inference_inputs(
             {"enable_flashvdm": False, "num_inference_steps": 30, "target_polycount": 1000},
-            model_id="hunyuan3d_shape_v21_image_to_raw_mesh",
+            model_id="hunyuan3d_shape_v21_image_to_3d",
             model_default_params=owned,
         )
         self.assertFalse(result["enable_flashvdm"])
@@ -49,7 +49,7 @@ class ModelParamPrecedenceTest(unittest.TestCase):
     def test_non_owned_key_still_stripped(self) -> None:
         result = _build_model_inference_inputs(
             {"enable_flashvdm": False},
-            model_id="hunyuan3d_shape_v21_image_to_raw_mesh",
+            model_id="hunyuan3d_shape_v21_image_to_3d",
             model_default_params={},
         )
         self.assertNotIn("enable_flashvdm", result)
@@ -63,7 +63,7 @@ class ModelParamPrecedenceTest(unittest.TestCase):
     def test_direct3d_sdf_resolution_passes(self) -> None:
         result = _build_model_inference_inputs(
             {"sdf_resolution": 512},
-            model_id="direct3d_s2_image_to_raw_mesh",
+            model_id="direct3d_s2_image_to_3d",
             model_default_params={"sdf_resolution": 1024},
         )
         self.assertEqual(result["sdf_resolution"], 512)

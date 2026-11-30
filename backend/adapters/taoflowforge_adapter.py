@@ -41,7 +41,7 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
     """TaoFlowForge — Image to Raw Mesh (progressive native mesh)."""
 
     MODEL_KEY = "Taobao3D/TaoFlowForge"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(

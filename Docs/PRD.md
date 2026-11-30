@@ -1,6 +1,6 @@
 # Product Requirements
 
-> **Last reviewed:** 2026-11-29  
+> **Last reviewed:** 2026-11-30  
 > **Runtime authority:** current dev code and backend/config/models.yaml.
 
 ## 1. Product
@@ -24,7 +24,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 
 | Surface | Current capability |
 |---|---|
-| Generate | Image-to-raw-mesh and image-to-textured-mesh using enabled model adapters. |
+| Generate | Image-to-3D using one enabled model adapter, with raw or textured output selected by the texture option. |
 | Texture | Image-guided/text-guided texture workflows for supported adapters. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping. |

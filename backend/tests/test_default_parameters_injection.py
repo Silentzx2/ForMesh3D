@@ -25,7 +25,7 @@ class DefaultParametersTest(unittest.TestCase):
     def test_load_models_config_and_ui_owned_keys(self) -> None:
         manifest = Path(_BACKEND_ROOT) / "config" / "models.yaml"
         parsed = load_models_config(str(manifest))
-        hy21 = parsed["image_to_raw_mesh"]["hunyuan3d_shape_v21_image_to_raw_mesh"]
+        hy21 = parsed["image_to_3d"]["hunyuan3d_shape_v21_image_to_3d"]
         self.assertEqual(hy21.default_parameters["octree_resolution"], 512)
         self.assertEqual(hy21.default_parameters["num_inference_steps"], 50)
 

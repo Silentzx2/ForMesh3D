@@ -21,13 +21,12 @@
 
 ## 2. Confirmed legacy or compatibility surfaces
 
-### 2.1 Image-to-3D model IDs and feature naming
-- **Files:** `backend/core/scheduler/model_factory.py` (registry and `LEGACY_IMAGE_TO_RAW_ALIASES`, approximately lines 30–205); `features/workspace/utils/buildGenerationParameters.ts` (capability inference and request builder); `backend/api/routers/mesh_generation.py` (request normalization).
-- The factory still registers several IDs containing `image_to_raw_mesh` and `image_to_textured_mesh`, alongside newer `image_to_3d` IDs. The legacy alias map converts selected textured IDs to `image_to_3d` IDs.
-- `get_model_adapter()` logs legacy resolution and defaults `feature_type` to `image_to_raw_mesh`. `create_model_from_config()` also rewrites selected legacy feature values.
-- **Impact:** old identifiers remain visible in registry/config/logging and can continue entering runtime. This is not merely cosmetic if old IDs are still selected by manifests, stored jobs, tests, or external clients.
-- **Task:** inventory every model ID in `models.yaml`, frontend defaults, saved settings, tests, scripts, DB/job payloads, adapters, and vendor integration. Define one canonical operation/feature vocabulary for image-to-3D and represent texture as an explicit output/capability option where appropriate. Keep vendor-specific model IDs stable when they identify genuinely different models.
-- **Do not:** blindly rename model IDs or collapse raw and textured adapter behavior. Preserve model identity and actual output capabilities.
+### 2.1 Canonical image-to-3D contract — completed
+- The generation API, scheduler feature, adapter feature type, manifest group, and model IDs now use the single image_to_3d identity.
+- The generation operation is stored as generate; raw versus textured output is controlled by texture_enabled and each model's raw_mesh / texture_generation capabilities.
+- The separate /api/v1/texture route remains the specialist mesh-painting workflow and is not a duplicate image-to-3D endpoint.
+- Startup database migration normalizes persisted operation types, feature names, model IDs, and saved generation endpoint snapshots without changing workspace, job, asset, or operation IDs.
+- Model adapters, scheduler/worker execution, and the existing generation route are retained.
 
 ### 2.2 Legacy texture-resolution request field
 - **Files:** `features/workspace/utils/buildGenerationParameters.ts` (request body builder, approximately lines 220–390); `features/workspace/utils/buildTextureGenerationParameters.ts` (request body); `backend/api/routers/mesh_generation.py` (normalization around lines 1000–1035).
@@ -74,12 +73,12 @@
 
 1. **Complete reference inventory:** search all tracked source, tests, scripts, workflows, docs, config, and vendor integration for deprecated names, aliases, old endpoint paths, old storage roots, compatibility comments, TODO/FIXME markers, and duplicate implementations. Record exact file and line evidence.
 2. **Runtime reachability:** for each candidate, trace import → registration → route → request builder → scheduler/worker → model factory → adapter → persistence → reader. Classify as active, compatibility-only, unreachable, duplicate, intentionally disabled, or unknown.
-3. **Endpoint contract audit:** compare both runtime entrypoints, live router registration, generated OpenAPI, frontend API clients, and API documentation. Identify old image-to-raw/image-to-textured routes or names that still execute versus names that appear only in logs/docs.
+3. **Endpoint contract audit:** compare both runtime entrypoints, live router registration, generated OpenAPI, frontend API clients, and API documentation. Identify any retired generation aliases that still execute versus names that appear only in logs/docs.
 4. **Model registry audit:** compare every manifest model ID with factory registrations, adapter classes, adapter package exports, UI selection, tests, checkpoints, and third-party source. Flag duplicate IDs that resolve to the same adapter separately from genuinely distinct models.
 5. **Storage/persistence audit:** identify all storage roots, legacy upload directories, FileStore readers/writers, manifest projections, DB records, cleanup jobs, and migration paths. SQLite remains the authority.
 6. **Dead-code audit:** verify unused exports, functions, classes, imports, files, branches, feature flags, and adapters with repository-wide references and runtime entrypoints. Search results alone are insufficient evidence.
 7. **Duplicate-logic audit:** locate repeated validation, parameter normalization, file lookup, endpoint construction, model resolution, and status mapping. Consolidate only when behavior and ownership are equivalent.
-8. **Logging audit:** trace the exact log statements producing `image_to_raw_mesh`, `image_to_textured_mesh`, or other retired terminology. Replace misleading labels with canonical operation/model/output fields; do not hide useful model-specific details.
+8. **Logging audit:** trace the exact log statements producing retired generation terminology. Replace misleading labels with canonical operation/model/output fields; do not hide useful model-specific details.
 9. **Documentation drift:** align README, Architecture, API docs, PRD, Design, Decisions, Memory, and vendor notes with verified runtime behavior. Keep this tracker limited to active work.
 10. **Third-party boundary:** inspect the separate ForMesh3D third-party/vendor repository and pinned revisions. Do not delete or rewrite upstream files as part of application cleanup; preserve licenses and attribution.
 

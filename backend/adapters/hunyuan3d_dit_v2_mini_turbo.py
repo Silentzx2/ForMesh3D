@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
     MODEL_KEY = "tencent/Hunyuan3D-2mini"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(

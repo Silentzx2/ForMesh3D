@@ -431,7 +431,7 @@ class TestTier1FeatureCoverage:
             op_row = WorkspaceContractSchema.OperationRow(
                 operation_id=op_id,
                 workspace_id=ws_id,
-                operation_type="generate_raw_mesh",
+                operation_type="generate",
                 execution_status=ExecutionStatus.QUEUED,
                 persistence_status=PersistenceStatus.NOT_SAVED,
             )
@@ -454,7 +454,7 @@ class TestTier1FeatureCoverage:
             op = WorkspaceContractSchema.OperationRow(
                 operation_id=op_id,
                 workspace_id=ws_id,
-                operation_type="generate_raw_mesh",
+                operation_type="generate",
                 execution_status=ExecutionStatus.QUEUED,
                 progress=0.0,
             )
@@ -649,7 +649,7 @@ class TestTier2BoundaryAndCornerCases:
                 op = WorkspaceContractSchema.OperationRow(
                     operation_id=f"op_queued_{i:03d}",
                     workspace_id=f"ws_{i:03d}",
-                    operation_type="generate_raw_mesh",
+                    operation_type="generate",
                     execution_status=ExecutionStatus.QUEUED,
                 )
                 session.add(op)
@@ -678,7 +678,7 @@ class TestTier2BoundaryAndCornerCases:
 
         ws_id = "ws_dedupe_01"
         input_id = "ast_input_01"
-        op_type = "generate_raw_mesh"
+        op_type = "generate"
         settings = {"quality": "high", "steps": 50}
 
         fp1 = compute_dedupe_fingerprint(ws_id, input_id, op_type, settings)
@@ -749,7 +749,7 @@ class TestTier2BoundaryAndCornerCases:
                 WorkspaceContractSchema.OperationRow(
                     operation_id=op_id,
                     workspace_id="ws_claim_test",
-                    operation_type="generate_raw_mesh",
+                    operation_type="generate",
                     execution_status=ExecutionStatus.QUEUED,
                 )
             )
@@ -1229,7 +1229,7 @@ class TestTier4RealWorldScenarios:
             op = WorkspaceContractSchema.OperationRow(
                 operation_id=op_id,
                 workspace_id="ws_live_worker",
-                operation_type="generate_raw_mesh",
+                operation_type="generate",
                 execution_status=ExecutionStatus.PROCESSING,
                 worker_lease=live_worker_pid,
                 lease_heartbeat=datetime.utcnow(),  # Fresh heartbeat
@@ -1267,7 +1267,7 @@ class TestTier4RealWorldScenarios:
             op = WorkspaceContractSchema.OperationRow(
                 operation_id=op_id,
                 workspace_id="ws_crashed_worker",
-                operation_type="generate_raw_mesh",
+                operation_type="generate",
                 execution_status=ExecutionStatus.PROCESSING,
                 worker_lease=dead_worker_pid,
                 lease_heartbeat=datetime.utcnow() - timedelta(minutes=10),

@@ -281,12 +281,12 @@ function findPreferredVersionForTool(
   const matchers: Partial<Record<ToolType, (v: WorkspaceVersionItem) => boolean>> = {
     model: (v) =>
       Boolean(v.is_base) ||
-      ['generate', 'generate_raw_mesh', 'generate_textured_mesh'].includes(
+      ['generate'].includes(
         String(v.operation_type || '').toLowerCase()
       ),
     tools: (v) =>
       Boolean(v.is_base) ||
-      ['generate', 'generate_raw_mesh', 'generate_textured_mesh'].includes(
+      ['generate'].includes(
         String(v.operation_type || '').toLowerCase()
       ),
     texture: (v) => /texture|paint|pbr/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),

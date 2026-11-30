@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 class _TrellisBaseAdapter(BaseModel):
     MODEL_KEY = "TRELLIS"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -165,12 +165,8 @@ class _TrellisBaseAdapter(BaseModel):
         return {"parameters": {}}
 
 
-class TrellisImageToRawMeshAdapter(_TrellisBaseAdapter):
-    FEATURE_TYPE = "image_to_raw_mesh"
-
-
 class TrellisImageTo3DAdapter(_TrellisBaseAdapter):
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
 
 class TrellisTextMeshPaintingAdapter(_TrellisBaseAdapter):

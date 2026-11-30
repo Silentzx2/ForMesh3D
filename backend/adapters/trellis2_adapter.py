@@ -31,11 +31,11 @@ logger = logging.getLogger(__name__)
 
 # ── 1. Adapter Class ──────────────────────────────────────────────────────────
 
-class Trellis2ImageToRawMeshAdapter(BaseModel):
+class _Trellis2BaseAdapter(BaseModel):
     """TRELLIS.2 — Image to Raw Mesh."""
 
     MODEL_KEY = "TRELLIS.2"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -160,11 +160,11 @@ class Trellis2ImageToRawMeshAdapter(BaseModel):
         return {"parameters": {"seed": {"type": "integer", "minimum": 0, "required": False}}}
 
 
-class Trellis2ImageTo3DAdapter(Trellis2ImageToRawMeshAdapter):
+class Trellis2ImageTo3DAdapter(_Trellis2BaseAdapter):
     """TRELLIS.2 — Image to 3D (raw mesh alias)."""
 
 
-class Trellis2ImageMeshPaintingAdapter(Trellis2ImageToRawMeshAdapter):
+class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
     """TRELLIS.2 — Image Mesh Painting."""
 
     FEATURE_TYPE = "image_mesh_painting"

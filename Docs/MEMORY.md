@@ -1,6 +1,6 @@
 # Project Memory
 
-> **Audited:** 2026-11-29  
+> **Audited:** 2026-11-30  
 > **Branch:** dev  
 > **Purpose:** Compact, current implementation reference. Source code and live API contracts take precedence.
 
@@ -30,8 +30,7 @@
 
 ## Enabled model workflows
 
-- Image to raw mesh: Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS.
-- Image to textured mesh: Stable Fast 3D.
+- Image-to-3D (raw or textured output through one feature): Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS, Stable Fast 3D.
 - Texture painting: Hunyuan3D Paint 2.1/2.0, TripoSR Paint, TRELLIS Paint.
 - Retopology: TriFlow.
 - UV: PartUV.

@@ -28,7 +28,7 @@ SUBFOLDER = "direct3d-s2-v-1-1"
 
 class Direct3DS2ImageToRawMeshAdapter(BaseModel):
     MODEL_KEY = "Direct3D-S2"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(

@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 class TripoSGImageToRawMeshAdapter(BaseModel):
     MODEL_KEY = "TripoSG"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(

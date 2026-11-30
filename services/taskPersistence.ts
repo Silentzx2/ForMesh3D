@@ -155,8 +155,7 @@ export class TaskPersistenceService {
   private convertHistoricalJobToTask(job: HistoricalJob): Task {
     // Map backend feature types to frontend task types
     const featureToTaskType: Record<string, TaskType> = {
-      'image_to_raw_mesh': 'image-to-mesh',
-      'image_to_textured_mesh': 'image-to-mesh',
+      'image_to_3d': 'image-to-mesh',
       'text_mesh_painting': 'text-mesh-painting',
       'image_mesh_painting': 'image-mesh-painting',
       'mesh_segmentation': 'mesh-seg',
@@ -202,8 +201,7 @@ export class TaskPersistenceService {
    */
   private generateTaskName(feature: string, jobId: string): string {
     const featureNames: Record<string, string> = {
-      'image_to_raw_mesh': 'Image to 3D',
-      'image_to_textured_mesh': 'Image to Textured 3D',
+      'image_to_3d': 'Image to 3D',
       'text_mesh_painting': 'Text Mesh Painting',
       'image_mesh_painting': 'Image Mesh Painting',
       'mesh_segmentation': 'Mesh Segmentation',

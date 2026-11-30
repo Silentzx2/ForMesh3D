@@ -35,7 +35,7 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
             vram_requirement=vram_requirement,
             model_id=kwargs.get("model_id"),
             model_path=kwargs.get("model_path"),
-            feature_type=kwargs.get("feature_type", "image_to_raw_mesh"),
+            feature_type=kwargs.get("feature_type", "image_to_3d"),
         )
         self._shape_pipeline: Any = None
         self._paint_pipeline: Any = None

@@ -290,7 +290,7 @@ class TextMeshPaintingRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=("settings_",))
 
 
-class ImageToRawMeshRequest(BaseModel):
+class ImageTo3DRequest(BaseModel):
     """Request for image-to-mesh generation"""
 
     image_path: Optional[str] = Field(
@@ -624,7 +624,7 @@ class MeshGenerationResponse(BaseModel):
 
 class BatchImageToMeshRequest(BaseModel):
     """Request for batch image-to-mesh generation"""
-    items: List[ImageToRawMeshRequest] = Field(..., description="List of image generation requests")
+    items: List[ImageTo3DRequest] = Field(..., description="List of image generation requests")
 
 
 class BatchMeshGenerationResponse(BaseModel):
@@ -859,23 +859,17 @@ async def _resolve_generation_plan(request, *, default_model: str, default_featu
     preset = {}
     preset_metadata = {}
 
-    # One /generate endpoint dispatches textured-only models by their registered feature.
+    # All image generation models share one feature; output mode is a request option.
     if not scheduler.validate_model_preference(model_id, feature):
-        if (
-            feature == "image_to_raw_mesh"
-            and scheduler.validate_model_preference(model_id, "image_to_textured_mesh")
-        ):
-            feature = "image_to_textured_mesh"
-        else:
-            validate_model_preference(model_id, feature, scheduler)
+        validate_model_preference(model_id, feature, scheduler)
 
     return model_id, feature, preset, preset_metadata
 
 
 # Image-to-mesh endpoints (supports both file path and base64)
 @router.post("/generate", response_model=MeshGenerationResponse)
-async def image_to_raw_mesh(
-    mesh_request: ImageToRawMeshRequest,
+async def image_to_3d(
+    mesh_request: ImageTo3DRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
@@ -907,8 +901,8 @@ async def image_to_raw_mesh(
 
         model_id, feature, preset, preset_metadata = await _resolve_generation_plan(
             mesh_request,
-            default_model="hunyuan3d_shape_v21_image_to_raw_mesh",
-            default_feature="image_to_raw_mesh",
+            default_model="hunyuan3d_shape_v21_image_to_3d",
+            default_feature="image_to_3d",
             scheduler=scheduler,
         )
         generation_plan = preset_metadata or {"chosen_model": model_id, "adapter": model_id}
@@ -1028,13 +1022,20 @@ async def image_to_raw_mesh(
             params.pop("texture_settings", None),
         ]
         top_level_texture_flags = [mesh_request.texture_enabled, mesh_request.generate_texture]
+        model_registry = getattr(scheduler, "model_registry", {}) or {}
+        model_capabilities = (model_registry.get(model_id) or {}).get("capabilities", {})
+        default_texture_enabled = bool(model_capabilities.get("texture_generation")) and not bool(model_capabilities.get("raw_mesh"))
         texture_enabled = next(
             (bool(value) for value in top_level_texture_flags if value is not None),
             next(
                 (bool(value) for value in nested_texture_flags if value is not None),
-                feature == "image_to_textured_mesh" or texture_image_path is not None,
+                default_texture_enabled or texture_image_path is not None,
             ),
         )
+        if texture_enabled and model_capabilities.get("texture_generation") is False:
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' does not support texture generation")
+        if not texture_enabled and model_capabilities.get("raw_mesh") is False:
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' requires textured output")
         nested_target_polycount = params.pop("target_polycount", None)
         target_polycount = _resolve_target_polycount_precedence(
             mesh_request.target_polycount,
@@ -1118,8 +1119,6 @@ async def image_to_raw_mesh(
             target_polycount = 0
         elif mesh_request.intent == "native" or target_polycount == -1:
             if mesh_request.intent == "native":
-                if mesh_request.texture_enabled is None and mesh_request.generate_texture is None:
-                    texture_enabled = False
                 lod_enabled = False
                 enable_printability = False
                 enable_auto_repair = False
@@ -1145,7 +1144,7 @@ async def image_to_raw_mesh(
             """Check if workspace has any COMPLETED generation operations."""
             ops = db.list_workspace_operations(ws_id)
             for op in ops:
-                if op.operation_type in ("generate_raw_mesh", "generate_textured_mesh"):
+                if op.operation_type == "generate":
                     if op.execution_status == ExecutionStatus.COMPLETED:
                         return True
             return False
@@ -1153,7 +1152,7 @@ async def image_to_raw_mesh(
         def workspace_has_only_failed_or_no_generation_ops(ws_id: str) -> bool:
             """Check if workspace has no COMPLETED ops but has FAILED/in-progress generation ops."""
             ops = db.list_workspace_operations(ws_id)
-            gen_ops = [op for op in ops if op.operation_type in ("generate_raw_mesh", "generate_textured_mesh")]
+            gen_ops = [op for op in ops if op.operation_type == "generate"]
             if not gen_ops:
                 return True  # no generation ops yet
             # All generation ops are FAILED/INTERRUPTED/CANCELLED/QUEUED/PROCESSING (none COMPLETED)
@@ -1192,11 +1191,7 @@ async def image_to_raw_mesh(
             "model_preference": model_id,
             "texture_enabled": texture_enabled,
         }
-        operation_type = (
-            "generate_textured_mesh"
-            if feature == "image_to_textured_mesh" or texture_enabled
-            else "generate_raw_mesh"
-        )
+        operation_type = "generate"
         _validate_regeneration_parent(
             db,
             mesh_request.parent_operation_id,
@@ -1267,7 +1262,7 @@ async def image_to_raw_mesh(
                 "texture_resolution": texture_resolution,
                 **(
                     {"production_texture_resolution": texture_resolution}
-                    if feature == "image_to_textured_mesh"
+                    if texture_enabled
                     else {}
                 ),
                 "bake_normal_maps": mesh_request.bake_normal_maps,
@@ -1392,12 +1387,12 @@ async def image_to_raw_mesh(
     except ValueError as e:
         for td in tracked_temp_dirs:
             shutil.rmtree(td, ignore_errors=True)
-        logger.warning(f"Validation error in image_to_raw_mesh: {e}")
+        logger.warning(f"Validation error in image_to_3d: {e}")
         raise HTTPException(status_code=400, detail=sanitize_error_message(str(e)))
     except Exception as e:
         for td in tracked_temp_dirs:
             shutil.rmtree(td, ignore_errors=True)
-        logger.error(f"Error scheduling image-to-raw-mesh job: {e}", exc_info=True)
+        logger.error(f"Error scheduling image-to-3D job: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=sanitize_error_message(f"Failed to schedule job: {e}"))
 
 async def _schedule_image_mesh_painting(

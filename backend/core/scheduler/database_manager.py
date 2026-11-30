@@ -242,6 +242,106 @@ class DatabaseManager:
                 except Exception:
                     pass
 
+            # Canonicalize persisted image-to-3D records in place. The workspace,
+            # operation, job, and asset identities remain unchanged.
+            conn.execute(text(
+                "UPDATE operations SET operation_type = 'generate' "
+                "WHERE operation_type IN ('generate_raw_mesh', 'generate_textured_mesh')"
+            ))
+            conn.execute(text(
+                "UPDATE assets SET operation_type = 'generate' "
+                "WHERE operation_type IN ('generate_raw_mesh', 'generate_textured_mesh')"
+            ))
+            conn.execute(text(
+                "UPDATE jobs SET feature = 'image_to_3d' "
+                "WHERE feature IN ('image_to_raw_mesh', 'image_to_textured_mesh')"
+            ))
+            legacy_json_values = (
+                ("image_to_raw_mesh", "image_to_3d"),
+                ("image_to_textured_mesh", "image_to_3d"),
+                ("generate_raw_mesh", "generate"),
+                ("generate_textured_mesh", "generate"),
+            )
+            for old_value, new_value in legacy_json_values:
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"old": old_value, "new": new_value, "pattern": f"%{old_value}%"},
+                    )
+            model_id_map = {
+                "hunyuan3d_shape_v21_image_to_raw_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3d_shape_v21_image_to_textured_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_raw_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_textured_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_3d": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_mesh_painting": "hunyuan3d_paint_v21_image_mesh_painting",
+                "trellis2_paint": "trellis2_image_mesh_painting",
+                "hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh": "hunyuan3d_dit_v2_mini_turbo_image_to_3d",
+                "triposr_image_to_raw_mesh": "triposr_image_to_3d",
+                "triposg_image_to_raw_mesh": "triposg_image_to_3d",
+                "trellis_image_to_raw_mesh": "trellis_image_to_3d",
+                "trellis_image_to_textured_mesh": "trellis_image_to_3d",
+                "direct3d_s2_image_to_raw_mesh": "direct3d_s2_image_to_3d",
+                "pixal3d_image_to_raw_mesh": "pixal3d_image_to_3d",
+                "taoflowforge_image_to_raw_mesh": "taoflowforge_image_to_3d",
+                "trellis2_image_to_raw_mesh": "trellis2_image_to_3d",
+                "trellis2_image_to_textured_mesh": "trellis2_image_to_3d",
+                "stable_fast_3d_image_to_textured_mesh": "stable_fast_3d_image_to_3d",
+            }
+            for old_model_id, canonical_model_id in model_id_map.items():
+                conn.execute(
+                    text("UPDATE jobs SET model_preference = :new WHERE model_preference = :old"),
+                    {"new": canonical_model_id, "old": old_model_id},
+                )
+                conn.execute(
+                    text("UPDATE jobs SET assigned_model = :new WHERE assigned_model = :old"),
+                    {"new": canonical_model_id, "old": old_model_id},
+                )
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"new": canonical_model_id, "old": old_model_id, "pattern": f"%{old_model_id}%"},
+                    )
+            for old_endpoint in (
+                "/api/v1/mesh-generation/image-to-raw-mesh",
+                "/api/v1/mesh-generation/image-to-textured-mesh",
+            ):
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"old": old_endpoint, "new": "/api/v1/generate", "pattern": f"%{old_endpoint}%"},
+                    )
+
     @contextmanager
     def get_session(self):
         """
