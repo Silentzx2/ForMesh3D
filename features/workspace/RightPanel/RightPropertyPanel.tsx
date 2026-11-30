@@ -596,7 +596,6 @@ export const RightPropertyPanel: React.FC = () => {
                     </span>
                   </div>
                 )}
-              </CollapsibleContent>
             </Collapsible>
           );
         })()}
