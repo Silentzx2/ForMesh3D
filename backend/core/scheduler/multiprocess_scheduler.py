@@ -2350,6 +2350,7 @@ class MultiprocessModelScheduler:
                         _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")
                         _target_ws_id = job_request.inputs.get("workspace_id") or job_request.metadata.get("workspace_id")
                         tool_op_map = {
+                            "image_to_3d": "generate",
                             "image_mesh_painting": "texture",
                             "text_mesh_painting": "texture",
                             "uv_unwrapping": "uv",
