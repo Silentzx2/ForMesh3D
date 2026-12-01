@@ -4,6 +4,9 @@ Recent implementation notes for the dev branch. This is a concise project log, n
 
 ## 2026-12-01
 
+- **High-quality mesh thumbnails:** shared upload/generation renderer now uses bounds-fitted orthographic framing, 2× supersampling, directional studio lighting and contact shadows; the no-EGL fallback rasterizes shaded mesh faces with a soft silhouette shadow instead of a vertex-only point cloud.
+
+
 - **Studio UI alignment & interactive viewport polish:** unified `app/globals.css` to pure neutral `0 0% ...` dark tokens (`--surface-0` `5%`, `--surface-1` `9%`, `--surface-2` `13.5%`), `#f9cf00` `--primary` CTAs (`.studio-cta-primary` glow/sheen, `.studio-progress-shimmer`), `#503be3` `--accent` upload/export highlights, and `.studio-top-white-veil` top atmospheric sheen. Fused the `54px` left rail (with upgraded `Studio*` Hugeicons and `-28deg` hover tilt) and `248px` tool panels inside `#left-fused-studio-dock`, slimmed `TopHeader` to `36px` (`md:h-9`), inset the right `Assets`/`Property` sliding pill tabs, removed redundant engine info cards from Retopo/Smart UV, set `MeshViewer` to a neutral `#5c5c5c` → `#000000` radial backdrop with brighter `--surface-2` tool docks, and synced `CameraTriad` live with `MeshViewer`'s camera quaternion (60fps ref slerp + drag-to-orbit).
 
 - **Eliminated `.operations/` staging:** mesh and tool outputs now write directly to workspace subdirs (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`, `<workspace_id>/rigging/`) via `BaseModel.get_versioned_output_path()`. No `.operations/` directory, no hardcoded per-model filenames, no scheduler publish step. Applies to all adapters: generation, texture painting, retopology, UV, segmentation, rigging, animation, motion.
