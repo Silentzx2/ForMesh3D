@@ -967,7 +967,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     exposure: 1.0,
     gridVisible: true,
     gridColor: 'hsl(var(--surface-2))',
-    backgroundColor: 'radial-gradient(ellipse 75% 70% at 50% 50%, hsl(var(--surface-4)) 0%, hsl(var(--surface-3)) 30%, hsl(var(--surface-2)) 60%, hsl(var(--surface-0)) 85%, hsl(var(--background)) 100%)',
+    backgroundColor: 'radial-gradient(circle, rgb(87, 90, 93), rgb(14, 14, 16) 90%)',
     autoRotate: false,
     showAxes: false,
     showStats: true,

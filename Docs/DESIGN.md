@@ -32,6 +32,8 @@ The image above is the project's supplied visual color reference. The exact runt
 
 The values in `app/globals.css` are authoritative if a written example or palette artwork drifts.
 
+Inside `#forge3d-app-root`, the workspace uses a neutral charcoal surface scale and carries the existing gold primary color through accent, selection, and focus states. On desktop, the 48px header sits 12px from the top and side edges as a translucent rounded pill; its existing controls use restrained glass surfaces, hover shine, and 16px icon targets where applicable. Tool and inspector panels keep their existing full-height, rounded layout without outer borders, and meet the central viewport without horizontal gaps.
+
 ## 3. Workspace hierarchy
 
 ~~~mermaid
@@ -69,6 +71,7 @@ The Generate panel supports image input and mesh input, upload progress, model s
 ## 5. Viewport behavior
 
 - The viewport uses Three.js and local browser-side mesh loading; GLB/GLTF use GLTFLoader.
+- The desktop viewer background defaults to the current charcoal radial gradient (`rgb(87, 90, 93)` center fading to `rgb(14, 14, 16)` at 90%); user-selected environment backgrounds remain authoritative.
 - Supported mesh formats and validation rules are owned by the current upload/viewer implementation.
 - Camera interaction, material display, orientation tools, mesh statistics, and before/after comparison belong to existing viewport components.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.

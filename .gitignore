@@ -19,7 +19,7 @@ out/
 assets/ui-audit 
 skills-lock.json
 coverage/
-
+.gravitas
 # Python
 .venv/
 backend/run/

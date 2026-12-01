@@ -450,12 +450,12 @@ export const GeneratePanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden">
-      {/* 1. Header: Centered Generate Model */}
-      <div className="flex items-center justify-center py-2 border-b border-[hsl(var(--border))] px-4 flex-shrink-0">
+    <div className="flex flex-col h-full w-full bg-gradient-to-b from-[hsl(228_10%_14.5%)] to-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
+      {/* 1. Header: Left-aligned Generate (matching Tripo reference) */}
+      <div className="flex items-center justify-between pt-2.5 pb-1 px-3 flex-shrink-0">
         <div className="flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-          <h2 className="text-xs font-bold text-[hsl(var(--foreground))] tracking-wide uppercase">Generate Model</h2>
+          <h2 className="text-xs font-bold text-[hsl(var(--foreground))] tracking-wide">Generate</h2>
         </div>
       </div>
 
@@ -482,7 +482,7 @@ export const GeneratePanel: React.FC = () => {
           className={`p-2 rounded-2xl border transition-colors space-y-2 flex-shrink-0 ${
             isDragOver
               ? 'border-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]/40 bg-[hsl(var(--surface-2))]'
-              : 'border-white/[0.08] bg-[hsl(var(--surface-1))]'
+              : 'border-[hsl(var(--selection))]/75 bg-gradient-to-b from-[hsl(var(--selection)/0.14)] via-[hsl(var(--surface-2))] to-[hsl(var(--surface-1))] shadow-[0_0_24px_hsl(var(--selection)/0.16),inset_0_1px_0_hsl(var(--selection)/0.22)]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -490,7 +490,7 @@ export const GeneratePanel: React.FC = () => {
           onDrop={handleUnifiedDrop}
         >
           {/* Top 2-Pill Mode Selector Bar: Image & 3D Mesh */}
-          <div className="h-7 p-0.5 rounded-xl bg-[#0f0f1c] border border-white/[0.04] flex items-center gap-1">
+          <div className="h-7 p-0.5 rounded-xl bg-[hsl(var(--surface-2))]/90 border border-[hsl(var(--border))] shadow-[inset_0_1px_0_hsl(var(--foreground)/0.05)] flex items-center gap-1">
             <button
               type="button"
               onClick={() => setInputTab('image')}
@@ -500,12 +500,12 @@ export const GeneratePanel: React.FC = () => {
               }}
               className={`flex-1 h-6 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 inputTab === 'image'
-                  ? 'bg-white text-black shadow-sm'
-                  : 'text-zinc-300 hover:text-white'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <SimpleTooltip label="Image to 3D">
-                <ImageIcon className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                <ImageIcon className={`w-3.5 h-3.5 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-muted-foreground'}`} />
                 <span>Image</span>
               </SimpleTooltip>
             </button>
@@ -518,12 +518,12 @@ export const GeneratePanel: React.FC = () => {
               }}
               className={`flex-1 h-6 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 inputTab === 'mesh'
-                  ? 'bg-white text-black shadow-sm'
-                  : 'text-zinc-300 hover:text-white'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <SimpleTooltip label="Upload 3D Mesh">
-                <Box className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                <Box className={`w-3.5 h-3.5 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-muted-foreground'}`} />
                 <span>3D Mesh</span>
               </SimpleTooltip>
             </button>
@@ -532,7 +532,7 @@ export const GeneratePanel: React.FC = () => {
           {/* Dropzone Container depending on Tab */}
           {inputTab === 'image' ? (
             imagePreview || generationSettings.image ? (
-              <div className="relative w-full h-[195px] workspace-upload-preview rounded-xl overflow-hidden bg-[#0c0d14] border border-white/[0.08] flex items-center justify-center group/preview">
+              <div className="relative w-full h-[195px] workspace-upload-preview rounded-xl overflow-hidden bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] flex items-center justify-center group/preview">
                 <img
                   src={imagePreview || generationSettings.image || ''}
                   alt="Uploaded concept"
@@ -556,7 +556,7 @@ export const GeneratePanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="pointer-events-auto h-7 px-3 rounded-full bg-[#1b1c2b]/90 hover:bg-[#25273b] border border-white/10 text-white text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-all active:scale-95"
+                    className="pointer-events-auto h-7 px-3 rounded-full bg-[hsl(var(--surface-2))]/90 hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-foreground text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-all active:scale-95"
                   >
                     <SimpleTooltip label="Replace Image">
                       <Edit2 className="w-3 h-3 text-white" />
@@ -584,8 +584,8 @@ export const GeneratePanel: React.FC = () => {
                 className={`relative group w-full h-[200px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-2 flex flex-col items-center justify-between cursor-pointer shadow-inner ${
                   isDragOver
                     ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-1 ring-[hsl(var(--primary))]/40'
-                    : 'border-white/[0.12] hover:border-white/25 bg-[hsl(var(--surface-0))]'
-                } [background-image:linear-gradient(45deg,#18192A_25%,transparent_25%),linear-gradient(-45deg,#18192A_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#18192A_75%),linear-gradient(-45deg,transparent_75%,#18192A_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
+                    : 'border-[hsl(var(--border))] hover:border-[hsl(var(--selection))]/70 bg-[hsl(var(--surface-2))]/50'
+                } [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
               >
                 {/* Top Right Tip Lightbulb */}
                 <div className="w-full flex justify-end">
@@ -635,14 +635,14 @@ export const GeneratePanel: React.FC = () => {
               className={`relative group w-full h-[195px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-3 flex flex-col items-center justify-center text-center cursor-pointer shadow-inner ${
                 isDragOver
                   ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-1 ring-[hsl(var(--primary))]/40'
-                  : 'border-white/[0.12] hover:border-white/25 bg-[hsl(var(--surface-0))]'
-              } [background-image:linear-gradient(45deg,#18192A_25%,transparent_25%),linear-gradient(-45deg,#18192A_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#18192A_75%),linear-gradient(-45deg,transparent_75%,#18192A_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
+                  : 'border-[hsl(var(--border))] hover:border-[hsl(var(--selection))]/70 bg-[hsl(var(--surface-2))]/50'
+              } [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
             >
               <div
                 className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
                   isDragOver
-                    ? 'bg-[hsl(var(--primary))] text-black scale-110 shadow-[hsl(var(--primary))]/30'
-                    : 'bg-gradient-to-br from-[#6366F1] to-[#8B5CF6] text-white shadow-indigo-500/25 group-hover:scale-105'
+                    ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
+                    : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-[0_4px_14px_hsl(var(--accent)/0.3)] group-hover:scale-105'
                 }`}
               >
                 <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" strokeWidth={2} />
@@ -756,11 +756,199 @@ export const GeneratePanel: React.FC = () => {
           </div>
         )}
 
-      {/* Parameter Deck (AI Model, Texture & Seed in natural flow below dropzone) */}
-      <div className="pt-2.5 space-y-2.5">
-        {/* 3. AI Model Section */}
-        <div className="border-t border-[hsl(var(--border))] pt-2 space-y-1" ref={modelDropdownRef}>
-        <label className="text-[10px] font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider block">
+      {/* Parameter Deck (Settings, Texture, Seed, and AI Model card at bottom like reference) */}
+      <div className="pt-2.5 space-y-2.5 flex-1 flex flex-col min-h-0">
+      {/* 4b. Model Advanced Parameters — shared floating flyout */}
+      <AdvancedSettingsFlyout
+        label="Advanced Model Parameters"
+        open={isGeneralSettingsOpen}
+        onOpenChange={setIsGeneralSettingsOpen}
+        id="model-advanced-flyout"
+      >
+        <ModelAdvancedParams
+          modelDetails={selectedModelDetail}
+          values={generationSettings.modelParameters ?? {}}
+          onChange={(path, value) => setGenerationSettings((prev) => ({
+            ...prev,
+            modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
+          }))}
+        />
+      </AdvancedSettingsFlyout>
+
+      {/* 4c. Texture Settings (model-aware — hidden when model has no texture pipeline) */}
+      {modelSupportsTexture && (
+        <div className="border-t border-[hsl(var(--border))] pt-2 space-y-1">
+          <label className="text-[10px] font-bold text-[hsl(var(--muted-foreground))] uppercase tracking-wider block">
+            Texture
+          </label>
+          {/* Texture Enable toggle */}
+          <div className="flex items-center justify-between py-0.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
+              <SimpleTooltip label="Generate PBR texture map on output mesh">
+                <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                </span>
+              </SimpleTooltip>
+            </div>
+            {modelRequiresTexture ? (
+              <SimpleTooltip label="This model requires textured output">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enableTexture}
+                  aria-disabled={modelRequiresTexture}
+                  disabled={modelRequiresTexture}
+                  onClick={() => {
+                    const next = !enableTexture;
+                    setEnableTexture(next);
+                    setGenerationSettings((prev) => ({
+                      ...prev,
+                      generateTexture: next,
+                      texture_enabled: next,
+                      textureEnabled: next,
+                    }));
+                  }}
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                    enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                  } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                >
+                  <div
+                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                      enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </SimpleTooltip>
+            ) : (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enableTexture}
+                aria-disabled={modelRequiresTexture}
+                disabled={modelRequiresTexture}
+                onClick={() => {
+                  const next = !enableTexture;
+                  setEnableTexture(next);
+                  setGenerationSettings((prev) => ({
+                    ...prev,
+                    generateTexture: next,
+                    texture_enabled: next,
+                    textureEnabled: next,
+                  }));
+                }}
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                  enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+              >
+                <div
+                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                    enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            )}
+          </div>
+          {/* Texture Quality: Dynamic pills filtered by model capability */}
+          {enableTexture && supportedResolutions.length > 0 && (
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
+                <SimpleTooltip label="Texture map resolution based on model pipeline">
+                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                  </span>
+                </SimpleTooltip>
+              </div>
+              <div className={`grid gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] ${
+                Array.from(new Set(supportedResolutions)).length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+              }`}>
+                {Array.from(new Set(supportedResolutions)).map((res) => {
+                  const isSelected = textureQuality === res;
+                  return (
+                    <button
+                      key={res}
+                      type="button"
+                      onClick={() => {
+                        setTextureQuality(res);
+                        setGenerationSettings((prev) => ({
+                          ...prev,
+                          textureResolution: res as any,
+                          texture_resolution: res as any,
+                          textureQuality: res === '4K' ? 'high' : res === '2K' ? 'medium' : 'low',
+                        }));
+                      }}
+                      className={`h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
+                          : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span>{res}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4d. Seed & Randomizer */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>
+          {seed !== '' && (
+            <button
+              type="button"
+              onClick={() => {
+                setSeed('');
+                setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
+              }}
+              className="text-[9px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+            >
+              Reset to Random
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div className="relative flex-1 flex items-center min-w-0">
+            <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
+            <input
+              type="number"
+              placeholder="Random (or 123456)"
+              value={seed}
+              onChange={(e) => {
+                const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
+                if (val === '' || (!isNaN(val) && val >= 0)) {
+                  setSeed(val);
+                  setGenerationSettings((prev) => ({ ...prev, seed: val === '' ? undefined : val }));
+                }
+              }}
+              className="w-full bg-transparent text-xs text-white placeholder:text-zinc-400 focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const newSeed = Math.floor(Math.random() * 900000) + 100000;
+              setSeed(newSeed);
+              setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
+              toast.info(`New random seed: ${newSeed}`);
+            }}
+            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] text-foreground text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border border-[hsl(var(--border))] active:scale-95"
+          >
+            <SimpleTooltip label="Generate new random seed">
+              <RotateCw className="w-2.5 h-2.5" />
+              <span>New</span>
+            </SimpleTooltip>
+          </button>
+        </div>
+      </div>
+
+        {/* 3. AI Model Section (Anchored at bottom of parameter deck like reference) */}
+        <div className="mt-auto border-t border-[hsl(var(--border))] pt-2 space-y-1.5" ref={modelDropdownRef}>
+        <label className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))] block">
           AI Model
         </label>
 
@@ -771,23 +959,23 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full h-8 px-2 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-all cursor-pointer shadow-sm"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/10 border border-[hsl(var(--primary))]/25 flex items-center justify-center text-[hsl(var(--primary))] flex-shrink-0">
-                <ThumbsUp className="w-3 h-3 text-[hsl(var(--primary))]" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
+                <ThumbsUp className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
               </div>
-              <div className="min-w-0 flex items-baseline gap-1.5">
+              <div className="min-w-0 flex flex-col">
                 <p className="text-[11px] font-bold text-[hsl(var(--foreground))] truncate">
                   {meshModels.length === 0
                     ? (modelsLoading ? 'Checking weights...' : 'No weights installed')
                     : (meshModels.find((m) => m.id === selectedModel)?.label || meshModels[0]?.label || 'Select Model')}
                 </p>
-                {meshModels.length > 0 && (
-                  <span className="text-[9px] text-[hsl(var(--muted-foreground))] truncate hidden sm:inline opacity-75">
-                    {meshModels.find((m) => m.id === selectedModel)?.tag}
-                  </span>
-                )}
+                <span className="text-[10px] text-[hsl(var(--muted-foreground))] truncate opacity-80">
+                  {meshModels.length > 0
+                    ? (meshModels.find((m) => m.id === selectedModel)?.tag || 'Ready')
+                    : 'Install weights to generate'}
+                </span>
               </div>
             </div>
             <ChevronDown
@@ -797,12 +985,12 @@ export const GeneratePanel: React.FC = () => {
             />
           </button>
 
-          {/* AI Model Dropdown opens DOWNWARDS */}
+          {/* AI Model Dropdown opens UPWARDS */}
           {isModelDropdownOpen && (
             <div
               role="listbox"
               aria-label="Available AI models"
-              className="absolute top-full mt-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl bg-[#1a1b26] border border-white/10 shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+              className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
             >
               {meshModels.length === 0 ? (
                 <div className="px-3 py-2 text-center text-zinc-400 text-[11px]">
@@ -817,7 +1005,7 @@ export const GeneratePanel: React.FC = () => {
                     NATIVE_EXACT_TARGET: 'text-emerald-400',
                     NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',
                     NATIVE_MAX_LIMIT: 'text-amber-400',
-                    NATIVE_INDIRECT_CONTROL: 'text-[#6366F1]',
+                    NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--accent))]',
                     UNSUPPORTED: 'text-rose-400',
                     UNVERIFIED: 'text-zinc-400',
                   };
@@ -869,199 +1057,11 @@ export const GeneratePanel: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* 4c. Texture Settings (model-aware — hidden when model has no texture pipeline) */}
-      {modelSupportsTexture && (
-        <div className="border-t border-[hsl(var(--border))] pt-2 space-y-1">
-          <label className="text-[10px] font-bold text-[hsl(var(--muted-foreground))] uppercase tracking-wider block">
-            Texture
-          </label>
-          {/* Texture Enable toggle */}
-          <div className="flex items-center justify-between py-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
-              <SimpleTooltip label="Generate PBR texture map on output mesh">
-                <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                </span>
-              </SimpleTooltip>
-            </div>
-            {modelRequiresTexture ? (
-              <SimpleTooltip label="This model requires textured output">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={enableTexture}
-                  aria-disabled={modelRequiresTexture}
-                  disabled={modelRequiresTexture}
-                  onClick={() => {
-                    const next = !enableTexture;
-                    setEnableTexture(next);
-                    setGenerationSettings((prev) => ({
-                      ...prev,
-                      generateTexture: next,
-                      texture_enabled: next,
-                      textureEnabled: next,
-                    }));
-                  }}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
-                    enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
-                  } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-                >
-                  <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                      enableTexture ? 'translate-x-3.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </SimpleTooltip>
-            ) : (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={enableTexture}
-                aria-disabled={modelRequiresTexture}
-                disabled={modelRequiresTexture}
-                onClick={() => {
-                  const next = !enableTexture;
-                  setEnableTexture(next);
-                  setGenerationSettings((prev) => ({
-                    ...prev,
-                    generateTexture: next,
-                    texture_enabled: next,
-                    textureEnabled: next,
-                  }));
-                }}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
-                  enableTexture ? 'bg-[#6366F1]' : 'bg-white/15'
-                } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-              >
-                <div
-                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                    enableTexture ? 'translate-x-3.5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            )}
-          </div>
-          {/* Texture Quality: Dynamic pills filtered by model capability */}
-          {enableTexture && supportedResolutions.length > 0 && (
-            <div className="space-y-1 pt-0.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
-                <SimpleTooltip label="Texture map resolution based on model pipeline">
-                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                  </span>
-                </SimpleTooltip>
-              </div>
-              <div className={`grid gap-1.5 p-1 rounded-xl bg-black/30 border border-white/[0.06] ${
-                Array.from(new Set(supportedResolutions)).length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-              }`}>
-                {Array.from(new Set(supportedResolutions)).map((res) => {
-                  const isSelected = textureQuality === res;
-                  return (
-                    <button
-                      key={res}
-                      type="button"
-                      onClick={() => {
-                        setTextureQuality(res);
-                        setGenerationSettings((prev) => ({
-                          ...prev,
-                          textureResolution: res as any,
-                          texture_resolution: res as any,
-                          textureQuality: res === '4K' ? 'high' : res === '2K' ? 'medium' : 'low',
-                        }));
-                      }}
-                      className={`h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-primary text-primary-foreground border border-primary/80 shadow-sm'
-                          : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <span>{res}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 4b. Model Advanced Parameters — shared floating flyout */}
-      <AdvancedSettingsFlyout
-        label="Advanced Model Parameters"
-        open={isGeneralSettingsOpen}
-        onOpenChange={setIsGeneralSettingsOpen}
-        id="model-advanced-flyout"
-      >
-        <ModelAdvancedParams
-          modelDetails={selectedModelDetail}
-          values={generationSettings.modelParameters ?? {}}
-          onChange={(path, value) => setGenerationSettings((prev) => ({
-            ...prev,
-            modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
-          }))}
-        />
-      </AdvancedSettingsFlyout>
-
-      {/* 4c. Seed & Randomizer */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>
-          {seed !== '' && (
-            <button
-              type="button"
-              onClick={() => {
-                setSeed('');
-                setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
-              }}
-              className="text-[9px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
-            >
-              Reset to Random
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
-          <div className="relative flex-1 flex items-center min-w-0">
-            <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
-            <input
-              type="number"
-              placeholder="Random (or 123456)"
-              value={seed}
-              onChange={(e) => {
-                const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
-                if (val === '' || (!isNaN(val) && val >= 0)) {
-                  setSeed(val);
-                  setGenerationSettings((prev) => ({ ...prev, seed: val === '' ? undefined : val }));
-                }
-              }}
-              className="w-full bg-transparent text-xs text-white placeholder:text-zinc-400 focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const newSeed = Math.floor(Math.random() * 900000) + 100000;
-              setSeed(newSeed);
-              setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
-              toast.info(`New random seed: ${newSeed}`);
-            }}
-            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/15 text-zinc-100 hover:text-white text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border border-white/[0.08] active:scale-95"
-          >
-            <SimpleTooltip label="Generate new random seed">
-              <RotateCw className="w-2.5 h-2.5" />
-              <span>New</span>
-            </SimpleTooltip>
-          </button>
-        </div>
-      </div>
       </div>
       </div>
 
       {/* 5. Bottom Action CTA Button & Execution Progress (Pinned, Never Clipped) */}
-      <div className="p-2.5 pt-2 border-t border-white/[0.06] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-2">
+      <div className="p-2.5 pt-2 border-t border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-2">
         {/* Execution progress — single source of truth from useWorkspace; no duplicated state here. */}
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
@@ -1100,8 +1100,8 @@ export const GeneratePanel: React.FC = () => {
             className={`w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
               hasFailedAttempt
                 ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
-                : 'bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black shadow-lg shadow-[hsl(var(--primary))]/25 active:scale-[0.98]'
-            } disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none`}
+                : 'bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-[hsl(var(--primary-foreground))] shadow-[0_4px_18px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.28)] active:scale-[0.98]'
+            } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
           >
             <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'}>
               {hasFailedAttempt ? (

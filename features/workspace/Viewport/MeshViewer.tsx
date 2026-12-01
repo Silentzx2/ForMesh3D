@@ -123,7 +123,7 @@ export const LIGHT_TONES: Record<LightTone, { label: string; key: number; fill: 
 };
 
 const DEFAULT_VIEWPORT_BACKGROUND =
-  'radial-gradient(ellipse 70% 68% at 50% 48%, #484a4f 0%, #383a3e 28%, #27282b 55%, #1a1b1e 80%, #131416 100%)';
+  'radial-gradient(circle, rgb(87, 90, 93), rgb(14, 14, 16) 90%)';
 
 export const BACKGROUND_OPTIONS = [
   {

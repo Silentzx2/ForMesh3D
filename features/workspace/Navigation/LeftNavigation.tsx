@@ -98,7 +98,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       id="left-tool-rail"
       aria-label="Studio 3D Tools"
       className={`h-full bg-[hsl(var(--surface-0))] flex flex-col items-center select-none ${
-        isMobileDrawer ? 'w-full py-2 px-3' : 'w-[48px] py-1.5'
+        isMobileDrawer ? 'w-full py-2 px-3' : 'w-full py-2 px-1'
       }`}
     >
       {/* Primary Tool Stack */}
@@ -115,20 +115,12 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                 type="button"
                 onClick={() => handleSelect(t.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative w-full group flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`relative w-full group flex flex-col items-center justify-center py-1.5 px-0.5 rounded-xl transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? 'text-primary bg-white/[0.08]'
+                    ? 'text-primary bg-[hsl(var(--surface-2))]/70'
                     : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
                 }`}
               >
-                {/* Gold Active Indicator Bar on Left */}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary"
-                  />
-                )}
-
                 <div className="relative mb-0.5">
                   <IconComp
                     strokeWidth={active ? 2.25 : 1.75}

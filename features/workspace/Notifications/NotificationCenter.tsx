@@ -86,15 +86,15 @@ export const NotificationCenter: React.FC = () => {
           id="btn-header-notifications"
           type="button"
           onClick={() => { const nextOpen = !isOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'notifications' })); setIsOpen(nextOpen); }}
-          className={`relative w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+          className={`header-glass-control md:backdrop-blur-md relative w-6 h-6 md:w-8 md:h-8 rounded-full border border-transparent md:border-white/[0.08] bg-transparent md:bg-white/[0.05] flex items-center justify-center transition-colors cursor-pointer ${
             isOpen
-              ? 'bg-[hsl(var(--surface-2))] text-white'
-              : 'text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-1))]'
+              ? 'bg-[hsl(var(--surface-2))] md:bg-white/[0.12] text-white'
+              : 'text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-1))] md:hover:bg-white/[0.08] hover:border-white/[0.08] md:hover:border-white/[0.16]'
           }`}
           aria-label="Activity Center"
           aria-expanded={isOpen}
         >
-          <HugeiconsIcon icon={BellIcon} size={13} className="w-3 h-3" />
+          <HugeiconsIcon icon={BellIcon} size={16} className="w-3 h-3 md:w-4 md:h-4" />
           {unreadCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-[12px] h-3 px-0.5 bg-primary text-black font-black text-[8px] rounded-full flex items-center justify-center leading-none shadow-[0_0_6px_rgba(255,204,0,0.6)] animate-pulse">
               {unreadCount > 99 ? '99+' : unreadCount}

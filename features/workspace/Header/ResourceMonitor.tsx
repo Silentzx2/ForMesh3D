@@ -165,7 +165,7 @@ export const ResourceMonitor: React.FC = () => {
         <button
           type="button"
           onClick={() => { const nextOpen = !isExpanded; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'resources' })); setIsExpanded(nextOpen); }}
-          className={`group flex items-center gap-1.5 h-6 px-2 rounded-full bg-[hsl(var(--surface-0))] border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`header-glass-control md:backdrop-blur-md group flex items-center gap-1.5 h-6 px-2 md:h-8 md:px-2.5 rounded-full bg-[hsl(var(--surface-0))] md:bg-white/[0.05] border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             isExpanded ? 'border-primary/50 bg-[hsl(var(--surface-2))]' : 'border-white/[0.08] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-2))]'
           }`}
           aria-label={`${metricsSummaryText} - ${isExpanded ? 'Collapse resource monitor' : 'Expand resource monitor'}`}
@@ -198,8 +198,8 @@ export const ResourceMonitor: React.FC = () => {
 
           <HugeiconsIcon
             icon={isExpanded ? ChevronUp : ChevronDown}
-            size={10}
-            className={`w-2.5 h-2.5 text-zinc-400 transition-transform ml-0.5 ${isExpanded ? 'rotate-180 text-primary' : 'group-hover:text-zinc-200'}`}
+            size={12}
+            className={`w-2.5 h-2.5 md:w-3 md:h-3 text-zinc-400 transition-transform ml-0.5 ${isExpanded ? 'rotate-180 text-primary' : 'group-hover:text-zinc-200'}`}
           />
         </button>
       </SimpleTooltip>

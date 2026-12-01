@@ -377,37 +377,26 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`col-span-2 group relative rounded-xl border border-dashed px-4 py-3.5 flex flex-row items-center justify-between gap-4 text-left transition-colors bg-[hsl(var(--surface-0))] ${
+            className={`aspect-[1/1.05] group relative rounded-xl border border-dashed p-2.5 flex flex-col items-center justify-center text-center gap-1.5 transition-colors cursor-pointer [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:14px_14px] [background-position:0_0,0_7px,7px_-7px,-7px_0px] ${
               isDragOver
-                ? 'border-primary bg-[hsl(var(--surface-2))] ring-2 ring-primary/30'
-                : 'border-[hsl(var(--border))] hover:border-[hsl(var(--accent))] hover:bg-[hsl(var(--surface-2))]/50'
+                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-2 ring-[hsl(var(--primary))]/30'
+                : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/40 hover:border-[hsl(var(--accent))] hover:bg-[hsl(var(--surface-2))]/70'
             }`}
           >
-            <div className="flex-1 flex flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-[hsl(var(--foreground))] leading-tight">
-                  Upload 3D Model
-                </span>
-              </div>
-              <span className="text-[9px] text-[hsl(var(--muted-foreground))] leading-tight">
-                GLB, OBJ, FBX, STL · Size ≤ 200MB
-              </span>
+            <div className="w-8 h-8 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+              <HugeiconsIcon icon={ArrowUp01Icon} size={15} />
             </div>
-            <div className="flex items-center gap-3 text-xs text-[hsl(var(--muted-foreground))]">
-              <span className="flex items-center gap-2">
-                <HugeiconsIcon icon={FolderOpenIcon} size={12} className="text-[hsl(var(--muted-foreground))]" />
-                Browse files or drag & drop
-              </span>
-              <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-[hsl(var(--surface-2))]/50 border border-[hsl(var(--border))]/40">
-                <HugeiconsIcon icon={ArrowUp01Icon} size={11} className="text-[hsl(var(--muted-foreground))]" />
-                <span className="text-[10px] font-medium text-[hsl(var(--foreground))] leading-none">Upload</span>
-              </div>
-            </div>
+            <span className="text-[11px] font-semibold text-[hsl(var(--foreground))] leading-tight">
+              Upload 3D Model
+            </span>
+            <span className="text-[8.5px] text-[hsl(var(--muted-foreground))] leading-tight">
+              OBJ, FBX, STL, GLB · ≤ 200MB
+            </span>
           </div>
 
           {filteredAssets.length === 0 ? (
-            <div className="col-span-2 rounded-xl border border-[hsl(var(--border))]/60 bg-[hsl(var(--surface-0))]/40 p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
-              <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-6 h-6 mb-1.5 opacity-60" />
+            <div className="aspect-[1/1.05] rounded-xl border border-[hsl(var(--border))]/60 bg-[hsl(var(--surface-0))]/40 p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
+              <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-5 h-5 mb-1.5 opacity-60" />
               <div className="text-[11px] font-semibold text-[hsl(var(--foreground))]">No meshes yet</div>
               <div className="text-[9px] mt-0.5 leading-tight">Generate or upload a 3D file.</div>
             </div>
@@ -433,9 +422,9 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative aspect-[1/1.05] cursor-grab active:cursor-grabbing transition-all flex flex-col overflow-visible ${
+                className={`group relative aspect-[1/1.05] rounded-xl cursor-grab active:cursor-grabbing transition-all flex flex-col overflow-visible ${
                   isSelected
-                    ? 'ring-2 ring-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-md shadow-[hsl(var(--primary))]/15'
+                    ? 'ring-2 ring-[hsl(var(--selection))] bg-[hsl(var(--surface-2))] shadow-[0_0_16px_hsl(var(--selection)/0.25)]'
                     : 'border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60 hover:border-[hsl(var(--foreground))]/25 hover:bg-[hsl(var(--surface-2))]'
                 }`}
               >

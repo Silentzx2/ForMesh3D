@@ -698,7 +698,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         <AnimationPlayerBar />
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-lg select-none"
+          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[hsl(var(--surface-2))]/90 backdrop-blur-md border border-[hsl(var(--border))] shadow-xl select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button
@@ -830,7 +830,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           onClick={() => setIsExportModalOpen(true)}
           disabled={!hasRenderableMesh}
           aria-label="Export model"
-          className="h-7 px-2.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="h-7 px-3 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] hover:bg-[hsl(var(--accent))]/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Export</span>

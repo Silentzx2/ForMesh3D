@@ -6,17 +6,17 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono-fallback: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --background: 228 10% 6%;
+  --background: 228 14% 7%;
   --foreground: 0 0% 96%;
-  --card: 228 10% 10%;
+  --card: 228 10% 13%;
   --card-foreground: 0 0% 96%;
-  --popover: 228 10% 13.5%;
+  --popover: 228 10% 17%;
   --popover-foreground: 0 0% 96%;
   --primary: 44 90% 61%;
   --primary-foreground: 0 0% 5%;
-  --secondary: 228 10% 13.5%;
+  --secondary: 228 11% 15.5%;
   --secondary-foreground: 0 0% 96%;
-  --muted: 228 10% 13.5%;
+  --muted: 228 11% 15.5%;
   --muted-foreground: 228 6% 64%;
   --accent: 241 73% 63%;
   --accent-foreground: 0 0% 100%;
@@ -24,14 +24,14 @@
   --selection-foreground: 0 0% 100%;
   --destructive: 0 72% 56%;
   --destructive-foreground: 0 0% 100%;
-  --border: 228 10% 17%;
-  --input: 228 10% 13.5%;
+  --border: 228 11% 20%;
+  --input: 228 11% 15.5%;
   --ring: 44 90% 61%;
-  --surface-0: 228 10% 6%;
-  --surface-1: 228 10% 10%;
-  --surface-2: 228 10% 13.5%;
-  --surface-3: 228 10% 17%;
-  --surface-4: 228 10% 22%;
+  --surface-0: 228 14% 7%;
+  --surface-1: 228 10% 13%;
+  --surface-2: 228 10% 17%;
+  --surface-3: 228 10% 21%;
+  --surface-4: 228 10% 25%;
   --studio-gray-1: 228 10% 6%;
   --studio-gray-2: 228 10% 10%;
   --studio-gray-3: 228 10% 13.5%;
@@ -131,6 +131,36 @@
 @utility backdrop-blur-14 {
   backdrop-filter: blur(var(--backdrop-blur-14));
   -webkit-backdrop-filter: blur(var(--backdrop-blur-14));
+}
+
+#forge3d-app-root {
+  --background: 240 4% 6%;
+  --card: 240 4% 11%;
+  --popover: 240 4% 15%;
+  --secondary: 240 4% 14%;
+  --muted: 240 4% 14%;
+  --border: 240 4% 20%;
+  --input: 240 4% 14%;
+  --ring: 44 90% 61%;
+  --surface-0: 240 4% 6%;
+  --surface-1: 240 4% 12%;
+  --surface-2: 240 4% 16%;
+  --surface-3: 240 4% 20%;
+  --surface-4: 240 4% 24%;
+  --accent: 44 90% 61%;
+  --accent-foreground: 0 0% 5%;
+  --selection: 44 90% 61%;
+  --selection-foreground: 0 0% 5%;
+}
+
+#persistent-top-header {
+  height: 3rem;
+}
+
+@media (min-width: 768px) {
+  #persistent-top-header {
+    border-radius: 9999px;
+  }
 }
 
 
@@ -1540,32 +1570,32 @@ input[type="radio"], [role="switch"], [role="checkbox"],
 html.dark {
   color-scheme: dark;
 
-  --background: 0 0% 3.1%;
+  --background: 228 14% 7%;
   --foreground: 0 0% 96%;
-  --card: 228 10% 10%;
+  --card: 228 10% 13%;
   --card-foreground: 0 0% 96%;
-  --popover: 228 10% 13.5%;
+  --popover: 228 10% 17%;
   --popover-foreground: 0 0% 96%;
-  --secondary: 228 10% 13.5%;
+  --secondary: 228 11% 15.5%;
   --secondary-foreground: 0 0% 96%;
-  --muted: 228 10% 13.5%;
+  --muted: 228 11% 15.5%;
   --muted-foreground: 228 6% 64%;
   --destructive: 0 72% 56%;
   --destructive-foreground: 0 0% 100%;
-  --border: 228 10% 17%;
-  --input: 228 10% 13.5%;
+  --border: 228 11% 20%;
+  --input: 228 11% 15.5%;
 
-  --surface-0: 228 10% 6%;
-  --surface-1: 228 10% 10%;
-  --surface-2: 228 10% 13.5%;
-  --surface-3: 228 10% 17%;
-  --surface-4: 228 10% 22%;
+  --surface-0: 228 14% 7%;
+  --surface-1: 228 10% 13%;
+  --surface-2: 228 10% 17%;
+  --surface-3: 228 10% 21%;
+  --surface-4: 228 10% 25%;
 
   --primary: 44 89% 61%;
   --primary-foreground: 0 0% 5%;
   --ring: 44 89% 61%;
-  --accent: 44 89% 61%;
-  --accent-foreground: 0 0% 5%;
+  --accent: 241 73% 63%;
+  --accent-foreground: 0 0% 100%;
 
   --neon-purple: 44 89% 61%;
   --neon-amber: 44 89% 61%;
@@ -2421,6 +2451,47 @@ html.reduced-animations *::after {
   pointer-events: none;
 }
 
+@media (min-width: 768px) {
+  .header-glass-control {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 9999px;
+  }
+
+  .header-glass-control::after {
+    content: '';
+    position: absolute;
+    top: -30%;
+    bottom: -30%;
+    left: 0;
+    width: 42%;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+    transform: translateX(-130%) skewX(-18deg);
+  }
+
+  .header-glass-control:hover::after,
+  .header-glass-control:focus-visible::after {
+    opacity: 1;
+    animation: header-control-shine 650ms ease-out;
+  }
+}
+
+@keyframes header-control-shine {
+  to { transform: translateX(360%) skewX(-18deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @media (min-width: 768px) {
+    .header-glass-control:hover::after,
+    .header-glass-control:focus-visible::after {
+      animation: none;
+    }
+  }
+}
+
 /* ── Yellow Accent Text ── */
 
 .text-accent-yellow {
@@ -2469,11 +2540,11 @@ html.reduced-animations *::after {
 @media (min-width: 768px) {
   .workspace-advanced-flyout {
     position: fixed;
-    left: var(--workspace-flyout-left, 332px);
+    left: var(--workspace-flyout-left, 328px);
     right: auto;
     top: auto;
     bottom: 3cm;
-    width: min(var(--workspace-flyout-width, 320px), calc(100vw - var(--workspace-flyout-left, 332px) - 1rem));
+    width: min(var(--workspace-flyout-width, 320px), calc(100vw - var(--workspace-flyout-left, 328px) - 1rem));
     max-height: calc(100dvh - 6rem);
     overflow-x: hidden;
     overflow-y: auto;

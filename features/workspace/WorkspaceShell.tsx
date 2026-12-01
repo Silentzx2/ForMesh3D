@@ -349,13 +349,13 @@ export const WorkspaceShell: React.FC = () => {
 
   return (
     <div id="forge3d-app-root" className="flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--surface-0))] text-foreground">
-      <div className="flex-shrink-0 relative z-50">
+      <div className="flex-shrink-0 relative z-50 md:h-[60px] md:px-3 md:pt-3">
         <TopHeader onMobileMenuToggle={() => setIsMobileNavOpen(!isMobileNavOpen)} isMobileNavOpen={isMobileNavOpen} />
       </div>
       <MeshOrientationModal />
       <div
         className="flex flex-1 overflow-hidden relative bg-[hsl(var(--surface-0))]"
-        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '332px' : '8px' }}
+        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '328px' : '60px' }}
       >
         {/* Mobile navigation drawer overlay */}
         <AnimatePresence>
@@ -408,11 +408,11 @@ export const WorkspaceShell: React.FC = () => {
           {mainNav === 'workspace' && (
             <main
               id="center-viewport-stage"
-              className={`absolute inset-0 ${isLeftPanelOpen ? 'md:left-[332px]' : 'md:left-2'} ${isRightPanelOpen ? 'md:right-[276px]' : 'md:right-2'} z-0 overflow-hidden bg-[hsl(var(--surface-0))] md:rounded-2xl md:top-2 md:bottom-3 border md:border-white/[0.08]`}
+              className={`absolute inset-0 ${isLeftPanelOpen ? 'md:left-[328px]' : 'md:left-[60px]'} ${isRightPanelOpen ? 'md:right-[268px]' : 'md:right-2'} z-0 overflow-hidden bg-[hsl(var(--surface-0))] md:rounded-2xl md:top-2 md:bottom-3`}
               style={{
                 background: environmentSettings?.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
                   ? environmentSettings.backgroundColor
-                  : 'radial-gradient(ellipse 70% 65% at 50% 50%, #2e3036 0%, #202227 35%, #131418 70%, #111113 100%)',
+                  : 'radial-gradient(circle, rgb(87, 90, 93), rgb(14, 14, 16) 90%)',
               }}
             >
               <MeshViewer />
@@ -420,22 +420,26 @@ export const WorkspaceShell: React.FC = () => {
             </main>
           )}
 
-          {/* Left Unified Studio Panel (Nav Rail 48px + Tool Content 268px Fused = 316px) */}
+          {/* Left Slim Navigation Rail (Flush Left, 52px) + Floating Tool Panel (268px) */}
+          {(mainNav === 'workspace' || mainNav === 'logs') && (
+            <aside
+              id="left-tool-rail-shell"
+              aria-label="Studio navigation"
+              className="absolute left-0 top-0 bottom-0 z-20 hidden md:flex w-[52px] border-r border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]"
+            >
+              <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
+            </aside>
+          )}
+
           {mainNav === 'workspace' && isLeftPanelOpen && (
             <aside
               id="left-unified-studio-panel"
               aria-label="Studio tools"
-              className="absolute left-2 top-2 bottom-3 z-20 hidden md:flex flex-row w-[316px] rounded-2xl border border-white/[0.08] shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))]"
+              className="absolute left-[60px] top-2 bottom-3 z-20 hidden md:flex flex-col w-[268px] rounded-2xl shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))]"
             >
-              {/* Left Rail Column: 48px */}
-              <div className="w-[48px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] border-r border-white/[0.08]">
-                <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
-              </div>
-
-              {/* Right Tool Content Column: 268px */}
               <div
                 id="tool-content-drawer"
-                className="w-[268px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-1))] relative"
+                className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-1))] relative"
               >
                 {/* Immediate 0ms tool swap without blink */}
                 <div className="h-full w-full flex flex-col overflow-hidden">
@@ -445,23 +449,12 @@ export const WorkspaceShell: React.FC = () => {
             </aside>
           )}
 
-          {/* Keep the workspace rail available while viewing Logs. */}
-          {mainNav === 'logs' && (
-            <aside
-              id="left-logs-navigation"
-              aria-label="Studio navigation"
-              className="absolute left-2 top-2 bottom-3 z-20 hidden md:flex flex-row w-[48px] rounded-2xl border border-white/[0.08] shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))]"
-            >
-              <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
-            </aside>
-          )}
-
           {/* Context-Aware Control & Property Panel (Right, 260px) */}
           {mainNav === 'workspace' && isRightPanelOpen && (
             <aside
               id="right-inspector-assets-column"
               aria-label="Inspector and assets"
-              className="absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-2 md:top-2 md:bottom-3 w-full md:w-[260px] md:rounded-2xl border border-white/[0.08] shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))] flex flex-col z-20"
+              className="absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-2 md:top-2 md:bottom-3 w-full md:w-[260px] md:rounded-2xl shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))] flex flex-col z-20"
             >
               <RightWorkspacePanel />
             </aside>

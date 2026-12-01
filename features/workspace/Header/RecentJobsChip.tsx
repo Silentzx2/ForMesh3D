@@ -98,11 +98,11 @@ export function RecentJobsChip() {
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}
-        className="group flex items-center gap-1.5 h-6 px-2 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.12] transition-all duration-200"
+        className="header-glass-control md:backdrop-blur-md group flex items-center gap-1.5 h-6 px-2 md:h-8 md:px-3 rounded-full border border-white/[0.08] bg-white/[0.03] md:bg-white/[0.05] hover:bg-white/[0.06] md:hover:bg-white/[0.08] hover:border-white/[0.12] md:hover:border-white/[0.16] transition-all duration-200"
         aria-label="Recent jobs"
         aria-expanded={open}
       >
-        <HugeiconsIcon icon={Clock} size={12} className="w-3 h-3 text-zinc-400 group-hover:text-primary" />
+        <HugeiconsIcon icon={Clock} size={14} className="w-3 h-3 md:w-3.5 md:h-3.5 text-zinc-400 group-hover:text-primary" />
         <span className="text-[9px] font-semibold text-zinc-300 group-hover:text-white whitespace-nowrap">
           Jobs
         </span>
@@ -111,8 +111,8 @@ export function RecentJobsChip() {
         )}
         <HugeiconsIcon
           icon={ChevronDown}
-          size={10}
-          className={`w-2.5 h-2.5 text-zinc-500 group-hover:text-primary transition-transform duration-200 ${
+          size={12}
+          className={`w-2.5 h-2.5 md:w-3 md:h-3 text-zinc-500 group-hover:text-primary transition-transform duration-200 ${
             open ? 'rotate-180' : ''
           }`}
         />
