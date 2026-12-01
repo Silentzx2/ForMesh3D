@@ -24,8 +24,8 @@
 #   flash-attn/torchsparse/utils3d via install.sh wheels; triton bundled with torch 2.6)
 
 # ── ML-only packages (not in core) ────────────────────────────
-transformers==4.44.2        # [HUNYUAN]==4.46.0 [PIXAL3D]==4.57.3 [FASTMESH]==4.30.2
-diffusers==0.30.3           # [HUNYUAN]==0.30.0 [PIXAL3D]==0.37.1 [FASTMESH]==0.18.2
+transformers==5.10.1        # [HUNYUAN]==4.46.0 [PIXAL3D]==4.57.3 [FASTMESH]==4.30.2
+diffusers==0.38.0           # [HUNYUAN]==0.30.0 [PIXAL3D]==0.37.1 [FASTMESH]==0.18.2
 huggingface_hub>=0.25.0,<0.26.0  # [HUNYUAN]==0.30.2 [SKINTOKENS] [FASTMESH]==0.16.4
 safetensors>=0.4.4          # [HUNYUAN]==0.4.4 [FASTMESH]==0.3.1
 einops>=0.8.0               # [HUNYUAN]==0.8.0 [PIXAL3D] [PARTUV] [TRIPOSG] [FASTMESH]==0.6.0 [SKINTOKENS]
@@ -47,7 +47,7 @@ onnxruntime==1.16.3         # [HUNYUAN] ([FASTMESH] wants ==1.15.1; baseline kee
 opencv-python==4.10.0.84    # [HUNYUAN] [TRIPOSG] (non-headless variant; core has headless)
 pandas==2.2.2               # [HUNYUAN]
 pygltflib==1.16.3           # [HUNYUAN] unpinned
-pytorch-lightning==1.9.5    # [HUNYUAN] (different from `lightning`)
+pytorch-lightning==2.6.1    # [HUNYUAN] (different from `lightning`)
 torchdiffeq                 # [HUNYUAN] no version pinned upstream
 torchmetrics==1.6.0         # [HUNYUAN] [FASTMESH]==0.11.1
 tqdm==4.66.5                # [HUNYUAN] [PIXAL3D]==4.67.1 unpinned
