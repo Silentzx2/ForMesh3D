@@ -86,7 +86,9 @@ class Hunyuan3DV20PaintImageMeshPaintingAdapter(BaseModel):
         with torch.no_grad():
             textured = self._paint_pipeline(mesh=mesh, image=image)
 
-        out = self._create_temporary_output_dir("hunyuan3d_v20_paint") / f"hunyuan3d_v20_paint_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         textured.export(str(out))
         return {
             "success": True,

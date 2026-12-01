@@ -97,8 +97,8 @@ def test_process_request_passes_preprocessed_rgba_pil_image_to_upstream(tmp_path
     output_path = Path(result["output_mesh_path"])
     assert output_path.is_file()
     assert output_path.read_bytes()[:4] == b"glTF"
-    assert Path(result["_temporary_output_dir"]) == output_path.parent
-    shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+    assert Path(result["output_mesh_path"]).parent == output_path.parent
+    shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 @pytest.mark.parametrize(

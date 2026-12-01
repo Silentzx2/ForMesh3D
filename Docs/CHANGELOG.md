@@ -2,6 +2,11 @@
 
 Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
 
+## 2026-12-01
+
+- **Eliminated `.operations/` staging:** mesh and tool outputs now write directly to workspace subdirs (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`, `<workspace_id>/rigging/`) via `BaseModel.get_versioned_output_path()`. No `.operations/` directory, no hardcoded per-model filenames, no scheduler publish step. Applies to all adapters: generation, texture painting, retopology, UV, segmentation, rigging, animation, motion.
+- **Removed hardcoded artifact filenames in download/API endpoints:** `file_upload.py`, `system.py`, and `multipart_scheduler.py` now use `WorkspaceStorageManager.find_artifact_in_workspace()` to dynamically locate versioned output files (e.g. `<workspace_id>.glb`, `<workspace_id>_v002.glb`) instead of hardcoded `mesh.glb`, `rigged.glb`, or `rigged.fbx`. Job download and artifact selection are extension-agnostic.
+
 ## 2026-11-30
 
 - **Workspace output lifecycle:** removed the obsolete mesh Preview/Keep/Discard flow and database cleanup methods. Mesh adapters now write operation outputs inside the workspace and publish them into their final folders; base-mesh regeneration retains immutable `_v002` versions. Orientation uploads no longer stage in `storage/temp`, and workspace texture painting creates a durable operation record.

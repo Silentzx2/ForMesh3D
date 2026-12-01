@@ -156,20 +156,40 @@ class BaseModel(ABC):
             logger.error(f"[GPU UNLOAD FAILED] model={self.model_id}: {e}", exc_info=True)
             raise Exception(f"Failed to unload model {self.model_id}: {str(e)}")
 
-    def _create_temporary_output_dir(self, model_prefix: str) -> Path:
-        """Create a tracked output directory inside the current workspace operation when available."""
+    def _create_temporary_output_dir(
+        self,
+        model_prefix: str,
+        workspace_id: Optional[str] = None,
+        operation_type: Optional[str] = None,
+    ) -> Path:
+        """Create an output work directory directly in the workspace subdir (no .operations/ staging).
+
+        When workspace_id + operation_type are provided, creates
+        storage/<workspace_id>/<subdir>/<prefix>_<uuid>/ as the adapter work dir.
+        Falls back to a system temp dir when no workspace context is available.
+        """
         safe_prefix = "".join(
             char for char in str(model_prefix).lower()
             if char.isalnum() or char in {"_", "-"}
         ).strip("_-")
         if not safe_prefix:
             raise ValueError("A non-empty operation output prefix is required")
-        workspace_output_root = getattr(self, "_active_workspace_output_root", None)
-        if workspace_output_root is not None:
-            directory = workspace_output_root / f"{safe_prefix}_{uuid.uuid4().hex[:8]}"
-            directory.mkdir(parents=True, exist_ok=False)
-        else:
-            directory = Path(tempfile.mkdtemp(prefix=f"formesh3d_{safe_prefix}_")).resolve()
+
+        if workspace_id and operation_type:
+            from core.utils.file_utils import get_workspace_storage_manager
+
+            storage_manager = get_workspace_storage_manager()
+            storage_manager.assert_safe_id(str(workspace_id))
+            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
+            subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+            subdir = ws_dir / subdir_name
+            subdir.mkdir(parents=True, exist_ok=True)
+            work_dir = subdir / f"{safe_prefix}_{uuid.uuid4().hex[:8]}"
+            work_dir.mkdir(parents=True, exist_ok=False)
+            return work_dir
+
+        # Fallback: system temp dir (tracked for cleanup).
+        directory = Path(tempfile.mkdtemp(prefix=f"formesh3d_{safe_prefix}_")).resolve()
         active = getattr(self, "_active_temporary_output_dirs", None)
         if active is None:
             active = []
@@ -177,12 +197,48 @@ class BaseModel(ABC):
         active.append(directory)
         return directory
 
+    def get_versioned_output_path(
+        self,
+        workspace_id: Optional[str] = None,
+        operation_type: Optional[str] = None,
+        extension: str = ".glb",
+    ) -> Path:
+        """Get a versioned output file path directly in the workspace subdir.
+
+        Returns <workspace_id><ext> or <workspace_id>_v002<ext>, ... — never a
+        hardcoded per-model filename. The adapter writes its final output here.
+        Falls back to a system-temp file when no workspace context is given.
+        """
+        if workspace_id and operation_type:
+            from core.utils.file_utils import get_workspace_storage_manager
+
+            storage_manager = get_workspace_storage_manager()
+            storage_manager.assert_safe_id(str(workspace_id))
+            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
+            subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+            subdir = ws_dir / subdir_name
+            subdir.mkdir(parents=True, exist_ok=True)
+            return storage_manager.get_version_mesh_path(
+                workspace_id, operation_type, extension, subdir
+            )
+
+        # Fallback: system-temp file (tracked for cleanup), generated name.
+        directory = Path(tempfile.mkdtemp(prefix="formesh3d_")).resolve()
+        active = getattr(self, "_active_temporary_output_dirs", None)
+        if active is None:
+            active = []
+            self._active_temporary_output_dirs = active
+        active.append(directory)
+        return directory / f"out_{uuid.uuid4().hex[:8]}{extension}"
+
     def _cleanup_active_temporary_output_dirs(self) -> None:
-        """Delete only output directories created by this adapter call."""
+        """Delete only adapter-owned system-temp output dirs.
+
+        Workspace output dirs are final artifacts and are never cleaned here.
+        """
         directories = list(getattr(self, "_active_temporary_output_dirs", []) or [])
         self._active_temporary_output_dirs = []
         temp_root = Path(tempfile.gettempdir()).resolve()
-        workspace_output_root = getattr(self, "_active_workspace_output_root", None)
         for directory in directories:
             try:
                 candidate = Path(directory)
@@ -190,34 +246,20 @@ class BaseModel(ABC):
                     logger.warning("Refusing to clean symlinked adapter output: %s", candidate)
                     continue
                 resolved = candidate.resolve(strict=True)
-                if workspace_output_root is not None:
-                    allowed = (
-                        not workspace_output_root.is_symlink()
-                        and resolved.is_dir()
-                        and resolved.parent == workspace_output_root.resolve()
-                    )
+                if (
+                    resolved.is_dir()
+                    and resolved.parent == temp_root
+                    and resolved.name.startswith("formesh3d_")
+                ):
+                    shutil.rmtree(resolved)
                 else:
-                    allowed = (
-                        resolved.is_dir()
-                        and resolved.parent == temp_root
-                        and resolved.name.startswith("formesh3d_")
+                    logger.warning(
+                        "Refusing to clean untrusted adapter output directory: %s", directory
                     )
-                if not allowed:
-                    logger.warning("Refusing to clean untrusted adapter output directory: %s", directory)
-                    continue
-                shutil.rmtree(resolved)
             except FileNotFoundError:
                 continue
             except Exception:
                 logger.warning("Could not clean adapter output directory %s", directory, exc_info=True)
-        if workspace_output_root is not None:
-            try:
-                workspace_output_root.rmdir()
-                operations_root = workspace_output_root.parent
-                if operations_root.is_dir() and not any(operations_root.iterdir()):
-                    operations_root.rmdir()
-            except OSError:
-                pass
 
     def process(self, inputs: Dict[str, Any], progress_callback: Optional[Callable[[str, float, str], None]] = None) -> Dict[str, Any]:
         """Process one request and hand successful workspace-scoped outputs to the scheduler."""
@@ -229,34 +271,12 @@ class BaseModel(ABC):
         start_time = time.time()
         succeeded = False
         self._active_temporary_output_dirs = []
-        self._active_workspace_output_root = None
         logger.info(
             f"[MODEL INFERENCE START] model={self.model_id} "
             f"gpu={self.gpu_id if self.gpu_id is not None else 'cpu'}"
         )
         try:
             self.status = ModelStatus.PROCESSING
-            workspace_id = inputs.get("workspace_id")
-            operation_id = inputs.get("operation_id")
-            if workspace_id and operation_id:
-                from core.utils.file_utils import get_workspace_storage_manager
-
-                storage_manager = get_workspace_storage_manager()
-                storage_manager.assert_safe_id(str(workspace_id))
-                storage_manager.assert_safe_id(str(operation_id))
-                workspace_dir = storage_manager.get_workspace_dir(str(workspace_id))
-                if not workspace_dir.is_dir():
-                    raise FileNotFoundError(f"Workspace directory does not exist: {workspace_id}")
-                operations_dir = workspace_dir / ".operations"
-                if operations_dir.is_symlink():
-                    raise ValueError("Workspace operations directory must not be a symlink")
-                operation_output_root = operations_dir / str(operation_id)
-                if operation_output_root.is_symlink():
-                    raise ValueError("Operation output directory must not be a symlink")
-                resolved_output_root = operation_output_root.resolve()
-                if not resolved_output_root.is_relative_to(workspace_dir):
-                    raise ValueError("Operation output directory is outside its workspace")
-                self._active_workspace_output_root = resolved_output_root
             if progress_callback:
                 inputs = {**inputs, "progress_callback": progress_callback}
             result = self._process_request(inputs)

@@ -104,7 +104,11 @@ class UniRigAdapter(BaseModel):
 
         seed = str(int(inputs["seed"]))
         faces_target = str(int(inputs.get("faces_target_count", 50000)))
-        workdir = self._create_temporary_output_dir("unirig")
+        workdir = self._create_temporary_output_dir(
+            "unirig",
+            workspace_id=inputs.get("workspace_id"),
+            operation_type=inputs.get("operation_type"),
+        )
         local_mesh = workdir / f"input{Path(mesh_path).suffix}"
         try:
             local_mesh.symlink_to(Path(mesh_path).resolve())
@@ -113,7 +117,9 @@ class UniRigAdapter(BaseModel):
         npz_dir = workdir / "npz"
         skel_fbx = workdir / "skeleton.fbx"
         skin_fbx = workdir / "skin.fbx"
-        out_glb = workdir / f"{Path(mesh_path).stem}_rigged.glb"
+        out_glb = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         run_tag = time.strftime("%Y_%m_%d_%H_%M_%S")
 
         self._run_py([
@@ -147,8 +153,16 @@ class UniRigAdapter(BaseModel):
         ], "merge")
 
         if not out_glb.is_file() or out_glb.stat().st_size == 0:
+            try:
+                shutil.rmtree(workdir, ignore_errors=True)
+            except Exception:
+                pass
             return {"success": False, "error": "UniRig produced no rigged GLB"}
 
+        try:
+            shutil.rmtree(workdir, ignore_errors=True)
+        except Exception:
+            pass
         return {
             "success": True,
             "output_mesh_path": str(out_glb),

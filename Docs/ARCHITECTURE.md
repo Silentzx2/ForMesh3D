@@ -80,7 +80,7 @@ The workspace persistence model is SQLite-backed and workspace-centric:
 
 SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
 
-Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is staged under `<workspace_id>/.operations/<operation_id>` and moved into the final workspace folder.
+Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`); no `.operations/` staging directory is used. Artifact download resolves files dynamically via versioned naming (`<workspace_id>.<ext>`, `<workspace_id>_v002.<ext>`, …) — no hardcoded filenames like `mesh.glb`.
 
 ### Operation lifecycle
 

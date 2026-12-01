@@ -255,8 +255,9 @@ class ArdyMotionGenerationAdapter(BaseModel):
                 except Exception as exc:
                     logger.warning("ARDY post_process_motion skipped: %s", exc)
 
-        out_dir = self._create_temporary_output_dir("ardy")
-        out_path = out_dir / f"ardy_{seed}.npz"
+        out_path = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".npz"
+        )
         np.savez(
             out_path,
             **{k: v.cpu().numpy() if torch.is_tensor(v) else v for k, v in output.items()},

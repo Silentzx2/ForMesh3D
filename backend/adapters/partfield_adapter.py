@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import shutil
 import sys
 import time
 import types
@@ -217,9 +218,12 @@ class PartFieldSegmentationAdapter(BaseModel):
         progress = inputs.get("progress_callback")
 
         source_file = Path(mesh_path).resolve()
-        output_dir = Path(inputs.get("output_dir") or source_file.parent)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / f"{source_file.stem}_partfield_segmented.{output_format}"
+        workspace_id = inputs.get("workspace_id")
+        operation_type = inputs.get("operation_type")
+        output_path = self.get_versioned_output_path(
+            workspace_id, operation_type, f".{output_format}"
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
         if callable(progress):
             progress("Loading source mesh", 5, "preprocess")
@@ -260,7 +264,11 @@ class PartFieldSegmentationAdapter(BaseModel):
 
         individual_paths: List[str] = []
         if save_individual:
-            parts_dir = output_dir / f"{output_path.stem}_parts"
+            parts_dir = self._create_temporary_output_dir(
+                "partfield_parts",
+                workspace_id=workspace_id,
+                operation_type=operation_type,
+            )
             parts_dir.mkdir(parents=True, exist_ok=True)
             scene = trimesh.Scene()
             for pid in range(actual_parts):
@@ -319,6 +327,10 @@ class PartFieldSegmentationAdapter(BaseModel):
         })
         if callable(progress):
             progress("PartField segmentation complete", 100, "completed")
+        try:
+            shutil.rmtree(parts_dir, ignore_errors=True)
+        except Exception:
+            pass
         return {
             "success": True, "status": "success", "mesh_path": str(output_path),
             "output_path": str(output_path), "format": output_format, "num_parts": actual_parts,

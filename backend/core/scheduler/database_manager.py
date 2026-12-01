@@ -1455,31 +1455,6 @@ class DatabaseManager:
                         )
                     )
                     interrupted_count += 1
-                    try:
-                        from core.utils.file_utils import get_workspace_storage_manager
-
-                        storage_manager = get_workspace_storage_manager()
-                        storage_manager.assert_safe_id(op.workspace_id)
-                        storage_manager.assert_safe_id(op.operation_id)
-                        workspace_dir = storage_manager.get_workspace_dir(op.workspace_id)
-                        operations_dir = workspace_dir / ".operations"
-                        operation_dir = operations_dir / op.operation_id
-                        if not operations_dir.is_symlink() and not operation_dir.is_symlink():
-                            resolved_operation_dir = operation_dir.resolve()
-                            if (
-                                resolved_operation_dir.is_relative_to(workspace_dir)
-                                and resolved_operation_dir.parent == operations_dir.resolve()
-                                and resolved_operation_dir.is_dir()
-                            ):
-                                shutil.rmtree(resolved_operation_dir)
-                                if operations_dir.is_dir() and not any(operations_dir.iterdir()):
-                                    operations_dir.rmdir()
-                    except (OSError, ValueError):
-                        logger.warning(
-                            "Could not clean interrupted workspace output for operation %s",
-                            op.operation_id,
-                            exc_info=True,
-                        )
                     logger.warning(
                         "Orphaned operation %s (lease: %s) marked INTERRUPTED on startup recovery",
                         op.operation_id,

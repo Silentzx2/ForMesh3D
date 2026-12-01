@@ -24,11 +24,21 @@ class _TemporaryOutputAdapter(BaseModel):
         return None
 
     def _process_request(self, _inputs):
-        self.created_dir = self._create_temporary_output_dir("temp_test")
-        (self.created_dir / "mesh.glb").write_bytes(b"glTF")
+        workspace_id = _inputs.get("workspace_id")
+        operation_type = _inputs.get("operation_type")
+        if workspace_id and operation_type:
+            out = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            (out.parent / "mesh.glb").write_bytes(b"glTF")
+            self.created_dir = out.parent
+            self.output_path = out
+        else:
+            self.created_dir = self._create_temporary_output_dir("temp_test")
+            (self.created_dir / "mesh.glb").write_bytes(b"glTF")
+            self.output_path = self.created_dir / "mesh.glb"
         if self.fail:
             raise RuntimeError("simulated adapter failure")
-        return {"success": True, "output_mesh_path": str(self.created_dir / "mesh.glb")}
+        return {"success": True, "output_mesh_path": str(self.output_path)}
 
     def get_supported_formats(self):
         return {"input": [], "output": ["glb"]}
@@ -94,14 +104,22 @@ def test_workspace_operation_writes_output_inside_workspace(tmp_path, monkeypatc
     )
 
     adapter = _TemporaryOutputAdapter()
-    result = adapter.process({"workspace_id": workspace_id, "operation_id": operation_id})
+    result = adapter.process({"workspace_id": workspace_id, "operation_id": "generate"})
     output_dir = adapter.created_dir
 
     assert output_dir.is_dir()
-    assert output_dir.parent == workspace_dir / ".operations" / operation_id
-    assert (output_dir / "mesh.glb").is_file()
+    # Writes directly into workspace mesh subdir, never .operations/
+    assert output_dir.parent == workspace_dir / "mesh"
+    assert output_dir.parent.parent == workspace_dir
+    assert not (workspace_dir / ".operations").exists()
     assert not storage.temp_root.exists()
 
+    # Versioned output file exists in workspace subdir
+    mesh_files = list(output_dir.glob("*.glb"))
+    assert len(mesh_files) == 1
+    assert mesh_files[0].is_file()
+
+    # Cleanup only touches system-temp dirs, never workspace output
     scheduler = object.__new__(MultiprocessModelScheduler)
     scheduler._cleanup_adapter_temporary_output(
         result,
@@ -110,8 +128,8 @@ def test_workspace_operation_writes_output_inside_workspace(tmp_path, monkeypatc
         operation_id=operation_id,
     )
 
-    assert not output_dir.exists()
-    assert not (workspace_dir / ".operations" / operation_id).exists()
+    assert output_dir.exists()
+    assert (workspace_dir / "mesh").exists()
 
 
 def test_base_mesh_publication_uses_immutable_workspace_versions(tmp_path):

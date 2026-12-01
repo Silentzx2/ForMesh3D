@@ -85,7 +85,9 @@ class TripoSGImageToRawMeshAdapter(BaseModel):
         with torch.no_grad():
             mesh = inf.run_triposg(self._pipe, image_path, self._rmbg, **params)
 
-        out = self._create_temporary_output_dir("triposg") / f"triposg_{params['seed']}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out))
         return {
             "success": True,

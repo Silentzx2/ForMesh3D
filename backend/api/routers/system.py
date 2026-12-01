@@ -1940,18 +1940,31 @@ async def download_job_result(
                                     filename=filename or active_ast.original_filename,
                                     media_type=get_content_type_for_file(str(ast_file)),
                                 )
-                    direct_base = (storage_base / op.workspace_id / "mesh" / "mesh.glb").resolve()
-                    if direct_base.is_file() and direct_base.is_relative_to(storage_base):
+                    mgr = get_workspace_storage_manager()
+                    artifact_ext = (requested_artifact_format or "glb").strip().lower()
+                    artifact_ext = artifact_ext if artifact_ext.startswith(".") else f".{artifact_ext}"
+                    dyn = mgr.find_artifact_in_workspace(
+                        op.workspace_id, "generate", artifact_ext, stems=[op.workspace_id]
+                    )
+                    if dyn and dyn.is_relative_to(storage_base):
                         return FileResponse(
-                            path=str(direct_base),
-                            filename=filename or "mesh.glb",
-                            media_type=get_content_type_for_file(str(direct_base)),
+                            path=str(dyn),
+                            filename=filename or dyn.name,
+                            media_type=get_content_type_for_file(str(dyn)),
                         )
                 mgr = get_workspace_storage_manager()
                 temp_dir = Path(op.temp_dir) if op.temp_dir else (mgr.temp_root / job_id)
                 temp_dir = temp_dir.resolve()
                 if temp_dir.is_dir():
-                    candidates = sorted([*temp_dir.glob("*.glb"), *temp_dir.glob("*.obj")], key=lambda p: p.name)
+                    artifact_ext = (requested_artifact_format or "").strip().lower()
+                    if artifact_ext:
+                        artifact_ext = artifact_ext if artifact_ext.startswith(".") else f".{artifact_ext}"
+                        candidates = sorted(temp_dir.glob(f"*{artifact_ext}"), key=lambda p: p.name)
+                    else:
+                        candidates = sorted(
+                            [p for p in temp_dir.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in {".glb", ".obj", ".gltf", ".fbx", ".stl", ".ply", ".usdz", ".npz"}],
+                            key=lambda p: p.name,
+                        )
                     for cand in candidates:
                         if cand.is_file() and not cand.is_symlink():
                             return FileResponse(
@@ -1959,16 +1972,22 @@ async def download_job_result(
                                 filename=filename or cand.name,
                                 media_type=get_content_type_for_file(str(cand)),
                             )
-            # Direct fallback: generated mesh is saved at <workspace_id>/mesh/mesh.glb
+            # Direct fallback: generated mesh is saved at <workspace_id>/mesh/
             # by the scheduler. asset_root/output_mesh_path may not be in Redis when
             # job_id is actually a workspace_id (frontend passes workspace_id as job_id).
-            direct_mesh_path = (storage_base / ws.workspace_id / "mesh" / "mesh.glb") if ws else None
-            if direct_mesh_path and direct_mesh_path.is_file() and direct_mesh_path.is_relative_to(storage_base):
-                return FileResponse(
-                    path=str(direct_mesh_path),
-                    filename=filename or "mesh.glb",
-                    media_type=get_content_type_for_file(str(direct_mesh_path)),
+            if ws:
+                mgr = get_workspace_storage_manager()
+                artifact_ext = (requested_artifact_format or "glb").strip().lower()
+                artifact_ext = artifact_ext if artifact_ext.startswith(".") else f".{artifact_ext}"
+                dyn = mgr.find_artifact_in_workspace(
+                    ws.workspace_id, "generate", artifact_ext, stems=[ws.workspace_id]
                 )
+                if dyn and dyn.is_relative_to(storage_base):
+                    return FileResponse(
+                        path=str(dyn),
+                        filename=filename or dyn.name,
+                        media_type=get_content_type_for_file(str(dyn)),
+                    )
             raise HTTPException(status_code=404, detail="Job not found")
 
         if job_status.get("status") != "completed":
@@ -2058,16 +2077,25 @@ async def download_job_result(
                     except (OSError, json.JSONDecodeError):
                         pass
                 if not rigged_candidate:
-                    default_rigged = asset_root_path / "rigging" / job_id / "rigged.glb"
-                    legacy_rigged = asset_root_path / "rigging" / "game_ready_rigged.glb"
-                    if default_rigged.is_file():
-                        rigged_candidate = str(default_rigged)
-                    elif legacy_rigged.is_file():
-                        rigged_candidate = str(legacy_rigged)
-                    else:
-                        matches = list((asset_root_path / "rigging").glob("*/rigged.glb"))
-                        if matches:
-                            rigged_candidate = str(matches[0])
+                    try:
+                        mgr = get_workspace_storage_manager()
+                        rigged_candidate = str(
+                            mgr.find_artifact_in_workspace(
+                                job_id, "rigging", ".glb", stems=[job_id]
+                            )
+                        )
+                    except Exception:
+                        pass
+                    if not rigged_candidate:
+                        rig_dir = asset_root_path / "rigging"
+                        if rig_dir.is_dir():
+                            matches = sorted(
+                                p for p in rig_dir.rglob("*")
+                                if p.is_file() and not p.is_symlink()
+                                and p.suffix.lower() in {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"}
+                            )
+                            if matches:
+                                rigged_candidate = str(matches[0])
             if not rigged_candidate:
                 raise HTTPException(status_code=404, detail="Rigged model artifact not found")
             resolved_rigged = Path(rigged_candidate).resolve()
@@ -2100,12 +2128,20 @@ async def download_job_result(
                     except (OSError, json.JSONDecodeError):
                         pass
                 if not master_candidate:
-                    if (asset_root_path / "mesh" / "mesh.glb").is_file():
-                        master_candidate = str(asset_root_path / "mesh" / "mesh.glb")
-                    elif (asset_root_path / "mesh").is_dir():
-                        matches = list((asset_root_path / "mesh").glob("*.glb"))
-                        if matches:
-                            master_candidate = str(matches[0])
+                    try:
+                        mgr = get_workspace_storage_manager()
+                        master_candidate = str(
+                            mgr.find_artifact_in_workspace(
+                                job_id, "generate", ".glb", stems=[job_id]
+                            )
+                        )
+                    except Exception:
+                        pass
+                    if not master_candidate:
+                        if (asset_root_path / "mesh").is_dir():
+                            matches = list((asset_root_path / "mesh").glob("*.glb"))
+                            if matches:
+                                master_candidate = str(matches[0])
             if not master_candidate:
                 raise HTTPException(status_code=404, detail="Master source artifact not found")
             resolved_master = Path(master_candidate).resolve()
@@ -2274,11 +2310,17 @@ async def download_job_result(
                     inputs = job_status.get("inputs") or {}
                     workspace_id = inputs.get("workspace_id")
                 if workspace_id:
-                    fallback_candidate = (
-                        get_storage_base_dir().resolve() / workspace_id / "mesh" / "mesh.glb"
-                    )
-                    if fallback_candidate.is_file():
-                        output_path = str(fallback_candidate)
+                    try:
+                        mgr = get_workspace_storage_manager()
+                        fallback_candidate = str(
+                            mgr.find_artifact_in_workspace(
+                                workspace_id, "generate", ".glb", stems=[workspace_id]
+                            )
+                        )
+                    except Exception:
+                        fallback_candidate = ""
+                    if fallback_candidate:
+                        output_path = fallback_candidate
         if not output_path:
             raise HTTPException(status_code=404, detail="No output file path found in job result")
 
@@ -2903,8 +2945,13 @@ async def select_candidate_mesh(
     from core.utils.artifact_utils import canonical_asset_workspace
     asset_root = canonical_asset_workspace(job_id, result, job_status.get("inputs"))
 
-    # Promote chosen candidate to {workspace_id}/mesh/mesh.glb (no master/ subdirectory)
-    mesh_dst = asset_root / "mesh" / "mesh.glb"
+    # Promote chosen candidate to versioned workspace output (no hardcoded "mesh.glb").
+    from core.utils.file_utils import get_workspace_storage_manager
+    _ws_mgr = get_workspace_storage_manager()
+    mesh_dst = _ws_mgr.get_version_mesh_path(
+        job_id, "generate", Path(chosen_mesh).suffix or ".glb",
+        asset_root / "mesh",
+    )
     mesh_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(chosen_mesh, mesh_dst)
 

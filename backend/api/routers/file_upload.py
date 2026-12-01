@@ -180,7 +180,7 @@ def _is_uploaded_source(file_id: str, file_type: str, file_path: Path) -> bool:
             )
         workspace = storage_base / f"upload_{file_id}"
         if (
-            file_path == workspace / "mesh" / "mesh.glb"
+            file_path.parent == workspace / "mesh"
             and file_path.suffix.lower() in SUPPORTED_MESH_FORMATS
         ):
             return True
@@ -550,12 +550,19 @@ def _find_job_workspace(job_id: str, raw_id: str, metadata: Optional[Dict]) -> O
                     break
 
     # Canonical workspace mesh storage is keyed by workspace/job ID.
-    # Accept only exact safe IDs and require the canonical mesh to exist.
+    # Accept only exact safe IDs and require any mesh artifact to exist.
     for identifier in (job_id, raw_id):
         if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier):
             workspace_root = models_root / identifier
-            if (workspace_root / "mesh" / "mesh.glb").is_file():
-                possible_roots.append(workspace_root)
+            if re.fullmatch(r"[a-zA-Z0-9_-]+", identifier):
+                try:
+                    mgr = get_workspace_storage_manager()
+                    if mgr.find_artifact_in_workspace(identifier, "generate", ".glb"):
+                        possible_roots.append(workspace_root)
+                    elif mgr.find_artifact_in_workspace(identifier, "generate", ".obj"):
+                        possible_roots.append(workspace_root)
+                except Exception:
+                    pass
 
     meshes_root = models_root / "meshes"
     if meshes_root.is_dir():
@@ -574,9 +581,16 @@ def _find_job_workspace(job_id: str, raw_id: str, metadata: Optional[Dict]) -> O
             if any(
                 (resolved_root / "metadata" / "jobs" / f"{id_val}.json").is_file()
                 for id_val in (job_id, raw_id)
-            ) or (resolved_root.name in (job_id, raw_id) and (resolved_root / "mesh" / "mesh.glb").is_file()):
+            ):
                 matching_roots.append(resolved_root)
                 continue
+            try:
+                mgr = get_workspace_storage_manager()
+                if mgr.find_artifact_in_workspace(resolved_root.name, "generate", ".glb"):
+                    matching_roots.append(resolved_root)
+                    continue
+            except Exception:
+                pass
             manifest_file = resolved_root / "metadata" / "job.json"
             if manifest_file.is_file():
                 manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -635,10 +649,15 @@ def _artifact_path(workspace: Path, artifact_format: str, job_id: str) -> Option
                 if resolved:
                     return resolved
             if selector == "master":
-                cand = workspace / "mesh" / "mesh.glb"
-                safe = _storage_path(cand)
-                if safe:
-                    return safe
+                try:
+                    mgr = get_workspace_storage_manager()
+                    cand = mgr.find_artifact_in_workspace(workspace.name, "generate", ".glb")
+                    if cand:
+                        safe = _storage_path(cand)
+                        if safe:
+                            return safe
+                except Exception:
+                    pass
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -699,7 +718,7 @@ def _artifact_path(workspace: Path, artifact_format: str, job_id: str) -> Option
                     score = 0
                     if candidate.stem == stem:
                         score += 2
-                    if candidate.suffix.lower() == ".glb":
+                    if candidate.stem.startswith(stem + "_"):
                         score += 1
                     if best_match is None or score > getattr(best_match, "_score", -1):
                         candidate._score = score  # type: ignore[attr-defined]
@@ -782,7 +801,7 @@ async def upload_file_with_validation(
     registered = False
     try:
         upload_dir.mkdir(parents=True, exist_ok=True)
-        filename = "mesh.glb" if file_type == "mesh" else f"upload_{file_id}{Path(file.filename).suffix}"
+        filename = f"{Path(file.filename).stem}{Path(file.filename).suffix or '.glb'}" if file_type == "mesh" else f"upload_{file_id}{Path(file.filename).suffix}"
         file_path = upload_dir / filename
 
         max_size_bytes = max_size_mb * 1024 * 1024

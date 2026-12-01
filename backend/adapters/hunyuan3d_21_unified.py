@@ -181,7 +181,9 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 return {"success": False, "error": f"Mesh not found: {mesh_path}"}
             if not image_path or not Path(image_path).is_file():
                 return {"success": False, "error": f"Image not found: {image_path}"}
-            out = self._create_temporary_output_dir("hunyuan3d21_paint") / f"hunyuan3d_21_paint_{seed}.glb"
+            out = self.get_versioned_output_path(
+                inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+            )
             with torch.no_grad():
                 self._run_paint(str(mesh_path), str(image_path), out)
             return {
@@ -217,14 +219,15 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
         with torch.no_grad():
             mesh = self._shape_pipeline(image=str(image_path), generator=gen, **shape_params)[0]
 
-        out_dir = self._create_temporary_output_dir("hunyuan3d21")
-        out = out_dir / f"hunyuan3d_21_{seed}.glb"
+        workspace_id = inputs.get("workspace_id")
+        operation_type = inputs.get("operation_type")
+        out = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
         mesh.export(str(out))
 
         textured_out: Path | None = None
         if texture_enabled and self._paint_pipeline is not None:
             try:
-                textured_out = out_dir / f"hunyuan3d_21_textured_{seed}.glb"
+                textured_out = self.get_versioned_output_path(workspace_id, "texture", ".glb")
                 with torch.no_grad():
                     self._run_paint(
                         str(out), str(image_path), textured_out,

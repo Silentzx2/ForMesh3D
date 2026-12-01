@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Dict
@@ -115,30 +116,47 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             return {"success": False, "error": f"image not found: {image_path}"}
 
         seed = int(inputs["seed"])
-        workdir = self._create_temporary_output_dir("taoflowforge")
+        workdir = self._create_temporary_output_dir(
+            "taoflowforge",
+            workspace_id=inputs.get("workspace_id"),
+            operation_type=inputs.get("operation_type"),
+        )
         workdir.mkdir(parents=True, exist_ok=True)
+        try:
+            result = None
+            with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
+                for update in self._pipeline.iter_run(image_path, output_dir=workdir, seed=seed, show_progress=True):
+                    if update.result is not None:
+                        result = update.result
+            if result is None or result.mesh is None:
+                return {"success": False, "error": "TaoFlowForge produced no mesh"}
 
-        result = None
-        with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
-            for update in self._pipeline.iter_run(image_path, output_dir=workdir, seed=seed, show_progress=True):
-                if update.result is not None:
-                    result = update.result
-        if result is None or result.mesh is None:
-            return {"success": False, "error": "TaoFlowForge produced no mesh"}
+            validate_mesh_arrays(np.asarray(result.mesh.vertices), np.asarray(result.mesh.faces), stage="decoded mesh", check_domain_box=False)
+            # Primary target: versioned workspace output (no hardcoded filename).
+            final_out = self.get_versioned_output_path(
+                inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+            )
+            final_out.parent.mkdir(parents=True, exist_ok=True)
+            out = Path(result.glb_path) if result.glb_path else final_out
+            if not out.is_file():
+                result.mesh.export(str(out))
+            if not out.is_file() or out.stat().st_size <= 256:
+                return {"success": False, "error": "TaoFlowForge produced an empty or invalid GLB file"}
+            reloaded = trimesh.load(str(out), force="mesh", process=False)
+            validate_mesh_arrays(reloaded.vertices, reloaded.faces, stage="GLB round-trip", check_domain_box=False)
+            if out.resolve() != final_out.resolve():
+                shutil.copy2(str(out), str(final_out))
+            out = final_out
 
-        validate_mesh_arrays(np.asarray(result.mesh.vertices), np.asarray(result.mesh.faces), stage="decoded mesh", check_domain_box=False)
-        out = Path(result.glb_path) if result.glb_path else (workdir / f"taoflowforge_{seed}.glb")
-        if not out.is_file():
-            result.mesh.export(str(out))
-        if not out.is_file() or out.stat().st_size <= 256:
-            return {"success": False, "error": "TaoFlowForge produced an empty or invalid GLB file"}
-        reloaded = trimesh.load(str(out), force="mesh", process=False)
-        validate_mesh_arrays(reloaded.vertices, reloaded.faces, stage="GLB round-trip", check_domain_box=False)
-
-        return {
-            "success": True, "output_mesh_path": str(out.resolve()), "mesh_path": str(out.resolve()),
-            "generation_info": {"seed": seed, "num_inference_steps": "adapter_owned"},
-        }
+            return {
+                "success": True, "output_mesh_path": str(out.resolve()), "mesh_path": str(out.resolve()),
+                "generation_info": {"seed": seed, "num_inference_steps": "adapter_owned"},
+            }
+        finally:
+            try:
+                shutil.rmtree(workdir, ignore_errors=True)
+            except Exception:
+                pass
 
     # ── 4. Schema & Metadata ──────────────────────────────────────────────────
 

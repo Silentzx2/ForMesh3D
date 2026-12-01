@@ -164,7 +164,9 @@ class Pixal3DImageToRawMeshAdapter(BaseModel):
         if not isinstance(mesh, trimesh.Trimesh):
             mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces, process=False)
 
-        out = self._create_temporary_output_dir("pixal3d") / f"pixal3d_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out))
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),

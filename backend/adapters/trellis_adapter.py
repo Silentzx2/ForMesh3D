@@ -127,8 +127,9 @@ class _TrellisBaseAdapter(BaseModel):
         verts = np.asarray(mesh.vertices.cpu().numpy(), dtype=float)
         tmesh = trimesh.Trimesh(vertices=verts - verts.mean(axis=0), faces=mesh.faces.cpu().numpy(), process=False)
 
-        out_dir = self._create_temporary_output_dir("trellis")
-        out = out_dir / f"trellis_{seed}.glb"
+        workspace_id = inputs.get("workspace_id")
+        operation_type = inputs.get("operation_type")
+        out = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
         tmesh.export(str(out))
 
         textured_out: Path | None = None
@@ -141,7 +142,7 @@ class _TrellisBaseAdapter(BaseModel):
                     )
                 textured = self._paint_pipeline(app_rep, mesh, texture_size=tex_res)
                 if hasattr(textured, "export"):
-                    textured_out = out_dir / f"trellis_textured_{seed}.glb"
+                    textured_out = self.get_versioned_output_path(workspace_id, "texture", ".glb")
                     textured.export(str(textured_out))
             except Exception as exc:
                 logger.warning("TRELLIS texture bake failed (%s); returning raw mesh", exc)

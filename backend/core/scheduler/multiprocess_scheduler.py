@@ -192,6 +192,19 @@ _ADAPTER_OWNED_INFERENCE_INPUTS = frozenset({
 # before changing any locked profile in a later task. Sources/limits: Docs/EXPERIMENTAL-MODEL-SETTINGS.md.
 # High-fidelity source mesh profiles have all been migrated into adapter-owned _LOCKED_INFERENCE_PROFILE.
 # Production budgets remain in request_inputs and are applied only to downstream copies by post-processing.
+# Map of scheduler feature -> operation_type, used to route adapter output
+# directly into the correct workspace subdir (no .operations/ staging).
+_FEATURE_TO_OP_TYPE = {
+    "image_to_3d": "generate",
+    "image_mesh_painting": "texture",
+    "text_mesh_painting": "texture",
+    "uv_unwrapping": "uv",
+    "mesh_retopology": "retopology",
+    "mesh_segmentation": "segmentation",
+    "auto_rig": "rigging",
+    "motion_generation": "animation",
+}
+
 _RAW_MESH_MAX_QUALITY_PARAMETERS: Dict[str, Dict[str, Any]] = {}
 
 
@@ -942,10 +955,17 @@ def _process_job_in_worker(
         )
         workspace_id = request_inputs.get("workspace_id") or job_request.metadata.get("workspace_id")
         operation_id = request_inputs.get("operation_id") or job_request.metadata.get("operation_id") or job_request.job_id
+        operation_type = (
+            request_inputs.get("operation_type")
+            or job_request.metadata.get("operation_type")
+            or _FEATURE_TO_OP_TYPE.get(job_request.feature)
+        )
         if workspace_id:
             model_inputs["workspace_id"] = str(workspace_id)
         if operation_id:
             model_inputs["operation_id"] = str(operation_id)
+        if operation_type:
+            model_inputs["operation_type"] = str(operation_type)
 
         # Effective seed plan
         seeds_cfg = {"max_candidates": 4, "base_seed": 42891, "seed_step": 1, "early_stop_score": 0.85}
@@ -2188,7 +2208,7 @@ class MultiprocessModelScheduler:
             if status == "completed":
                 child_path = child_result.get("output_mesh_path")
                 child_fbx_path = child_result.get("output_fbx_path")
-                if not child_path or not Path(child_path).is_file() or Path(child_path).suffix.lower() != ".glb":
+                if not child_path or not Path(child_path).is_file():
                     raise RuntimeError("SkinTokens auto-rigging completed without a durable output_mesh_path")
 
                 asset_root = Path(result["asset_root"]).resolve()
@@ -2197,18 +2217,19 @@ class MultiprocessModelScheduler:
 
                 rig_dir = asset_root / "rigging" / child_job_id
                 rig_dir.mkdir(parents=True, exist_ok=True)
-                rig_path = rig_dir / "rigged.glb"
+                # Derive rig output name from the source mesh (no hardcoded filename).
                 source_glb = Path(child_path).resolve()
                 source_glb.relative_to(asset_root)
+                rig_path = rig_dir / source_glb.name
                 if source_glb != rig_path.resolve():
                     shutil.copy2(source_glb, rig_path)
 
                 rig_fbx_path = None
                 if child_fbx_path:
                     source_fbx = Path(child_fbx_path).resolve()
-                    if source_fbx.suffix.lower() == ".fbx" and source_fbx.is_file() and source_fbx.stat().st_size > 0:
+                    if source_fbx.is_file() and source_fbx.stat().st_size > 0:
                         source_fbx.relative_to(asset_root)
-                        rig_fbx_path = rig_dir / "rigged.fbx"
+                        rig_fbx_path = rig_dir / source_fbx.name
                         if source_fbx != rig_fbx_path.resolve():
                             shutil.copy2(source_fbx, rig_fbx_path)
 
@@ -2248,15 +2269,40 @@ class MultiprocessModelScheduler:
                 }
                 from core.utils.artifact_utils import register_asset_job_manifest
 
-                mesh_path = Path(result.get("source_model_path") or asset_root / "mesh" / "mesh.glb")
-                manifest_artifacts = {
-                    "rigged": {"path": str(rig_path), "format": "glb"},
-                }
-                if rig_fbx_path:
-                    manifest_artifacts["fbx"] = {"path": str(rig_fbx_path), "format": "fbx"}
-                register_asset_job_manifest(
-                    asset_root, parent_job_id, mesh_path, mesh_path, manifest_artifacts
-                )
+                # Resolve the source mesh path dynamically (no hardcoded "mesh.glb").
+                _src_model = result.get("source_model_path")
+                if not _src_model:
+                    from core.utils.file_utils import get_workspace_storage_manager
+                    _ws_mgr = get_workspace_storage_manager()
+                    _ws_id = result.get("workspace_id") or ""
+                    _dyn = _ws_mgr.find_artifact_in_workspace(
+                        _ws_id, "generate", ".glb", stems=[_ws_id]
+                    ) or _ws_mgr.find_artifact_in_workspace(
+                        _ws_id, "generate", ".obj", stems=[_ws_id]
+                    )
+                    _src_model = str(_dyn) if _dyn else ""
+                if _src_model:
+                    mesh_path = Path(_src_model)
+                else:
+                    mesh_dir = asset_root / "mesh"
+                    if mesh_dir.is_dir():
+                        matches = sorted(
+                            p for p in mesh_dir.iterdir()
+                            if p.is_file() and not p.is_symlink()
+                            and p.suffix.lower() in {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"}
+                        )
+                        mesh_path = matches[0] if matches else None
+                    else:
+                        mesh_path = None
+                if mesh_path:
+                    manifest_artifacts = {
+                        "rigged": {"path": str(rig_path), "format": "glb"},
+                    }
+                    if rig_fbx_path:
+                        manifest_artifacts["fbx"] = {"path": str(rig_fbx_path), "format": "fbx"}
+                    register_asset_job_manifest(
+                        asset_root, parent_job_id, mesh_path, mesh_path, manifest_artifacts
+                    )
             else:
                 error = (
                     child.get("error")
@@ -2332,9 +2378,10 @@ class MultiprocessModelScheduler:
             # A failed adapter result (e.g. missing DINO weights) must fail the job,
             # not complete it with no mesh.
             if final_result.get("success"):
-                # Workspace operations write adapter output under
-                # storage/<workspace_id>/.operations/<operation_id>; publish the
-                # selected artifact into its immutable workspace destination.
+                # Adapters write output directly into workspace subdirs
+                # (storage/<workspace_id>/mesh/, /texture/pbr/, ...). No .operations/
+                # staging, no hardcoded per-model filenames — versioned naming is
+                # handled by _create_temporary_output_dir via get_version_mesh_path.
                 _out_mesh_path = (
                     final_result.get("output_mesh_path")
                     or final_result.get("mesh_path")
@@ -2349,16 +2396,8 @@ class MultiprocessModelScheduler:
                         _feature = job_request.feature
                         _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")
                         _target_ws_id = job_request.inputs.get("workspace_id") or job_request.metadata.get("workspace_id")
-                        tool_op_map = {
-                            "image_to_3d": "generate",
-                            "image_mesh_painting": "texture",
-                            "text_mesh_painting": "texture",
-                            "uv_unwrapping": "uv",
-                            "mesh_retopology": "retopology",
-                            "mesh_segmentation": "segmentation",
-                            "auto_rig": "rigging",
-                        }
-                        is_tool_operation = _feature in tool_op_map and bool(_target_ws_id)
+                        _op_type = _FEATURE_TO_OP_TYPE.get(_feature, "tool")
+                        is_tool_operation = _feature in _FEATURE_TO_OP_TYPE and bool(_target_ws_id)
 
                         if is_tool_operation:
                             from core.utils.file_utils import get_workspace_storage_manager
@@ -2377,21 +2416,20 @@ class MultiprocessModelScheduler:
                                 raise ValueError(
                                     "Derived mesh operation requires an existing workspace_id"
                                 )
-                            _op_type = tool_op_map.get(_feature, "tool")
+                            _ws_dir = _ws_mgr.get_workspace_dir(_ws_id)
+                            try:
+                                _relative_path = _src.resolve().relative_to(_ws_dir.resolve()).as_posix()
+                            except ValueError:
+                                _relative_path = _src.name
 
-                            pub = _ws_mgr.publish_derived_mesh(
-                                workspace_id=_ws_id,
-                                operation_type=_op_type,
-                                temp_mesh_path=_src,
-                            )
-                            _dst = Path(pub["mesh_path"])
-                            _relative_path = pub["relative_mesh_path"]
+                            # Adapter output is already at its final workspace location.
+                            _dst = _src
                             final_result["output_mesh_path"] = str(_dst)
                             final_result["mesh_path"] = str(_dst)
                             final_result["output_path"] = str(_dst)
                             final_result["file_path"] = str(_dst)
                             final_result["relative_mesh_path"] = _relative_path
-                            final_result["asset_root"] = str(_ws_mgr.get_workspace_dir(_ws_id))
+                            final_result["asset_root"] = str(_ws_dir)
 
                             _asset_id = f"ast_{uuid.uuid4().hex[:12]}"
                             _digest = hashlib.sha256()
@@ -2879,9 +2917,7 @@ class MultiprocessModelScheduler:
                     )
                     child_request.metadata["asset_root"] = final_result["asset_root"]
                     child_request.metadata["source_path"] = final_result["output_mesh_path"]
-                    child_request.metadata["source_mesh_path"] = str(
-                        Path(final_result["asset_root"]).resolve() / "mesh" / "mesh.glb"
-                    )
+                    child_request.metadata["source_mesh_path"] = final_result["output_mesh_path"]
                     child_id = await self.schedule_job(child_request)
                     final_result["rigging"] = {
                         "status": "queued",
@@ -2918,8 +2954,8 @@ class MultiprocessModelScheduler:
                         preview_path.relative_to(expected_dir.resolve())
                     except ValueError:
                         preview_path.relative_to(meshes_root)
-                    if preview_path.suffix.lower() != ".glb" or preview_path.stat().st_size == 0:
-                        raise RuntimeError("SkinTokens did not produce a valid GLB preview artifact")
+                    if preview_path.suffix.lower() not in {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"} or preview_path.stat().st_size == 0:
+                        raise RuntimeError("SkinTokens did not produce a valid preview artifact")
 
                     source_path = Path(job_request.metadata["source_path"]).resolve(strict=True) if job_request.metadata.get("source_path") else None
                     master_path = Path(job_request.metadata["source_mesh_path"]).resolve(strict=True) if job_request.metadata.get("source_mesh_path") else None
@@ -3099,22 +3135,6 @@ class MultiprocessModelScheduler:
             directories = [directories]
 
         temp_root = Path(tempfile.gettempdir()).resolve()
-        operation_root = None
-        if workspace_id and operation_id:
-            try:
-                from core.utils.file_utils import get_workspace_storage_manager
-
-                storage_manager = get_workspace_storage_manager()
-                storage_manager.assert_safe_id(str(workspace_id))
-                storage_manager.assert_safe_id(str(operation_id))
-                workspace_root = storage_manager.get_workspace_dir(str(workspace_id))
-                raw_operation_root = workspace_root / ".operations" / str(operation_id)
-                if not raw_operation_root.is_symlink():
-                    operation_root = raw_operation_root.resolve()
-                    if not operation_root.is_relative_to(workspace_root):
-                        operation_root = None
-            except Exception as path_error:
-                logger.warning("Could not resolve workspace operation output root: %s", path_error)
 
         for directory_value in directories:
             try:
@@ -3128,12 +3148,7 @@ class MultiprocessModelScheduler:
                     and output_dir.parent == temp_root
                     and output_dir.name.startswith(("formesh3d_", "sf3d_", "triposr_"))
                 )
-                is_workspace_output = (
-                    operation_root is not None
-                    and output_dir.is_dir()
-                    and output_dir.parent == operation_root
-                )
-                if not (is_system_temp or is_workspace_output):
+                if not is_system_temp:
                     logger.warning(
                         "Refusing to clean untrusted adapter output directory: %s",
                         directory_value,
@@ -3148,14 +3163,6 @@ class MultiprocessModelScheduler:
                     directory_value,
                     exc_info=True,
                 )
-        if operation_root is not None:
-            try:
-                operation_root.rmdir()
-                operations_root = operation_root.parent
-                if operations_root.is_dir() and not any(operations_root.iterdir()):
-                    operations_root.rmdir()
-            except OSError:
-                pass
 
     def _register_managed_input_dir(self, directory: Path) -> None:
         """Register an app-managed temporary input directory for safe cleanup."""

@@ -163,7 +163,9 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
             if self._hooks:
                 torch.cuda.empty_cache()
 
-        out = self._create_temporary_output_dir("direct3d_s2") / f"direct3d_s2_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out))
         return {
             "success": True,

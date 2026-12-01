@@ -142,7 +142,9 @@ class _Trellis2BaseAdapter(BaseModel):
         if mesh is None:
             return {"success": False, "error": "TRELLIS.2 produced no valid mesh"}
 
-        out = self._create_temporary_output_dir("trellis2") / f"trellis2_{used_seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         if not isinstance(mesh, trimesh.Trimesh):
             mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces, process=False)
         mesh.export(str(out))
@@ -191,7 +193,9 @@ class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
         if not hasattr(textured, "export"):
             return {"success": False, "error": "Texturing pipeline returned non-exportable object"}
 
-        out = self._create_temporary_output_dir("trellis2_paint") / f"trellis2_paint_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         textured.export(str(out))
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),

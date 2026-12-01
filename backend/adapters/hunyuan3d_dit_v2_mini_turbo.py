@@ -93,7 +93,9 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
         with torch.no_grad():
             mesh = self._pipeline(image=str(image_path), generator=gen, **params)[0]
 
-        out = self._create_temporary_output_dir("hunyuan3d_mini") / f"hunyuan3d_mini_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out))
         return {
             "success": True,

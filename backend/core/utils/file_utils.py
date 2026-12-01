@@ -826,6 +826,17 @@ class OutputPathGenerator:
 class WorkspaceStorageManager:
     """Manages filesystem hierarchy strictly conforming to Section 21 & 22."""
 
+    # Map of operation_type -> workspace subdirectory. No .operations/ staging.
+    _TOOL_FOLDER_MAP = {
+        "generate": "mesh",
+        "texture": "texture/pbr",
+        "segmentation": "segmentation",
+        "retopology": "retopology",
+        "uv": "uv",
+        "rigging": "rigging",
+        "animation": "animation",
+    }
+
     def __init__(self, storage_root: Optional[Union[str, Path]] = None):
         if storage_root is not None:
             self.storage_root = Path(storage_root).resolve()
@@ -876,8 +887,7 @@ class WorkspaceStorageManager:
         """Generate collision-safe/version-safe mesh filename (_v002, _v003, etc.)."""
         if operation_type == "generate":
             final_mesh_path = dest_dir / f"{workspace_id}{ext}"
-            legacy_base_paths = (dest_dir / "mesh.glb", dest_dir / f"{workspace_id}_generate{ext}")
-            if final_mesh_path.exists() or any(path.exists() for path in legacy_base_paths):
+            if final_mesh_path.exists():
                 version = 2
                 while True:
                     final_mesh_path = dest_dir / f"{workspace_id}_v{version:03d}{ext}"
@@ -905,23 +915,15 @@ class WorkspaceStorageManager:
         """Atomic publication conforming to Section 21 & Section 22.7."""
         self.assert_safe_id(operation_type)
         ws_dir = self.get_workspace_dir(workspace_id)
-        tool_folder_map = {
-            "generate": ws_dir / "mesh",
-            "texture": ws_dir / "texture" / "pbr",
-            "segmentation": ws_dir / "segmentation",
-            "retopology": ws_dir / "retopology",
-            "uv": ws_dir / "uv",
-            "rigging": ws_dir / "rigging",
-            "animation": ws_dir / "animation",
-        }
-        dest_dir = tool_folder_map.get(operation_type, ws_dir / operation_type).resolve()
+        subdir_name = self._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+        dest_dir = (ws_dir / subdir_name).resolve()
         if not dest_dir.is_relative_to(ws_dir):
             raise ValueError("Operation output directory is outside its workspace")
         dest_dir.mkdir(parents=True, exist_ok=True)
 
         ext = temp_mesh_path.suffix.lower()
-        if ext not in (".glb", ".obj"):
-            raise ValueError(f"Unsupported retained mesh format: {ext or 'unknown'}")
+        if not ext:
+            raise ValueError(f"Unsupported retained mesh format: no extension")
         final_mesh_path = self.get_version_mesh_path(workspace_id, operation_type, ext, dest_dir)
 
         # Publish through unique staging paths; remove partial output on failure.
@@ -1077,6 +1079,53 @@ class WorkspaceStorageManager:
         }
         self.write_manifest(workspace_id, manifest_data)
         return manifest_data
+
+    def find_artifact_in_workspace(
+        self,
+        workspace_id: str,
+        operation_type: str,
+        extension: str,
+        stems: Optional[List[str]] = None,
+    ) -> Optional[Path]:
+        """Dynamically find an artifact file in a workspace subdir.
+
+        Searches for versioned output files (e.g. <workspace_id><ext>,
+        <workspace_id>_v002<ext>, <workspace_id>_<op_type><ext>, etc.)
+        without any hardcoded filename like "mesh.glb". Returns the best
+        match (exact-stem match preferred over versioned ones).
+        """
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(str(workspace_id))
+        subdir_name = self._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+        subdir = ws_dir / subdir_name
+        if not subdir.is_dir():
+            return None
+
+        if stems is None:
+            stems = [workspace_id]
+        stem_set = {s for s in stems if s}
+        ext = extension if extension.startswith(".") else f".{extension}"
+        ext_lower = ext.lower()
+
+        best_match: Optional[Path] = None
+        best_score = -1
+        for candidate in subdir.iterdir():
+            if not candidate.is_file() or candidate.is_symlink():
+                continue
+            if candidate.suffix.lower() != ext_lower:
+                continue
+            score = 0
+            for stem in stem_set:
+                if candidate.stem == stem:
+                    score += 2
+                    break
+                if candidate.stem.startswith(stem + "_"):
+                    score += 1
+                    break
+            if score > best_score:
+                best_score = score
+                best_match = candidate
+        return best_match
 
 
 _workspace_storage_instance: Optional[WorkspaceStorageManager] = None

@@ -219,9 +219,9 @@ class TriFlowRetopologyAdapter(BaseModel):
         elif inputs.get("output_mesh_path"):
             out_file = Path(inputs["output_mesh_path"]).resolve()
         else:
-            out_dir = Path(inputs["output_dir"]) if inputs.get("output_dir") else self._create_temporary_output_dir("triflow")
-            out_dir.mkdir(parents=True, exist_ok=True)
-            out_file = out_dir / f"{Path(mesh_path).stem}_{suffix}.{output_format}"
+            out_file = self.get_versioned_output_path(
+                inputs.get("workspace_id"), inputs.get("operation_type"), f".{output_format}"
+            )
         out_file.parent.mkdir(parents=True, exist_ok=True)
 
         stats, actual_quad_ratio, quad_obj_path = self._export_triflow_output(mesh, out_file, output_format, poly_type, quad_ratio)

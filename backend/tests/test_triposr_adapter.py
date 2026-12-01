@@ -78,7 +78,7 @@ def test_texture_off_runs_only_official_raw_mesh_extraction(tmp_path):
         raw = trimesh.load(result["output_mesh_path"], force="mesh")
         assert not isinstance(raw.visual, TextureVisuals)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_texture_on_extracts_mesh_then_runs_official_baker(tmp_path):
@@ -99,7 +99,7 @@ def test_texture_on_extracts_mesh_then_runs_official_baker(tmp_path):
         assert isinstance(textured.visual, TextureVisuals)
         assert textured.visual.material.baseColorTexture.size == (1024, 1024)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_texture_page_paints_existing_mesh_without_generating_geometry(tmp_path):
@@ -123,7 +123,7 @@ def test_texture_page_paints_existing_mesh_without_generating_geometry(tmp_path)
         np.testing.assert_allclose(np.sort(painted.extents), np.sort(source_mesh.extents), atol=1e-5)
         assert len(painted.faces) == len(source_mesh.faces)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_official_baker_device_patch_chunks_queries_on_scene_device():
