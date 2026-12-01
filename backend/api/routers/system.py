@@ -2190,12 +2190,26 @@ async def download_job_result(
             )
             if not is_tool_job and canonical_format in {"glb", "gltf", "obj", "stl", "ply", "quad_obj"}:
                 target_ext = "obj" if canonical_format == "quad_obj" else canonical_format
-                # First preference for generation jobs: {workspace_id}/mesh/mesh.glb
-                candidate = asset_root_path / "mesh" / f"mesh.{target_ext}"
-                if candidate.is_file():
-                    output_path = candidate
+                # First preference for generation jobs: versioned workspace output
+                # (e.g. <workspace_id>.glb, <workspace_id>_v002.glb). No hardcoded
+                # "mesh.glb" filename.
+                mgr = get_workspace_storage_manager()
+                ws_id = (
+                    result.get("workspace_id")
+                    or (isinstance(job_status, dict) and job_status.get("workspace_id"))
+                    or ""
+                )
+                if ws_id:
+                    try:
+                        candidate = mgr.find_artifact_in_workspace(
+                            ws_id, "generate", target_ext, stems=[ws_id]
+                        )
+                    except Exception:
+                        candidate = None
                 else:
                     candidate = None
+                if candidate:
+                    output_path = candidate
             elif canonical_format in {"glb", "gltf", "obj", "stl", "ply", "quad_obj"}:
                 target_ext = "obj" if canonical_format == "quad_obj" else canonical_format
                 candidates = [
