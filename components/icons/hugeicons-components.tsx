@@ -2,10 +2,10 @@ import React from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import type { ComponentProps } from 'react';
 import {
-  AlertCircleIcon, BoneIcon, BoxIcon,
-  Cancel01Icon, ChevronDownIcon, ChevronRightIcon, CpuIcon, Delete02Icon,
+  AiPaintbrushIcon, AiVideo01Icon, AlertCircleIcon, Bone01Icon, BoneIcon, BoxIcon,
+  Cancel01Icon, ChevronDownIcon, ChevronRightIcon, ComputerTerminal01Icon, CpuIcon, CubeIcon, CursorMagicSelection02Icon, Delete02Icon,
   DicesIcon, DownloadIcon, Edit02Icon, EyeIcon, EyeOffIcon, FilmIcon,
-  FootprintsIcon, FolderArchiveIcon, GitForkIcon, Grid3X3Icon, LayersIcon,
+  FootprintsIcon, FolderArchiveIcon, GitForkIcon, Grid3X3Icon, GridViewIcon, Hexagon01Icon, LayersIcon,
   Image01Icon, LightbulbIcon, LoaderCircleIcon, MagicWand01Icon, PaletteIcon, PauseIcon,
   PlayIcon, RefreshCwIcon, RepeatIcon, RotateCcwIcon, RotateCwIcon,
   ScissorsIcon, Settings01Icon, ShieldCheckIcon, SlidersHorizontalIcon,
@@ -61,3 +61,13 @@ export const ThumbsUp = component(ThumbsUpIcon, 'ThumbsUp');
 export const Trash2 = component(Delete02Icon, 'Trash2');
 export const Wand2 = component(MagicWand01Icon, 'Wand2');
 export const Zap = component(ZapIcon, 'Zap');
+
+// Studio Left-Rail & Panel Header Icons
+export const StudioCube = component(CubeIcon, 'StudioCube');
+export const StudioPaintbrush = component(AiPaintbrushIcon, 'StudioPaintbrush');
+export const StudioRetopo = component(Hexagon01Icon, 'StudioRetopo');
+export const StudioUV = component(GridViewIcon, 'StudioUV');
+export const StudioSegment = component(CursorMagicSelection02Icon, 'StudioSegment');
+export const StudioBone = component(Bone01Icon, 'StudioBone');
+export const StudioAnimate = component(AiVideo01Icon, 'StudioAnimate');
+export const StudioTerminal = component(ComputerTerminal01Icon, 'StudioTerminal');

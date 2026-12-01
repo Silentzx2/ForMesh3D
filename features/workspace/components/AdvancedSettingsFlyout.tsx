@@ -51,14 +51,14 @@ export const AdvancedSettingsFlyout: React.FC<AdvancedSettingsFlyoutProps> = ({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => onOpenChange(!open)}
-        className="w-full h-9 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] flex items-center justify-between text-left hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
+        className="w-full h-9 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] flex items-center justify-between text-left hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
       >
         <span className="flex items-center gap-2">
           <HugeiconsIcon icon={SettingsIcon} size={14} className="text-[hsl(var(--primary))]" />
           <span className="text-xs font-medium text-[hsl(var(--foreground))]">{label}</span>
         </span>
         <ChevronRight
-          className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] transition-transform duration-200 ease-out ${
             open ? 'rotate-90 text-[hsl(var(--primary))]' : ''
           }`}
         />
@@ -70,7 +70,7 @@ export const AdvancedSettingsFlyout: React.FC<AdvancedSettingsFlyoutProps> = ({
           id={id}
           role="dialog"
           aria-label={label}
-          className="workspace-advanced-flyout relative p-3 rounded-xl bg-[hsl(var(--popover))] border border-[hsl(var(--border))] shadow-2xl space-y-3"
+          className="workspace-advanced-flyout relative p-3 rounded-xl bg-[hsl(var(--popover))] border border-[hsl(var(--border))] shadow-2xl space-y-3 animate-in fade-in zoom-in-95 duration-150"
         >
           <button
             type="button"

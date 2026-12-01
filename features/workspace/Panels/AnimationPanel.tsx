@@ -31,6 +31,7 @@ import {
 import {
   Film,
   RotateCw,
+  StudioAnimate,
   Trash2,
   Download,
   Settings2,
@@ -73,7 +74,7 @@ const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelec
 
   return (
     <div className={`relative rounded-xl border p-2 transition-colors ${isActive
-      ? 'bg-[hsl(var(--accent))]/15 border-[hsl(var(--accent))] text-white'
+      ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
       : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-200'}`}>
       <button type="button" onClick={() => onSelect(preset)} disabled={isBusy} className="w-full text-left cursor-pointer flex flex-col gap-1.5 disabled:cursor-not-allowed disabled:opacity-60">
         <div className="w-full aspect-square rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.06] overflow-hidden flex items-center justify-center">
@@ -558,11 +559,11 @@ export const AnimationPanel: React.FC = () => {
   const durationPct = Math.round(((duration - DURATION_MIN) / (DURATION_MAX - DURATION_MIN)) * 100);
 
   return (
-    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Film className="w-4 h-4 text-[hsl(var(--primary))]" />
+          <StudioAnimate className="w-4 h-4 text-[hsl(var(--primary))]" />
           <h2 className="text-[13px] font-semibold text-white">Animation</h2>
         </div>
         <button
@@ -608,7 +609,7 @@ export const AnimationPanel: React.FC = () => {
             onChange={(e) => setMotionPrompt(e.target.value)}
             placeholder="Describe a motion... e.g. &quot;Make the character walk forward&quot;"
             aria-label="Motion prompt"
-            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] focus:border-[hsl(var(--accent))] focus:outline-none text-xs text-white placeholder:text-zinc-500 resize-none"
+            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] focus:border-[hsl(var(--primary))] focus:outline-none text-xs text-white placeholder:text-zinc-500 resize-none"
           />
 
           {/* Duration (0.5s - 30.0s) */}
@@ -672,7 +673,7 @@ export const AnimationPanel: React.FC = () => {
                   if (!Number.isNaN(parsed) && parsed >= 0) setSeed(parsed);
                 }
               }}
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] text-xs font-mono text-white placeholder:text-zinc-500 focus:border-[hsl(var(--accent))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] text-xs font-mono text-white placeholder:text-zinc-500 focus:border-[hsl(var(--primary))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button
               type="button"
@@ -752,7 +753,7 @@ export const AnimationPanel: React.FC = () => {
               type="button"
               onClick={handleGenerate}
               disabled={!hasRiggedMesh || !motionPrompt.trim() || isSubmitting}
-              className="w-full h-8 rounded-full bg-[hsl(var(--primary))] hover:opacity-90 text-black font-semibold text-xs flex items-center justify-center gap-2 transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <span>{isSubmitting ? 'Queueing...' : 'Generate'}</span>
             </button>
@@ -816,7 +817,7 @@ export const AnimationPanel: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search clips..."
               aria-label="Search motion clips"
-              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] text-xs text-white placeholder:text-zinc-500 focus:border-[hsl(var(--accent))] focus:outline-none"
+              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] text-xs text-white placeholder:text-zinc-500 focus:border-[hsl(var(--primary))] focus:outline-none"
             />
           </div>
 
@@ -979,7 +980,7 @@ export const AnimationPanel: React.FC = () => {
                         }}
                         className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[hsl(var(--accent))]/15 border-[hsl(var(--accent))] text-white'
+                            ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
                             : 'bg-[hsl(var(--surface-2))] border-white/[0.08] hover:border-white/20 text-zinc-200'
                         }`}
                       >

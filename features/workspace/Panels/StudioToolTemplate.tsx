@@ -101,7 +101,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-y-auto overflow-x-hidden p-3.5 space-y-4">
+    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-y-auto overflow-x-hidden p-3.5 space-y-4">
       {/* 1. Tool Header */}
       <div className="flex items-center gap-2 pb-1 border-b border-[hsl(var(--border))]">
         <HugeiconsIcon icon={ToolIcon} size={18} className="text-[hsl(var(--primary))]" />
@@ -260,7 +260,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
           disabled={!currentAsset || isExecuting}
           className={`w-full py-3 rounded-full font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
             currentAsset && !isExecuting
-              ? 'bg-[hsl(var(--primary))] hover:bg-[#e5be00] text-black shadow-lg shadow-[hsl(var(--primary))]/10 active:scale-[0.98]'
+              ? 'studio-cta-primary active:scale-[0.98]'
               : 'bg-white/10 text-zinc-400 cursor-not-allowed'
           }`}
         >

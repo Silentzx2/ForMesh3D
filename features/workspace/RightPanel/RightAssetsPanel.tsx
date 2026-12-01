@@ -377,25 +377,25 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`aspect-[1/1.05] group relative rounded-xl border border-dashed p-2.5 flex flex-col items-center justify-center text-center gap-1.5 transition-colors cursor-pointer [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:14px_14px] [background-position:0_0,0_7px,7px_-7px,-7px_0px] ${
+            className={`aspect-square group relative rounded-xl border border-dashed p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-all duration-300 cursor-pointer ${
               isDragOver
-                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-2 ring-[hsl(var(--primary))]/30'
-                : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/40 hover:border-[hsl(var(--accent))] hover:bg-[hsl(var(--surface-2))]/70'
+                ? 'border-[#5c54ed] bg-[#503be3]/15 shadow-[0_0_12px_rgba(80,59,227,0.3)]'
+                : 'border-white/20 bg-black/40 hover:border-[#5c54ed]/60 hover:bg-white/[0.05]'
             }`}
           >
-            <div className="w-8 h-8 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+            <div className="p-1.5 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
               <HugeiconsIcon icon={ArrowUp01Icon} size={15} />
             </div>
-            <span className="text-[11px] font-semibold text-[hsl(var(--foreground))] leading-tight">
+            <span className="text-[10.5px] font-medium text-[hsl(var(--foreground))] leading-tight">
               Upload 3D Model
             </span>
-            <span className="text-[8.5px] text-[hsl(var(--muted-foreground))] leading-tight">
+            <span className="text-[9px] text-[hsl(var(--muted-foreground))] leading-tight">
               OBJ, FBX, STL, GLB · ≤ 200MB
             </span>
           </div>
 
           {filteredAssets.length === 0 ? (
-            <div className="aspect-[1/1.05] rounded-xl border border-[hsl(var(--border))]/60 bg-[hsl(var(--surface-0))]/40 p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
+            <div className="aspect-square rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
               <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-5 h-5 mb-1.5 opacity-60" />
               <div className="text-[11px] font-semibold text-[hsl(var(--foreground))]">No meshes yet</div>
               <div className="text-[9px] mt-0.5 leading-tight">Generate or upload a 3D file.</div>
@@ -422,10 +422,10 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative aspect-[1/1.05] rounded-xl cursor-grab active:cursor-grabbing transition-all flex flex-col overflow-visible ${
+                className={`group relative aspect-square rounded-xl cursor-grab active:cursor-grabbing transition-all duration-200 flex flex-col overflow-visible ${
                   isSelected
-                    ? 'ring-2 ring-[hsl(var(--selection))] bg-[hsl(var(--surface-2))] shadow-[0_0_16px_hsl(var(--selection)/0.25)]'
-                    : 'border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60 hover:border-[hsl(var(--foreground))]/25 hover:bg-[hsl(var(--surface-2))]'
+                    ? 'ring-2 ring-[#8c7cff] bg-[#503be3]/20 shadow-[0_0_12px_rgba(140,124,255,0.35)]'
+                    : 'border border-white/[0.1] bg-[hsl(var(--surface-2))] hover:border-white/25 hover:bg-[hsl(var(--surface-3))]'
                 }`}
               >
                 {/* 3D Asset Thumbnail */}
@@ -476,7 +476,7 @@ export const RightAssetsPanel: React.FC = () => {
                         e.stopPropagation();
                         setActiveMenuAssetId(activeMenuAssetId === asset.id ? null : asset.id);
                       }}
-                      className="p-1 rounded-md text-zinc-300 bg-white/[0.05] hover:text-white hover:bg-white/[0.12] border border-white/[0.06] transition-colors cursor-pointer"
+                      className="p-1 rounded-md text-zinc-200 bg-[hsl(var(--surface-2))] hover:text-white hover:bg-[hsl(var(--surface-3))] border border-white/[0.1] transition-colors cursor-pointer"
                     >
                       <HugeiconsIcon icon={MoreVerticalIcon} size={14} className="w-3.5 h-3.5" />
                     </button>

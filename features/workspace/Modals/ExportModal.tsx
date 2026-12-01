@@ -312,7 +312,7 @@ export const ExportModal: React.FC = () => {
 
   return (
     <Dialog open={isExportModalOpen} onOpenChange={(open) => setIsExportModalOpen(open)}>
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-2))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
           <div className="flex items-center gap-3">
@@ -454,9 +454,9 @@ export const ExportModal: React.FC = () => {
                   onClick={() => { setVariant(v.id as any); dispatchExport({ type: 'reset' }); }}
                   aria-pressed={variant === v.id}
                   disabled={isExporting}
-                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`p-2.5 rounded-xl border text-left transition-all duration-200 active:scale-[0.98] cursor-pointer ${
                     variant === v.id
-                      ? 'border-primary bg-[hsl(var(--surface-3))] text-white shadow-sm'
+                      ? 'border-primary bg-[hsl(var(--surface-3))] text-white shadow-[0_0_14px_rgba(249,207,0,0.2)]'
                       : 'border-white/[0.08] bg-[hsl(var(--surface-2))] text-zinc-300 hover:border-white/[0.16]'
                   }`}
                 >
@@ -488,9 +488,9 @@ export const ExportModal: React.FC = () => {
                   onClick={() => { setExportFormat(fmt.id as any); dispatchExport({ type: 'reset' }); }}
                   aria-pressed={exportFormat === fmt.id}
                   disabled={isExporting || variant !== 'game_ready' || (fmt.id === 'fbx' && !currentAsset?.artifacts?.gameReadyFormats?.fbx && !currentAsset?.artifacts?.riggedFbx)}
-                  className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                  className={`p-2 rounded-xl border text-center transition-all duration-200 active:scale-[0.98] cursor-pointer ${
                     exportFormat === fmt.id
-                      ? 'border-primary bg-[hsl(var(--surface-3))] text-primary font-bold'
+                      ? 'border-primary bg-[hsl(var(--surface-3))] text-primary font-bold shadow-[0_0_12px_rgba(249,207,0,0.2)]'
                       : 'border-white/[0.08] bg-[hsl(var(--surface-2))] text-zinc-300 hover:border-white/[0.16]'
                   }`}
                 >

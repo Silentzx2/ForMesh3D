@@ -17,6 +17,10 @@ export const VIEWPORT_EVENTS = {
   SET_LIGHTING: 'setViewportLighting',
   /** Update MeshViewer tone-mapping exposure. */
   SET_EXPOSURE: 'setViewportExposure',
+  /** Broadcast live camera quaternion [x, y, z, w] for CameraTriad sync. */
+  CAMERA_QUATERNION_SYNC: 'viewportCameraQuaternionSync',
+  /** Orbit MeshViewer camera from interactive CameraTriad drag. */
+  ORBIT_CAMERA_DELTA: 'viewportOrbitCameraDelta',
 } as const;
 
 export type CameraPresetKey =
@@ -73,6 +77,26 @@ export const dispatchViewportLighting = (tone: LightTone): void => {
     window.dispatchEvent(
       new CustomEvent<{ tone: LightTone }>(VIEWPORT_EVENTS.SET_LIGHTING, {
         detail: { tone },
+      }),
+    );
+  }
+};
+
+export const dispatchCameraQuaternionSync = (quat: [number, number, number, number]): void => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<[number, number, number, number]>(VIEWPORT_EVENTS.CAMERA_QUATERNION_SYNC, {
+        detail: quat,
+      }),
+    );
+  }
+};
+
+export const dispatchOrbitCameraDelta = (deltaX: number, deltaY: number): void => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<{ deltaX: number; deltaY: number }>(VIEWPORT_EVENTS.ORBIT_CAMERA_DELTA, {
+        detail: { deltaX, deltaY },
       }),
     );
   }

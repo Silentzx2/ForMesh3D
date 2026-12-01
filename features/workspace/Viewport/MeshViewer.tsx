@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
@@ -29,15 +30,19 @@ import {
   type QualityTier,
   type LightingMode,
 } from './meshOrientation';
-import { VIEWPORT_EVENTS, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
+import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { RefreshCw, SparklesIcon, AlertCircle } from '@hugeicons/core-free-icons';
 
-// Setup shared loaders with Draco and Meshopt decompression
+// Setup shared loaders with Draco (WASM preloaded) and Meshopt decompression
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+dracoLoader.setDecoderConfig({ type: 'wasm' });
+if (typeof window !== 'undefined') {
+  dracoLoader.preload();
+}
 
 const sharedGLTFLoader = new GLTFLoader();
 sharedGLTFLoader.setDRACOLoader(dracoLoader);
@@ -123,7 +128,7 @@ export const LIGHT_TONES: Record<LightTone, { label: string; key: number; fill: 
 };
 
 const DEFAULT_VIEWPORT_BACKGROUND =
-  'radial-gradient(circle, rgb(87, 90, 93), rgb(14, 14, 16) 90%)';
+  'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)';
 
 export const BACKGROUND_OPTIONS = [
   {
@@ -132,9 +137,9 @@ export const BACKGROUND_OPTIONS = [
     value: DEFAULT_VIEWPORT_BACKGROUND,
     preview: DEFAULT_VIEWPORT_BACKGROUND,
   },
-  { id: 'transparent', label: 'Studio Dark', value: 'transparent', preview: 'radial-gradient(circle, #16181d 0%, #08090a 100%)' },
-  { id: 'dark-gray', label: 'Dark Charcoal', value: '#131519', preview: '#131519' },
-  { id: 'slate', label: 'Dark Slate', value: '#181b22', preview: '#181b22' },
+  { id: 'studio-dark', label: 'Studio Dark', value: '#111111', preview: 'radial-gradient(circle, #191919 0%, #080808 100%)' },
+  { id: 'dark-gray', label: 'Dark Charcoal', value: '#141414', preview: '#141414' },
+  { id: 'slate', label: 'Pure Black', value: '#000000', preview: '#000000' },
 ];
 
 export const ENVIRONMENT_PRESETS: EnvironmentPreset[] = [
@@ -488,8 +493,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     controls.minDistance = 0.5;
     controlsRef.current = controls;
 
-    // Lights — Smart 3-point lighting with studio-quality presets
-    // Default to studio preset; lightingMode from store can override
+    // Lights & Studio Environment — Crisp 3-key sun rig + baked RoomEnvironment + ground shadow catcher
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRenderTarget.texture;
+    scene.environmentIntensity = 0.55;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+
     const storeLightingMode = useViewerStore.getState().lightingMode;
     const preset = LIGHTING_PRESETS[storeLightingMode];
 
@@ -497,33 +510,46 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.42);
+    hemiLight.position.set(0, 10, 0);
+    scene.add(hemiLight);
+
     const keyLight = new THREE.DirectionalLight(preset.keyLightColor, preset.keyLightIntensity);
-    keyLight.position.set(3, 5, 4);
+    keyLight.position.set(4, 7, 5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = preset.shadowMapSize;
     keyLight.shadow.mapSize.height = preset.shadowMapSize;
     keyLight.shadow.bias = preset.shadowBias;
     keyLight.shadow.normalBias = preset.shadowNormalBias;
     keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 50;
-    keyLight.shadow.camera.left = -10;
-    keyLight.shadow.camera.right = 10;
-    keyLight.shadow.camera.top = 10;
-    keyLight.shadow.camera.bottom = -10;
+    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.camera.left = -3.5;
+    keyLight.shadow.camera.right = 3.5;
+    keyLight.shadow.camera.top = 3.5;
+    keyLight.shadow.camera.bottom = -3.5;
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(preset.fillLightColor, preset.fillLightIntensity);
-    fillLight.position.set(-4, 2, -2);
+    fillLight.position.set(-5, 2.5, 2);
     fillLight.castShadow = false;
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
     const rimLight = new THREE.DirectionalLight(preset.rimLightColor, preset.rimLightIntensity);
-    rimLight.position.set(0, 4, -4);
+    rimLight.position.set(0, 4.5, -5.5);
     rimLight.castShadow = false;
     rimLightRef.current = rimLight;
     scene.add(rimLight);
+
+    // Lightweight 2-triangle ground shadow catcher below grid
+    const shadowPlaneGeo = new THREE.PlaneGeometry(14, 14);
+    const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.38 });
+    const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.002;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
 
     // Ground Grid - Soft Studio Grid with Clean Axes
     const grid = new THREE.GridHelper(10, 20, 0x8c9099, 0x383b43);
@@ -540,12 +566,25 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
     let isDisposed = false;
+    const lastSyncedQuat = new THREE.Quaternion(0, 0, 0, 1);
+    let hasSyncedInitialQuat = false;
     const renderFrame = () => {
       animId = null;
       if (isDisposed) return;
 
       const delta = clockRef.current.getDelta();
       controls.update();
+
+      if (!hasSyncedInitialQuat || lastSyncedQuat.angleTo(camera.quaternion) > 0.001) {
+        lastSyncedQuat.copy(camera.quaternion);
+        hasSyncedInitialQuat = true;
+        dispatchCameraQuaternionSync([
+          camera.quaternion.x,
+          camera.quaternion.y,
+          camera.quaternion.z,
+          camera.quaternion.w,
+        ]);
+      }
 
       let keepAnimating = false;
       if (mixerRef.current) {
@@ -687,6 +726,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
       disposeObject3D(scene);
+      envRenderTarget.dispose();
       renderer.dispose();
       sceneRef.current = null;
       cameraRef.current = null;
@@ -812,6 +852,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       isOrientingRef.current = true;
       // Publish active axis for XYZ gizmo visual feedback
       useViewerStore.getState().setMeshOrientationAxis(e.detail);
+      invalidateRenderRef.current();
     };
 
     const handleCameraPreset = (e: CustomEvent<CameraPresetKey>) => {
@@ -824,17 +865,35 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         orientationProgressRef.current = 0;
         isOrientingRef.current = true;
         useViewerStore.getState().setMeshOrientationAxis(null);
+        invalidateRenderRef.current();
       }
+    };
+
+    const handleOrbitDelta = (e: CustomEvent<{ deltaX: number; deltaY: number }>) => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return;
+      const offset = camera.position.clone().sub(controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+      spherical.theta -= (e.detail?.deltaX ?? 0) * 0.012;
+      spherical.phi = Math.max(0.06, Math.min(Math.PI - 0.06, spherical.phi - (e.detail?.deltaY ?? 0) * 0.012));
+      offset.setFromSpherical(spherical);
+      camera.position.copy(controls.target).add(offset);
+      camera.lookAt(controls.target);
+      controls.update();
+      invalidateRenderRef.current();
     };
 
     window.addEventListener(VIEWPORT_EVENTS.SET_MESH_ORIENTATION, handleMeshOrientation as EventListener);
     window.addEventListener(VIEWPORT_EVENTS.SET_CAMERA_PRESET, handleCameraPreset as EventListener);
+    window.addEventListener(VIEWPORT_EVENTS.ORBIT_CAMERA_DELTA, handleOrbitDelta as EventListener);
 
     return () => {
       window.removeEventListener('setViewportExposure', handleExposure as EventListener);
       window.removeEventListener('setViewportLighting', handleLighting as EventListener);
       window.removeEventListener(VIEWPORT_EVENTS.SET_MESH_ORIENTATION, handleMeshOrientation as EventListener);
       window.removeEventListener(VIEWPORT_EVENTS.SET_CAMERA_PRESET, handleCameraPreset as EventListener);
+      window.removeEventListener(VIEWPORT_EVENTS.ORBIT_CAMERA_DELTA, handleOrbitDelta as EventListener);
     };
   }, []);
 

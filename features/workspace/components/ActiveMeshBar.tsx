@@ -115,8 +115,8 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       onDrop={handleDrop}
       className={`rounded-xl border transition-colors ${
         isDragOver
-          ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))]'
-          : 'border-white/[0.08] bg-[hsl(var(--surface-2))]'
+          ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-0))]'
+          : 'border-white/[0.08] bg-[hsl(var(--surface-1))]'
       } ${className}`}
     >
       <input
@@ -186,7 +186,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
                 className="w-8 h-8 rounded-lg object-cover bg-black/40 border border-white/[0.08] flex-shrink-0"
               />
             ) : (
-              <div className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--primary))] flex-shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.1] flex items-center justify-center text-[hsl(var(--primary))] flex-shrink-0">
                 <Box className="w-4 h-4" />
               </div>
             )}
@@ -213,7 +213,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={handleOpenAssets}
-                className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
               >
                 Switch
               </button>
@@ -222,7 +222,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <HugeiconsIcon icon={UploadIcon} size={12} />
                 <span>Upload</span>
@@ -233,7 +233,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       ) : (
         <div className="p-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-            <div className="w-7 h-7 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-400 flex-shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.1] flex items-center justify-center text-zinc-300 flex-shrink-0">
               <Box className="w-3.5 h-3.5" />
             </div>
             <span className="text-[11px] text-zinc-400 whitespace-nowrap">No mesh</span>
@@ -242,7 +242,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             <button
               type="button"
               onClick={handleOpenAssets}
-              className="h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={FolderOpenIcon} size={12} />
               <span>Assets</span>

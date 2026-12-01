@@ -646,7 +646,7 @@ export const RightPropertyPanel: React.FC = () => {
                   onClick={() => setShadingMode(item.id)}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer ${
                     item.active
-                      ? 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] font-semibold'
+                      ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
                       : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] border border-[hsl(var(--border))]'
                   }`}
                 >

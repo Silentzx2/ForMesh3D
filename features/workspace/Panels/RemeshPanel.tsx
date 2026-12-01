@@ -4,10 +4,10 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
-  Sparkles,
   RefreshCw,
   Layers,
   ShieldCheck,
+  StudioRetopo,
   Zap,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -143,19 +143,19 @@ export const RemeshPanel: React.FC = () => {
   return (
     <div
       data-panel-state={panelState}
-      className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden select-none"
+      className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
       <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            <RefreshCw className="w-3.5 h-3.5" />
+            <StudioRetopo className="w-3.5 h-3.5" />
           </div>
           <h2 className="text-xs font-semibold text-zinc-100 tracking-normal">
             Retopology
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-400 border border-white/[0.08]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
           Quads &amp; Tris
         </span>
       </div>
@@ -174,14 +174,14 @@ export const RemeshPanel: React.FC = () => {
           <span className="text-xs font-medium text-zinc-300 block">
             Topology Type
           </span>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
             <button
               type="button"
               onClick={() => setPolyType('quad')}
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 polyType === 'quad'
-                  ? 'bg-[hsl(var(--accent))] text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Pure Quads
@@ -191,8 +191,8 @@ export const RemeshPanel: React.FC = () => {
               onClick={() => setPolyType('tri')}
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 polyType === 'tri'
-                  ? 'bg-[hsl(var(--accent))] text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Triangles
@@ -201,7 +201,7 @@ export const RemeshPanel: React.FC = () => {
         </div>
 
         {/* Target Face Budget */}
-        <div className="space-y-2.5 p-3 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08]">
+        <div className="space-y-2.5 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-zinc-300">
               Target Face Budget
@@ -252,28 +252,14 @@ export const RemeshPanel: React.FC = () => {
                 onClick={() => updatePolycount(p.val, true)}
                 className={`h-7 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                   localPolycount === p.val
-                    ? 'bg-[hsl(var(--accent))] text-white'
-                    : 'bg-black/30 text-zinc-400 hover:text-white border border-white/[0.06]'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                    : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                 }`}
               >
                 {p.label}
               </button>
             ))}
           </div>
-        </div>
-
-        {/* TriFlow AI Info */}
-        <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-              <span>TriFlow Neural Engine</span>
-            </span>
-            <span className="text-[11px] font-mono text-zinc-400">Flow Matching</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 leading-snug">
-            Predicts clean edge loops conditioned on your face budget.
-          </p>
         </div>
 
         <AdvancedSettingsFlyout label="Advanced Settings" open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen} id="remesh-advanced">
@@ -293,7 +279,7 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={preserveEdges}
                   onClick={() => setPreserveEdges(!preserveEdges)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    preserveEdges ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    preserveEdges ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -318,7 +304,7 @@ export const RemeshPanel: React.FC = () => {
                         onClick={() => setFeatureAngle(deg as 30 | 45 | 60)}
                         className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                           featureAngle === deg
-                            ? 'bg-[hsl(var(--accent))] text-white'
+                            ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
                             : 'bg-white/[0.04] text-zinc-400 hover:text-white'
                         }`}
                       >
@@ -333,7 +319,7 @@ export const RemeshPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
+                    <Zap className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     <span className="text-xs text-zinc-200 font-medium">Adaptive Density</span>
                   </div>
                   <p className="text-[11px] text-zinc-400">More faces on curves, fewer on flats</p>
@@ -344,7 +330,7 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={adaptiveDensity}
                   onClick={() => setAdaptiveDensity(!adaptiveDensity)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    adaptiveDensity ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    adaptiveDensity ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -370,7 +356,7 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={watertightHealing}
                   onClick={() => setWatertightHealing(!watertightHealing)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    watertightHealing ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    watertightHealing ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -392,7 +378,7 @@ export const RemeshPanel: React.FC = () => {
                       onClick={() => setOutputFormat(fmt)}
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
-                          ? 'bg-[hsl(var(--accent))] text-white'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
                           : 'bg-white/[0.04] text-zinc-400 hover:text-white'
                       }`}
                     >
@@ -418,7 +404,7 @@ export const RemeshPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
           <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -455,7 +441,7 @@ export const RemeshPanel: React.FC = () => {
               type="button"
               onClick={handleRunRetopo}
               disabled={!hasValidMesh || isMeshUploading}
-              className="w-full h-9 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <RefreshCw className="w-3.5 h-3.5 text-black" />
               <span>Run Neural Retopology</span>

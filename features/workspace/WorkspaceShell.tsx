@@ -348,14 +348,16 @@ export const WorkspaceShell: React.FC = () => {
   };
 
   return (
-    <div id="forge3d-app-root" className="flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--surface-0))] text-foreground">
-      <div className="flex-shrink-0 relative z-50 md:h-[60px] md:px-3 md:pt-3">
+    <div id="forge3d-app-root" className="relative flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--background))] text-foreground">
+      <div aria-hidden="true" className="studio-top-white-veil" />
+      <div className="flex flex-col h-full w-full bg-[#0d0d0f] overflow-hidden">
+      <div className="flex-shrink-0 relative z-50 md:h-11 md:px-3 md:pt-2 md:bg-[#0d0d0f]">
         <TopHeader onMobileMenuToggle={() => setIsMobileNavOpen(!isMobileNavOpen)} isMobileNavOpen={isMobileNavOpen} />
       </div>
       <MeshOrientationModal />
       <div
-        className="flex flex-1 overflow-hidden relative bg-[hsl(var(--surface-0))]"
-        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '328px' : '60px' }}
+        className="flex flex-1 overflow-hidden relative"
+        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '327px' : '78px' }}
       >
         {/* Mobile navigation drawer overlay */}
         <AnimatePresence>
@@ -402,59 +404,92 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* Center Workspace & 3D Stage (Confined strictly between Left & Right Panels) */}
-        <div className="flex-1 h-full relative overflow-hidden min-w-0 bg-[hsl(var(--surface-0))]">
-          {/* Center 3D Viewport Stage: Never bleeds or renders behind the side panels */}
+        {/* Center Workspace & 3D Stage */}
+        <div className="flex-1 h-full relative overflow-hidden min-w-0">
+          {/* Center 3D Viewport Stage: Full-bleed seamless canvas behind floating panels */}
           {mainNav === 'workspace' && (
             <main
               id="center-viewport-stage"
-              className={`absolute inset-0 ${isLeftPanelOpen ? 'md:left-[328px]' : 'md:left-[60px]'} ${isRightPanelOpen ? 'md:right-[268px]' : 'md:right-2'} z-0 overflow-hidden bg-[hsl(var(--surface-0))] md:rounded-2xl md:top-2 md:bottom-3`}
+              className="absolute inset-0 z-0 overflow-hidden"
               style={{
                 background: environmentSettings?.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
                   ? environmentSettings.backgroundColor
-                  : 'radial-gradient(circle, rgb(87, 90, 93), rgb(14, 14, 16) 90%)',
+                  : 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
               }}
             >
               <MeshViewer />
-              <ViewportToolOverlay isRightPanelOpen={isRightPanelOpen} />
+              <div
+                className={`absolute inset-0 pointer-events-none z-10 ${isLeftPanelOpen ? 'md:left-[315px]' : 'md:left-[66px]'} ${isRightPanelOpen ? 'md:right-[260px]' : 'md:right-0'}`}
+              >
+                <ViewportToolOverlay isRightPanelOpen={isRightPanelOpen} />
+              </div>
             </main>
           )}
 
-          {/* Left Slim Navigation Rail (Flush Left, 52px) + Floating Tool Panel (268px) */}
+          {/* Opaque dark charcoal backing behind left & right panels expanded vertically to meet header & bottom */}
           {(mainNav === 'workspace' || mainNav === 'logs') && (
-            <aside
-              id="left-tool-rail-shell"
-              aria-label="Studio navigation"
-              className="absolute left-0 top-0 bottom-0 z-20 hidden md:flex w-[52px] border-r border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]"
-            >
-              <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
-            </aside>
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-0 top-0 bottom-0 z-[15] hidden md:block bg-[#0d0d0f] ${
+                mainNav === 'workspace' && isLeftPanelOpen ? 'w-[315px]' : 'w-[66px]'
+              }`}
+            />
+          )}
+          {mainNav === 'workspace' && isRightPanelOpen && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 top-0 bottom-0 z-[15] hidden md:block w-[260px] bg-[#0d0d0f]"
+            />
           )}
 
-          {mainNav === 'workspace' && isLeftPanelOpen && (
-            <aside
-              id="left-unified-studio-panel"
-              aria-label="Studio tools"
-              className="absolute left-[60px] top-2 bottom-3 z-20 hidden md:flex flex-col w-[268px] rounded-2xl shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))]"
+          {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
+          {(mainNav === 'workspace' || mainNav === 'logs') && (
+            <div
+              id="left-fused-studio-dock"
+              className="absolute left-3 top-5 bottom-4 z-20 hidden md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]"
             >
-              <div
-                id="tool-content-drawer"
-                className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-1))] relative"
+              <aside
+                id="left-tool-rail-shell"
+                aria-label="Studio navigation"
+                className="w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
-                {/* Immediate 0ms tool swap without blink */}
-                <div className="h-full w-full flex flex-col overflow-hidden">
-                  {renderToolPanel()}
-                </div>
-              </div>
-            </aside>
+                <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
+              </aside>
+
+              {mainNav === 'workspace' && isLeftPanelOpen && (
+                <aside
+                  id="left-unified-studio-panel"
+                  aria-label="Studio tools"
+                  className="w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
+                >
+                  <div
+                    id="tool-content-drawer"
+                    className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={activeTool}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.14, ease: 'easeOut' }}
+                        className="h-full w-full flex flex-col overflow-hidden"
+                      >
+                        {renderToolPanel()}
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </aside>
+              )}
+            </div>
           )}
 
-          {/* Context-Aware Control & Property Panel (Right, 260px) */}
+          {/* Context-Aware Control & Property Panel (Right, 248px) */}
           {mainNav === 'workspace' && isRightPanelOpen && (
             <aside
               id="right-inspector-assets-column"
               aria-label="Inspector and assets"
-              className="absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-2 md:top-2 md:bottom-3 w-full md:w-[260px] md:rounded-2xl shadow-2xl overflow-hidden bg-[hsl(var(--surface-1))] flex flex-col z-20"
+              className="absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-white/[0.12] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)] overflow-hidden bg-[hsl(var(--surface-1))] flex flex-col z-20"
             >
               <RightWorkspacePanel />
             </aside>
@@ -503,6 +538,7 @@ export const WorkspaceShell: React.FC = () => {
       </div>
       <SettingsModal />
       <ExportModal />
+      </div>
     </div>
   );
 };

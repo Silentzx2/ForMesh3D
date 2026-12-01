@@ -165,8 +165,8 @@ export const ResourceMonitor: React.FC = () => {
         <button
           type="button"
           onClick={() => { const nextOpen = !isExpanded; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'resources' })); setIsExpanded(nextOpen); }}
-          className={`header-glass-control md:backdrop-blur-md group flex items-center gap-1.5 h-6 px-2 md:h-8 md:px-2.5 rounded-full bg-[hsl(var(--surface-0))] md:bg-white/[0.05] border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            isExpanded ? 'border-primary/50 bg-[hsl(var(--surface-2))]' : 'border-white/[0.08] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-2))]'
+          className={`group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full bg-[hsl(var(--surface-2))] border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            isExpanded ? 'border-primary/50 bg-[hsl(var(--surface-3))]' : 'border-[hsl(var(--border))] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-3))]'
           }`}
           aria-label={`${metricsSummaryText} - ${isExpanded ? 'Collapse resource monitor' : 'Expand resource monitor'}`}
           aria-expanded={isExpanded}

@@ -15,6 +15,7 @@ import {
   Edit2,
   ThumbsUp,
   Dices,
+  StudioCube,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -450,12 +451,12 @@ export const GeneratePanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gradient-to-b from-[hsl(228_10%_14.5%)] to-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header: Left-aligned Generate (matching Tripo reference) */}
-      <div className="flex items-center justify-between pt-2.5 pb-1 px-3 flex-shrink-0">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-          <h2 className="text-xs font-bold text-[hsl(var(--foreground))] tracking-wide">Generate</h2>
+      <div className="flex items-center justify-between p-3 pb-2 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <StudioCube className="w-4 h-4 text-[hsl(var(--primary))]" />
+          <h2 className="text-xs font-medium text-[hsl(var(--foreground))]">Generate</h2>
         </div>
       </div>
 
@@ -477,20 +478,25 @@ export const GeneratePanel: React.FC = () => {
           className="hidden"
         />
 
-        {/* 1-TO-1 EXACT UNTOUCHED UPLOAD CARD */}
+        {/* Upload Card (exact Tripo purple-1 border + purple-20 fill + black-30 pill track) */}
         <div
-          className={`p-2 rounded-2xl border transition-colors space-y-2 flex-shrink-0 ${
+          className={`p-3 rounded-2xl border transition-all duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]/40 bg-[hsl(var(--surface-2))]'
-              : 'border-[hsl(var(--selection))]/75 bg-gradient-to-b from-[hsl(var(--selection)/0.14)] via-[hsl(var(--surface-2))] to-[hsl(var(--surface-1))] shadow-[0_0_24px_hsl(var(--selection)/0.16),inset_0_1px_0_hsl(var(--selection)/0.22)]'
+              ? 'border-[#5c54ed] ring-1 ring-[#8c7cff]/40 bg-[#503be3]/25 shadow-[0_0_16px_rgba(92,84,237,0.35)]'
+              : 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/20 shadow-[0_0_10px_0_rgba(80,59,227,0.22)]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
           onDragLeave={handleCardDragLeave}
           onDrop={handleUnifiedDrop}
         >
-          {/* Top 2-Pill Mode Selector Bar: Image & 3D Mesh */}
-          <div className="h-7 p-0.5 rounded-xl bg-[hsl(var(--surface-2))]/90 border border-[hsl(var(--border))] shadow-[inset_0_1px_0_hsl(var(--foreground)/0.05)] flex items-center gap-1">
+          {/* Top 2-Pill Mode Selector Bar: Image & 3D Mesh (sliding white pill) */}
+          <div className="relative h-8 p-0.5 rounded-[25px] bg-black/30 flex items-center">
+            <div
+              aria-hidden="true"
+              className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
+              style={{ transform: `translateX(${inputTab === 'image' ? '0%' : '100%'})` }}
+            />
             <button
               type="button"
               onClick={() => setInputTab('image')}
@@ -498,14 +504,14 @@ export const GeneratePanel: React.FC = () => {
                 e.preventDefault();
                 if (inputTab !== 'image') setInputTab('image');
               }}
-              className={`flex-1 h-6 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'image'
-                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'text-[hsl(var(--background))]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
               }`}
             >
               <SimpleTooltip label="Image to 3D">
-                <ImageIcon className={`w-3.5 h-3.5 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-muted-foreground'}`} />
+                <ImageIcon className={`w-3.5 h-3.5 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
                 <span>Image</span>
               </SimpleTooltip>
             </button>
@@ -516,14 +522,14 @@ export const GeneratePanel: React.FC = () => {
                 e.preventDefault();
                 if (inputTab !== 'mesh') setInputTab('mesh');
               }}
-              className={`flex-1 h-6 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'mesh'
-                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'text-[hsl(var(--background))]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
               }`}
             >
               <SimpleTooltip label="Upload 3D Mesh">
-                <Box className={`w-3.5 h-3.5 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-muted-foreground'}`} />
+                <Box className={`w-3.5 h-3.5 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
                 <span>3D Mesh</span>
               </SimpleTooltip>
             </button>
@@ -581,11 +587,11 @@ export const GeneratePanel: React.FC = () => {
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`relative group w-full h-[200px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-2 flex flex-col items-center justify-between cursor-pointer shadow-inner ${
+                className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-2 flex flex-col items-center justify-between cursor-pointer ${
                   isDragOver
-                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-1 ring-[hsl(var(--primary))]/40'
-                    : 'border-[hsl(var(--border))] hover:border-[hsl(var(--selection))]/70 bg-[hsl(var(--surface-2))]/50'
-                } [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
+                    ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                    : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
+                }`}
               >
                 {/* Top Right Tip Lightbulb */}
                 <div className="w-full flex justify-end">
@@ -632,11 +638,11 @@ export const GeneratePanel: React.FC = () => {
                   if (!isMeshUploading) meshInputRef.current?.click();
                 }
               }}
-              className={`relative group w-full h-[195px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-3 flex flex-col items-center justify-center text-center cursor-pointer shadow-inner ${
+              className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
                 isDragOver
-                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] ring-1 ring-[hsl(var(--primary))]/40'
-                  : 'border-[hsl(var(--border))] hover:border-[hsl(var(--selection))]/70 bg-[hsl(var(--surface-2))]/50'
-              } [background-image:linear-gradient(45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(-45deg,hsl(var(--surface-0))_25%,transparent_25%),linear-gradient(45deg,transparent_75%,hsl(var(--surface-0))_75%),linear-gradient(-45deg,transparent_75%,hsl(var(--surface-0))_75%)] [background-size:16px_16px] [background-position:0_0,0_8px,8px_-8px,-8px_0px]`}
+                  ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                  : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
+              }`}
             >
               <div
                 className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
@@ -809,7 +815,7 @@ export const GeneratePanel: React.FC = () => {
                       textureEnabled: next,
                     }));
                   }}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-all duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
                     enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
                   } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                 >
@@ -837,7 +843,7 @@ export const GeneratePanel: React.FC = () => {
                     textureEnabled: next,
                   }));
                 }}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-all duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
                   enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
                 } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
@@ -860,35 +866,49 @@ export const GeneratePanel: React.FC = () => {
                   </span>
                 </SimpleTooltip>
               </div>
-              <div className={`grid gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] ${
-                Array.from(new Set(supportedResolutions)).length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-              }`}>
-                {Array.from(new Set(supportedResolutions)).map((res) => {
-                  const isSelected = textureQuality === res;
-                  return (
-                    <button
-                      key={res}
-                      type="button"
-                      onClick={() => {
-                        setTextureQuality(res);
-                        setGenerationSettings((prev) => ({
-                          ...prev,
-                          textureResolution: res as any,
-                          texture_resolution: res as any,
-                          textureQuality: res === '4K' ? 'high' : res === '2K' ? 'medium' : 'low',
-                        }));
+              {(() => {
+                const uniqueResolutions = Array.from(new Set(supportedResolutions));
+                const activeIdx = Math.max(0, uniqueResolutions.indexOf(textureQuality));
+                return (
+                  <div className={`relative grid p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] ${
+                    uniqueResolutions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+                  }`}>
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-1 bottom-1 left-1 rounded-lg bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
+                      style={{
+                        width: `calc((100% - 8px) / ${uniqueResolutions.length})`,
+                        transform: `translateX(${activeIdx * 100}%)`,
                       }}
-                      className={`h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
-                          : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <span>{res}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                    />
+                    {uniqueResolutions.map((res) => {
+                      const isSelected = textureQuality === res;
+                      return (
+                        <button
+                          key={res}
+                          type="button"
+                          onClick={() => {
+                            setTextureQuality(res);
+                            setGenerationSettings((prev) => ({
+                              ...prev,
+                              textureResolution: res as any,
+                              texture_resolution: res as any,
+                              textureQuality: res === '4K' ? 'high' : res === '2K' ? 'medium' : 'low',
+                            }));
+                          }}
+                          className={`relative z-10 h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
+                            isSelected
+                              ? 'text-[hsl(var(--background))]'
+                              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <span>{res}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -959,7 +979,7 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-all cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 flex items-center justify-between text-left transition-all duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
@@ -1061,7 +1081,7 @@ export const GeneratePanel: React.FC = () => {
       </div>
 
       {/* 5. Bottom Action CTA Button & Execution Progress (Pinned, Never Clipped) */}
-      <div className="p-2.5 pt-2 border-t border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-2">
+      <div className="p-3 pt-2 bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-2">
         {/* Execution progress — single source of truth from useWorkspace; no duplicated state here. */}
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
@@ -1097,10 +1117,10 @@ export const GeneratePanel: React.FC = () => {
             type="button"
             disabled={!generationSettings.image && !imagePreview}
             onClick={handleGenerate}
-            className={`w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
               hasFailedAttempt
                 ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
-                : 'bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-[hsl(var(--primary-foreground))] shadow-[0_4px_18px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.28)] active:scale-[0.98]'
+                : 'studio-cta-primary active:scale-[0.98]'
             } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
           >
             <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'}>

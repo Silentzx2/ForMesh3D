@@ -65,7 +65,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-12 px-2 bg-[hsl(var(--surface-0))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:px-2 md:bg-white/5 md:backdrop-blur-md md:rounded-full md:overflow-hidden md:border-b-0"
+      className="h-9 px-2 bg-[hsl(var(--surface-1))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-white/[0.05] md:backdrop-blur-[20px] md:rounded-[25px] md:overflow-hidden md:border md:border-white/[0.14]"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
@@ -107,7 +107,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             id="btn-workspace-switcher"
             aria-expanded={workspaceMenuOpen}
             onClick={() => { const nextOpen = !workspaceMenuOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'workspace-mode' })); setWorkspaceMenuOpen(nextOpen); }}
-            className="header-glass-control md:backdrop-blur-md group h-8 px-3 bg-white/[0.05] border border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.08] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="text-zinc-200 group-hover:text-white text-[10px] font-semibold flex gap-1 items-center transition-colors duration-200">
               <span className="text-primary font-bold">3D Workspace</span>
@@ -199,13 +199,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             role="status"
             aria-live="polite"
             aria-label={`FastAPI Backend: ${systemStats.status}`}
-            className="header-glass-control md:backdrop-blur-md flex items-center gap-1.5 h-6 px-2 md:h-8 md:px-3 rounded-full border border-white/[0.08] bg-white/[0.03] md:bg-white/[0.05] text-[10px] font-semibold"
+            className="flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-semibold"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 systemStats.status === 'online'
-                  ? 'bg-emerald-400'
-                  : 'bg-rose-400'
+                  ? 'bg-[#3fdd78] shadow-[0_0_8px_rgba(63,221,120,0.75)] animate-pulse'
+                  : 'bg-[#ff3e3e] shadow-[0_0_6px_rgba(255,62,62,0.65)]'
               }`}
             />
             <span
@@ -235,7 +235,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           <button
             id="btn-header-settings"
             onClick={() => setIsSettingsOpen(true)}
-            className="header-glass-control md:backdrop-blur-md group w-6 h-6 md:w-8 md:h-8 rounded-full border border-transparent md:border-white/[0.08] bg-transparent md:bg-white/[0.05] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] md:hover:bg-white/[0.08] hover:border-white/[0.08] md:hover:border-white/[0.16] transition-all duration-200 active:scale-95 cursor-pointer"
+            className="group w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-all duration-200 active:scale-95 cursor-pointer"
             aria-label="Quick Settings"
           >
             <HugeiconsIcon icon={SettingsIcon} size={16} className="w-3 h-3 md:w-4 md:h-4 transition-transform duration-300 group-hover:rotate-45 group-hover:scale-105 group-hover:text-white" />

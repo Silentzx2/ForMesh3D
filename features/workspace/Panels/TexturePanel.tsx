@@ -13,6 +13,7 @@ import {
   Edit2,
   Cpu,
   Layers,
+  StudioPaintbrush,
   Sun,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -293,25 +294,25 @@ export const TexturePanel: React.FC = () => {
   return (
     <div
       data-panel-state={panelState}
-      className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden select-none"
+      className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header and in-panel Texture / PBR routing */}
       <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            {activeTool === 'pbr' ? <Layers className="w-3.5 h-3.5" /> : <Palette className="w-3.5 h-3.5" />}
+            {activeTool === 'pbr' ? <Layers className="w-3.5 h-3.5" /> : <StudioPaintbrush className="w-3.5 h-3.5" />}
           </div>
           <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
             {activeTool === 'pbr' ? 'PBR Materials' : 'Texture'}
           </h2>
         </div>
-        <div className="flex items-center gap-0.5 rounded-full bg-black/30 border border-white/[0.08] p-0.5 flex-shrink-0">
+        <div className="flex items-center gap-0.5 rounded-full bg-[hsl(var(--surface-0))] border border-white/[0.08] p-0.5 flex-shrink-0">
           <button
             type="button"
             onClick={() => navigateToTool('texture')}
             aria-current={activeTool === 'texture' ? 'page' : undefined}
             className={`px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-              activeTool === 'texture' ? 'bg-[hsl(var(--accent))] text-white' : 'text-zinc-400 hover:text-white'
+              activeTool === 'texture' ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]' : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
             }`}
           >
             Texture
@@ -321,7 +322,7 @@ export const TexturePanel: React.FC = () => {
             onClick={() => navigateToTool('pbr')}
             aria-current={activeTool === 'pbr' ? 'page' : undefined}
             className={`px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-              activeTool === 'pbr' ? 'bg-[hsl(var(--accent))] text-white' : 'text-zinc-400 hover:text-white'
+              activeTool === 'pbr' ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]' : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
             }`}
           >
             PBR
@@ -429,7 +430,7 @@ export const TexturePanel: React.FC = () => {
                 onClick={() => setTextureQuality(res)}
                 className={`h-7.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   textureQuality === res
-                    ? 'bg-[hsl(var(--accent))] text-white'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
@@ -455,7 +456,7 @@ export const TexturePanel: React.FC = () => {
                 onClick={() => setMaterialStyle(st.id as 'realistic' | 'game' | 'stylized' | 'anime')}
                 className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   materialStyle === st.id
-                    ? 'bg-[hsl(var(--accent))] text-white font-semibold'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
                     : 'bg-black/30 border border-white/[0.08] text-zinc-400 hover:text-white'
                 }`}
               >
@@ -512,7 +513,7 @@ export const TexturePanel: React.FC = () => {
                       onClick={() => handleModelSelect(m.id)}
                       className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-between ${
                         selectedModel === m.id
-                          ? 'bg-[hsl(var(--accent))] text-white font-semibold'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
                           : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                     >
@@ -565,7 +566,7 @@ export const TexturePanel: React.FC = () => {
                   setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
                   toast.info(`New seed: ${newSeed}`);
                 }}
-                className="flex-shrink-0 px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                className="flex-shrink-0 px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCw className="w-3 h-3" />
                 <span>New</span>
@@ -592,7 +593,7 @@ export const TexturePanel: React.FC = () => {
                     aria-checked={removeLighting}
                     onClick={() => setRemoveLighting((prev) => !prev)}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                      removeLighting ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                      removeLighting ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                     }`}
                   >
                     <div
@@ -609,7 +610,7 @@ export const TexturePanel: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
+                        <Layers className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                         <span className="text-xs text-zinc-200 font-medium">Bake PBR Maps</span>
                       </div>
                       <p className="text-[11px] text-zinc-400">Normal, Roughness, Metallic &amp; AO</p>
@@ -620,7 +621,7 @@ export const TexturePanel: React.FC = () => {
                       aria-checked={enablePbr}
                       onClick={() => setEnablePbr((prev) => !prev)}
                       className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                        enablePbr ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                        enablePbr ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                       }`}
                     >
                       <div
@@ -645,8 +646,8 @@ export const TexturePanel: React.FC = () => {
                           onClick={() => ch.set(!ch.state)}
                           className={`h-7 px-2 rounded-lg text-[11px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
                             ch.state
-                              ? 'bg-[hsl(var(--accent))]/25 text-white border border-[hsl(var(--accent))]/60'
-                              : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
+                              ? 'bg-[hsl(var(--primary))]/25 text-[hsl(var(--foreground))] border border-[hsl(var(--primary))]/60'
+                              : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                           }`}
                         >
                           <span>{ch.label}</span>
@@ -676,8 +677,8 @@ export const TexturePanel: React.FC = () => {
                       onClick={() => setGutterDilation(px)}
                       className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                         gutterDilation === px
-                          ? 'bg-[hsl(var(--accent))] text-white'
-                          : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                       }`}
                     >
                       {px}px
@@ -700,8 +701,8 @@ export const TexturePanel: React.FC = () => {
                       onClick={() => setUvBackend(eng.id as 'auto' | 'xatlas')}
                       className={`h-7 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         uvBackend === eng.id
-                          ? 'bg-[hsl(var(--accent))] text-white'
-                          : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                       }`}
                     >
                       {eng.label}
@@ -726,7 +727,7 @@ export const TexturePanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
           <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -763,7 +764,7 @@ export const TexturePanel: React.FC = () => {
               type="button"
               onClick={handleGenerate}
               disabled={!hasValidMesh || !activeImage || isMeshUploading}
-              className="w-full h-9 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Sparkles className="w-3.5 h-3.5 text-black" />
               <span>{activeTool === 'pbr' ? 'Generate PBR Maps' : 'Generate Textures'}</span>

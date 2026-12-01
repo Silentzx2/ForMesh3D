@@ -86,10 +86,10 @@ export const NotificationCenter: React.FC = () => {
           id="btn-header-notifications"
           type="button"
           onClick={() => { const nextOpen = !isOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'notifications' })); setIsOpen(nextOpen); }}
-          className={`header-glass-control md:backdrop-blur-md relative w-6 h-6 md:w-8 md:h-8 rounded-full border border-transparent md:border-white/[0.08] bg-transparent md:bg-white/[0.05] flex items-center justify-center transition-colors cursor-pointer ${
+          className={`relative w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors cursor-pointer ${
             isOpen
-              ? 'bg-[hsl(var(--surface-2))] md:bg-white/[0.12] text-white'
-              : 'text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-1))] md:hover:bg-white/[0.08] hover:border-white/[0.08] md:hover:border-white/[0.16]'
+              ? 'bg-[hsl(var(--surface-3))] text-white'
+              : 'text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16]'
           }`}
           aria-label="Activity Center"
           aria-expanded={isOpen}

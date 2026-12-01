@@ -98,7 +98,7 @@ export function RecentJobsChip() {
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}
-        className="header-glass-control md:backdrop-blur-md group flex items-center gap-1.5 h-6 px-2 md:h-8 md:px-3 rounded-full border border-white/[0.08] bg-white/[0.03] md:bg-white/[0.05] hover:bg-white/[0.06] md:hover:bg-white/[0.08] hover:border-white/[0.12] md:hover:border-white/[0.16] transition-all duration-200"
+        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-all duration-200"
         aria-label="Recent jobs"
         aria-expanded={open}
       >

@@ -5,8 +5,8 @@ import { useWorkspace } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Grid3X3,
-  Sparkles,
   Layers,
+  StudioUV,
   Zap,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -114,19 +114,19 @@ export const UVPanel: React.FC = () => {
   return (
     <div
       data-panel-state={panelState}
-      className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden select-none"
+      className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
       <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            <Grid3X3 className="w-3.5 h-3.5" />
+            <StudioUV className="w-3.5 h-3.5" />
           </div>
           <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
             Smart UV Unwrap
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-400 border border-white/[0.08]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
           PartUV
         </span>
       </div>
@@ -140,33 +140,19 @@ export const UVPanel: React.FC = () => {
           onResetUpload={meshUpload.reset}
         />
 
-        {/* PartUV Info */}
-        <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-              <span>PartUV Neural Unwrap</span>
-            </span>
-            <span className="text-[11px] font-mono text-zinc-400">8GB VRAM</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 leading-snug">
-            Part-based seam prediction &amp; low-distortion parameterization.
-          </p>
-        </div>
-
         {/* Unwrap Strategy */}
         <div className="space-y-1.5">
           <span className="text-xs font-medium text-zinc-300 block">
             Unwrap Strategy
           </span>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
             <button
               type="button"
               onClick={() => setUnwrapStrategy('organic')}
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 unwrapStrategy === 'organic'
-                  ? 'bg-[hsl(var(--accent))] text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Organic
@@ -176,8 +162,8 @@ export const UVPanel: React.FC = () => {
               onClick={() => setUnwrapStrategy('hard_surface')}
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 unwrapStrategy === 'hard_surface'
-                  ? 'bg-[hsl(var(--accent))] text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Hard-Surface
@@ -190,7 +176,7 @@ export const UVPanel: React.FC = () => {
           <span className="text-xs font-medium text-zinc-300 block">
             Atlas Resolution
           </span>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
             {(['1K', '2K', '4K'] as const).map((res) => (
               <button
                 key={res}
@@ -198,8 +184,8 @@ export const UVPanel: React.FC = () => {
                 onClick={() => setAtlasResolution(res)}
                 className={`h-7.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   atlasResolution === res
-                    ? 'bg-[hsl(var(--accent))] text-white'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                    : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
                 }`}
               >
                 {res}
@@ -209,7 +195,7 @@ export const UVPanel: React.FC = () => {
         </div>
 
         {/* Island Margin */}
-        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08]">
+        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-zinc-300">Island Margin</span>
             <span className="text-[11px] font-mono text-[hsl(var(--primary))] font-semibold">
@@ -224,8 +210,8 @@ export const UVPanel: React.FC = () => {
                 onClick={() => setIslandMargin(px)}
                 className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   islandMargin === px
-                    ? 'bg-[hsl(var(--accent))] text-white'
-                    : 'bg-black/30 text-zinc-400 hover:text-white border border-white/[0.06]'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                    : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                 }`}
               >
                 {px}px
@@ -235,7 +221,7 @@ export const UVPanel: React.FC = () => {
         </div>
 
         {/* Viewport UV Checker Toggle */}
-        <div className="flex items-center justify-between p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08]">
+        <div className="flex items-center justify-between p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
           <div className="flex items-center gap-2">
             <div
               className="w-4 h-4 rounded border border-white/20"
@@ -254,8 +240,8 @@ export const UVPanel: React.FC = () => {
             onClick={() => setShadingMode(shadingMode === 'uv-checker' ? 'textured' : 'uv-checker')}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
               shadingMode === 'uv-checker'
-                ? 'bg-[hsl(var(--accent))] text-white'
-                : 'bg-white/[0.06] text-zinc-400 hover:text-white'
+                ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
             }`}
           >
             {shadingMode === 'uv-checker' ? 'ON' : 'OFF'}
@@ -296,7 +282,7 @@ export const UVPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
+                    <Zap className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     <span className="text-xs text-zinc-200 font-medium">Symmetry Stacking</span>
                   </div>
                   <p className="text-[11px] text-zinc-400">Overlaps mirrored islands to save texels</p>
@@ -307,7 +293,7 @@ export const UVPanel: React.FC = () => {
                   aria-checked={symmetryStacking}
                   onClick={() => setSymmetryStacking(!symmetryStacking)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    symmetryStacking ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    symmetryStacking ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -333,7 +319,7 @@ export const UVPanel: React.FC = () => {
                   aria-checked={saveIndividualParts}
                   onClick={() => setSaveIndividualParts(!saveIndividualParts)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    saveIndividualParts ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    saveIndividualParts ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -355,8 +341,8 @@ export const UVPanel: React.FC = () => {
                       onClick={() => setOutputFormat(fmt)}
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
-                          ? 'bg-[hsl(var(--accent))] text-white'
-                          : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                       }`}
                     >
                       {fmt}
@@ -379,7 +365,7 @@ export const UVPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
           <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -416,7 +402,7 @@ export const UVPanel: React.FC = () => {
               type="button"
               onClick={handleRunUV}
               disabled={!hasValidMesh || isMeshUploading}
-              className="w-full h-9 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Grid3X3 className="w-3.5 h-3.5 text-black" />
               <span>Run Smart UV</span>

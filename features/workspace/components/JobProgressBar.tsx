@@ -15,11 +15,11 @@ export const JobProgressBar: React.FC<JobProgressBarProps> = React.memo(function
   const isDeterminate = status !== 'queued' && typeof progress === 'number' && Number.isFinite(progress);
   const pct = status === 'completed' ? 100 : isDeterminate ? Math.max(0, Math.min(100, Math.round(progress as number))) : 0;
   const isIndeterminate = status === 'queued' || (status === 'loading' && !isDeterminate);
-  const barColor = status === 'loading' ? 'bg-gradient-to-r from-[#F9CF00] to-[#FFE04D]'
+  const barColor = status === 'loading' ? 'bg-gradient-to-r from-white via-[#fad933] to-[#f9cf00] studio-progress-shimmer shadow-[0_0_10px_rgba(249,207,0,0.4)]'
     : status === 'queued' ? 'bg-zinc-400'
-    : status === 'completed' ? 'bg-emerald-500'
-    : status === 'error' ? 'bg-rose-500'
-    : 'bg-gradient-to-r from-[#F9CF00] to-[#FFE04D]';
+    : status === 'completed' ? 'bg-[#3fdd78]'
+    : status === 'error' ? 'bg-[#ff3e3e]'
+    : 'bg-gradient-to-r from-white via-[#fad933] to-[#f9cf00]';
   const rightLabel = status === 'queued'
     ? (typeof queuePosition === 'number' ? `Queue ${queuePosition}${typeof totalPending === 'number' ? ` / ${totalPending}` : ''}` : 'Queued')
     : status === 'loading' ? (isDeterminate ? `${pct}%` : 'Processing')

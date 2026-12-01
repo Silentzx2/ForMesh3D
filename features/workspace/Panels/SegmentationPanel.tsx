@@ -8,6 +8,7 @@ import {
   Palette,
   GitFork,
   FolderArchive,
+  StudioSegment,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
@@ -136,19 +137,19 @@ export const SegmentationPanel: React.FC = () => {
   return (
     <div
       data-panel-state={panelState}
-      className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] overflow-hidden select-none"
+      className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
       <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            <Scissors className="w-3.5 h-3.5" />
+            <StudioSegment className="w-3.5 h-3.5" />
           </div>
           <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
             Mesh Segmentation
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-400 border border-white/[0.08]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
           PartField
         </span>
       </div>
@@ -170,7 +171,7 @@ export const SegmentationPanel: React.FC = () => {
               {numParts} Parts
             </span>
           </div>
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08]">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
             {([4, 8, 16, 24] as const).map((preset) => (
               <button
                 key={preset}
@@ -178,8 +179,8 @@ export const SegmentationPanel: React.FC = () => {
                 onClick={() => setNumParts(preset)}
                 className={`h-7.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   numParts === preset
-                    ? 'bg-[hsl(var(--accent))] text-white'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                    : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
                 }`}
               >
                 {preset}
@@ -189,7 +190,7 @@ export const SegmentationPanel: React.FC = () => {
         </div>
 
         {/* Fine-Grain Target Parts Slider */}
-        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08]">
+        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-300">Part Count</span>
             <span className="font-mono text-[11px] text-zinc-200 font-semibold">
@@ -222,7 +223,7 @@ export const SegmentationPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <GitFork className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
+                    <GitFork className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     <span className="text-xs text-zinc-200 font-medium">Hierarchical Tree</span>
                   </div>
                   <p className="text-[11px] text-zinc-400">Multi-level parent-child assembly</p>
@@ -233,7 +234,7 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={hierarchical}
                   onClick={() => setHierarchical(!hierarchical)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    hierarchical ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    hierarchical ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -282,7 +283,7 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={saveIndividualParts}
                   onClick={() => setSaveIndividualParts(!saveIndividualParts)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    saveIndividualParts ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    saveIndividualParts ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -308,7 +309,7 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={colorizePreview}
                   onClick={() => setColorizePreview(!colorizePreview)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    colorizePreview ? 'bg-[hsl(var(--accent))]' : 'bg-white/15'
+                    colorizePreview ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
                   }`}
                 >
                   <div
@@ -330,8 +331,8 @@ export const SegmentationPanel: React.FC = () => {
                       onClick={() => setOutputFormat(fmt)}
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
-                          ? 'bg-[hsl(var(--accent))] text-white'
-                          : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                          ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
+                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
                       }`}
                     >
                       {fmt}
@@ -357,7 +358,7 @@ export const SegmentationPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {partFieldReadiness.status !== 'ready' && (
           <div
             role="status"
@@ -406,7 +407,7 @@ export const SegmentationPanel: React.FC = () => {
               type="button"
               onClick={handleRunSegmentation}
               disabled={!hasValidMesh || isMeshUploading || partFieldReadiness.status !== 'ready'}
-              className="w-full h-9 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Scissors className="w-3.5 h-3.5 text-black" />
               <span>Run AI Segmentation</span>

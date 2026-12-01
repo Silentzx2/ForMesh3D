@@ -116,7 +116,7 @@ export const SettingsModal: React.FC = () => {
 
   return (
     <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-      <DialogContent className="w-full max-w-2xl max-h-[88vh] p-0 gap-0 rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl overflow-hidden flex flex-col select-none">
+      <DialogContent className="w-full max-w-2xl max-h-[88vh] p-0 gap-0 rounded-2xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-2xl overflow-hidden flex flex-col select-none">
         {/* Header */}
         <DialogHeader className="px-5 py-3.5 pr-12 bg-[hsl(var(--surface-2))] border-b border-white/[0.08] flex-shrink-0 text-left">
           <div className="flex items-center gap-2.5">
@@ -314,14 +314,14 @@ export const SettingsModal: React.FC = () => {
                 <label className="font-semibold text-zinc-300">Viewport Background Style</label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { id: 'radial', label: 'Studio Vignette', bg: 'radial-gradient(ellipse 75% 70% at 50% 50%, #3a3c40 0%, #2d2f33 30%, #1e1f22 60%, #121315 85%, #08090a 100%)' },
-                    { id: '#0b0c10', label: 'Deep Onyx', bg: '#0b0c10' },
-                    { id: '#1a1d24', label: 'Slate Gray', bg: '#1a1d24' },
-                    { id: 'transparent', label: 'Studio Dark', bg: '#111' },
+                    { id: 'radial', label: 'Studio Vignette', bg: 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)' },
+                    { id: '#0a0a0a', label: 'Deep Onyx', bg: '#0a0a0a' },
+                    { id: '#1c1c1c', label: 'Neutral Gray', bg: '#1c1c1c' },
+                    { id: '#111111', label: 'Studio Dark', bg: '#111111' },
                   ].map((preset) => {
                     const isSelected =
                       environmentSettings.backgroundColor === preset.id ||
-                      (preset.id === 'radial' && (environmentSettings.backgroundColor === 'transparent' || environmentSettings.backgroundColor?.startsWith('radial-gradient')));
+                      (preset.id === 'radial' && environmentSettings.backgroundColor?.startsWith('radial-gradient'));
                     return (
                       <button
                         key={preset.id}
@@ -329,7 +329,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={() =>
                           setEnvironmentSettings((prev) => ({
                             ...prev,
-                            backgroundColor: preset.id === 'radial' ? 'radial-gradient(ellipse 75% 70% at 50% 50%, #3a3c40 0%, #2d2f33 30%, #1e1f22 60%, #121315 85%, #08090a 100%)' : preset.id,
+                            backgroundColor: preset.id === 'radial' ? 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)' : preset.id,
                           }))
                         }
                         className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${

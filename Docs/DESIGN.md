@@ -1,6 +1,6 @@
 # UI Design System
 
-> **Reviewed:** 2026-11-29  
+> **Reviewed:** 2026-12-01  
 > **Authority:** app/globals.css and current components under features/workspace/.
 
 ## 1. Product direction
@@ -19,20 +19,21 @@ The image above is the project's supplied visual color reference. The exact runt
 
 | Token | Value | Purpose |
 |---|---|---|
-| `--background` | `hsl(228 10% 6%)` | Application canvas |
+| `--background` | `hsl(0 0% 0%)` | Application canvas |
 | `--foreground` | `hsl(0 0% 96%)` | Primary text |
-| `--card` | `hsl(228 10% 10%)` | Cards and panels |
-| `--popover` / `--surface-2` | `hsl(228 10% 13.5%)` | Floating and nested surfaces |
-| `--border` | `hsl(228 10% 17%)` | Borders and separators |
-| `--surface-4` | `hsl(228 10% 22%)` | Raised surfaces |
-| `--primary` / `--ring` | `hsl(44 90% 61%)` | Gold actions and focus |
-| `--accent` | `hsl(241 73% 63%)` | Violet-blue accent |
-| `--muted-foreground` | `hsl(228 6% 64%)` | Secondary text |
+| `--surface-0` | `hsl(0 0% 5%)` | Recessed tracks and segmented wells |
+| `--card` / `--surface-1` | `hsl(0 0% 9%)` | Rail and right inspector surface |
+| `--popover` / `--surface-2` | `hsl(0 0% 13.5%)` | Left tool panels and floating popovers |
+| `--surface-3` / `--surface-4` | `hsl(0 0% 18% / 22%)` | Solid interactive pills and hover surfaces |
+| `--border` | `hsl(0 0% 19%)` | Borders and separators |
+| `--primary` / `--ring` | `hsl(50 100% 49%)` | Primary yellow CTAs (`#f9cf00`) and focus |
+| `--accent` | `hsl(248 75% 56%)` | Violet-indigo accent (`#503be3`) |
+| `--muted-foreground` | `hsl(0 0% 62%)` | Secondary text |
 | `--destructive` | `hsl(0 72% 56%)` | Destructive actions and errors |
 
 The values in `app/globals.css` are authoritative if a written example or palette artwork drifts.
 
-Inside `#forge3d-app-root`, the workspace uses a neutral charcoal surface scale and carries the existing gold primary color through accent, selection, and focus states. On desktop, the 48px header sits 12px from the top and side edges as a translucent rounded pill; its existing controls use restrained glass surfaces, hover shine, and 16px icon targets where applicable. Tool and inspector panels keep their existing full-height, rounded layout without outer borders, and meet the central viewport without horizontal gaps.
+Inside `#forge3d-app-root`, the workspace uses a pure neutral black/gray/white surface scale (`0 0% ...`), a `10%` white top atmospheric veil (`.studio-top-white-veil`), and gold `--primary` (`#f9cf00`) for primary CTAs (`.studio-cta-primary`) and active rail icons (`Studio*` Hugeicons). On desktop, the `36px` (`md:h-9`) floating header sits at the top as a translucent rounded pill with a crisp `border-white/[0.14]` border and solid `--surface-2` controls. The left rail (`54px`) and active tool panel (`248px`) fuse inside `#left-fused-studio-dock` (`rounded-[20px]`, `top-5 bottom-4`), matched by the `248px` right dock (`Assets` / `Property` inset pill tabs) with `#0d0d0f` panel-matched backing behind both docks.
 
 ## 3. Workspace hierarchy
 
@@ -71,7 +72,8 @@ The Generate panel supports image input and mesh input, upload progress, model s
 ## 5. Viewport behavior
 
 - The viewport uses Three.js and local browser-side mesh loading; GLB/GLTF use GLTFLoader.
-- The desktop viewer background defaults to the current charcoal radial gradient (`rgb(87, 90, 93)` center fading to `rgb(14, 14, 16)` at 90%); user-selected environment backgrounds remain authoritative.
+- The desktop viewer background defaults to the neutral gray-to-black radial gradient (`#5c5c5c` center fading through `#424242`/`#2b2b2b`/`#181818`/`#0b0b0b` to `#000000`); user-selected environment backgrounds remain authoritative.
+- Floating viewport tool docks use `--surface-2/95` with `border-white/[0.18]`; `CameraTriad` syncs live with `MeshViewer`'s `camera.quaternion` via `requestAnimationFrame` slerp and supports dragging to orbit or clicking axis poles to orient.
 - Supported mesh formats and validation rules are owned by the current upload/viewer implementation.
 - Camera interaction, material display, orientation tools, mesh statistics, and before/after comparison belong to existing viewport components.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.

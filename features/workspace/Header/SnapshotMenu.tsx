@@ -158,10 +158,10 @@ export const SnapshotMenu: React.FC = () => {
             setIsOpen(nextOpen);
             if (!isOpen) loadList();
           }}
-          className={`header-glass-control md:backdrop-blur-md flex items-center gap-1 h-6 px-2 md:h-8 md:px-3 md:gap-1.5 rounded-full border text-[10px] md:text-[11px] font-semibold transition-all cursor-pointer ${
+          className={`flex items-center gap-1 h-6 px-2 md:h-7 md:px-2.5 md:gap-1.5 rounded-full border text-[10px] md:text-[11px] font-semibold transition-all cursor-pointer ${
             isOpen
               ? 'bg-primary text-black border-primary'
-              : 'bg-[hsl(var(--surface-0))] md:bg-white/[0.05] border-white/[0.08] hover:bg-[hsl(var(--surface-2))] md:hover:bg-white/[0.08] hover:border-white/[0.16] text-zinc-300 hover:text-white'
+              : 'bg-[hsl(var(--surface-2))] border-[hsl(var(--border))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] text-zinc-300 hover:text-white'
           }`}
           aria-label="Workspace snapshots"
           aria-expanded={isOpen}

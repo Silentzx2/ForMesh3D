@@ -6,32 +6,32 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono-fallback: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --background: 228 14% 7%;
-  --foreground: 0 0% 96%;
-  --card: 228 10% 13%;
-  --card-foreground: 0 0% 96%;
-  --popover: 228 10% 17%;
-  --popover-foreground: 0 0% 96%;
-  --primary: 44 90% 61%;
-  --primary-foreground: 0 0% 5%;
-  --secondary: 228 11% 15.5%;
-  --secondary-foreground: 0 0% 96%;
-  --muted: 228 11% 15.5%;
-  --muted-foreground: 228 6% 64%;
-  --accent: 241 73% 63%;
+  --background: 0 0% 0%;
+  --foreground: 0 0% 94.9%;
+  --card: 0 0% 9%;
+  --card-foreground: 0 0% 94.9%;
+  --popover: 0 0% 13.5%;
+  --popover-foreground: 0 0% 94.9%;
+  --primary: 50 100% 49%;
+  --primary-foreground: 0 0% 0%;
+  --secondary: 0 0% 13.5%;
+  --secondary-foreground: 0 0% 94.9%;
+  --muted: 0 0% 13.5%;
+  --muted-foreground: 0 0% 60%;
+  --accent: 248 75% 56%;
   --accent-foreground: 0 0% 100%;
-  --selection: 241 73% 63%;
+  --selection: 248 75% 56%;
   --selection-foreground: 0 0% 100%;
-  --destructive: 0 72% 56%;
+  --destructive: 0 100% 62%;
   --destructive-foreground: 0 0% 100%;
-  --border: 228 11% 20%;
-  --input: 228 11% 15.5%;
-  --ring: 44 90% 61%;
-  --surface-0: 228 14% 7%;
-  --surface-1: 228 10% 13%;
-  --surface-2: 228 10% 17%;
-  --surface-3: 228 10% 21%;
-  --surface-4: 228 10% 25%;
+  --border: 0 0% 19%;
+  --input: 0 0% 13.5%;
+  --ring: 50 100% 49%;
+  --surface-0: 0 0% 5%;
+  --surface-1: 0 0% 9%;
+  --surface-2: 0 0% 13.5%;
+  --surface-3: 0 0% 18%;
+  --surface-4: 0 0% 22%;
   --studio-gray-1: 228 10% 6%;
   --studio-gray-2: 228 10% 10%;
   --studio-gray-3: 228 10% 13.5%;
@@ -134,23 +134,25 @@
 }
 
 #forge3d-app-root {
-  --background: 240 4% 6%;
-  --card: 240 4% 11%;
-  --popover: 240 4% 15%;
-  --secondary: 240 4% 14%;
-  --muted: 240 4% 14%;
-  --border: 240 4% 20%;
-  --input: 240 4% 14%;
-  --ring: 44 90% 61%;
-  --surface-0: 240 4% 6%;
-  --surface-1: 240 4% 12%;
-  --surface-2: 240 4% 16%;
-  --surface-3: 240 4% 20%;
-  --surface-4: 240 4% 24%;
-  --accent: 44 90% 61%;
-  --accent-foreground: 0 0% 5%;
-  --selection: 44 90% 61%;
-  --selection-foreground: 0 0% 5%;
+  --background: 0 0% 0%;
+  --card: 0 0% 9%;
+  --popover: 0 0% 13.5%;
+  --secondary: 0 0% 13.5%;
+  --muted: 0 0% 13.5%;
+  --border: 0 0% 19%;
+  --input: 0 0% 13.5%;
+  --ring: 50 100% 49%;
+  --surface-0: 0 0% 5%;
+  --surface-1: 0 0% 9%;
+  --surface-2: 0 0% 13.5%;
+  --surface-3: 0 0% 18%;
+  --surface-4: 0 0% 22%;
+  --primary: 50 100% 49%;
+  --primary-foreground: 0 0% 0%;
+  --accent: 248 75% 56%;
+  --accent-foreground: 0 0% 100%;
+  --selection: 248 75% 56%;
+  --selection-foreground: 0 0% 100%;
 }
 
 #persistent-top-header {
@@ -1570,31 +1572,31 @@ input[type="radio"], [role="switch"], [role="checkbox"],
 html.dark {
   color-scheme: dark;
 
-  --background: 228 14% 7%;
-  --foreground: 0 0% 96%;
-  --card: 228 10% 13%;
-  --card-foreground: 0 0% 96%;
-  --popover: 228 10% 17%;
-  --popover-foreground: 0 0% 96%;
-  --secondary: 228 11% 15.5%;
-  --secondary-foreground: 0 0% 96%;
-  --muted: 228 11% 15.5%;
-  --muted-foreground: 228 6% 64%;
-  --destructive: 0 72% 56%;
+  --background: 0 0% 0%;
+  --foreground: 0 0% 94.9%;
+  --card: 0 0% 9%;
+  --card-foreground: 0 0% 94.9%;
+  --popover: 0 0% 13.5%;
+  --popover-foreground: 0 0% 94.9%;
+  --secondary: 0 0% 13.5%;
+  --secondary-foreground: 0 0% 94.9%;
+  --muted: 0 0% 13.5%;
+  --muted-foreground: 0 0% 60%;
+  --destructive: 0 100% 62%;
   --destructive-foreground: 0 0% 100%;
-  --border: 228 11% 20%;
-  --input: 228 11% 15.5%;
+  --border: 0 0% 19%;
+  --input: 0 0% 13.5%;
 
-  --surface-0: 228 14% 7%;
-  --surface-1: 228 10% 13%;
-  --surface-2: 228 10% 17%;
-  --surface-3: 228 10% 21%;
-  --surface-4: 228 10% 25%;
+  --surface-0: 0 0% 5%;
+  --surface-1: 0 0% 9%;
+  --surface-2: 0 0% 13.5%;
+  --surface-3: 0 0% 18%;
+  --surface-4: 0 0% 22%;
 
-  --primary: 44 89% 61%;
-  --primary-foreground: 0 0% 5%;
-  --ring: 44 89% 61%;
-  --accent: 241 73% 63%;
+  --primary: 50 100% 49%;
+  --primary-foreground: 0 0% 0%;
+  --ring: 50 100% 49%;
+  --accent: 248 75% 56%;
   --accent-foreground: 0 0% 100%;
 
   --neon-purple: 44 89% 61%;
@@ -2457,6 +2459,19 @@ html.reduced-animations *::after {
     isolation: isolate;
     overflow: hidden;
     border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 4px 16px rgba(0, 0, 0, 0.25);
+    transition: box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+  }
+
+  .header-glass-control:hover,
+  .header-glass-control:focus-visible {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.08), 0 0 16px rgba(255, 255, 255, 0.12), 0 4px 18px rgba(0, 0, 0, 0.28);
   }
 
   .header-glass-control::after {
@@ -2465,29 +2480,114 @@ html.reduced-animations *::after {
     top: -30%;
     bottom: -30%;
     left: 0;
-    width: 42%;
+    width: 45%;
     pointer-events: none;
-    opacity: 0;
-    background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.18), transparent);
-    transform: translateX(-130%) skewX(-18deg);
-  }
-
-  .header-glass-control:hover::after,
-  .header-glass-control:focus-visible::after {
     opacity: 1;
-    animation: header-control-shine 650ms ease-out;
+    background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.08) 40%, rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.08) 60%, transparent 80%);
+    transform: translateX(-140%) skewX(-18deg);
+    animation: header-control-shine 5.5s ease-in-out infinite;
   }
 }
 
 @keyframes header-control-shine {
-  to { transform: translateX(360%) skewX(-18deg); }
+  0% { transform: translateX(-140%) skewX(-18deg); }
+  16% { transform: translateX(360%) skewX(-18deg); }
+  100% { transform: translateX(360%) skewX(-18deg); }
+}
+
+/* ── Studio Primary CTA Glow + Sheen & Progress Shimmer ── */
+
+.studio-cta-primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: #f9cf00;
+  color: #000000;
+  box-shadow: 0 0 24px 0 rgba(255, 228, 95, 0.3);
+  transition: background-color 0.3s ease-out, box-shadow 0.3s ease-out, transform 0.15s ease-out;
+}
+
+.studio-cta-primary:hover:not(:disabled),
+.studio-cta-primary:focus-visible:not(:disabled) {
+  background-color: #fad933;
+  box-shadow: 0 0 28px 0 rgba(255, 228, 95, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.studio-cta-primary:disabled {
+  box-shadow: none;
+}
+
+.studio-cta-primary:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.14) 42%, rgba(255, 255, 255, 0.48) 50%, rgba(255, 255, 255, 0.14) 58%, transparent 75%);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: header-control-shine 4.2s ease-in-out infinite;
+}
+
+.studio-progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.studio-progress-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.2) 45%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0.2) 55%, transparent 75%);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: header-control-shine 2.2s ease-in-out infinite;
+}
+
+/* Range slider thumb glow on hover/active */
+input[type='range']::-webkit-slider-thumb {
+  transition: box-shadow 0.2s ease-out, transform 0.15s ease-out;
+}
+input[type='range']:hover::-webkit-slider-thumb,
+input[type='range']:active::-webkit-slider-thumb {
+  box-shadow: 0 0 10px rgba(249, 207, 0, 0.6);
+  transform: scale(1.1);
+}
+input[type='range']::-moz-range-thumb {
+  transition: box-shadow 0.2s ease-out, transform 0.15s ease-out;
+}
+input[type='range']:hover::-moz-range-thumb,
+input[type='range']:active::-moz-range-thumb {
+  box-shadow: 0 0 10px rgba(249, 207, 0, 0.6);
+  transform: scale(1.1);
+}
+
+/* 10% rich white atmospheric top-of-page studio veil */
+.studio-top-white-veil {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 160px;
+  pointer-events: none;
+  z-index: 30;
+  background: radial-gradient(
+    ellipse 85% 100% at 50% 0%,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.04) 45%,
+    transparent 100%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
   @media (min-width: 768px) {
-    .header-glass-control:hover::after,
-    .header-glass-control:focus-visible::after {
+    .header-glass-control {
+      transition: none;
+    }
+
+    .header-glass-control::after {
       animation: none;
+      opacity: 0;
     }
   }
 }
