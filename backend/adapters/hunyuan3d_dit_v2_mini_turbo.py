@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
     MODEL_KEY = "tencent/Hunyuan3D-2mini"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -93,7 +93,9 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
         with torch.no_grad():
             mesh = self._pipeline(image=str(image_path), generator=gen, **params)[0]
 
-        out = self._create_temporary_output_dir("hunyuan3d_mini") / f"hunyuan3d_mini_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out))
         return {
             "success": True,

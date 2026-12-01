@@ -1,6 +1,6 @@
 # Project Memory
 
-> **Audited:** 2026-11-29  
+> **Audited:** 2026-11-30  
 > **Branch:** dev  
 > **Purpose:** Compact, current implementation reference. Source code and live API contracts take precedence.
 
@@ -30,8 +30,7 @@
 
 ## Enabled model workflows
 
-- Image to raw mesh: Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS.
-- Image to textured mesh: Stable Fast 3D.
+- Image-to-3D (raw or textured output through one feature): Hunyuan3D 2.1 Shape, Hunyuan3D 2.0 Mini Turbo, TripoSR, TripoSG, TRELLIS, Stable Fast 3D.
 - Texture painting: Hunyuan3D Paint 2.1/2.0, TripoSR Paint, TRELLIS Paint.
 - Retopology: TriFlow.
 - UV: PartUV.
@@ -39,7 +38,7 @@
 - Auto-rigging: SkinTokens and UniRig.
 - Motion generation: ARDY.
 
-Direct3D-S2 is retained but enabled=false because the complete inference/refiner/VAE/mesh extraction path is currently considered unstable. Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are also disabled.
+Direct3D-S2 is retained but enabled=false because the complete inference/refiner/VAE/mesh extraction path is currently considered unstable. Its 512 refiner is a manifest toggle (`remove_interior`, default false) that skips an ~8 GiB dense 512³ volume; 1024 keeps the native refiner chain and forwards the UI's 512 sampler profile. Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are also disabled.
 
 ## Workspace and persistence model
 
@@ -47,12 +46,22 @@ The SQLAlchemy schema defines WorkspaceModel, AssetModel, OperationModel, and Jo
 
 - Workspace state tracks active and source asset IDs.
 - Asset records track workspace, operation/source lineage, relative path, size, SHA-256, thumbnail, retention, and status.
-- Operation records track execution and persistence statuses separately, plus input/parent operation IDs, settings snapshot, progress, result, and error.
+- Operation records track execution and persistence statuses separately, plus input/parent operation IDs, settings snapshot, progress, result, and error. Mesh outputs are retained automatically under `<workspace_id>`; adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`). No `.operations/` staging directory is used. `storage/temp` is not used for mesh outputs.
 - Job records preserve queued requests, model preference, status, result, and retry metadata.
 - SQLite is authoritative; filesystem manifests are projections only.
 - API responses should expose IDs and verified routes, never arbitrary storage paths.
 
-Execution terminal states: completed, failed, interrupted, cancelled. Persistence states include not_saved, saving, saved, save_failed, discarded, cleanup_pending, and preview_expired.
+**Archive/export:** `GET /api/v1/system/workspaces/{workspace_id}/archive` creates a `.tar.gz` of selected workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata); default mesh + texture; never game_ready/master/source; thumbnails only when selected. Sync handler (runs in a threadpool) + unique temp dir + `BackgroundTask` cleanup — no server blocking. Individual download converts `glb`/`obj`/`stl`/`ply` on demand from the stored mesh via trimesh (OBJ/STL/PLY geometry-only); `gltf`/`fbx` are served only when already present.
+
+Execution terminal states: completed, failed, interrupted, cancelled. Persistence states: not_saved, saving, saved, save_failed. The old mesh Preview/Keep/Discard and preview-TTL lifecycle is removed.
+
+## Lighting system
+
+Four lighting presets (studio, warm, cool, neutral) with per-light intensity/color controls. Quality tier auto-detected (low/medium/high) based on GPU texture size and CPU cores; controls pixel ratio, shadow map size, tone mapping. Smooth intensity transitions via state machine interpolation. Shadows use PCFSoftShadowMap with configurable bias/darkness. No gimbal lock — quaternion-only math for orientation.
+
+## Orientation system
+
+Quaternion-based slerp interpolation for mesh orientation (no Euler angles, no gimbal lock). Applies rotation around mesh world-center (no sinking/drifting). XYZ gizmo visual feedback highlights active axis. Camera preset resets to identity orientation.
 
 ## Workspace UI
 
@@ -60,7 +69,7 @@ Execution terminal states: completed, failed, interrupted, cancelled. Persistenc
 - Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
 - Right panel: assets and properties.
 - Viewport: features/workspace/Viewport/MeshViewer.tsx.
-- Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout.
+- Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout (Generate, Texture, Rigging, Segmentation, UV, Remesh, Animation panels).
 - Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.
 - Mesh viewing is browser-side Three.js; the old WebSocket/WebRTC mesh stream is removed.
 

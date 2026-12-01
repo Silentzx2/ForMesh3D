@@ -17,22 +17,22 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_model_factory_keeps_native_textured_model_on_textured_feature():
     textured = ModelFactory.create_model_from_config(
         {
-            "model_id": "stable_fast_3d_image_to_textured_mesh",
-            "feature_type": "image_to_textured_mesh",
+            "model_id": "stable_fast_3d_image_to_3d",
+            "feature_type": "image_to_3d",
             "vram_requirement": 6144,
         }
     )
-    assert textured.feature_type == "image_to_textured_mesh"
-    assert textured.model_id == "stable_fast_3d_image_to_textured_mesh"
+    assert textured.feature_type == "image_to_3d"
+    assert textured.model_id == "stable_fast_3d_image_to_3d"
 
-    legacy = ModelFactory.create_model_from_config(
+    trellis = ModelFactory.create_model_from_config(
         {
-            "model_id": "trellis_image_to_textured_mesh",
-            "feature_type": "image_to_textured_mesh",
+            "model_id": "trellis_image_to_3d",
+            "feature_type": "image_to_3d",
             "vram_requirement": 1024,
         }
     )
-    assert legacy.feature_type == "image_to_raw_mesh"
+    assert trellis.feature_type == "image_to_3d"
 
 
 def test_remesh_contract_keeps_triflow_default():

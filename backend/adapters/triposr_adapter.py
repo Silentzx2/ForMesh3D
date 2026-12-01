@@ -37,7 +37,7 @@ TEXTURE_RESOLUTIONS = (1024, 2048, 4096)
 
 class TripoSRAdapter(BaseModel):
     MODEL_KEY = "TripoSR"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -102,9 +102,11 @@ class TripoSRAdapter(BaseModel):
         rgb = pixels[..., :3] * pixels[..., 3:4] + (1.0 - pixels[..., 3:4]) * 0.5
         return Image.fromarray(np.rint(np.clip(rgb, 0.0, 1.0) * 255.0).astype(np.uint8))
 
-    def _export_mesh(self, mesh: trimesh.Trimesh, baked: Dict[str, Any] | None, resolution: int, prefix: str):
-        temp = self._create_temporary_output_dir(prefix)
-        output = temp / "triposr_output.glb"
+    def _export_mesh(
+        self, mesh: trimesh.Trimesh, baked: Dict[str, Any] | None, resolution: int,
+        prefix: str, workspace_id: Optional[str] = None, operation_type: Optional[str] = None,
+    ):
+        output = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
         z_up_to_y_up = trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])
         try:
             if baked is None:
@@ -130,9 +132,8 @@ class TripoSRAdapter(BaseModel):
                 painted.apply_transform(z_up_to_y_up)
                 painted.export(str(output), file_type="glb")
         except Exception:
-            shutil.rmtree(temp, ignore_errors=True)
             raise
-        return output, temp
+        return output
 
     def _process_request(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         if self.model is None:
@@ -166,16 +167,18 @@ class TripoSRAdapter(BaseModel):
                 sample_mesh = mesh.copy()
                 sample_mesh.vertices = (np.asarray(mesh.vertices) - mesh.bounds.mean(axis=0)) * (1.7 * radius / max(extent, 1e-8))
                 baked = self._get_texture_baker()(sample_mesh, self.model, scene_code, resolution)
-                output_mesh, temp = self._export_mesh(mesh, baked, resolution, "triposr_paint")
+                output_mesh = self._export_mesh(mesh, baked, resolution, "triposr_paint",
+                                                workspace_id=inputs.get("workspace_id"), operation_type=inputs.get("operation_type"))
                 mode, geometry_generated = "image_mesh_painting", False
             else:
                 mesh = self.model.extract_mesh(scene_codes, not texture_enabled, resolution=mc_resolution)[0]
                 mesh.fix_normals()
                 baked = self._get_texture_baker()(mesh, self.model, scene_code, resolution) if texture_enabled else None
-                output_mesh, temp = self._export_mesh(
-                    mesh, baked, resolution, "triposr_textured" if texture_enabled else "triposr_raw"
+                output_mesh = self._export_mesh(
+                    mesh, baked, resolution, "triposr_textured" if texture_enabled else "triposr_raw",
+                    workspace_id=inputs.get("workspace_id"), operation_type=inputs.get("operation_type"),
                 )
-                mode = "image_to_textured_mesh" if texture_enabled else "image_to_raw_mesh"
+                mode = "textured" if texture_enabled else "raw"
                 geometry_generated = True
 
         return {
@@ -192,7 +195,6 @@ class TripoSRAdapter(BaseModel):
                 "texture_resolution": resolution if texture_enabled else None,
                 "geometry_generated": geometry_generated,
             },
-            "_temporary_output_dir": str(temp.resolve()),
         }
 
     def get_supported_formats(self) -> Dict[str, list[str]]:

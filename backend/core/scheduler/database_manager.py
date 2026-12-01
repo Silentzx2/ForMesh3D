@@ -20,7 +20,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from core.utils.file_utils import get_workspace_storage_manager
 from .database_models import (
     Base,
     JobModel,
@@ -241,6 +240,106 @@ class DatabaseManager:
                     conn.execute(text(column_def))
                 except Exception:
                     pass
+
+            # Canonicalize persisted image-to-3D records in place. The workspace,
+            # operation, job, and asset identities remain unchanged.
+            conn.execute(text(
+                "UPDATE operations SET operation_type = 'generate' "
+                "WHERE operation_type IN ('generate_raw_mesh', 'generate_textured_mesh')"
+            ))
+            conn.execute(text(
+                "UPDATE assets SET operation_type = 'generate' "
+                "WHERE operation_type IN ('generate_raw_mesh', 'generate_textured_mesh')"
+            ))
+            conn.execute(text(
+                "UPDATE jobs SET feature = 'image_to_3d' "
+                "WHERE feature IN ('image_to_raw_mesh', 'image_to_textured_mesh')"
+            ))
+            legacy_json_values = (
+                ("image_to_raw_mesh", "image_to_3d"),
+                ("image_to_textured_mesh", "image_to_3d"),
+                ("generate_raw_mesh", "generate"),
+                ("generate_textured_mesh", "generate"),
+            )
+            for old_value, new_value in legacy_json_values:
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"old": old_value, "new": new_value, "pattern": f"%{old_value}%"},
+                    )
+            model_id_map = {
+                "hunyuan3d_shape_v21_image_to_raw_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3d_shape_v21_image_to_textured_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_raw_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_textured_mesh": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_to_3d": "hunyuan3d_shape_v21_image_to_3d",
+                "hunyuan3dv21_image_mesh_painting": "hunyuan3d_paint_v21_image_mesh_painting",
+                "trellis2_paint": "trellis2_image_mesh_painting",
+                "hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh": "hunyuan3d_dit_v2_mini_turbo_image_to_3d",
+                "triposr_image_to_raw_mesh": "triposr_image_to_3d",
+                "triposg_image_to_raw_mesh": "triposg_image_to_3d",
+                "trellis_image_to_raw_mesh": "trellis_image_to_3d",
+                "trellis_image_to_textured_mesh": "trellis_image_to_3d",
+                "direct3d_s2_image_to_raw_mesh": "direct3d_s2_image_to_3d",
+                "pixal3d_image_to_raw_mesh": "pixal3d_image_to_3d",
+                "taoflowforge_image_to_raw_mesh": "taoflowforge_image_to_3d",
+                "trellis2_image_to_raw_mesh": "trellis2_image_to_3d",
+                "trellis2_image_to_textured_mesh": "trellis2_image_to_3d",
+                "stable_fast_3d_image_to_textured_mesh": "stable_fast_3d_image_to_3d",
+            }
+            for old_model_id, canonical_model_id in model_id_map.items():
+                conn.execute(
+                    text("UPDATE jobs SET model_preference = :new WHERE model_preference = :old"),
+                    {"new": canonical_model_id, "old": old_model_id},
+                )
+                conn.execute(
+                    text("UPDATE jobs SET assigned_model = :new WHERE assigned_model = :old"),
+                    {"new": canonical_model_id, "old": old_model_id},
+                )
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"new": canonical_model_id, "old": old_model_id, "pattern": f"%{old_model_id}%"},
+                    )
+            for old_endpoint in (
+                "/api/v1/mesh-generation/image-to-raw-mesh",
+                "/api/v1/mesh-generation/image-to-textured-mesh",
+            ):
+                for table, column in (
+                    ("jobs", "inputs"),
+                    ("jobs", "job_metadata"),
+                    ("jobs", "result"),
+                    ("operations", "settings_snapshot"),
+                    ("operations", "result_json"),
+                    ("workspaces", "settings_json"),
+                ):
+                    conn.execute(
+                        text(
+                            f"UPDATE {table} SET {column} = REPLACE({column}, :old, :new) "
+                            f"WHERE {column} LIKE :pattern"
+                        ),
+                        {"old": old_endpoint, "new": "/api/v1/generate", "pattern": f"%{old_endpoint}%"},
+                    )
 
     @contextmanager
     def get_session(self):
@@ -1040,7 +1139,6 @@ class DatabaseManager:
                 worker_lease=None,
                 lease_heartbeat=None,
                 settings_snapshot=json.dumps(settings or {}),
-                temp_dir=None,
                 result_json=None,
                 error_json=None,
                 created_at=now,
@@ -1060,7 +1158,6 @@ class DatabaseManager:
         input_asset_id: Optional[str] = None,
         parent_operation_id: Optional[str] = None,
         settings: Optional[Dict[str, Any]] = None,
-        temp_dir: Optional[str] = None,
         queue_cap: int = 10,
         regenerate: bool = False,
     ) -> Tuple[OperationModel, bool]:
@@ -1100,7 +1197,6 @@ class DatabaseManager:
                 worker_lease=None,
                 lease_heartbeat=None,
                 settings_snapshot=settings_json,
-                temp_dir=temp_dir,
                 result_json=None,
                 error_json=None,
                 created_at=now,
@@ -1314,313 +1410,6 @@ class DatabaseManager:
             session.commit()
             return True
 
-    def keep_operation_in_workspace(
-        self,
-        operation_id: str,
-        storage_manager: Optional[Any] = None,
-    ) -> Dict[str, Any]:
-        """Persist one completed operation output exactly once in its workspace."""
-        mgr = storage_manager or get_workspace_storage_manager()
-        mgr.assert_safe_id(operation_id)
-
-        with ProcessFileLock(lock_path=mgr.storage_root / ".workspace_persistence.lock"):
-            op = self.get_operation(operation_id)
-            if not op:
-                raise ValueError(f"Operation {operation_id} not found")
-            if op.execution_status != ExecutionStatus.COMPLETED:
-                raise ValueError(
-                    f"Cannot keep uncompleted operation (current status: {op.execution_status})"
-                )
-
-            ws_dir = mgr.get_workspace_dir(op.workspace_id).resolve()
-            if not ws_dir.is_dir():
-                raise FileNotFoundError(f"Workspace directory {ws_dir} does not exist")
-
-            def _asset_result(asset: AssetModel) -> Dict[str, Any]:
-                mesh_path = (ws_dir / asset.relative_path).resolve()
-                if not mesh_path.is_relative_to(ws_dir) or not mesh_path.is_file():
-                    raise FileNotFoundError(
-                        f"Saved asset file is missing or outside workspace: {asset.relative_path}"
-                    )
-                thumbnail_path = None
-                if asset.thumbnail_path:
-                    thumb = (ws_dir / asset.thumbnail_path).resolve()
-                    if thumb.is_relative_to(ws_dir) and thumb.is_file():
-                        thumbnail_path = str(thumb)
-                return {
-                    "operation_id": operation_id,
-                    "asset_id": asset.asset_id,
-                    "relative_mesh_path": asset.relative_path,
-                    "relative_thumbnail_path": asset.thumbnail_path,
-                    "mesh_path": str(mesh_path),
-                    "thumbnail_path": thumbnail_path,
-                }
-
-            # A repeated Keep is a read of the already-persisted asset, never a new version.
-            with self.get_session() as session:
-                op_row = session.query(OperationModel).filter_by(operation_id=operation_id).first()
-                if not op_row:
-                    raise ValueError(f"Operation {operation_id} not found")
-                existing_asset = (
-                    session.query(AssetModel)
-                    .filter_by(operation_id=operation_id, is_retained=1)
-                    .first()
-                )
-                if op_row.persistence_status == PersistenceStatus.SAVED:
-                    if not existing_asset:
-                        raise RuntimeError(
-                            f"Operation {operation_id} is marked saved but has no retained asset"
-                        )
-                    session.expunge(existing_asset)
-                    return _asset_result(existing_asset)
-                if op_row.persistence_status not in (
-                    PersistenceStatus.NOT_SAVED,
-                    PersistenceStatus.SAVE_FAILED,
-                ):
-                    raise ValueError(
-                        f"Cannot keep operation in persistence state {op_row.persistence_status}"
-                    )
-                if existing_asset:
-                    existing_mesh_path = (ws_dir / existing_asset.relative_path).resolve()
-                    if not existing_mesh_path.is_relative_to(ws_dir) or not existing_mesh_path.is_file():
-                        raise FileNotFoundError(
-                            f"Existing retained asset is missing or outside workspace: {existing_asset.relative_path}"
-                        )
-                    existing_asset_id = existing_asset.asset_id
-                    op_row.persistence_status = PersistenceStatus.SAVED
-                    workspace = session.query(WorkspaceModel).filter_by(
-                        workspace_id=op.workspace_id
-                    ).first()
-                    if not workspace:
-                        raise ValueError(f"Workspace {op.workspace_id} not found")
-                    workspace.active_mesh_asset_id = existing_asset_id
-                    workspace.updated_at = datetime.utcnow()
-                    session.commit()
-                    session.refresh(existing_asset)
-                    session.expunge(existing_asset)
-                    result = _asset_result(existing_asset)
-                    try:
-                        mgr.build_manifest_projection(op.workspace_id, self)
-                    except Exception as exc:
-                        logger.warning(
-                            "Saved operation %s but manifest projection failed: %s",
-                            operation_id,
-                            exc,
-                        )
-                    return result
-
-            storage_root = mgr.storage_root.resolve()
-            if mgr.temp_root.is_symlink():
-                raise ValueError("Storage temp root must not be a symlink")
-            temp_root = mgr.temp_root.resolve()
-            if temp_root != (storage_root / "temp").resolve() or not temp_root.is_relative_to(storage_root):
-                raise ValueError("Storage temp root is outside the configured storage directory")
-            raw_temp_dir = Path(op.temp_dir) if op.temp_dir else (mgr.temp_root / operation_id)
-            if raw_temp_dir.is_symlink():
-                raise ValueError("Operation temp directory must not be a symlink")
-            temp_dir = raw_temp_dir.resolve()
-            expected_temp_dir = (temp_root / operation_id).resolve()
-            if temp_dir != expected_temp_dir or not temp_dir.is_relative_to(temp_root):
-                raise ValueError("Operation temp directory is outside its assigned temp location")
-            if not temp_dir.is_dir():
-                raise FileNotFoundError(f"Operation temp directory {temp_dir} does not exist")
-
-            mesh_candidates = sorted(
-                [*temp_dir.glob("*.glb"), *temp_dir.glob("*.obj")],
-                key=lambda path: path.name,
-            )
-            temp_mesh_path = next(
-                (
-                    candidate.resolve()
-                    for candidate in mesh_candidates
-                    if not candidate.is_symlink()
-                    and candidate.resolve().parent == temp_dir
-                    and candidate.is_file()
-                ),
-                None,
-            )
-            if temp_mesh_path is None:
-                raise FileNotFoundError(f"No safe GLB or OBJ output found in {temp_dir}")
-
-            temp_thumb_path = temp_dir / "thumbnail.png"
-            if temp_thumb_path.is_symlink():
-                raise ValueError("Operation thumbnail must not be a symlink")
-            if temp_thumb_path.exists():
-                temp_thumb_path = temp_thumb_path.resolve()
-                if temp_thumb_path.parent != temp_dir or not temp_thumb_path.is_file():
-                    raise ValueError("Operation thumbnail is outside its assigned temp directory")
-            else:
-                temp_thumb_path = None
-
-            self.update_operation_persistence_status(
-                operation_id, PersistenceStatus.SAVING
-            )
-
-            published = None
-            db_committed = False
-            try:
-                published = mgr.publish_derived_mesh(
-                    workspace_id=op.workspace_id,
-                    operation_type=op.operation_type,
-                    temp_mesh_path=temp_mesh_path,
-                    temp_thumbnail_path=temp_thumb_path,
-                )
-                mesh_file = published["mesh_path"]
-                mesh_bytes = mesh_file.read_bytes()
-                asset_id = generate_asset_id()
-                asset = AssetModel(
-                    asset_id=asset_id,
-                    workspace_id=op.workspace_id,
-                    operation_id=operation_id,
-                    operation_type=op.operation_type,
-                    file_type="mesh",
-                    relative_path=published["relative_mesh_path"],
-                    original_filename=mesh_file.name,
-                    byte_size=len(mesh_bytes),
-                    sha256=hashlib.sha256(mesh_bytes).hexdigest(),
-                    thumbnail_path=published["relative_thumbnail_path"],
-                    is_retained=1,
-                    status="available",
-                    created_at=datetime.utcnow(),
-                )
-
-                # Asset registration, active-mesh selection and SAVED transition commit together.
-                with self.get_session() as session:
-                    op_row = session.query(OperationModel).filter_by(
-                        operation_id=operation_id
-                    ).first()
-                    workspace = session.query(WorkspaceModel).filter_by(
-                        workspace_id=op.workspace_id
-                    ).first()
-                    if not op_row or op_row.persistence_status != PersistenceStatus.SAVING:
-                        raise RuntimeError("Operation persistence state changed while saving")
-                    if not workspace:
-                        raise ValueError(f"Workspace {op.workspace_id} not found")
-                    session.add(asset)
-                    workspace.active_mesh_asset_id = asset_id
-                    workspace.updated_at = datetime.utcnow()
-                    op_row.persistence_status = PersistenceStatus.SAVED
-                    session.commit()
-                    db_committed = True
-
-                manifest_updated = True
-                try:
-                    mgr.build_manifest_projection(op.workspace_id, self)
-                except Exception as exc:
-                    manifest_updated = False
-                    logger.warning(
-                        "Operation %s saved; metadata projection will need rebuilding: %s",
-                        operation_id,
-                        exc,
-                    )
-
-                return {
-                    "operation_id": operation_id,
-                    "asset_id": asset_id,
-                    "relative_mesh_path": published["relative_mesh_path"],
-                    "relative_thumbnail_path": published["relative_thumbnail_path"],
-                    "mesh_path": str(mesh_file),
-                    "thumbnail_path": str(published["thumbnail_path"]) if published["thumbnail_path"] else None,
-                    "manifest_updated": manifest_updated,
-                }
-            except Exception as exc:
-                if not db_committed and published:
-                    for published_path in (published.get("mesh_path"), published.get("thumbnail_path")):
-                        if published_path:
-                            try:
-                                Path(published_path).unlink(missing_ok=True)
-                            except OSError as cleanup_exc:
-                                logger.warning(
-                                    "Could not roll back published file %s: %s",
-                                    published_path,
-                                    cleanup_exc,
-                                )
-                if not db_committed:
-                    try:
-                        self.update_operation_persistence_status(
-                            operation_id, PersistenceStatus.SAVE_FAILED
-                        )
-                    except Exception as state_exc:
-                        logger.error(
-                            "Could not mark operation %s save_failed: %s",
-                            operation_id,
-                            state_exc,
-                        )
-                logger.error("Failed to keep operation %s in workspace: %s", operation_id, exc)
-                raise
-
-    def discard_operation_preview(
-        self,
-        operation_id: str,
-        storage_manager: Optional[Any] = None,
-    ) -> bool:
-        """Discard only this operation's temp preview; retain job and workspace history."""
-        mgr = storage_manager or get_workspace_storage_manager()
-        mgr.assert_safe_id(operation_id)
-
-        with ProcessFileLock(lock_path=mgr.storage_root / ".workspace_persistence.lock"):
-            op = self.get_operation(operation_id)
-            if not op:
-                return False
-            if op.persistence_status in (
-                PersistenceStatus.SAVED,
-                PersistenceStatus.SAVING,
-            ):
-                raise ValueError(
-                    f"Cannot discard operation in persistence state {op.persistence_status}"
-                )
-
-            storage_root = mgr.storage_root.resolve()
-            if mgr.temp_root.is_symlink():
-                raise ValueError("Storage temp root must not be a symlink")
-            temp_root = mgr.temp_root.resolve()
-            if temp_root != (storage_root / "temp").resolve() or not temp_root.is_relative_to(storage_root):
-                raise ValueError("Storage temp root is outside the configured storage directory")
-            raw_temp_dir = Path(op.temp_dir) if op.temp_dir else (mgr.temp_root / operation_id)
-            if raw_temp_dir.is_symlink():
-                raise ValueError("Operation temp directory must not be a symlink")
-            temp_dir = raw_temp_dir.resolve()
-            expected_temp_dir = (temp_root / operation_id).resolve()
-            if temp_dir != expected_temp_dir or not temp_dir.is_relative_to(temp_root):
-                raise ValueError("Operation temp directory is outside its assigned temp location")
-
-            if op.persistence_status == PersistenceStatus.PREVIEW_EXPIRED:
-                return True
-            if op.persistence_status not in (
-                PersistenceStatus.NOT_SAVED,
-                PersistenceStatus.SAVE_FAILED,
-                PersistenceStatus.CLEANUP_PENDING,
-                PersistenceStatus.DISCARDED,
-            ):
-                raise ValueError(
-                    f"Cannot discard operation in persistence state {op.persistence_status}"
-                )
-
-            if temp_dir.exists():
-                if op.persistence_status not in (
-                    PersistenceStatus.CLEANUP_PENDING,
-                    PersistenceStatus.DISCARDED,
-                ):
-                    self.update_operation_persistence_status(
-                        operation_id, PersistenceStatus.CLEANUP_PENDING
-                    )
-                try:
-                    if not temp_dir.is_dir():
-                        raise ValueError("Operation temp path is not a directory")
-                    shutil.rmtree(temp_dir)
-                except OSError as exc:
-                    logger.warning(
-                        "Discard cleanup remains pending for operation %s: %s",
-                        operation_id,
-                        exc,
-                    )
-                    raise
-            if op.persistence_status != PersistenceStatus.DISCARDED:
-                self.update_operation_persistence_status(
-                    operation_id, PersistenceStatus.DISCARDED
-                )
-            return True
-
     def recover_orphaned_operations(
         self,
         is_pid_alive_fn: Optional[Any] = None,
@@ -1674,34 +1463,6 @@ class DatabaseManager:
             session.commit()
         return interrupted_count
 
-    def cleanup_expired_previews(self, ttl_hours: int = 24) -> int:
-        """
-        Purge temporary preview directories older than TTL for unretained operations.
-        Never touches saved assets. Transitions persistence_status to preview_expired.
-        """
-        cutoff = datetime.utcnow() - timedelta(hours=ttl_hours)
-        expired_count = 0
 
-        with self.get_session() as session:
-            expired_ops = (
-                session.query(OperationModel)
-                .filter(
-                    OperationModel.persistence_status == PersistenceStatus.NOT_SAVED,
-                    OperationModel.created_at < cutoff,
-                )
-                .all()
-            )
-            for op in expired_ops:
-                if op.temp_dir and Path(op.temp_dir).exists():
-                    try:
-                        resolved = Path(op.temp_dir).resolve()
-                        if "temp" in resolved.parts:
-                            shutil.rmtree(resolved)
-                    except Exception as e:
-                        logger.warning("Failed to remove expired temp %s: %s", op.temp_dir, e)
-                op.persistence_status = PersistenceStatus.PREVIEW_EXPIRED
-                expired_count += 1
-            session.commit()
-        return expired_count
 
 

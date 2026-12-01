@@ -68,8 +68,9 @@ class MotionGenerationRequest(BaseModel):
         None, description="Optional target armature bone names for compatibility check"
     )
     constraints: Optional[Any] = Field(None, description="Kinematic or waypoint constraints")
-    model_preference: str = Field(
-        "ardy_motion_generation", description="Name of the motion generation model to use"
+    model_preference: Optional[str] = Field(
+        None,
+        description="Motion generation model preference. Resolved from registered models if omitted.",
     )
     workspace_id: Optional[str] = Field(None, description="Workspace ID")
     input_asset_id: Optional[str] = Field(None, description="Input rigged mesh asset ID")
@@ -99,6 +100,20 @@ async def generate_motion(
     Generate character animation / motion from a text prompt using ARDY.
     """
     user_id = None
+
+    # Resolve default model from scheduler's registered models for the feature
+    if not request.model_preference:
+        available = scheduler.get_available_models("motion_generation")
+        default_motion_model = (
+            available.get("motion_generation", [None])[0] if available else None
+        )
+        if default_motion_model:
+            request.model_preference = default_motion_model
+        else:
+            raise HTTPException(
+                status_code=422,
+                detail="No motion generation model is registered. Enable one in models.yaml.",
+            )
 
     # Old clients used skeleton labels as model IDs; ARDY variants are checkpoints
     # of one registered model, not separately registered scheduler models.

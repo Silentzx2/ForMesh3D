@@ -5,7 +5,7 @@ import { buildTextureGenerationParameters } from './buildTextureGenerationParame
 describe('buildTextureGenerationParameters', () => {
   it('uses the canonical texture endpoint for image-guided painting', () => {
     const result = buildTextureGenerationParameters(
-      { resolution: '4K', prompt: 'weathered copper' },
+      { resolution: '4K', prompt: 'weathered copper', workspaceId: 'rabbit_abcdef' },
       { mesh_file_id: 'ast_123456789abc' },
       { fileId: 'img_123456789abc' },
     );
@@ -14,6 +14,7 @@ describe('buildTextureGenerationParameters', () => {
     assert.equal(result.modelPreference, 'hunyuan3d_paint_v21_image_mesh_painting');
     assert.equal(result.body.image_file_id, 'img_123456789abc');
     assert.equal(result.body.mesh_file_id, 'ast_123456789abc');
+    assert.equal(result.body.workspace_id, 'rabbit_abcdef');
     assert.equal(result.body.texture_resolution, 4096);
     assert.equal(result.body.text_prompt, 'weathered copper');
   });

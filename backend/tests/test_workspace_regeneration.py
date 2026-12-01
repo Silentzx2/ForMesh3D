@@ -19,7 +19,7 @@ def make_operation(**overrides):
     values = {
         "workspace_id": "rabbit_a82f31",
         "execution_status": "completed",
-        "operation_type": "generate_raw_mesh",
+        "operation_type": "generate",
         "input_asset_id": "ast_source_123456",
         "settings_snapshot": '{"quality_mode": "high"}',
     }
@@ -32,7 +32,7 @@ def test_regeneration_parent_accepts_completed_same_workspace_operation():
         FakeDatabase(make_operation()),
         "op_parent123456",
         "rabbit_a82f31",
-        "generate_raw_mesh",
+        "generate",
         "ast_source_123456",
         {"quality_mode": "high"},
     )
@@ -42,7 +42,7 @@ def test_regeneration_parent_rejects_missing_parent():
     with pytest.raises(HTTPException) as error:
         _validate_regeneration_parent(
             FakeDatabase(None), "op_parent123456", "rabbit_a82f31",
-            "generate_raw_mesh", "ast_source_123456", {"quality_mode": "high"}
+            "generate", "ast_source_123456", {"quality_mode": "high"}
         )
     assert error.value.status_code == 404
 
@@ -50,9 +50,9 @@ def test_regeneration_parent_rejects_missing_parent():
 @pytest.mark.parametrize(
     "operation,workspace,operation_type",
     [
-        (make_operation(workspace_id="fox_123456"), "rabbit_a82f31", "generate_raw_mesh"),
-        (make_operation(execution_status="failed"), "rabbit_a82f31", "generate_raw_mesh"),
-        (make_operation(operation_type="generate_textured_mesh"), "rabbit_a82f31", "generate_raw_mesh"),
+        (make_operation(workspace_id="fox_123456"), "rabbit_a82f31", "generate"),
+        (make_operation(execution_status="failed"), "rabbit_a82f31", "generate"),
+        (make_operation(operation_type="retopology"), "rabbit_a82f31", "generate"),
     ],
 )
 def test_regeneration_parent_rejects_workspace_status_or_type_mismatch(operation, workspace, operation_type):
@@ -77,7 +77,7 @@ def test_regeneration_parent_rejects_changed_input_or_settings(input_asset_id, s
             FakeDatabase(make_operation()),
             "op_parent123456",
             "rabbit_a82f31",
-            "generate_raw_mesh",
+            "generate",
             input_asset_id,
             settings,
         )

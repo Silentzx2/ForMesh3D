@@ -15,6 +15,7 @@ import {
   useSensors,
   DragEndEvent,
 } from '@dnd-kit/core';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
   arrayMove,
   SortableContext,
@@ -70,13 +71,14 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
       style={style}
       className="cv-card group relative overflow-hidden rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-1))] text-left hover:border-primary/60 hover:bg-[hsl(var(--surface-2))] transition-all flex flex-col shadow-lg select-none"
     >
-      <div 
-        {...attributes} 
-        {...listeners} 
+      <div
+        {...attributes}
+        {...listeners}
         className="absolute top-2 left-2 z-10 p-1 rounded-md bg-black/60 backdrop-blur-md text-zinc-400 hover:text-white cursor-grab active:cursor-grabbing border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity"
-        title="Drag to reorder"
       >
-        <HugeiconsIcon icon={GripVerticalIcon} size={16} className="w-3.5 h-3.5" />
+        <SimpleTooltip label="Drag to reorder">
+          <HugeiconsIcon icon={GripVerticalIcon} size={16} className="w-3.5 h-3.5" />
+        </SimpleTooltip>
       </div>
 
       <button 
@@ -294,9 +296,10 @@ export const OutputsPage: React.FC = () => {
                 onClick={loadStorage}
                 disabled={isStorageLoading}
                 className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-                title="Refresh storage stats"
               >
-                <HugeiconsIcon icon={RefreshCw} size={14} className={`w-3.5 h-3.5 ${isStorageLoading ? 'animate-spin' : ''}`} />
+                <SimpleTooltip label="Refresh storage stats">
+                  <HugeiconsIcon icon={RefreshCw} size={14} className={`w-3.5 h-3.5 ${isStorageLoading ? 'animate-spin' : ''}`} />
+                </SimpleTooltip>
               </button>
               <button
                 type="button"
@@ -313,10 +316,18 @@ export const OutputsPage: React.FC = () => {
           {storageData?.categories && (
             <div className="space-y-3">
               <div className="h-2.5 w-full bg-black/40 rounded-full overflow-hidden flex">
-                <div style={{ width: `${storageData.categories.mesh?.percent || 0}%` }} className="bg-blue-500 h-full" title={`Mesh: ${storageData.categories.mesh?.percent || 0}%`} />
-                <div style={{ width: `${storageData.categories.texture?.percent || 0}%` }} className="bg-amber-500 h-full" title={`Texture: ${storageData.categories.texture?.percent || 0}%`} />
-                <div style={{ width: `${storageData.categories.rigging?.percent || 0}%` }} className="bg-cyan-500 h-full" title={`Rigging: ${storageData.categories.rigging?.percent || 0}%`} />
-                <div style={{ width: `${storageData.categories.temp?.percent || 0}%` }} className="bg-zinc-500 h-full" title={`Temp: ${storageData.categories.temp?.percent || 0}%`} />
+                <SimpleTooltip label={`Mesh: ${storageData.categories.mesh?.percent || 0}%`}>
+                  <div style={{ width: `${storageData.categories.mesh?.percent || 0}%` }} className="bg-blue-500 h-full" />
+                </SimpleTooltip>
+                <SimpleTooltip label={`Texture: ${storageData.categories.texture?.percent || 0}%`}>
+                  <div style={{ width: `${storageData.categories.texture?.percent || 0}%` }} className="bg-amber-500 h-full" />
+                </SimpleTooltip>
+                <SimpleTooltip label={`Rigging: ${storageData.categories.rigging?.percent || 0}%`}>
+                  <div style={{ width: `${storageData.categories.rigging?.percent || 0}%` }} className="bg-cyan-500 h-full" />
+                </SimpleTooltip>
+                <SimpleTooltip label={`Temp: ${storageData.categories.temp?.percent || 0}%`}>
+                  <div style={{ width: `${storageData.categories.temp?.percent || 0}%` }} className="bg-zinc-500 h-full" />
+                </SimpleTooltip>
               </div>
 
               {/* Categorized Badges */}

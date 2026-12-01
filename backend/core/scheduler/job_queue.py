@@ -17,7 +17,6 @@ from .database_models import (
     JobModel,
     OperationModel,
     ExecutionStatus,
-    PersistenceStatus,
 )
 from core.utils.file_utils import get_storage_base_dir
 from .database_models import JobStatus as DBJobStatus
@@ -415,11 +414,6 @@ class JobQueue:
                 self._sort_queue_cache()
         return recovered
 
-    async def cleanup_expired_previews(self, ttl_hours: int = 24) -> int:
-        """Purge temporary preview folders exceeding TTL for unretained operations."""
-        if hasattr(self.db_manager, "cleanup_expired_previews"):
-            return await asyncio.to_thread(self.db_manager.cleanup_expired_previews, ttl_hours)
-        return 0
 
     async def stop_persistence(self):
         """Stop background tasks"""
@@ -445,9 +439,6 @@ class JobQueue:
                     self.db_manager.cleanup_old_jobs,
                     self.max_completed_jobs,
                 )
-
-                # Purge expired unretained preview temps (24h TTL)
-                await self.cleanup_expired_previews(24)
 
                 # Sync completed cache with database if needed
                 async with self._cache_lock:

@@ -826,6 +826,17 @@ class OutputPathGenerator:
 class WorkspaceStorageManager:
     """Manages filesystem hierarchy strictly conforming to Section 21 & 22."""
 
+    # Map of operation_type -> workspace subdirectory. No .operations/ staging.
+    _TOOL_FOLDER_MAP = {
+        "generate": "mesh",
+        "texture": "texture/pbr",
+        "segmentation": "segmentation",
+        "retopology": "retopology",
+        "uv": "uv",
+        "rigging": "rigging",
+        "animation": "animation",
+    }
+
     def __init__(self, storage_root: Optional[Union[str, Path]] = None):
         if storage_root is not None:
             self.storage_root = Path(storage_root).resolve()
@@ -871,17 +882,20 @@ class WorkspaceStorageManager:
             (ws_dir / "mesh").mkdir(exist_ok=True)
         return ws_dir
 
-    def create_operation_temp(self, operation_id: str) -> Path:
-        """Stage temporary operation resources under storage/temp/<operation_id>/."""
-        self.assert_safe_id(operation_id)
-        op_temp = (self.temp_root / operation_id).resolve()
-        if not op_temp.is_relative_to(self.temp_root):
-            raise ValueError(f"Path traversal detected in operation_id: {operation_id}")
-        op_temp.mkdir(parents=True, exist_ok=True)
-        return op_temp
 
     def get_version_mesh_path(self, workspace_id: str, operation_type: str, ext: str, dest_dir: Path) -> Path:
         """Generate collision-safe/version-safe mesh filename (_v002, _v003, etc.)."""
+        if operation_type == "generate":
+            final_mesh_path = dest_dir / f"{workspace_id}{ext}"
+            if final_mesh_path.exists():
+                version = 2
+                while True:
+                    final_mesh_path = dest_dir / f"{workspace_id}_v{version:03d}{ext}"
+                    if not final_mesh_path.exists():
+                        break
+                    version += 1
+            return final_mesh_path
+
         final_mesh_name = f"{workspace_id}_{operation_type}{ext}"
         final_mesh_path = dest_dir / final_mesh_name
         version = 2
@@ -901,22 +915,15 @@ class WorkspaceStorageManager:
         """Atomic publication conforming to Section 21 & Section 22.7."""
         self.assert_safe_id(operation_type)
         ws_dir = self.get_workspace_dir(workspace_id)
-        tool_folder_map = {
-            "texture": ws_dir / "texture" / "pbr",
-            "segmentation": ws_dir / "segmentation",
-            "retopology": ws_dir / "retopology",
-            "uv": ws_dir / "uv",
-            "rigging": ws_dir / "rigging",
-            "animation": ws_dir / "animation",
-        }
-        dest_dir = tool_folder_map.get(operation_type, ws_dir / operation_type).resolve()
+        subdir_name = self._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+        dest_dir = (ws_dir / subdir_name).resolve()
         if not dest_dir.is_relative_to(ws_dir):
             raise ValueError("Operation output directory is outside its workspace")
         dest_dir.mkdir(parents=True, exist_ok=True)
 
         ext = temp_mesh_path.suffix.lower()
-        if ext not in (".glb", ".obj"):
-            raise ValueError(f"Unsupported retained mesh format: {ext or 'unknown'}")
+        if not ext:
+            raise ValueError(f"Unsupported retained mesh format: no extension")
         final_mesh_path = self.get_version_mesh_path(workspace_id, operation_type, ext, dest_dir)
 
         # Publish through unique staging paths; remove partial output on failure.
@@ -924,14 +931,28 @@ class WorkspaceStorageManager:
         thumb_staging = None
         final_thumb_path = None
         try:
-            shutil.copy2(temp_mesh_path, staging_path)
+            mesh_source = Path(temp_mesh_path)
+            if mesh_source.is_symlink() or not mesh_source.is_file():
+                raise FileNotFoundError("Operation mesh output is missing or unsafe")
+            mesh_source = mesh_source.resolve(strict=True)
+            if mesh_source.is_relative_to(ws_dir):
+                os.replace(mesh_source, staging_path)
+            else:
+                shutil.copy2(mesh_source, staging_path)
             staging_path.replace(final_mesh_path)
 
             if temp_thumbnail_path and Path(temp_thumbnail_path).exists():
                 # Keep each retained mesh version paired with its own thumbnail.
+                thumbnail_source = Path(temp_thumbnail_path)
+                if thumbnail_source.is_symlink() or not thumbnail_source.is_file():
+                    raise ValueError("Operation thumbnail is unsafe")
+                thumbnail_source = thumbnail_source.resolve(strict=True)
                 final_thumb_path = dest_dir / f"{final_mesh_path.stem}_thumbnail.png"
                 thumb_staging = dest_dir / f".staging_thumb_{uuid.uuid4().hex}"
-                shutil.copy2(temp_thumbnail_path, thumb_staging)
+                if thumbnail_source.is_relative_to(ws_dir):
+                    os.replace(thumbnail_source, thumb_staging)
+                else:
+                    shutil.copy2(thumbnail_source, thumb_staging)
                 thumb_staging.replace(final_thumb_path)
 
             relative_mesh_path = str(final_mesh_path.relative_to(ws_dir))
@@ -1058,6 +1079,157 @@ class WorkspaceStorageManager:
         }
         self.write_manifest(workspace_id, manifest_data)
         return manifest_data
+
+    def find_artifact_in_workspace(
+        self,
+        workspace_id: str,
+        operation_type: str,
+        extension: str,
+        stems: Optional[List[str]] = None,
+    ) -> Optional[Path]:
+        """Dynamically find an artifact file in a workspace subdir.
+
+        Searches for versioned output files (e.g. <workspace_id><ext>,
+        <workspace_id>_v002<ext>, <workspace_id>_<op_type><ext>, etc.)
+        without any hardcoded filename like "mesh.glb". Returns the best
+        match (exact-stem match preferred over versioned ones).
+        """
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(str(workspace_id))
+        subdir_name = self._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+        subdir = ws_dir / subdir_name
+        if not subdir.is_dir():
+            return None
+
+        if stems is None:
+            stems = [workspace_id]
+        stem_set = {s for s in stems if s}
+        ext = extension if extension.startswith(".") else f".{extension}"
+        ext_lower = ext.lower()
+
+        best_match: Optional[Path] = None
+        best_score = -1
+        for candidate in subdir.iterdir():
+            if not candidate.is_file() or candidate.is_symlink():
+                continue
+            if candidate.suffix.lower() != ext_lower:
+                continue
+            score = 0
+            for stem in stem_set:
+                if candidate.stem == stem:
+                    score += 2
+                    break
+                if candidate.stem.startswith(stem + "_"):
+                    score += 1
+                    break
+            if score > best_score:
+                best_score = score
+                best_match = candidate
+        return best_match
+
+    # Formats this manager can produce on demand from any loadable mesh.
+    # glTF is excluded: .gltf needs a sidecar .bin, so it cannot be one download.
+    CONVERTIBLE_MESH_FORMATS = frozenset({"glb", "obj", "stl", "ply"})
+    _MESH_SOURCE_EXTENSIONS = ("glb", "gltf", "fbx", "obj", "stl", "ply")
+    # shortcut: the whole mesh is loaded into RAM; raise this only after adding
+    # streaming/decimation, otherwise a huge asset can OOM the worker.
+    MAX_CONVERT_BYTES = 256 * 1024 * 1024
+
+    def convert_mesh_file(self, source: Path, extension: str) -> Tuple[Optional[Path], Optional[Path]]:
+        """Convert ``source`` to ``extension`` in a fresh temp dir.
+
+        Returns ``(converted_path, temp_dir)``, or ``(None, None)`` when the
+        format is unsupported or the conversion fails. The caller owns
+        ``temp_dir`` and must delete it after the response is sent.
+        """
+        fmt = (extension or "").lower().lstrip(".")
+        if fmt not in self.CONVERTIBLE_MESH_FORMATS:
+            return None, None
+        if source.stat().st_size > self.MAX_CONVERT_BYTES:
+            logger.warning("Mesh conversion skipped, file too large: %s", source)
+            return None, None
+
+        temp_dir: Optional[Path] = None
+        try:
+            import trimesh
+
+            loaded = trimesh.load(str(source), force="scene")
+            scene = loaded if isinstance(loaded, trimesh.Scene) else trimesh.Scene(loaded)
+            if not len(scene.geometry):
+                return None, None
+
+            self.temp_root.mkdir(parents=True, exist_ok=True)
+            temp_dir = Path(tempfile.mkdtemp(prefix="formesh3d_convert_", dir=self.temp_root))
+            out_path = temp_dir / f"{source.stem}.{fmt}"
+
+            if fmt == "glb":
+                # GLB embeds buffers and textures, so the whole scene is kept.
+                scene.export(str(out_path), file_type="glb")
+            else:
+                # OBJ/STL/PLY are geometry-only single files. Textures and
+                # materials are not converted into them here.
+                merged = (
+                    scene.to_geometry()
+                    if hasattr(scene, "to_geometry")  # trimesh >= 4.x
+                    else scene.dump(concatenate=True)
+                )
+                if not len(merged.vertices) or not len(merged.faces):
+                    raise ValueError("source mesh has no geometry")
+                trimesh.Trimesh(
+                    vertices=merged.vertices, faces=merged.faces, process=False
+                ).export(str(out_path), file_type=fmt)
+
+            if out_path.is_file() and out_path.stat().st_size > 0:
+                return out_path, temp_dir
+            logger.warning("Mesh conversion produced no output: %s -> %s", source, fmt)
+        except Exception as exc:  # noqa: BLE001 - conversion must never 500 the download
+            logger.warning("Mesh conversion failed: %s -> %s: %s", source, fmt, exc)
+
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        return None, None
+
+    def ensure_artifact_format(self, artifact_path: Path, extension: str) -> Tuple[Path, Optional[Path]]:
+        """Return ``(path, temp_dir)`` for ``artifact_path`` in ``extension``.
+
+        The artifact itself is reused when it already has that extension.
+        ``temp_dir`` is None for a reused file, so the caller only deletes a
+        temp dir that this manager created.
+        """
+        fmt = (extension or "").lower().lstrip(".")
+        if not fmt or artifact_path.suffix.lower() == f".{fmt}":
+            return artifact_path, None
+        converted, temp_dir = self.convert_mesh_file(artifact_path, fmt)
+        if converted is None:
+            raise ValueError(f"Could not convert {artifact_path.name} to {fmt.upper()}")
+        return converted, temp_dir
+
+    def find_or_convert_artifact(
+        self,
+        workspace_id: str,
+        operation_type: str,
+        extension: str,
+        stems: Optional[List[str]] = None,
+    ) -> Tuple[Optional[Path], Optional[Path]]:
+        """Find ``extension`` in a workspace subdir, converting any mesh if absent.
+
+        Returns ``(path, temp_dir)``; ``(None, None)`` when the format is not
+        convertible and no exact file exists.
+        """
+        found = self.find_artifact_in_workspace(workspace_id, operation_type, extension, stems)
+        if found is not None:
+            return found, None
+
+        fmt = extension.lower().lstrip(".")
+        if fmt not in self.CONVERTIBLE_MESH_FORMATS:
+            return None, None
+        for source_ext in self._MESH_SOURCE_EXTENSIONS:
+            if source_ext == fmt:
+                continue
+            source = self.find_artifact_in_workspace(workspace_id, operation_type, source_ext, stems)
+            if source is not None:
+                return self.convert_mesh_file(source, fmt)
+        return None, None
 
 
 _workspace_storage_instance: Optional[WorkspaceStorageManager] = None

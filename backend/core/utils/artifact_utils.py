@@ -55,8 +55,8 @@ def canonical_asset_workspace(
     """Resolve the canonical workspace path used by jobs.
 
     One directory per job named `{workspace_id}` under `backend/storage/`.
-    Variant subdirectories — no `master/` or `game_ready/` directories. The mesh
-    lives at `{workspace_id}/mesh/mesh.glb`.
+    Variant subdirectories — no `master/` or `game_ready/` directories. Mesh
+    outputs live at `{workspace_id}/mesh/<workspace_id>.<ext>` (versioned).
     """
     job_inputs = job_inputs or {}
     # workspace_id is the canonical directory name. asset_name is kept only
@@ -91,10 +91,10 @@ def prepare_asset_job_workspace(source_path: Path | str, job_id: str) -> tuple[P
             asset_root.mkdir(parents=True, exist_ok=True)
 
     asset_root.relative_to(meshes_root)
-    # Write source mesh to mesh subdirectory: {workspace_id}/mesh/mesh.glb.
+    # Write source mesh to mesh subdirectory using the source filename.
     mesh_dir = asset_root / "mesh"
     mesh_dir.mkdir(parents=True, exist_ok=True)
-    mesh_path = mesh_dir / "mesh.glb"
+    mesh_path = mesh_dir / source.name
     if source != mesh_path.resolve():
         shutil.copy2(source, mesh_path)
 

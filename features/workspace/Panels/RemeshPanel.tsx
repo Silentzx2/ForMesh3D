@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
+import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Sparkles,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -40,6 +42,9 @@ export const RemeshPanel: React.FC = () => {
   const isMeshUploading =
     meshUpload.state.status === 'uploading' || meshUpload.state.status === 'verifying';
 
+  const { modelDetails } = useFeatureAvailability();
+  const triFlowDetail = modelDetails?.triflow_retopology;
+
   // Core Parameters
   const [polyType, setPolyType] = useState<'quad' | 'tri'>(remeshSettings.polyType || 'quad');
   const [targetPolycount, setTargetPolycount] = useState<number>(remeshSettings.targetPolycount || 50000);
@@ -52,6 +57,7 @@ export const RemeshPanel: React.FC = () => {
   const [adaptiveDensity, setAdaptiveDensity] = useState(true);
   const [watertightHealing, setWatertightHealing] = useState(true);
   const [outputFormat, setOutputFormat] = useState<'obj' | 'fbx'>('obj');
+  const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,6 +113,7 @@ export const RemeshPanel: React.FC = () => {
         adaptiveDensity,
         watertightHealing,
         outputFormat,
+        modelParameters: modelAdvancedParams,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -395,6 +402,18 @@ export const RemeshPanel: React.FC = () => {
                 </div>
               </div>
           </div>
+
+          {/* Model-native parameters from manifest (auto-added when YAML gains new keys) */}
+          <ModelAdvancedParams
+            modelDetails={triFlowDetail}
+            values={modelAdvancedParams}
+            onChange={(path, value) => {
+              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+            }}
+            skipKeys={[
+              'quad_ratio', 'preserve_features', 'watertight', 'adaptive', 'output_format',
+            ]}
+          />
         </AdvancedSettingsFlyout>
       </div>
 

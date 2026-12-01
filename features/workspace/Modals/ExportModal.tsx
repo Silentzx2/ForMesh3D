@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 export const ExportModal: React.FC = () => {
   const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
@@ -91,9 +92,17 @@ export const ExportModal: React.FC = () => {
     dispatchExport({ type: 'start' });
     try {
     const artifacts = currentAsset?.artifacts;
-    const zipUrl = artifacts?.zipUrl || (currentAsset?.category === 'generation' && currentAsset.id
+    // A saved parts ZIP wins when present; otherwise package the whole workspace as tar.gz.
+    const partsZipUrl = artifacts?.zipUrl || null;
+    const workspaceArchiveUrl = currentAsset?.workspace_id
+      ? `/api/v1/system/workspaces/${encodeURIComponent(currentAsset.workspace_id)}/archive?include=mesh,texture,segmentation,retopology,uv,rigging,animation,thumbnails,metadata`
+      : null;
+    // Older generated assets without a workspace can only use the job ZIP endpoint.
+    const legacyZipUrl = !partsZipUrl && !workspaceArchiveUrl && currentAsset?.category === 'generation' && currentAsset.id
       ? `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=zip`
-      : null);
+      : null;
+    const packageUrl = partsZipUrl || workspaceArchiveUrl || legacyZipUrl;
+    const packageExtension = partsZipUrl || legacyZipUrl ? 'zip' : 'tar.gz';
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
     const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
@@ -105,12 +114,12 @@ export const ExportModal: React.FC = () => {
     let downloadExtension: string = variant === 'lod_package' ? 'glb' : exportFormat;
 
     if (packageZip) {
-      selectedUrl = zipUrl || null;
-      downloadExtension = 'zip';
+      selectedUrl = packageUrl;
+      downloadExtension = packageExtension;
     } else if (variant === 'lod_package') {
       if (lodSelection === 'all') {
-        selectedUrl = zipUrl || null;
-        downloadExtension = 'zip';
+        selectedUrl = packageUrl;
+        downloadExtension = packageExtension;
       } else if (lodSelection === 'lod0') {
         selectedUrl = artifacts?.gameReadyFormats?.glb || artifacts?.gameReady || null;
         downloadExtension = 'glb';
@@ -156,7 +165,7 @@ export const ExportModal: React.FC = () => {
 
     if (!selectedUrl) {
       if (packageZip) {
-        dispatchExport({ type: 'failure', message: 'The complete workspace ZIP is not available for this asset yet. Generate or retain the ZIP artifact first.' });
+        dispatchExport({ type: 'failure', message: 'This asset has no workspace to archive yet. Export it into a workspace first.' });
         return;
       }
       if (variant === 'source') {
@@ -170,7 +179,7 @@ export const ExportModal: React.FC = () => {
 
       // On-demand LOD decimation fallback via Three.js SimplifyModifier
       if (variant === 'lod_package' && lodSelection === 'all') {
-        dispatchExport({ type: 'failure', message: 'The workspace ZIP containing the LOD artifacts is not available. Select one LOD level to generate a local GLB, or generate the workspace archive first.' });
+        dispatchExport({ type: 'failure', message: 'No workspace archive is available for the LOD bundle. Select one LOD level to generate a local GLB, or export the asset into a workspace first.' });
         return;
       }
 
@@ -302,7 +311,7 @@ export const ExportModal: React.FC = () => {
   };
 
   return (
-    <Dialog open={isExportModalOpen} onOpenChange={(open) => { if (!isExporting) setIsExportModalOpen(open); }}>
+    <Dialog open={isExportModalOpen} onOpenChange={(open) => setIsExportModalOpen(open)}>
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-1))] shadow-2xl text-xs select-none">
         {/* Header */}
         <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
@@ -374,9 +383,10 @@ export const ExportModal: React.FC = () => {
                     onClick={() => handleDeleteProfile(selectedProfileId)}
                     disabled={isExporting}
                     className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    title="Delete profile"
                   >
-                    <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                    <SimpleTooltip label="Delete profile">
+                      <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                    </SimpleTooltip>
                   </button>
                 )}
               </div>
@@ -513,7 +523,7 @@ export const ExportModal: React.FC = () => {
                   <option value="lod1" className="bg-[hsl(var(--surface-1))]">LOD 1 (Medium - 50%)</option>
                   <option value="lod2" className="bg-[hsl(var(--surface-1))]">LOD 2 (Low - 25%)</option>
                   <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Very Low - 12.5%)</option>
-                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (Workspace ZIP)</option>
+                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (Workspace Archive)</option>
                 </select>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
                   Browser-generated LODs support static meshes only. Rigged models need saved LOD artifacts to preserve skin weights.
@@ -522,7 +532,7 @@ export const ExportModal: React.FC = () => {
 
               <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
                 {packageZip || (variant === 'lod_package' && lodSelection === 'all')
-                  ? 'The workspace ZIP includes files already present; this export does not generate new textures or collision meshes.'
+                  ? 'The workspace archive includes files already present; this export does not generate new textures or collision meshes.'
                   : variant === 'source'
                   ? 'The source master is downloaded unchanged in its original format.'
                   : variant === 'lod_package'
@@ -543,10 +553,10 @@ export const ExportModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <HugeiconsIcon icon={Archive} size={16} className="w-4 h-4 text-primary" />
               <div>
-                <span className="text-zinc-200 font-bold block text-xs">Complete Asset ZIP</span>
+                <span className="text-zinc-200 font-bold block text-xs">Complete Workspace Archive</span>
                 <span className="text-[10px] text-zinc-400">
-                  Includes every artifact that was actually generated: master, game-ready formats, LODs,
-                  collision, textures, previews, and metadata.
+                  Compressed .tar.gz of the workspace: mesh, textures, segmentation, retopology, UV, rigging,
+                  animation, thumbnails, and metadata. Master, game-ready, and source files are excluded.
                 </span>
               </div>
             </div>
@@ -573,7 +583,7 @@ export const ExportModal: React.FC = () => {
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
           <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
+            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
           </span>
           <div className="flex items-center justify-end gap-2.5">
           <button
@@ -598,7 +608,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace ZIP' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
+                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
               </>
             )}
           </button>

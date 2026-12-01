@@ -1,10 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { useViewerStore } from '@/stores/useViewerStore';
 import {
   dispatchMeshOrientation,
   type MeshOrientationAxis,
 } from './viewportEvents';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
 interface AxisPole {
   id: string;
@@ -34,57 +36,67 @@ const CENTER = SIZE / 2;
  * Fixed interactive XYZ mesh-orientation controller.
  * Its geometry is deliberately independent of the viewer camera.
  */
-export const CameraTriad: React.FC = () => (
-  <div
-    role="group"
-    aria-label="Mesh orientation XYZ controls"
-    className="relative w-16 h-16 shrink-0 select-none"
-  >
-    <svg
-      width={SIZE}
-      height={SIZE}
-      viewBox={`0 0 ${SIZE} ${SIZE}`}
-      className="absolute inset-0 pointer-events-none"
-      aria-hidden="true"
-    >
-      {AXIS_POLES.filter((pole) => pole.isPositive).map((pole) => (
-        <line
-          key={pole.id}
-          x1={CENTER}
-          y1={CENTER}
-          x2={pole.x}
-          y2={pole.y}
-          stroke={pole.color}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-      ))}
-      <circle cx={CENTER} cy={CENTER} r={2} fill="#e4e4e7" />
-    </svg>
+export const CameraTriad: React.FC = () => {
+  const meshOrientationAxis = useViewerStore((state) => state.meshOrientationAxis);
 
-    {AXIS_POLES.map((pole) => (
-      <button
-        key={pole.id}
-        type="button"
-        onClick={() => dispatchMeshOrientation(pole.axis)}
-        aria-label={pole.ariaLabel}
-        title={pole.ariaLabel}
-        style={{
-          backgroundColor: pole.color,
-          width: pole.isPositive ? 16 : 10,
-          height: pole.isPositive ? 16 : 10,
-          left: pole.x,
-          top: pole.y,
-          transform: 'translate(-50%, -50%)',
-        }}
-        className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-shadow hover:ring-2 hover:ring-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-          pole.isPositive
-            ? 'text-[9px] font-bold leading-none text-zinc-950 shadow-sm'
-            : 'border border-black/30'
-        }`}
+  return (
+    <div
+      role="group"
+      aria-label="Mesh orientation XYZ controls"
+      className="relative w-16 h-16 shrink-0 select-none"
+    >
+      <svg
+        width={SIZE}
+        height={SIZE}
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
+        className="absolute inset-0 pointer-events-none"
+        aria-hidden="true"
       >
-        {pole.isPositive ? pole.label : null}
-      </button>
-    ))}
-  </div>
-);
+        {AXIS_POLES.filter((pole) => pole.isPositive).map((pole) => (
+          <line
+            key={pole.id}
+            x1={CENTER}
+            y1={CENTER}
+            x2={pole.x}
+            y2={pole.y}
+            stroke={meshOrientationAxis === pole.axis ? '#ffffff' : pole.color}
+            strokeWidth={meshOrientationAxis === pole.axis ? 3 : 2}
+            strokeLinecap="round"
+          />
+        ))}
+        <circle cx={CENTER} cy={CENTER} r={2} fill="#e4e4e7" />
+      </svg>
+
+      {AXIS_POLES.map((pole) => {
+        const isActive = meshOrientationAxis === pole.axis;
+        return (
+          <SimpleTooltip label={pole.ariaLabel} key={`tooltip-${pole.id}`}>
+            <button
+              key={pole.id}
+              type="button"
+              onClick={() => dispatchMeshOrientation(pole.axis)}
+              aria-label={pole.ariaLabel}
+              style={{
+                backgroundColor: isActive ? '#ffffff' : pole.color,
+                width: pole.isPositive ? 16 : 10,
+                height: pole.isPositive ? 16 : 10,
+                left: pole.x,
+                top: pole.y,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-shadow hover:ring-2 hover:ring-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isActive
+                  ? 'text-zinc-950 shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
+                  : pole.isPositive
+                  ? 'text-[9px] font-bold leading-none text-zinc-950 shadow-sm'
+                  : 'border border-black/30'
+              }`}
+            >
+              {isActive ? '●' : pole.isPositive ? pole.label : null}
+            </button>
+          </SimpleTooltip>
+        );
+      })}
+    </div>
+  );
+};

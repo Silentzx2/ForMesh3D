@@ -1,30 +1,21 @@
-import React, { useState, useRef, useEffect, useReducer } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
 import { useWorkspace } from '../store/WorkspaceContext';
-import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
-import { downloadArtifact } from '../lib/artifactDownload';
-import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
-import { triggerClientExport, type ClientSupportedExportFormat } from '../utils/clientExporters';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Box,
-  CheckIcon,
   ChevronDown,
   DownloadIcon,
   EyeIcon,
   HexagonIcon,
-  Lock,
-  MoveIcon,
   PaletteIcon,
   RefreshCw,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
-  SparklesIcon,
   TriangleAlertIcon,
-  Unlock,
 } from '@hugeicons/core-free-icons';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useUIStore } from '@/stores/useUIStore';
@@ -86,7 +77,6 @@ export const RightPropertyPanel: React.FC = () => {
     showWireframe,
     setShowWireframe,
     remeshSettings,
-    generationSettings,
     updateMaterialConfig,
   } = useWorkspace();
 
@@ -129,81 +119,13 @@ export const RightPropertyPanel: React.FC = () => {
   };
 
   const isSectionExpanded = (sectionId: string) => {
-    // Dedicated tool inspectors collapse general mesh properties by default.
     if (sectionId !== 'context' && (activeTool === 'rigging' || activeTool === 'segment' || activeTool === 'uv' || activeTool === 'animation')) {
       return rightPanelSections?.[sectionId] ?? false;
     }
     return rightPanelSections?.[sectionId] ?? true;
   };
 
-  const [exportFormat, setExportFormat] = useState<'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply'>('glb');
-  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
-  const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const exportLockRef = useRef(false);
-  const isExporting = exportState.status === 'exporting';
-  const exportSuccess = exportState.status === 'success';
-  const exportFailed = exportState.status === 'failed';
-
-  const scheduleExportReset = () => {
-    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-    exportTimerRef.current = setTimeout(() => {
-      dispatchExport({ type: 'reset' });
-      exportTimerRef.current = null;
-    }, 3000);
-  };
-
-  useEffect(() => () => {
-    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-  }, []);
-
-  // Live 3D object transform synchronized to Three.js model group
-  const [transform, setTransform] = useState({
-    posX: 0,
-    posY: 0,
-    posZ: 0,
-    rotX: 0,
-    rotY: 0,
-    rotZ: 0,
-    scaleX: 1.0,
-    scaleY: 1.0,
-    scaleZ: 1.0,
-    lockScale: true
-  });
-
-  // Apply transforms live to Three.js modelGroupRef / activeModelObject
-  useEffect(() => {
-    if (!activeModelObject) return;
-    const target = (activeModelObject.parent && activeModelObject.parent.type === 'Group')
-      ? activeModelObject.parent
-      : activeModelObject;
-
-    target.position.set(transform.posX, transform.posY, transform.posZ);
-    target.rotation.set(
-      (transform.rotX * Math.PI) / 180,
-      (transform.rotY * Math.PI) / 180,
-      (transform.rotZ * Math.PI) / 180
-    );
-    target.scale.set(transform.scaleX, transform.scaleY, transform.scaleZ);
-    invalidateViewportRender();
-  }, [transform, activeModelObject]);
-
-  // Reset transform state when switching assets
-  useEffect(() => {
-    setTransform({
-      posX: 0,
-      posY: 0,
-      posZ: 0,
-      rotX: 0,
-      rotY: 0,
-      rotZ: 0,
-      scaleX: 1.0,
-      scaleY: 1.0,
-      scaleZ: 1.0,
-      lockScale: true
-    });
-  }, [currentAsset?.id]);
-
-  // Material & PBR Shader Settings
+  // Material & PBR Shader Settings (texture/pbr inspector only)
   const [materialSettings, setMaterialSettings] = useState({
     roughness: 0.45,
     metallic: 0.15,
@@ -233,141 +155,6 @@ export const RightPropertyPanel: React.FC = () => {
     invalidateViewportRender();
   }, [materialSettings.roughness, materialSettings.metallic, materialSettings.normalStrength, activeModelObject]);
 
-  const handleScaleChange = (val: number) => {
-    if (transform.lockScale) {
-      setTransform(prev => ({ ...prev, scaleX: val, scaleY: val, scaleZ: val }));
-    } else {
-      setTransform(prev => ({ ...prev, scaleX: val }));
-    }
-  };
-
-  const handleResetTransform = () => {
-    setTransform({
-      posX: 0,
-      posY: 0,
-      posZ: 0,
-      rotX: 0,
-      rotY: 0,
-      rotZ: 0,
-      scaleX: 1.0,
-      scaleY: 1.0,
-      scaleZ: 1.0,
-      lockScale: true
-    });
-    if (activeModelObject) {
-      const target = (activeModelObject.parent && activeModelObject.parent.type === 'Group')
-        ? activeModelObject.parent
-        : activeModelObject;
-      target.position.set(0, 0, 0);
-      target.rotation.set(0, 0, 0);
-      target.scale.set(1, 1, 1);
-      invalidateViewportRender();
-    }
-  };
-
-  const buildGenerationDownloadUrl = (asset: { id: string; format?: string; source?: { fileId?: string; filename?: string } | null }, format: string): string | undefined => {
-    const fileId = asset.source?.fileId;
-    if (fileId?.startsWith('job-')) {
-      return `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${format}`;
-    }
-    if (fileId) {
-      const sourceFormat = asset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || asset.format?.toLowerCase();
-      return sourceFormat === format.toLowerCase()
-        ? `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`
-        : undefined;
-    }
-    if (asset.id) {
-      return `/api/v1/system/jobs/${encodeURIComponent(asset.id)}/download?artifact_format=${format}`;
-    }
-    return undefined;
-  };
-
-  const handleExportDownload = async () => {
-    if (!currentAsset || exportLockRef.current) return;
-    exportLockRef.current = true;
-    dispatchExport({ type: 'start' });
-    try {
-    const sourceFormat = currentAsset.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || currentAsset.format.toLowerCase();
-    const sourceFileUrl = sourceFormat === exportFormat ? currentAsset.source?.localUrl || currentAsset.source?.viewUrl : undefined;
-    const sourceUrl =
-      currentAsset.artifacts?.gameReadyFormats?.[exportFormat] ||
-      (exportFormat === 'glb' ? currentAsset.artifacts?.gameReady : undefined) ||
-      sourceFileUrl ||
-      (exportFormat === 'fbx' ? currentAsset.artifacts?.riggedFbx : undefined) ||
-      (currentAsset.category === 'generation' ? buildGenerationDownloadUrl(currentAsset, exportFormat) : undefined);
-
-    const assetBaseName = currentAsset.name.replace(/\.[^.]+$/, '');
-
-    // Fallback directly to client Three.js exporter when backend download URL is missing
-    if (!sourceUrl) {
-      if (exportFormat === 'fbx') {
-        const message = 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or export as GLB/OBJ.';
-        toast.error('FBX export requires rigging', { description: message });
-        dispatchExport({ type: 'failure', message });
-        scheduleExportReset();
-        return;
-      }
-
-      if (activeModelObject) {
-        if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-        dispatchExport({ type: 'start' });
-        try {
-          toast.info(`Generating ${exportFormat.toUpperCase()} in browser...`);
-          await triggerClientExport(activeModelObject, exportFormat as ClientSupportedExportFormat, `${assetBaseName}.${exportFormat}`);
-          dispatchExport({ type: 'success' });
-          toast.success(`${exportFormat.toUpperCase()} exported successfully!`);
-          scheduleExportReset();
-        } catch (err: any) {
-          console.error('Client export failed:', err);
-          toast.error('Export failed', { description: err?.message || 'Failed to export model' });
-          dispatchExport({ type: 'failure', message: err?.message || 'Failed to export model' });
-          scheduleExportReset();
-        }
-        return;
-      }
-
-      const message = `${exportFormat.toUpperCase()} is not available for this asset yet.`;
-      toast.error('Export unavailable', { description: message });
-      dispatchExport({ type: 'failure', message });
-      scheduleExportReset();
-      return;
-    }
-
-    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
-    dispatchExport({ type: 'start' });
-    try {
-      await downloadArtifact(sourceUrl, `${assetBaseName}.${exportFormat}`, exportFormat);
-      dispatchExport({ type: 'success' });
-      scheduleExportReset();
-    } catch (error) {
-      // If remote download fails, attempt client Three.js export fallback
-      if (activeModelObject && exportFormat !== 'fbx') {
-        try {
-          toast.info(`Backend artifact unavailable. Generating ${exportFormat.toUpperCase()} from viewport...`);
-          await triggerClientExport(activeModelObject, exportFormat as ClientSupportedExportFormat, `${assetBaseName}.${exportFormat}`);
-          dispatchExport({ type: 'success' });
-          toast.success(`${exportFormat.toUpperCase()} exported from viewport!`);
-          scheduleExportReset();
-          return;
-        } catch (clientErr: any) {
-          console.error('Fallback client export failed:', clientErr);
-        }
-      }
-      console.error(error);
-      const msg = error instanceof Error ? error.message : 'Export failed';
-      toast.error('Export failed', { description: msg });
-      dispatchExport({ type: 'failure', message: msg });
-      scheduleExportReset();
-    }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Export failed';
-      dispatchExport({ type: 'failure', message });
-      toast.error('Export failed', { description: message });
-      scheduleExportReset();
-    } finally {
-      exportLockRef.current = false;
-    }
-  };
 
   // Dedicated Dynamic Inspectors for specific tools — ONLY these show on their respective pages!
   if (activeTool === 'uv') {
@@ -694,228 +481,6 @@ export const RightPropertyPanel: React.FC = () => {
       )}
 
       <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
-        {/* 1. 3D AI Generator Pipeline (Shown exclusively on Model page) */}
-        {activeTool === 'model' && (
-          <Collapsible
-            open={isSectionExpanded('context')}
-            onOpenChange={() => handleManualToggle('context')}
-            className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-2.5 py-2 hover:bg-[hsl(var(--surface-2))]/40 transition-colors">
-              <CollapsibleTrigger asChild>
-                <button
-                  type="button"
-                  className="flex items-center gap-2 flex-1 text-left select-none cursor-pointer group"
-                >
-                  <HugeiconsIcon icon={SparklesIcon} size={15} className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <span className="font-semibold text-xs text-[hsl(var(--foreground))]">
-                    Generator Pipeline
-                  </span>
-                  <HugeiconsIcon
-                    icon={ChevronDown}
-                    size={14}
-                    className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-auto transition-transform duration-200 ${
-                      isSectionExpanded('context') ? 'rotate-180 text-primary' : ''
-                    }`}
-                  />
-                </button>
-              </CollapsibleTrigger>
-            </div>
-
-            <CollapsibleContent className="px-2.5 pb-2.5 pt-2 space-y-1.5 text-xs border-t border-[hsl(var(--border))]/50">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[hsl(var(--muted-foreground))]">Model Engine</span>
-                <span className="font-mono text-[11px] text-primary truncate">{generationSettings.aiModel}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[hsl(var(--muted-foreground))]">Cutout RMBG</span>
-                <span className={`font-mono text-[11px] ${generationSettings.removeBackground ? 'text-emerald-400' : 'text-[hsl(var(--muted-foreground))]'}`}>
-                  {generationSettings.removeBackground ? 'Enabled' : 'Off'}
-                </span>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-
-        {/* 2. Object Transform Section */}
-        <Collapsible
-          open={isSectionExpanded('transform')}
-          onOpenChange={() => handleManualToggle('transform')}
-          className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] overflow-hidden"
-        >
-          <div className="flex items-center justify-between px-2.5 py-2 hover:bg-[hsl(var(--surface-2))]/40 transition-colors">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-2 flex-1 text-left select-none cursor-pointer group"
-              >
-                <HugeiconsIcon icon={MoveIcon} size={15} className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="font-semibold text-xs text-[hsl(var(--foreground))]">
-                  Object Transform
-                </span>
-                <HugeiconsIcon
-                  icon={ChevronDown}
-                  size={14}
-                  className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-auto mr-1 transition-transform duration-200 ${
-                    isSectionExpanded('transform') ? 'rotate-180 text-primary' : ''
-                  }`}
-                />
-              </button>
-            </CollapsibleTrigger>
-            <SimpleTooltip label="Reset Transform">
-              <button
-                type="button"
-                aria-label="Reset Transform"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleResetTransform();
-                }}
-                className="p-1 rounded-md text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] transition-colors cursor-pointer"
-              >
-                <HugeiconsIcon icon={RefreshCw} size={14} className="w-3.5 h-3.5" />
-              </button>
-            </SimpleTooltip>
-          </div>
-
-          <CollapsibleContent className="px-2.5 pb-2.5 pt-2 space-y-2.5 border-t border-[hsl(var(--border))]/50">
-            {/* Position (m) */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] text-[hsl(var(--muted-foreground))]">
-                <span className="font-medium">Position (m)</span>
-                <span className="font-mono">World</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-rose-400 font-semibold mr-1">X</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    aria-label="Position X"
-                    value={transform.posX}
-                    onChange={(e) => setTransform(p => ({ ...p, posX: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-emerald-400 font-semibold mr-1">Y</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    aria-label="Position Y"
-                    value={transform.posY}
-                    onChange={(e) => setTransform(p => ({ ...p, posY: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-sky-400 font-semibold mr-1">Z</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    aria-label="Position Z"
-                    value={transform.posZ}
-                    onChange={(e) => setTransform(p => ({ ...p, posZ: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Rotation (°) */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] text-[hsl(var(--muted-foreground))]">
-                <span className="font-medium">Rotation (°)</span>
-                <span className="font-mono">Euler</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-rose-400 font-semibold mr-1">X</span>
-                  <input
-                    type="number"
-                    aria-label="Rotation X"
-                    value={transform.rotX}
-                    onChange={(e) => setTransform(p => ({ ...p, rotX: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-emerald-400 font-semibold mr-1">Y</span>
-                  <input
-                    type="number"
-                    aria-label="Rotation Y"
-                    value={transform.rotY}
-                    onChange={(e) => setTransform(p => ({ ...p, rotY: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-sky-400 font-semibold mr-1">Z</span>
-                  <input
-                    type="number"
-                    aria-label="Rotation Z"
-                    value={transform.rotZ}
-                    onChange={(e) => setTransform(p => ({ ...p, rotZ: parseFloat(e.target.value) || 0 }))}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Scale */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))]">
-                <span className="font-medium">Scale</span>
-                <button
-                  type="button"
-                  onClick={() => setTransform(p => ({ ...p, lockScale: !p.lockScale }))}
-                  className="flex items-center gap-1 text-primary hover:underline cursor-pointer"
-                >
-                  {transform.lockScale ? <HugeiconsIcon icon={Lock} size={12} className="w-3 h-3" /> : <HugeiconsIcon icon={Unlock} size={12} className="w-3 h-3" />}
-                  <span>{transform.lockScale ? 'Uniform' : 'Independent'}</span>
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-rose-400 font-semibold mr-1">X</span>
-                  <input
-                    type="number"
-                    step="0.05"
-                    aria-label="Scale X"
-                    value={transform.scaleX}
-                    onChange={(e) => handleScaleChange(parseFloat(e.target.value) || 1)}
-                    className="w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none"
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-emerald-400 font-semibold mr-1">Y</span>
-                  <input
-                    type="number"
-                    step="0.05"
-                    aria-label="Scale Y"
-                    value={transform.scaleY}
-                    onChange={(e) => setTransform(p => ({ ...p, scaleY: parseFloat(e.target.value) || 1 }))}
-                    disabled={transform.lockScale}
-                    className={`w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none ${transform.lockScale ? 'opacity-60' : ''}`}
-                  />
-                </label>
-                <label className="flex items-center px-2 py-1 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] focus-within:border-[hsl(var(--ring))]">
-                  <span className="text-sky-400 font-semibold mr-1">Z</span>
-                  <input
-                    type="number"
-                    step="0.05"
-                    aria-label="Scale Z"
-                    value={transform.scaleZ}
-                    onChange={(e) => setTransform(p => ({ ...p, scaleZ: parseFloat(e.target.value) || 1 }))}
-                    disabled={transform.lockScale}
-                    className={`w-full min-w-0 bg-transparent text-[hsl(var(--foreground))] outline-none ${transform.lockScale ? 'opacity-60' : ''}`}
-                  />
-                </label>
-              </div>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-
-        {/* 3. Geometry Statistics & Topology Health */}
         {(() => {
           const verticesDisplay = currentAsset.statsAvailable
             ? currentAsset.vertices.toLocaleString()
@@ -996,19 +561,8 @@ export const RightPropertyPanel: React.FC = () => {
                     <span className="text-[hsl(var(--muted-foreground))] block text-[10px] font-sans">Topology</span>
                     <span className="font-semibold text-[hsl(var(--foreground))] truncate block">{currentAsset.topology || 'Triangle'}</span>
                   </div>
-                  <div className="p-2 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
-                    <span className="text-[hsl(var(--muted-foreground))] block text-[10px] font-sans">UV Islands</span>
-                    <span className="font-semibold text-emerald-400">{uvCharts !== undefined ? `${uvCharts} charts` : '—'}</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
-                    <span className="text-[hsl(var(--muted-foreground))] block text-[10px] font-sans">Surface Area</span>
-                    <span className="font-semibold text-[hsl(var(--foreground))]">{surfaceArea !== undefined ? `${surfaceArea} m²` : '—'}</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
-                    <span className="text-[hsl(var(--muted-foreground))] block text-[10px] font-sans">Volume</span>
-                    <span className="font-semibold text-[hsl(var(--foreground))]">{volume !== undefined ? `${volume} m³` : '—'}</span>
-                  </div>
                 </div>
+              </CollapsibleContent>
 
                 {currentAsset.dimensions && (
                   <div className="flex items-center justify-between text-xs text-[hsl(var(--muted-foreground))] pt-1.5 border-t border-[hsl(var(--border))]/50">
@@ -1042,7 +596,6 @@ export const RightPropertyPanel: React.FC = () => {
                     </span>
                   </div>
                 )}
-              </CollapsibleContent>
             </Collapsible>
           );
         })()}
@@ -1114,93 +667,7 @@ export const RightPropertyPanel: React.FC = () => {
             </div>
           </CollapsibleContent>
         </Collapsible>
-
-        {/* 5. Export Format Section */}
-        <Collapsible
-          open={isSectionExpanded('export')}
-          onOpenChange={() => handleManualToggle('export')}
-          className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] overflow-hidden"
-        >
-          <div className="flex items-center justify-between px-2.5 py-2 hover:bg-[hsl(var(--surface-2))]/40 transition-colors">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-2 flex-1 text-left select-none cursor-pointer group"
-              >
-                <HugeiconsIcon icon={DownloadIcon} size={15} className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="font-semibold text-xs text-[hsl(var(--foreground))]">
-                  Export Format
-                </span>
-                <HugeiconsIcon
-                  icon={ChevronDown}
-                  size={14}
-                  className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-auto transition-transform duration-200 ${
-                    isSectionExpanded('export') ? 'rotate-180 text-primary' : ''
-                  }`}
-                />
-              </button>
-            </CollapsibleTrigger>
-          </div>
-
-          <CollapsibleContent className="px-2.5 pb-2.5 pt-2 space-y-2 border-t border-[hsl(var(--border))]/50">
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => setExportFormat(fmt)}
-                  className={`py-1.5 rounded-lg uppercase font-mono font-semibold text-[11px] transition-colors cursor-pointer ${
-                    exportFormat === fmt
-                      ? 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))]'
-                      : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] border border-[hsl(var(--border))]'
-                  }`}
-                >
-                  {fmt}
-                </button>
-              ))}
-            </div>
-
-            <div className="p-2 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[hsl(var(--muted-foreground))]">Pipeline Target</span>
-                <span className="font-mono text-primary font-semibold">{exportFormat.toUpperCase()}</span>
-              </div>
-              <div className="text-[11px] text-[hsl(var(--muted-foreground))] leading-relaxed">
-                {exportFormat === 'glb' && 'glTF 2.0 Binary with packed PBR textures.'}
-                {exportFormat === 'gltf' && 'glTF 2.0 JSON with embedded base64 buffers.'}
-                {exportFormat === 'fbx' && 'Autodesk FBX with skeletal data when a rigged artifact is available.'}
-                {exportFormat === 'obj' && 'Wavefront static geometry; rigging and animation are not preserved.'}
-                {exportFormat === 'stl' && 'Static triangular surface; rigging is not preserved and watertightness is not guaranteed.'}
-                {exportFormat === 'ply' && 'Polygon File Format for point/face data.'}
-              </div>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
       </div>
-
-      {/* Single Pinned Bottom Export Action */}
-      <div className="p-2.5 border-t border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] flex-shrink-0">
-        <button
-          id="btn-pinned-export-download"
-          type="button"
-          onClick={handleExportDownload}
-          disabled={isExporting || !currentAsset}
-          title={exportFailed ? exportState.message : `Export ${exportFormat.toUpperCase()}`}
-          className="w-full h-9 rounded-xl bg-primary hover:bg-primary/90 text-[hsl(var(--primary-foreground))] font-bold text-xs flex items-center justify-center gap-2 transition-colors active:scale-[0.98] shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {isExporting ? (
-            <HugeiconsIcon icon={RefreshCw} size={16} className="w-4 h-4 animate-spin" />
-          ) : exportSuccess ? (
-            <HugeiconsIcon icon={CheckIcon} size={16} className="w-4 h-4 text-emerald-700" />
-          ) : (
-            <HugeiconsIcon icon={DownloadIcon} size={16} className="w-4 h-4" />
-          )}
-          <span>
-            {isExporting ? 'Exporting…' : exportSuccess ? 'Export Saved!' : exportFailed ? 'Export Failed' : `Export ${exportFormat.toUpperCase()}`}
-          </span>
-        </button>
-      </div>
-
     </div>
   );
 };

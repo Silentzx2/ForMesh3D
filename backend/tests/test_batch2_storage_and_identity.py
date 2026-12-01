@@ -4,7 +4,7 @@ Covers Tasks B2-T1 through B2-T5:
 - B2-T1: WorkspaceModel, AssetModel, ID generators, DatabaseManager helpers, idempotent _init_db with hot backup.
 - B2-T2: /api/v1/file-upload/image and /api/v1/file-upload/mesh workspace adaptation, byte-for-byte preservation.
 - B2-T3: Workspace directory structure, atomic metadata.json projection, path traversal protection.
-- B2-T4 & B2-T5: Active mesh, lineage, temp staging, version naming helper, publish primitives.
+- B2-T4 & B2-T5: Active mesh, lineage, workspace publication, version naming helper, publish primitives.
 """
 
 import hashlib
@@ -171,8 +171,6 @@ def test_workspace_storage_structure_and_path_traversal(temp_storage_env):
     with pytest.raises(ValueError, match="Invalid identifier"):
         ws_mgr.assert_safe_id("bad@name!")
 
-    with pytest.raises(ValueError, match="Path traversal detected"):
-        ws_mgr.create_operation_temp("../evil_op")
 
 
 def test_atomic_manifest_projection(temp_storage_env):
@@ -207,19 +205,16 @@ def test_atomic_manifest_projection(temp_storage_env):
 
 
 # ==============================================================================
-# B2-T4 & B2-T5 Tests: Active Mesh, Lineage, Temp Staging & Publish Primitives
+# B2-T4 & B2-T5 Tests: Active Mesh, Lineage, Workspace Publication & Publish Primitives
 # ==============================================================================
 
-def test_temp_staging_and_publish_primitives(temp_storage_env):
+def test_workspace_publish_from_adapter_output(temp_storage_env):
     ws_mgr: WorkspaceStorageManager = temp_storage_env["ws_manager"]
     ws_id = "pipe_ws_001"
     ws_dir = ws_mgr.create_workspace_tree(ws_id)
 
-    # 1. Temp staging
-    op_id = generate_operation_id()
-    temp_dir = ws_mgr.create_operation_temp(op_id)
-    assert temp_dir.is_dir()
-    assert temp_dir.parent == ws_mgr.temp_root
+    # Adapter output is transient outside storage; publication writes into the workspace.
+    temp_dir = Path(tempfile.mkdtemp(prefix="formesh3d_output_"))
 
     # Mock operation output
     temp_mesh = temp_dir / "output.glb"
@@ -249,6 +244,8 @@ def test_temp_staging_and_publish_primitives(temp_storage_env):
         temp_mesh_path=temp_mesh_v2,
     )
     assert pub_result_v2["mesh_path"].name == f"{ws_id}_texture_v002.glb"
+    assert not ws_mgr.temp_root.exists()
+    shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 # ==============================================================================

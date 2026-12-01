@@ -163,9 +163,22 @@ async def segment_mesh(
     scheduler = None
     try:
         user_id = None
-        if not request.model_preference:
-            request.model_preference = "partfield_segmentation"
         scheduler = await get_scheduler(http_request)
+        # Resolve default from scheduler's registered models for the feature instead of
+        # hardcoding a specific model ID.
+        if not request.model_preference:
+            available = scheduler.get_available_models("mesh_segmentation")
+            default_seg_model = (
+                available.get("mesh_segmentation", [None])[0] if available else None
+            )
+            if default_seg_model:
+                request.model_preference = default_seg_model
+            else:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No mesh-segmentation model is registered. Enable one in models.yaml.",
+                )
+        assert request.model_preference is not None
         validate_model_preference(request.model_preference, "mesh_segmentation", scheduler)
 
         db = DatabaseManager()

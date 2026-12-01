@@ -63,32 +63,20 @@ class PersistenceStatus(str, Enum):
     SAVING = "saving"
     SAVED = "saved"
     SAVE_FAILED = "save_failed"
-    DISCARDED = "discarded"
-    CLEANUP_PENDING = "cleanup_pending"
-    PREVIEW_EXPIRED = "preview_expired"
 
 
 PersistenceStatus.ALLOWED_TRANSITIONS = {
     PersistenceStatus.NOT_SAVED: {
         PersistenceStatus.SAVING,
-        PersistenceStatus.DISCARDED,
-        PersistenceStatus.CLEANUP_PENDING,
-        PersistenceStatus.PREVIEW_EXPIRED,
     },
     PersistenceStatus.SAVING: {
         PersistenceStatus.SAVED,
         PersistenceStatus.SAVE_FAILED,
-        PersistenceStatus.CLEANUP_PENDING,
     },
     PersistenceStatus.SAVED: set(),
     PersistenceStatus.SAVE_FAILED: {
         PersistenceStatus.SAVING,
-        PersistenceStatus.DISCARDED,
-        PersistenceStatus.CLEANUP_PENDING,
     },
-    PersistenceStatus.DISCARDED: set(),
-    PersistenceStatus.CLEANUP_PENDING: {PersistenceStatus.DISCARDED},
-    PersistenceStatus.PREVIEW_EXPIRED: set(),
 }
 
 
@@ -340,7 +328,6 @@ class OperationModel(Base):
     worker_lease = Column(String(64), nullable=True)
     lease_heartbeat = Column(DateTime, nullable=True)
     settings_snapshot = Column(Text, nullable=True)
-    temp_dir = Column(String(512), nullable=True)
     result_json = Column(Text, nullable=True)
     error_json = Column(Text, nullable=True)
     progress_logs_json = Column(Text, nullable=True)
@@ -390,7 +377,6 @@ class OperationModel(Base):
             "worker_lease": self.worker_lease,
             "lease_heartbeat": self.lease_heartbeat.isoformat() if self.lease_heartbeat else None,
             "settings": settings,
-            "temp_dir": self.temp_dir,
             "result": result,
             "error": error,
             "logs": logs if isinstance(logs, list) else [],

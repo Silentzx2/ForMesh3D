@@ -63,7 +63,7 @@ def _is_license_optin_satisfied(
     if model_id in license_optins:
         return bool(license_optins[model_id])
 
-    # Check substring or prefix match (e.g. 'trellis2' matches 'trellis2_image_to_raw_mesh')
+    # Check substring or prefix match (e.g. 'trellis2' matches 'trellis2_image_to_3d')
     for key, accepted in license_optins.items():
         if key == model_id or model_id.startswith(f"{key}_") or f"_{key}_" in model_id or model_id.startswith(key):
             return bool(accepted)

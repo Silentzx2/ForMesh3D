@@ -26,7 +26,7 @@ def test_hunyuan21_metadata_matches_actual_pipeline_arguments(tmp_path, monkeypa
 
     pipeline = _FakeShapePipeline()
     adapter = Hunyuan3D21UnifiedAdapter.__new__(Hunyuan3D21UnifiedAdapter)
-    adapter.feature_type = "image_to_raw_mesh"
+    adapter.feature_type = "image_to_3d"
     adapter.gpu_id = None
     adapter._shape_pipeline = pipeline
     adapter._paint_pipeline = None

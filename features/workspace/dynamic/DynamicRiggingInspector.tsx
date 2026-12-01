@@ -15,6 +15,7 @@ import {
   Sparkles,
   Download,
 } from '@/components/icons/hugeicons-components';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
 
 interface BoneJoint {
@@ -396,10 +397,11 @@ export const DynamicRiggingInspector: React.FC = () => {
             }}
             disabled={availableBones.length === 0 || isExporting}
             className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-            title="Reset bone rotation"
           >
-            <RotateCw className="w-2.5 h-2.5" />
-            <span>Reset</span>
+            <SimpleTooltip label="Reset bone rotation">
+              <RotateCw className="w-2.5 h-2.5" />
+              <span>Reset</span>
+            </SimpleTooltip>
           </button>
         </div>
 
@@ -488,11 +490,12 @@ export const DynamicRiggingInspector: React.FC = () => {
         type="button"
         onClick={handleExportRig}
         disabled={isExporting || (!hasSkinnedRig && !currentAsset?.artifacts?.rigged)}
-        title={hasSkinnedRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}
         className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
       >
-        <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
-        <span>{isExporting ? 'Exporting Rigged GLB...' : 'Export Rigged Model (.GLB)'}</span>
+        <SimpleTooltip label={hasSkinnedRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}>
+          <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
+          <span>{isExporting ? 'Exporting Rigged GLB...' : 'Export Rigged Model (.GLB)'}</span>
+        </SimpleTooltip>
       </button>
       {exportError && (
         <div role="alert" aria-live="polite" className="text-[10px] text-rose-400">{exportError}</div>

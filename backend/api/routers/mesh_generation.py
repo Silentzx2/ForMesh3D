@@ -27,9 +27,19 @@ from core.scheduler.database_models import generate_operation_id, ExecutionStatu
 from core.scheduler.job_queue import JobRequest
 from core.config import validate_quality_tier
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
-from core.utils.file_utils import get_workspace_storage_manager, save_base64_file, save_upload_file
+from core.utils.file_utils import (
+    get_workspace_storage_manager,
+    save_base64_file,
+    save_upload_file,
+    SUPPORTED_MESH_FORMATS,
+)
 
 logger = logging.getLogger(__name__)
+
+# Mesh format extensions (without leading dot) derived from the manifest-supported
+# list in core.utils.file_utils.SUPPORTED_MESH_FORMATS. Used by request validators
+# instead of hardcoding a single format like "glb".
+MESH_FORMAT_EXTS = {ext.lstrip(".") for ext in SUPPORTED_MESH_FORMATS}
 
 router = APIRouter(tags=["generation", "texture"])
 
@@ -181,6 +191,35 @@ def _is_explicit_model_preference(model_preference: Optional[str]) -> bool:
     )
 
 
+def _create_workspace_texture_operation(
+    workspace_id: Optional[str],
+    mesh_file_id: Optional[str],
+    settings: Dict[str, Any],
+) -> tuple[Optional[str], Optional[str]]:
+    """Create a durable operation record when mesh painting targets a workspace."""
+    from core.scheduler.database_manager import DatabaseManager
+
+    db = DatabaseManager()
+    input_asset = db.get_asset(mesh_file_id) if mesh_file_id else None
+    target_workspace_id = workspace_id or (input_asset.workspace_id if input_asset else None)
+    if not target_workspace_id:
+        return None, None
+    if input_asset and input_asset.workspace_id != target_workspace_id:
+        raise HTTPException(status_code=400, detail="Input mesh belongs to a different workspace")
+    if db.get_workspace(target_workspace_id) is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+
+    operation_id = generate_operation_id()
+    db.enqueue_operation(
+        operation_id=operation_id,
+        workspace_id=target_workspace_id,
+        operation_type="texture",
+        input_asset_id=input_asset.asset_id if input_asset else None,
+        settings=settings,
+    )
+    return target_workspace_id, operation_id
+
+
 # Enhanced Request models with file upload support
 class TextMeshPaintingRequest(BaseModel):
     """Request for text-based mesh painting"""
@@ -193,6 +232,7 @@ class TextMeshPaintingRequest(BaseModel):
     mesh_file_id: Optional[str] = Field(
         None, description="File ID from upload endpoint"
     )
+    workspace_id: Optional[str] = Field(None, description="Target workspace for the retained texture result")
     seed: Optional[int] = Field(None, ge=0, description="Random seed for reproducibility")
     texture_resolution: int = Field(
         1024, description="Texture resolution"
@@ -202,8 +242,9 @@ class TextMeshPaintingRequest(BaseModel):
     target_polycount: Optional[int] = Field(None, description="Target triangle budget")
     native_target_polycount: Optional[int] = Field(None, description="Direct model-native polycount target budget")
     intent: Optional[str] = Field(None, description="Intent preset: 'game_ready', 'cinematic', etc.")
-    model_preference: str = Field(
-        "trellis_text_mesh_painting", description="Registered model for text-prompt mesh painting"
+    model_preference: Optional[str] = Field(
+        None,
+        description="Image-mesh-painting model preference. Resolved from registered models if omitted.",
     )
     model_parameters: Optional[dict] = Field(
         None,
@@ -266,7 +307,7 @@ class TextMeshPaintingRequest(BaseModel):
     @field_validator("output_format")
     @classmethod
     def validate_output_format(cls, v):
-        allowed_formats = ["glb"]
+        allowed_formats = sorted(MESH_FORMAT_EXTS)
         if v not in allowed_formats:
             raise ValueError(f"Output format must be one of: {allowed_formats}")
         return v
@@ -290,7 +331,7 @@ class TextMeshPaintingRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=("settings_",))
 
 
-class ImageToRawMeshRequest(BaseModel):
+class ImageTo3DRequest(BaseModel):
     """Request for image-to-mesh generation"""
 
     image_path: Optional[str] = Field(
@@ -457,7 +498,7 @@ class ImageToRawMeshRequest(BaseModel):
     @field_validator("output_format")
     @classmethod
     def validate_output_format(cls, v):
-        allowed_formats = ["glb"]
+        allowed_formats = sorted(MESH_FORMAT_EXTS)
         if v not in allowed_formats:
             raise ValueError(f"Output format must be one of: {allowed_formats}")
         return v
@@ -496,6 +537,7 @@ class ImageMeshPaintingRequest(BaseModel):
     mesh_file_id: Optional[str] = Field(
         None, description="File ID from upload endpoint"
     )
+    workspace_id: Optional[str] = Field(None, description="Target workspace for the retained texture result")
     seed: Optional[int] = Field(None, ge=0, description="Random seed for reproducibility")
     texture_resolution: int = Field(
         1024, description="Texture resolution"
@@ -572,7 +614,7 @@ class ImageMeshPaintingRequest(BaseModel):
     @field_validator("output_format")
     @classmethod
     def validate_output_format(cls, v):
-        allowed_formats = ["glb"]
+        allowed_formats = sorted(MESH_FORMAT_EXTS)
         if v not in allowed_formats:
             raise ValueError(f"Output format must be one of: {allowed_formats}")
         return v
@@ -624,7 +666,7 @@ class MeshGenerationResponse(BaseModel):
 
 class BatchImageToMeshRequest(BaseModel):
     """Request for batch image-to-mesh generation"""
-    items: List[ImageToRawMeshRequest] = Field(..., description="List of image generation requests")
+    items: List[ImageTo3DRequest] = Field(..., description="List of image generation requests")
 
 
 class BatchMeshGenerationResponse(BaseModel):
@@ -778,6 +820,7 @@ async def _schedule_text_mesh_painting(
         user_id = None
         
         # Validate model preference
+        assert mesh_request.model_preference is not None
         validate_model_preference(
             mesh_request.model_preference, "text_mesh_painting", scheduler
         )
@@ -804,6 +847,16 @@ async def _schedule_text_mesh_painting(
                 tracked_temp_dirs=tracked_temp_dirs,
             )
 
+        target_ws_id, operation_id = _create_workspace_texture_operation(
+            mesh_request.workspace_id,
+            mesh_request.mesh_file_id,
+            {
+                "model_preference": mesh_request.model_preference,
+                "texture_resolution": mesh_request.texture_resolution,
+                "text_prompt": mesh_request.text_prompt,
+            },
+        )
+
         job_request = JobRequest(
             feature="text_mesh_painting",
             inputs={
@@ -814,6 +867,7 @@ async def _schedule_text_mesh_painting(
                 "texture_resolution": mesh_request.texture_resolution,
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 **_clean_paint_parameters(mesh_request.model_parameters),
             },
             model_preference=mesh_request.model_preference,
@@ -822,6 +876,7 @@ async def _schedule_text_mesh_painting(
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 "enable_postprocess": False,
                 "feature_type": "text_mesh_painting",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 "physics_enabled": getattr(mesh_request, "physics_enabled", False),
                 "physics_config": getattr(mesh_request, "physics_config", None),
                 "temp_input_dirs": list(tracked_temp_dirs),
@@ -835,6 +890,9 @@ async def _schedule_text_mesh_painting(
             job_id=job_id,
             status="queued",
             message="Text-based mesh painting job queued successfully",
+            workspace_id=target_ws_id,
+            operation_id=operation_id,
+            route_path=f"/workspace/texture/{target_ws_id}" if target_ws_id else None,
         )
 
     except HTTPException:
@@ -848,34 +906,45 @@ async def _schedule_text_mesh_painting(
         raise HTTPException(status_code=500, detail=f"Failed to schedule job: {str(e)}")
 
 
-async def _resolve_generation_plan(request, *, default_model: str, default_feature: str, scheduler):
+async def _resolve_generation_plan(
+    request, *, default_model: Optional[str] = None, default_feature: str, scheduler
+):
     explicit_model = (
         request.model_preference
         if _is_explicit_model_preference(request.model_preference)
         else None
     )
-    model_id = explicit_model or default_model
+    if explicit_model:
+        model_id = explicit_model
+    elif default_model:
+        model_id = default_model
+    else:
+        # Resolve default from scheduler's registered models for the feature
+        available = scheduler.get_available_models(default_feature)
+        default_model_id = (
+            available.get(default_feature, [None])[0] if available else None
+        )
+        if not default_model_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"No {default_feature} model is registered. Enable one in models.yaml.",
+            )
+        model_id = default_model_id
     feature = default_feature
     preset = {}
     preset_metadata = {}
 
-    # One /generate endpoint dispatches textured-only models by their registered feature.
+    # All image generation models share one feature; output mode is a request option.
     if not scheduler.validate_model_preference(model_id, feature):
-        if (
-            feature == "image_to_raw_mesh"
-            and scheduler.validate_model_preference(model_id, "image_to_textured_mesh")
-        ):
-            feature = "image_to_textured_mesh"
-        else:
-            validate_model_preference(model_id, feature, scheduler)
+        validate_model_preference(model_id, feature, scheduler)
 
     return model_id, feature, preset, preset_metadata
 
 
 # Image-to-mesh endpoints (supports both file path and base64)
 @router.post("/generate", response_model=MeshGenerationResponse)
-async def image_to_raw_mesh(
-    mesh_request: ImageToRawMeshRequest,
+async def image_to_3d(
+    mesh_request: ImageTo3DRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
@@ -907,8 +976,7 @@ async def image_to_raw_mesh(
 
         model_id, feature, preset, preset_metadata = await _resolve_generation_plan(
             mesh_request,
-            default_model="hunyuan3d_shape_v21_image_to_raw_mesh",
-            default_feature="image_to_raw_mesh",
+            default_feature="image_to_3d",
             scheduler=scheduler,
         )
         generation_plan = preset_metadata or {"chosen_model": model_id, "adapter": model_id}
@@ -1028,13 +1096,20 @@ async def image_to_raw_mesh(
             params.pop("texture_settings", None),
         ]
         top_level_texture_flags = [mesh_request.texture_enabled, mesh_request.generate_texture]
+        model_registry = getattr(scheduler, "model_registry", {}) or {}
+        model_capabilities = (model_registry.get(model_id) or {}).get("capabilities", {})
+        default_texture_enabled = bool(model_capabilities.get("texture_generation")) and not bool(model_capabilities.get("raw_mesh"))
         texture_enabled = next(
             (bool(value) for value in top_level_texture_flags if value is not None),
             next(
                 (bool(value) for value in nested_texture_flags if value is not None),
-                feature == "image_to_textured_mesh" or texture_image_path is not None,
+                default_texture_enabled or texture_image_path is not None,
             ),
         )
+        if texture_enabled and model_capabilities.get("texture_generation") is False:
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' does not support texture generation")
+        if not texture_enabled and model_capabilities.get("raw_mesh") is False:
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' requires textured output")
         nested_target_polycount = params.pop("target_polycount", None)
         target_polycount = _resolve_target_polycount_precedence(
             mesh_request.target_polycount,
@@ -1095,7 +1170,9 @@ async def image_to_raw_mesh(
         )
         rig_type = str(_resolve_preset_option(mesh_request.rig_type, preset, "rig_type", "none"))
         export_formats = list(
-            _resolve_preset_option(mesh_request.export_formats, preset, "export_formats", ["glb"])
+            _resolve_preset_option(
+                mesh_request.export_formats, preset, "export_formats", sorted(MESH_FORMAT_EXTS)
+            )
         )
         slicer_handoff = bool(
             _resolve_preset_option(mesh_request.slicer_handoff, preset, "slicer_handoff", False)
@@ -1118,8 +1195,6 @@ async def image_to_raw_mesh(
             target_polycount = 0
         elif mesh_request.intent == "native" or target_polycount == -1:
             if mesh_request.intent == "native":
-                if mesh_request.texture_enabled is None and mesh_request.generate_texture is None:
-                    texture_enabled = False
                 lod_enabled = False
                 enable_printability = False
                 enable_auto_repair = False
@@ -1145,7 +1220,7 @@ async def image_to_raw_mesh(
             """Check if workspace has any COMPLETED generation operations."""
             ops = db.list_workspace_operations(ws_id)
             for op in ops:
-                if op.operation_type in ("generate_raw_mesh", "generate_textured_mesh"):
+                if op.operation_type == "generate":
                     if op.execution_status == ExecutionStatus.COMPLETED:
                         return True
             return False
@@ -1153,7 +1228,7 @@ async def image_to_raw_mesh(
         def workspace_has_only_failed_or_no_generation_ops(ws_id: str) -> bool:
             """Check if workspace has no COMPLETED ops but has FAILED/in-progress generation ops."""
             ops = db.list_workspace_operations(ws_id)
-            gen_ops = [op for op in ops if op.operation_type in ("generate_raw_mesh", "generate_textured_mesh")]
+            gen_ops = [op for op in ops if op.operation_type == "generate"]
             if not gen_ops:
                 return True  # no generation ops yet
             # All generation ops are FAILED/INTERRUPTED/CANCELLED/QUEUED/PROCESSING (none COMPLETED)
@@ -1192,11 +1267,7 @@ async def image_to_raw_mesh(
             "model_preference": model_id,
             "texture_enabled": texture_enabled,
         }
-        operation_type = (
-            "generate_textured_mesh"
-            if feature == "image_to_textured_mesh" or texture_enabled
-            else "generate_raw_mesh"
-        )
+        operation_type = "generate"
         _validate_regeneration_parent(
             db,
             mesh_request.parent_operation_id,
@@ -1267,7 +1338,7 @@ async def image_to_raw_mesh(
                 "texture_resolution": texture_resolution,
                 **(
                     {"production_texture_resolution": texture_resolution}
-                    if feature == "image_to_textured_mesh"
+                    if texture_enabled
                     else {}
                 ),
                 "bake_normal_maps": mesh_request.bake_normal_maps,
@@ -1392,12 +1463,12 @@ async def image_to_raw_mesh(
     except ValueError as e:
         for td in tracked_temp_dirs:
             shutil.rmtree(td, ignore_errors=True)
-        logger.warning(f"Validation error in image_to_raw_mesh: {e}")
+        logger.warning(f"Validation error in image_to_3d: {e}")
         raise HTTPException(status_code=400, detail=sanitize_error_message(str(e)))
     except Exception as e:
         for td in tracked_temp_dirs:
             shutil.rmtree(td, ignore_errors=True)
-        logger.error(f"Error scheduling image-to-raw-mesh job: {e}", exc_info=True)
+        logger.error(f"Error scheduling image-to-3D job: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=sanitize_error_message(f"Failed to schedule job: {e}"))
 
 async def _schedule_image_mesh_painting(
@@ -1427,9 +1498,19 @@ async def _schedule_image_mesh_painting(
             )
 
         # Image-guided painting uses the explicitly selected registered paint adapter.
-        model_preference = mesh_request.model_preference or "hunyuan3d_paint_v21_image_mesh_painting"
-        if model_preference in {"auto", "default"}:
-            model_preference = "hunyuan3d_paint_v21_image_mesh_painting"
+        # Resolve default from scheduler's registered models for the feature instead of
+        # hardcoding a specific model ID.
+        available = scheduler.get_available_models("image_mesh_painting")
+        default_paint_model = available.get("image_mesh_painting", [None])[0] if available else None
+        model_preference = mesh_request.model_preference or default_paint_model
+        if model_preference in {"auto", "default", None}:
+            model_preference = default_paint_model
+        if not model_preference:
+            raise HTTPException(
+                status_code=422,
+                detail="No image-mesh-painting model is registered. Enable one in models.yaml.",
+            )
+        mesh_request.model_preference = model_preference
 
         # Validate model preference
         validate_model_preference(
@@ -1468,6 +1549,17 @@ async def _schedule_image_mesh_painting(
                 tracked_temp_dirs=tracked_temp_dirs,
             )
 
+        target_ws_id, operation_id = _create_workspace_texture_operation(
+            mesh_request.workspace_id,
+            mesh_request.mesh_file_id,
+            {
+                "model_preference": model_preference,
+                "texture_resolution": mesh_request.texture_resolution,
+                "image_file_id": mesh_request.image_file_id,
+                "text_prompt": mesh_request.text_prompt,
+            },
+        )
+
         job_request = JobRequest(
             feature="image_mesh_painting",
             inputs={
@@ -1491,6 +1583,7 @@ async def _schedule_image_mesh_painting(
                 **({"prompt": mesh_request.text_prompt.strip()} if mesh_request.text_prompt and "paint_v21" not in model_preference else {}),
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 **_clean_paint_parameters(mesh_request.model_parameters),
             },
             model_preference=model_preference,
@@ -1499,6 +1592,7 @@ async def _schedule_image_mesh_painting(
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 "enable_postprocess": False,
                 "feature_type": "image_mesh_painting",
+                **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
                 "physics_enabled": getattr(mesh_request, "physics_enabled", False),
                 "physics_config": getattr(mesh_request, "physics_config", None),
                 "temp_input_dirs": list(tracked_temp_dirs),
@@ -1512,6 +1606,9 @@ async def _schedule_image_mesh_painting(
             job_id=job_id,
             status="queued",
             message="Image-based mesh painting job queued successfully",
+            workspace_id=target_ws_id,
+            operation_id=operation_id,
+            route_path=f"/workspace/texture/{target_ws_id}" if target_ws_id else None,
         )
 
     except HTTPException:

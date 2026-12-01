@@ -25,6 +25,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -709,6 +710,18 @@ export const TexturePanel: React.FC = () => {
                 </div>
               </div>
           </div>
+
+          {/* Model-native parameters from manifest (auto-added when YAML gains new keys) */}
+          <ModelAdvancedParams
+            modelDetails={selectedModelDetail}
+            values={textureSettings.modelParameters ?? {}}
+            onChange={(path, value) => {
+              setTextureSettings((prev) => ({
+                ...prev,
+                modelParameters: { ...(prev.modelParameters ?? {}), [path]: value },
+              }));
+            }}
+          />
         </AdvancedSettingsFlyout>
       </div>
 

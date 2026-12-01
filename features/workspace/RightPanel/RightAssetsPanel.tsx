@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useAppStore } from '@/stores/useAppStore';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
@@ -25,16 +25,15 @@ import {
   MoreVerticalIcon,
   StarIcon,
   Trash2,
-  ZoomInIcon,
 } from '@hugeicons/core-free-icons';
 import { QualityBadge } from '../Panels/GeneratePanel';
 
 export const RightAssetsPanel: React.FC = () => {
-  const { 
-    assets, 
-    currentAsset, 
-    setCurrentAsset, 
-    assetFilter, 
+  const {
+    assets,
+    currentAsset,
+    setCurrentAsset,
+    assetFilter,
     setAssetFilter,
     duplicateAsset,
     deleteAsset,
@@ -210,13 +209,7 @@ export const RightAssetsPanel: React.FC = () => {
     const isDerivedOrTempAsset = (asset: typeof assets[number]) => {
       if (asset.isLocalDuplicate) return false;
       if (asset.asset_type === 'animated_mesh' || String(asset.format || '').toLowerCase() === 'npz') return true;
-      if (asset.id.startsWith('preview_')) return true;
       if (asset.is_base_mesh === false) return true;
-
-      // Exclude temp / unsaved generation previews
-      const persistenceStatus = (asset as { persistence_status?: string }).persistence_status;
-      if (persistenceStatus === 'not_saved' || persistenceStatus === 'discarded') return true;
-      if (asset.source?.subfolder === 'temp' || asset.source?.type === 'temp') return true;
 
       // Exclude post-operation derived meshes unless explicitly marked as a base mesh
       const opType = String(asset.operation_type || '').toLowerCase();
@@ -293,7 +286,7 @@ export const RightAssetsPanel: React.FC = () => {
 
   return (
     <>
-    <div id="panel-assets-library" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none">
+      <div id="panel-assets-library" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none">
       {/* Hidden file input for uploading custom 3D files */}
       <input
         ref={fileInputRef}
@@ -366,7 +359,7 @@ export const RightAssetsPanel: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
         <MeshUploadStatus state={meshUploadState} onDismiss={resetMeshUpload} />
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {/* Upload 3D Model Dropzone Tile (first square in 2-col grid, matching Tripo) */}
           <div
             id="btn-upload-3d-model-card"
@@ -384,32 +377,36 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`group relative aspect-square rounded-xl border border-dashed ${
-              uploadActive ? 'cursor-wait opacity-60' : 'cursor-pointer'
-            } p-2.5 flex flex-col items-center justify-center text-center transition-colors bg-[hsl(var(--surface-0))] ${
+            className={`col-span-2 group relative rounded-xl border border-dashed px-4 py-3.5 flex flex-row items-center justify-between gap-4 text-left transition-colors bg-[hsl(var(--surface-0))] ${
               isDragOver
                 ? 'border-primary bg-[hsl(var(--surface-2))] ring-2 ring-primary/30'
                 : 'border-[hsl(var(--border))] hover:border-[hsl(var(--accent))] hover:bg-[hsl(var(--surface-2))]/50'
             }`}
           >
-            <div className="flex flex-col items-center justify-center">
-              <div className="w-8 h-8 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform mb-2">
-                <HugeiconsIcon icon={ArrowUp01Icon} size={16} className="stroke-[2.5]" />
+            <div className="flex-1 flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-[hsl(var(--foreground))] leading-tight">
+                  Upload 3D Model
+                </span>
               </div>
-              <span className="text-[11px] font-semibold text-[hsl(var(--foreground))] leading-tight">
-                Upload 3D Model
+              <span className="text-[9px] text-[hsl(var(--muted-foreground))] leading-tight">
+                GLB, OBJ, FBX, STL · Size ≤ 200MB
               </span>
-              <span className="text-[9px] text-[hsl(var(--muted-foreground))] mt-1 leading-tight">
-                GLB, OBJ, FBX, STL
+            </div>
+            <div className="flex items-center gap-3 text-xs text-[hsl(var(--muted-foreground))]">
+              <span className="flex items-center gap-2">
+                <HugeiconsIcon icon={FolderOpenIcon} size={12} className="text-[hsl(var(--muted-foreground))]" />
+                Browse files or drag & drop
               </span>
-              <span className="text-[9px] text-[hsl(var(--muted-foreground))]/80 font-mono mt-0.5">
-                Size ≤ 200MB
-              </span>
+              <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-[hsl(var(--surface-2))]/50 border border-[hsl(var(--border))]/40">
+                <HugeiconsIcon icon={ArrowUp01Icon} size={11} className="text-[hsl(var(--muted-foreground))]" />
+                <span className="text-[10px] font-medium text-[hsl(var(--foreground))] leading-none">Upload</span>
+              </div>
             </div>
           </div>
 
           {filteredAssets.length === 0 ? (
-            <div className="aspect-square rounded-xl border border-[hsl(var(--border))]/60 bg-[hsl(var(--surface-0))]/40 p-2.5 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
+            <div className="col-span-2 rounded-xl border border-[hsl(var(--border))]/60 bg-[hsl(var(--surface-0))]/40 p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
               <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-6 h-6 mb-1.5 opacity-60" />
               <div className="text-[11px] font-semibold text-[hsl(var(--foreground))]">No meshes yet</div>
               <div className="text-[9px] mt-0.5 leading-tight">Generate or upload a 3D file.</div>
@@ -436,12 +433,11 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-all aspect-square flex flex-col ${
+                className={`group relative aspect-[1/1.05] cursor-grab active:cursor-grabbing transition-all flex flex-col overflow-visible ${
                   isSelected
                     ? 'ring-2 ring-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-md shadow-[hsl(var(--primary))]/15'
                     : 'border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60 hover:border-[hsl(var(--foreground))]/25 hover:bg-[hsl(var(--surface-2))]'
                 }`}
-                title={`Click or drag "${asset.name}" into 3D Viewport`}
               >
                 {/* 3D Asset Thumbnail */}
                 <div
@@ -455,59 +451,20 @@ export const RightAssetsPanel: React.FC = () => {
                     <img
                       src={asset.thumbnail}
                       alt={asset.name}
-                      className="w-full h-full object-contain p-1.5 group-hover:scale-105 transition-transform duration-300"
+                      className={`w-full h-full object-contain p-1.5 group-hover:scale-105 transition-transform duration-300 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}
                       crossOrigin="anonymous"
                       onError={() => {
                         setFailedThumbnails((prev) => new Set(prev).add(`${asset.id}:${asset.thumbnail}`));
                       }}
                     />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1">
+                    <div className={`w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}>
                       <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] flex items-center justify-center">
                         <HugeiconsIcon icon={Box} size={16} className="w-4 h-4 text-zinc-400" />
                       </div>
                       <span className="text-[9px] font-bold text-zinc-400 uppercase">
                         {asset.format}
                       </span>
-                    </div>
-                  )}
-
-                  {asset.thumbnail && (
-                    <div
-                      className="absolute top-1.5 left-1.5 z-20 opacity-0 group-hover:opacity-100 transition-opacity"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <SimpleTooltip label="Zoom preview" side="top">
-                        <a
-                          href={asset.thumbnail}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex p-1 rounded-md bg-black/75 hover:bg-black text-zinc-200 hover:text-primary border border-white/15 shadow transition-colors"
-                          aria-label={`Zoom preview for ${asset.name}`}
-                        >
-                          <HugeiconsIcon icon={ZoomInIcon} size={14} className="w-3.5 h-3.5" />
-                        </a>
-                      </SimpleTooltip>
-                    </div>
-                  )}
-
-                  <SimpleTooltip label="Delete asset" side="top">
-                    <button
-                      type="button"
-                      aria-label={`Delete ${asset.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDeleteModal(asset);
-                      }}
-                      className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 hover:bg-black text-zinc-200 hover:text-rose-400 border border-white/15 shadow opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
-                    >
-                      <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
-                    </button>
-                  </SimpleTooltip>
-
-                  {isSelected && (
-                    <div className="absolute bottom-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-primary flex items-center justify-center text-black shadow-md">
-                      <HugeiconsIcon icon={CheckIcon} size={14} className="w-3 h-3 stroke-[3]" />
                     </div>
                   )}
                 </div>
@@ -536,7 +493,7 @@ export const RightAssetsPanel: React.FC = () => {
                     </button>
 
                       {activeMenuAssetId === asset.id && (
-                        <div className="absolute right-0 top-full mt-1 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
+                        <div className="absolute left-1/2 top-full mt-1 -translate-x-1/2 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
                           <button
                             type="button"
                             aria-pressed={Boolean(asset.isFavorite)}
@@ -615,12 +572,12 @@ export const RightAssetsPanel: React.FC = () => {
                           </button>
 
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              duplicateAsset(asset.id);
-                              setActiveMenuAssetId(null);
-                            }}
-                           className="w-full text-left px-2.5 py-1.5 text-zinc-200 hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer"
+                           onClick={(e) => {
+                             e.stopPropagation();
+                             duplicateAsset(asset.id);
+                             setActiveMenuAssetId(null);
+                           }}
+                          className="w-full text-left px-2.5 py-1.5 text-zinc-200 hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer"
                          >
                            <HugeiconsIcon icon={Copy} size={16} className="w-3 h-3 text-primary" />
                            <span>Duplicate</span>
@@ -637,9 +594,9 @@ export const RightAssetsPanel: React.FC = () => {
                            <HugeiconsIcon icon={Trash2} size={16} className="w-3 h-3" />
                            <span>Delete</span>
                          </button>
-                        </div>
-                      )}
-                   </div>
+                       </div>
+                     )}
+                  </div>
                 </div>
               </div>
             );
@@ -849,6 +806,7 @@ export const RightAssetsPanel: React.FC = () => {
         }
       }}
     />
+
     </>
   );
 };

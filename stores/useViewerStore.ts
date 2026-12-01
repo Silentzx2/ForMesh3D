@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import type * as THREE from 'three';
+import type { MeshOrientationAxis } from '../features/workspace/Viewport/viewportEvents';
+import type { LightingMode, QualityTier } from '../features/workspace/Viewport/meshOrientation';
+import { LIGHTING_PRESETS } from '../features/workspace/Viewport/meshOrientation';
 
 export interface AssetItem {
   id: string;
@@ -17,7 +20,7 @@ export interface AssetItem {
 export type ShadingPreset = 'default' | 'clay' | 'metallic' | 'wireframe' | 'normal' | 'gold' | 'cyberpunk' | 'uv';
 
 export type WorkspaceExecutionState = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed' | 'discarded';
+export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed';
 
 export interface ModelMeshStats {
   vertices: number;
@@ -111,6 +114,17 @@ interface ViewerState {
   setActiveModelObject: (obj: THREE.Object3D | null) => void;
   streamMode: boolean;
   setStreamMode: (enabled: boolean) => void;
+  // Current mesh orientation axis facing the camera (for XYZ gizmo visual feedback)
+  meshOrientationAxis: MeshOrientationAxis | null;
+  setMeshOrientationAxis: (axis: MeshOrientationAxis | null) => void;
+  // Lighting & quality state
+  lightingMode: LightingMode;
+  setLightingMode: (mode: LightingMode) => void;
+  qualityTier: QualityTier;
+  setQualityTier: (tier: QualityTier) => void;
+  // Derived: current lighting preset (computed from mode + tier)
+  lightingPreset: import('../features/workspace/Viewport/meshOrientation').LightingPreset;
+  setLightingPreset: (preset: import('../features/workspace/Viewport/meshOrientation').LightingPreset) => void;
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
@@ -138,6 +152,15 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setActiveModelObject: (obj) => set({ activeModelObject: obj }),
   streamMode: true,
   setStreamMode: (streamMode) => set({ streamMode }),
+  meshOrientationAxis: null,
+  setMeshOrientationAxis: (axis) => set({ meshOrientationAxis: axis }),
+  // Lighting & quality state — derived from detectQualityTier() + user mode
+  lightingMode: 'studio',
+  setLightingMode: (mode) => set({ lightingMode: mode }),
+  qualityTier: 'medium',
+  setQualityTier: (tier) => set({ qualityTier: tier }),
+  lightingPreset: LIGHTING_PRESETS.studio,
+  setLightingPreset: (preset) => set({ lightingPreset: preset }),
   setWorkspaceId: (workspaceId) => set({ workspaceId }),
   setActiveMeshAssetId: (activeMeshAssetId) => set({ activeMeshAssetId }),
   setExecutionState: (executionState) => set({ executionState }),

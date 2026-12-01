@@ -185,7 +185,7 @@ def normalize_model_capabilities(
 
     # Only true image/text -> 3D generation features should advertise 3D capability.
     # Related pipelines such as Zero123++ generate conditioning views, not meshes.
-    image_to_3d_features = {"image_to_raw_mesh", "image_to_textured_mesh"}
+    image_to_3d_features = {"image_to_3d"}
     text_to_3d_features = {"text_to_raw_mesh", "text_to_textured_mesh"}
     caps.setdefault("image_to_3d", feature in image_to_3d_features and "image" in inputs)
     caps.setdefault("text_to_3d", feature in text_to_3d_features and "text" in inputs)
@@ -198,7 +198,7 @@ def normalize_model_capabilities(
     )
     caps.setdefault(
         "texture_generation",
-        feature in {"image_to_textured_mesh", "image_mesh_painting", "text_mesh_painting"},
+        feature in {"image_mesh_painting", "text_mesh_painting"},
     )
     caps.setdefault("native_pbr", False)
     caps.setdefault("vertex_color", False)

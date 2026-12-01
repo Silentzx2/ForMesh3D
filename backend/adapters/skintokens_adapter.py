@@ -131,7 +131,9 @@ class SkinTokensAdapter(BaseModel):
 
         seed = int(inputs["seed"])
         torch.manual_seed(seed)
-        out_file = self._create_temporary_output_dir("skintokens") / f"{Path(mesh_path).stem}_rigged.glb"
+        out_file = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         rig_kwargs = {
             "filepaths": [Path(mesh_path)],
             "top_k": int(inputs.get("top_k", 5)),

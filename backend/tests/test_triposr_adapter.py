@@ -28,7 +28,7 @@ class FakePipeline:
         return [trimesh.creation.box(extents=(2.0, 4.0, 6.0))]
 
 
-def setup_adapter(feature_type="image_to_raw_mesh", model_id="triposr_image_to_raw_mesh"):
+def setup_adapter(feature_type="image_to_3d", model_id="triposr_image_to_3d"):
     adapter = TripoSRAdapter(vram_requirement=6144, model_id=model_id, feature_type=feature_type)
     adapter.model = FakePipeline()
     adapter.device = "cpu"
@@ -57,9 +57,9 @@ def make_image(path):
 
 
 def test_registry_routes_generation_and_painting_to_one_adapter():
-    assert _ADAPTER_MAP["triposr_image_to_raw_mesh"] == "adapters.triposr_adapter"
+    assert _ADAPTER_MAP["triposr_image_to_3d"] == "adapters.triposr_adapter"
     assert _ADAPTER_MAP["triposr_image_mesh_painting"] == "adapters.triposr_adapter"
-    for model_id in ("triposr_image_to_raw_mesh", "triposr_image_mesh_painting"):
+    for model_id in ("triposr_image_to_3d", "triposr_image_mesh_painting"):
         assert ModelFactory.ADAPTER_REGISTRY[model_id] == {
             "module": "adapters.triposr_adapter", "class": "TripoSRAdapter"
         }
@@ -73,12 +73,12 @@ def test_texture_off_runs_only_official_raw_mesh_extraction(tmp_path):
         assert adapter.model.extract_calls[0][1:] == (True, 256)
         assert adapter._bake_texture is None
         assert result["texture_enabled"] is False and result["texture_maps"] == []
-        assert result["generation_info"]["mode"] == "image_to_raw_mesh"
+        assert result["generation_info"]["mode"] == "raw"
         assert result["generation_info"]["geometry_generated"] is True
         raw = trimesh.load(result["output_mesh_path"], force="mesh")
         assert not isinstance(raw.visual, TextureVisuals)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_texture_on_extracts_mesh_then_runs_official_baker(tmp_path):
@@ -93,13 +93,13 @@ def test_texture_on_extracts_mesh_then_runs_official_baker(tmp_path):
         assert adapter.model.extract_calls[0][1:] == (False, 256)
         assert calls and calls[0][1] is adapter.model and calls[0][3] == 1024
         assert result["texture_enabled"] is True
-        assert result["generation_info"]["mode"] == "image_to_textured_mesh"
+        assert result["generation_info"]["mode"] == "textured"
         assert result["generation_info"]["geometry_generated"] is True
         textured = trimesh.load(result["output_mesh_path"], force="mesh")
         assert isinstance(textured.visual, TextureVisuals)
         assert textured.visual.material.baseColorTexture.size == (1024, 1024)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_texture_page_paints_existing_mesh_without_generating_geometry(tmp_path):
@@ -123,7 +123,7 @@ def test_texture_page_paints_existing_mesh_without_generating_geometry(tmp_path)
         np.testing.assert_allclose(np.sort(painted.extents), np.sort(source_mesh.extents), atol=1e-5)
         assert len(painted.faces) == len(source_mesh.faces)
     finally:
-        shutil.rmtree(result["_temporary_output_dir"], ignore_errors=True)
+        shutil.rmtree(Path(result["output_mesh_path"]).parent, ignore_errors=True)
 
 
 def test_official_baker_device_patch_chunks_queries_on_scene_device():
@@ -158,7 +158,7 @@ def test_manifest_exposes_both_modes_and_keeps_wheelhouse_dependency():
     root = Path(__file__).resolve().parents[2]
     import yaml
     config = yaml.safe_load((root / "backend/config/models.yaml").read_text())
-    raw = config["image_to_raw_mesh"]["triposr_image_to_raw_mesh"]
+    raw = config["image_to_3d"]["triposr_image_to_3d"]
     paint = config["image_mesh_painting"]["triposr_image_mesh_painting"]
     assert raw["supported_inputs"] == ["image"]
     assert raw["capabilities"]["raw_mesh"] is True and raw["capabilities"]["texture_generation"] is True

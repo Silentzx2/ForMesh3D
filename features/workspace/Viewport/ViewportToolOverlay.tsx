@@ -8,6 +8,7 @@ import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   CameraIcon,
+  ChevronDownIcon,
   HelpCircleIcon,
   LayersIcon,
   SettingsIcon,
@@ -161,7 +162,9 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const [activePreset, setActivePreset] = useState<'Front' | 'Top' | 'Side' | 'Iso'>('Iso');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const [lightingTone, setLightingTone] = useState<LightTone>('studio');
+  // Lighting presets are owned by the viewer store so the mesh viewer can apply
+  // the full preset (intensities, colours, exposure, tone mapping, shadows).
+  const lightingTone = useViewerStore((state) => state.lightingMode);
   const [exposure, setExposure] = useState<number>(1.15);
 
   const settingsPopoverRef = useRef<HTMLDivElement>(null);
@@ -328,8 +331,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   };
 
   const handleLightingChange = (tone: LightTone) => {
-    setLightingTone(tone);
+    // Instant 3-point key/fill/rim colour shift, then the viewer store applies
+    // the full preset (intensities, exposure, tone mapping, shadows).
     dispatchViewportLighting(tone);
+    useViewerStore.getState().setLightingMode(tone);
   };
 
   const handleExposureChange = (val: number) => {
@@ -349,8 +354,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Dynamic Mesh Versions Selector (Hidden if only base raw mesh exists) */}
       {workspaceMeshVersions.length > 1 && (
         <div className="pointer-events-auto absolute top-4 left-4 md:left-6 flex items-center gap-2 z-20">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/95 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg text-xs text-foreground">
-            <span className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/90 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg">
+            <span className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap uppercase tracking-tighter">
               Mesh Version
             </span>
             <select
@@ -369,15 +374,16 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   toast.error('Selected mesh version is unavailable');
                 }
               }}
-              className="bg-[hsl(var(--surface-2))] rounded-lg px-2 py-0.5 text-xs text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer border border-[hsl(var(--border))]"
+              className="bg-transparent rounded-lg px-2.5 py-0.5 text-xs text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer border border-transparent hover:border-[hsl(var(--border))]/50 appearance-none"
               aria-label="Select Mesh Version"
             >
               {workspaceMeshVersions.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[hsl(var(--surface-1))] text-zinc-100">
+                <option key={v.id} value={v.id} className="bg-[hsl(var(--surface-1))] text-zinc-100 py-1.5">
                   {v.label}
                 </option>
               ))}
             </select>
+            <HugeiconsIcon icon={ChevronDownIcon} size={12} className="text-muted-foreground pointer-events-none shrink-0" />
           </div>
         </div>
       )}

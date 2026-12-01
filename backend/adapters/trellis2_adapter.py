@@ -31,11 +31,11 @@ logger = logging.getLogger(__name__)
 
 # ── 1. Adapter Class ──────────────────────────────────────────────────────────
 
-class Trellis2ImageToRawMeshAdapter(BaseModel):
+class _Trellis2BaseAdapter(BaseModel):
     """TRELLIS.2 — Image to Raw Mesh."""
 
     MODEL_KEY = "TRELLIS.2"
-    FEATURE_TYPE = "image_to_raw_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -142,7 +142,9 @@ class Trellis2ImageToRawMeshAdapter(BaseModel):
         if mesh is None:
             return {"success": False, "error": "TRELLIS.2 produced no valid mesh"}
 
-        out = self._create_temporary_output_dir("trellis2") / f"trellis2_{used_seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         if not isinstance(mesh, trimesh.Trimesh):
             mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces, process=False)
         mesh.export(str(out))
@@ -160,11 +162,11 @@ class Trellis2ImageToRawMeshAdapter(BaseModel):
         return {"parameters": {"seed": {"type": "integer", "minimum": 0, "required": False}}}
 
 
-class Trellis2ImageTo3DAdapter(Trellis2ImageToRawMeshAdapter):
+class Trellis2ImageTo3DAdapter(_Trellis2BaseAdapter):
     """TRELLIS.2 — Image to 3D (raw mesh alias)."""
 
 
-class Trellis2ImageMeshPaintingAdapter(Trellis2ImageToRawMeshAdapter):
+class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
     """TRELLIS.2 — Image Mesh Painting."""
 
     FEATURE_TYPE = "image_mesh_painting"
@@ -191,7 +193,9 @@ class Trellis2ImageMeshPaintingAdapter(Trellis2ImageToRawMeshAdapter):
         if not hasattr(textured, "export"):
             return {"success": False, "error": "Texturing pipeline returned non-exportable object"}
 
-        out = self._create_temporary_output_dir("trellis2_paint") / f"trellis2_paint_{seed}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         textured.export(str(out))
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),

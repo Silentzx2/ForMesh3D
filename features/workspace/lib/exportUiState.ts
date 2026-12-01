@@ -21,15 +21,14 @@ export const initialExportUiState: ExportUiState = { status: 'idle' };
 export function exportUiReducer(state: ExportUiState, event: ExportUiEvent): ExportUiState {
   switch (event.type) {
     case 'start':
-      return state.status === 'exporting' ? state : { status: 'exporting' };
+      return { status: 'exporting' };
     case 'success':
-      return state.status === 'exporting' ? { status: 'success' } : state;
+      return { status: 'success' };
     case 'failure':
-      return state.status === 'exporting' ? { status: 'failed', message: event.message } : state;
+      return { status: 'failed', message: event.message };
     case 'reset':
-      return state.status === 'exporting' ? state : initialExportUiState;
     case 'finish':
-      return state.status === 'exporting' ? initialExportUiState : state;
+      return initialExportUiState;
     default:
       return state;
   }

@@ -28,8 +28,8 @@ Canonical prefix: /api/v1/system.
 | Health/runtime | GET /health, GET /info, GET /status, GET /stats |
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
-| Job artifacts | GET /jobs/{job_id}/download, GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
-| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, DELETE /workspace/{workspace_id}, asset delete route |
+| Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
+| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
 | Trash | GET /trash, restore, single-item delete, and empty-trash routes |
 | Storage | GET /storage-breakdown, POST /storage-cleanup |
@@ -61,7 +61,7 @@ A regular mesh upload creates a workspace asset. The orientation-save flow can s
 - GET /api/v1/generate/supported-formats
 - POST /api/v1/generate/cancel/{job_id}
 
-Model availability and parameters are discovered through GET /api/v1/system/models. The manifest's enabled flag controls normal model selection. A listed model may still be unavailable if its local checkpoint or compatible runtime is missing.
+Workspace texture requests include `workspace_id`; they create a `texture` operation and automatically retain the result under that workspace. Requests without a workspace ID keep the legacy standalone-job behavior. Model availability and parameters are discovered through GET /api/v1/system/models. The manifest's enabled flag controls normal model selection. A listed model may still be unavailable if its local checkpoint or compatible runtime is missing.
 
 ### Specialist tools
 

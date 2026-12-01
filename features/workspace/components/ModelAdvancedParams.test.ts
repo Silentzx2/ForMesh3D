@@ -46,7 +46,7 @@ describe('resolveKind', () => {
 
   it('builds low defaults from yaml including nested paths', () => {
     const low = buildLowDefaults({
-      id: 'x', feature: 'image_to_raw_mesh', status: 'ready',
+      id: 'x', feature: 'image_to_3d', status: 'ready',
       weights_available: true, weights_downloadable: true, readiness_reason: '', cuda_available: true,
       default_parameters: { sdf_resolution: 1024, sparse_1024_sampler_params: { steps: 15 }, enable_flashvdm: true },
       capabilities: {

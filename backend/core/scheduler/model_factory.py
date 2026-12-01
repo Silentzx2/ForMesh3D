@@ -42,17 +42,9 @@ class ModelFactory:
     # Registry of known adapter modules and classes
     ADAPTER_REGISTRY = {
         # TRELLIS adapters
-        "trellis_image_to_textured_mesh": {
-            "module": "adapters.trellis_adapter",
-            "class": "TrellisImageToRawMeshAdapter",
-        },
-        "trellis_image_to_raw_mesh": {
-            "module": "adapters.trellis_adapter",
-            "class": "TrellisImageToRawMeshAdapter",
-        },
         "trellis_image_to_3d": {
             "module": "adapters.trellis_adapter",
-            "class": "TrellisImageToRawMeshAdapter",
+            "class": "TrellisImageTo3DAdapter",
         },
         "trellis_image_mesh_painting": {
             "module": "adapters.trellis_adapter",
@@ -63,46 +55,22 @@ class ModelFactory:
             "class": "TrellisTextMeshPaintingAdapter",
         },
         # TRELLIS.2 adapters (image-only, no text support)
-        "trellis2_image_to_textured_mesh": {
-            "module": "adapters.trellis2_adapter",
-            "class": "Trellis2ImageToRawMeshAdapter",
-        },
-        "trellis2_image_to_raw_mesh": {
-            "module": "adapters.trellis2_adapter",
-            "class": "Trellis2ImageToRawMeshAdapter",
-        },
         "trellis2_image_to_3d": {
             "module": "adapters.trellis2_adapter",
-            "class": "Trellis2ImageToRawMeshAdapter",
+            "class": "Trellis2ImageTo3DAdapter",
         },
         "trellis2_image_mesh_painting": {
             "module": "adapters.trellis2_adapter",
             "class": "Trellis2ImageMeshPaintingAdapter",
         },
-        "trellis2_paint": {
-            "module": "adapters.trellis2_adapter",
-            "class": "Trellis2ImageMeshPaintingAdapter",
-        },
         # Hunyuan3D-2.1 Unified adapter — single adapter for shape + paint
-        "hunyuan3d_shape_v21_image_to_raw_mesh": {
-            "module": "adapters.hunyuan3d_21_unified",
-            "class": "Hunyuan3D21UnifiedAdapter",
-        },
         "hunyuan3d_shape_v21_image_to_3d": {
-            "module": "adapters.hunyuan3d_21_unified",
-            "class": "Hunyuan3D21UnifiedAdapter",
-        },
-        "hunyuan3d_shape_v21_image_to_textured_mesh": {
             "module": "adapters.hunyuan3d_21_unified",
             "class": "Hunyuan3D21UnifiedAdapter",
         },
         "hunyuan3d_paint_v21_image_mesh_painting": {
             "module": "adapters.hunyuan3d_21_unified",
             "class": "Hunyuan3D21UnifiedAdapter",
-        },
-        "hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh": {
-            "module": "adapters.hunyuan3d_dit_v2_mini_turbo",
-            "class": "Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter",
         },
         "hunyuan3d_dit_v2_mini_turbo_image_to_3d": {
             "module": "adapters.hunyuan3d_dit_v2_mini_turbo",
@@ -133,12 +101,12 @@ class ModelFactory:
             "class": "PartFieldSegmentationAdapter",
         },
         # TripoSG adapter
-        "triposg_image_to_raw_mesh": {
+        "triposg_image_to_3d": {
             "module": "adapters.triposg_adapter",
             "class": "TripoSGImageToRawMeshAdapter",
         },
         # Direct3D-S2 adapter
-        "direct3d_s2_image_to_raw_mesh": {
+        "direct3d_s2_image_to_3d": {
             "module": "adapters.direct3d_s2_adapter",
             "class": "Direct3DS2ImageToRawMeshAdapter",
         },
@@ -148,21 +116,17 @@ class ModelFactory:
             "class": "ArdyMotionGenerationAdapter",
         },
         # Pixal3D adapter
-        "pixal3d_image_to_raw_mesh": {
-            "module": "adapters.pixal3d_adapter",
-            "class": "Pixal3DImageToRawMeshAdapter",
-        },
         "pixal3d_image_to_3d": {
             "module": "adapters.pixal3d_adapter",
             "class": "Pixal3DImageToRawMeshAdapter",
         },
         # TaoFlowForge adapter
-        "taoflowforge_image_to_raw_mesh": {
+        "taoflowforge_image_to_3d": {
             "module": "adapters.taoflowforge_adapter",
             "class": "TaoFlowForgeImageToRawMeshAdapter",
         },
         # Stable Fast 3D (single-image to textured mesh)
-        "stable_fast_3d_image_to_textured_mesh": {
+        "stable_fast_3d_image_to_3d": {
             "module": "adapters.stable_fast_3d_adapter",
             "class": "StableFast3DAdapter",
         },
@@ -171,7 +135,7 @@ class ModelFactory:
             "module": "adapters.hunyuan3d_v20_paint_adapter",
             "class": "Hunyuan3DV20PaintImageMeshPaintingAdapter",
         },
-        "triposr_image_to_raw_mesh": {
+        "triposr_image_to_3d": {
             "module": "adapters.triposr_adapter",
             "class": "TripoSRAdapter",
         },
@@ -181,12 +145,6 @@ class ModelFactory:
         },
     }
 
-    LEGACY_IMAGE_TO_RAW_ALIASES = {
-        "trellis_image_to_textured_mesh": "trellis_image_to_3d",
-        "trellis2_image_to_textured_mesh": "trellis2_image_to_3d",
-        "hunyuan3d_shape_v21_image_to_textured_mesh": "hunyuan3d_shape_v21_image_to_3d",
-        "hunyuan3dv21_image_to_textured_mesh": "hunyuan3dv21_image_to_3d",
-    }
 
     @classmethod
     def register_adapter(cls, model_id: str, module_path: str, class_name: str):
@@ -198,17 +156,12 @@ class ModelFactory:
     def get_model_adapter(cls, model_id: str, **kwargs) -> BaseModel:
         """
         Get or instantiate a model adapter by model ID.
-        Ensures raw-mesh adapters are instantiated for normal image-to-3D,
-        resolving any legacy image_to_textured_mesh requests cleanly to raw geometry.
+        Instantiates the canonical image-to-3D adapter registered for the model.
         """
-        resolved_model_id = cls.LEGACY_IMAGE_TO_RAW_ALIASES.get(model_id, model_id)
-        if resolved_model_id != model_id:
-            logger.info(f"get_model_adapter: Resolved legacy '{model_id}' to raw '{resolved_model_id}'")
-
         config = kwargs.copy()
         config["model_id"] = model_id
         if "feature_type" not in config:
-            config["feature_type"] = "image_to_raw_mesh"
+            config["feature_type"] = "image_to_3d"
         return cls.create_model_from_config(config)
 
     @classmethod
@@ -235,30 +188,11 @@ class ModelFactory:
             # Validate config structure early.
             cls.validate_config(config)
 
-            # Only legacy alias models are forced to raw geometry. Native textured models
-            # like stable_fast_3d_image_to_textured_mesh must retain their real feature.
-            if (
-                feature_type == "image_to_textured_mesh"
-                and model_id in cls.LEGACY_IMAGE_TO_RAW_ALIASES
-            ):
-                logger.info(
-                    f"Legacy feature_type '{feature_type}' for model '{model_id}' "
-                    "resolved to raw geometry ('image_to_raw_mesh')"
-                )
-                config["feature_type"] = "image_to_raw_mesh"
-
-            # Resolve legacy aliases
-            resolved_model_id = cls.LEGACY_IMAGE_TO_RAW_ALIASES.get(model_id, model_id)
-            if resolved_model_id != model_id:
-                logger.info(f"Resolved legacy model ID '{model_id}' to '{resolved_model_id}'")
-
+            # The manifest and registry use one canonical feature for image-to-3D.
+            # Raw/textured output is selected by request capabilities, not model identity.
             # Try to get module and class from registry first
             if model_id in cls.ADAPTER_REGISTRY:
                 adapter_info = cls.ADAPTER_REGISTRY[model_id]
-                module_name = adapter_info["module"]
-                class_name = adapter_info["class"]
-            elif resolved_model_id in cls.ADAPTER_REGISTRY:
-                adapter_info = cls.ADAPTER_REGISTRY[resolved_model_id]
                 module_name = adapter_info["module"]
                 class_name = adapter_info["class"]
             elif "module" in config and "class" in config:
@@ -390,7 +324,7 @@ class ModelFactory:
 
         # feature_type must reach the adapter constructor via init_params
         # (unpacked as **kwargs). Otherwise adapters that default to
-        # "image_to_raw_mesh" will never paint textures on mesh->paint jobs.
+        # "image_to_3d" will never paint textures on mesh->paint jobs.
         if "feature_type" not in config["init_params"]:
             config["init_params"]["feature_type"] = feature_type
 
@@ -459,7 +393,7 @@ def get_model_adapter(model_id: str, **kwargs) -> BaseModel:
     """
     Convenience function to get or instantiate a model adapter by model ID.
     Ensures raw-mesh adapters are instantiated for normal image-to-3D,
-    resolving any legacy image_to_textured_mesh requests cleanly to raw geometry.
+    using the canonical image-to-3D feature.
     """
     return ModelFactory.get_model_adapter(model_id, **kwargs)
 

@@ -76,9 +76,9 @@ class MeshUVUnwrappingRequest(BaseModel):
     )
     save_visuals: bool = Field(False, description="Save visualization images")
     output_format: str = Field("glb", description="Output format for UV unwrapped mesh")
-    model_preference: str = Field(
-        "partuv_uv_unwrapping",
-        description="Name of the UV unwrapping model to use",
+    model_preference: Optional[str] = Field(
+        None,
+        description="UV unwrapping model preference. Resolved from registered models if omitted.",
     )
     model_parameters: Optional[dict] = Field(
         None, 
@@ -251,6 +251,18 @@ async def unwrap_mesh(
             )
 
         scheduler = await get_scheduler(http_request)
+        # Resolve default model from scheduler's registered models for the feature
+        if not request.model_preference:
+            available = scheduler.get_available_models("uv_unwrapping")
+            default_uv_model = available.get("uv_unwrapping", [None])[0] if available else None
+            if default_uv_model:
+                request.model_preference = default_uv_model
+            else:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No UV unwrapping model is registered. Enable one in models.yaml.",
+                )
+        assert request.model_preference is not None
         validate_model_preference(request.model_preference, "uv_unwrapping", scheduler)
 
         operation_id = None

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
+import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Scissors,
   Palette,
@@ -18,6 +19,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 
 export const SegmentationPanel: React.FC = () => {
   const {
@@ -34,6 +36,9 @@ export const SegmentationPanel: React.FC = () => {
   const isMeshUploading =
     meshUpload.state.status === 'uploading' || meshUpload.state.status === 'verifying';
 
+  const { modelDetails } = useFeatureAvailability();
+  const partFieldDetail = modelDetails?.partfield_segmentation;
+
   // Core Segmentation parameter state
   const [partFieldReadiness, setPartFieldReadiness] = useState<{
     status: 'checking' | 'ready' | 'unavailable';
@@ -48,6 +53,7 @@ export const SegmentationPanel: React.FC = () => {
   const [saveIndividualParts, setSaveIndividualParts] = useState<boolean>(true);
   const [outputFormat, setOutputFormat] = useState<'glb' | 'obj'>('glb');
   const [colorizePreview, setColorizePreview] = useState<boolean>(true);
+  const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
   const hasValidMesh = useMemo(() => isValidMeshAsset(currentAsset), [currentAsset]);
   const panelState = deriveDownstreamToolState({
@@ -105,6 +111,7 @@ export const SegmentationPanel: React.FC = () => {
           min_face_island_threshold: minFaceThreshold,
           save_individual_parts: saveIndividualParts,
           colorize_preview: colorizePreview,
+          ...modelAdvancedParams,
         },
       });
     } catch (err: unknown) {
@@ -333,6 +340,19 @@ export const SegmentationPanel: React.FC = () => {
                 </div>
               </div>
           </div>
+
+          {/* Model-native parameters from manifest (auto-added when YAML gains new keys) */}
+          <ModelAdvancedParams
+            modelDetails={partFieldDetail}
+            values={modelAdvancedParams}
+            onChange={(path, value) => {
+              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+            }}
+            skipKeys={[
+              'num_parts', 'method', 'min_face_island_threshold',
+              'colorize_preview', 'save_individual_parts', 'hierarchical', 'output_format',
+            ]}
+          />
         </AdvancedSettingsFlyout>
       </div>
 

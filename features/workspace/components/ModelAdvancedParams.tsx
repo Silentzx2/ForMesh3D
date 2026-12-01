@@ -7,6 +7,7 @@ export interface ModelAdvancedParamsProps {
   modelDetails?: ModelRuntimeDetails;
   values: Record<string, unknown>;
   onChange: (path: string, value: string | number | boolean) => void;
+  skipKeys?: string[];
 }
 
 const SKIP_KEYS = new Set([
@@ -60,10 +61,12 @@ export function lowestValue(key: string, defaultValue: unknown, caps: Record<str
 
 export interface FlatParam { path: string; label: string; value: string | number | boolean }
 
-export function flattenParams(defaults: Record<string, unknown>): FlatParam[] {
+export function flattenParams(defaults: Record<string, unknown>, extraSkipKeys?: string[]): FlatParam[] {
   const out: FlatParam[] = [];
+  const skip = new Set(SKIP_KEYS);
+  if (extraSkipKeys) extraSkipKeys.forEach((k) => skip.add(k));
   for (const [key, value] of Object.entries(defaults)) {
-    if (SKIP_KEYS.has(key) || value === null || value === undefined) continue;
+    if (skip.has(key) || value === null || value === undefined) continue;
     if (typeof value === 'object' && !Array.isArray(value)) {
       for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
         if (typeof childValue === 'string' || typeof childValue === 'number' || typeof childValue === 'boolean') {
@@ -101,10 +104,10 @@ export function buildLowDefaults(modelDetails?: ModelRuntimeDetails): Record<str
   return out;
 }
 
-export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({ modelDetails, values, onChange }) => {
+export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({ modelDetails, values, onChange, skipKeys }) => {
   const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
   const caps = (modelDetails?.capabilities ?? {}) as Record<string, any>;
-  const entries = flattenParams(defaults);
+  const entries = flattenParams(defaults, skipKeys);
   const highKeys = entries.filter(({ path, value }) => {
     const low = lowestValue(path, value, caps);
     const current = getPathValue(values, path) ?? value;

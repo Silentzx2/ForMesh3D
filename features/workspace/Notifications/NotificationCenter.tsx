@@ -124,10 +124,11 @@ export const NotificationCenter: React.FC = () => {
                   type="button"
                   onClick={handleMarkAllAsRead}
                   className="px-2 py-1 rounded-lg text-[10px] font-semibold text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer flex items-center gap-1"
-                  title="Mark all as read"
                 >
-                  <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-emerald-400" />
-                  <span>Mark read</span>
+                  <SimpleTooltip label="Mark all as read">
+                    <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-emerald-400" />
+                    <span>Mark read</span>
+                  </SimpleTooltip>
                 </button>
               )}
               {notifications.length > 0 && (
@@ -135,9 +136,10 @@ export const NotificationCenter: React.FC = () => {
                   type="button"
                   onClick={handleClearHistory}
                   className="p-1 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                  title="Clear history"
                 >
-                  <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                  <SimpleTooltip label="Clear history">
+                    <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
+                  </SimpleTooltip>
                 </button>
               )}
             </div>

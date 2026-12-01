@@ -3,8 +3,7 @@ Unit and Integration Tests for Milestone 3 (Batch 3):
 - B3-T1: SQLite FIFO Queue, Queue Cap (10), Single Worker Claim, Legacy Compatibility
 - B3-T2: Dual State Machines (Execution & Persistence) with Transition Guards
 - B3-T3: Input Snapshots, Deduplication Fingerprint, Regeneration Linking
-- B3-T4: Preview, Keep in Workspace, and Discard Lifecycle
-- B3-T5: Startup Recovery Lease Check, Structured Error Classification, Preview TTL Cleanup
+- B3-T5: Startup Recovery Lease Check and Structured Error Classification
 """
 
 import hashlib
@@ -14,7 +13,6 @@ import os
 import shutil
 import tempfile
 import uuid
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict
 
@@ -23,7 +21,6 @@ from PIL import Image
 
 from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import (
-    AssetModel,
     ExecutionStatus,
     JobModel,
     OperationModel,
@@ -36,7 +33,7 @@ from core.scheduler.database_models import (
     generate_workspace_id,
 )
 from core.scheduler.job_queue import JobQueue, JobRequest
-from core.utils.file_utils import WorkspaceStorageManager, get_workspace_storage_manager
+from core.utils.file_utils import WorkspaceStorageManager
 
 
 @pytest.fixture
@@ -65,11 +62,6 @@ def batch3_env():
     queue.close() if hasattr(queue, "close") else None
     db_manager.close()
     shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-@pytest.fixture
-def sample_glb_bytes():
-    return b"glTF\x02\x00\x00\x00fake-binary-content-for-3d-model-mesh-testing"
 
 
 # ==============================================================================
@@ -176,7 +168,7 @@ def test_b3_t2_dual_state_machines_and_terminal_immutability(batch3_env):
     assert db.update_operation_persistence_status(op_id, PersistenceStatus.SAVING) is True
     assert db.update_operation_persistence_status(op_id, PersistenceStatus.SAVED) is True
 
-    # Terminal state immutability: saved cannot transition back to not_saved or discarded
+    # Terminal state immutability: saved cannot transition back to not_saved
     with pytest.raises(ValueError) as exc:
         db.update_operation_persistence_status(op_id, PersistenceStatus.NOT_SAVED)
     assert "Illegal persistence state transition" in str(exc.value)
@@ -239,125 +231,9 @@ def test_b3_t3_input_snapshot_deduplication_and_regenerate(batch3_env):
     assert reg_op.parent_operation_id == op1_id
 
 
-# ==============================================================================
-# B3-T4 Tests: Preview, Keep, and Discard Lifecycle
-# ==============================================================================
-
-def test_b3_t4_preview_keep_and_discard_lifecycle(batch3_env, sample_glb_bytes):
-    db: DatabaseManager = batch3_env["db_manager"]
-    ws_mgr: WorkspaceStorageManager = batch3_env["ws_manager"]
-
-    ws_id = "ws_lifecycle_test"
-    ws_mgr.create_workspace_tree(ws_id)
-    db.create_workspace(workspace_id=ws_id, name="Lifecycle Test")
-
-    # Part A: Keep Lifecycle
-    op_keep_id = "op_keep_001"
-    temp_dir_keep = ws_mgr.create_operation_temp(op_keep_id)
-    temp_mesh = temp_dir_keep / "output.glb"
-    temp_mesh.write_bytes(sample_glb_bytes)
-
-    db.enqueue_operation(
-        operation_id=op_keep_id,
-        workspace_id=ws_id,
-        operation_type="retopology",
-        temp_dir=str(temp_dir_keep),
-    )
-    db.update_operation_execution_status(op_keep_id, ExecutionStatus.PROCESSING)
-    db.update_operation_execution_status(op_keep_id, ExecutionStatus.COMPLETED)
-
-    # Preview state: not_saved
-    op_pre = db.get_operation(op_keep_id)
-    assert op_pre.persistence_status == PersistenceStatus.NOT_SAVED
-
-    # Keep in Workspace
-    keep_result = db.keep_operation_in_workspace(op_keep_id, storage_manager=ws_mgr)
-    assert keep_result["operation_id"] == op_keep_id
-    assert Path(keep_result["mesh_path"]).exists()
-
-    # Repeated Keep returns the same retained asset without publishing a duplicate version.
-    keep_again = db.keep_operation_in_workspace(op_keep_id, storage_manager=ws_mgr)
-    assert keep_again["asset_id"] == keep_result["asset_id"]
-    assert keep_again["mesh_path"] == keep_result["mesh_path"]
-    retained_for_operation = [
-        asset for asset in db.list_workspace_assets(ws_id)
-        if asset.operation_id == op_keep_id and asset.is_retained
-    ]
-    assert len(retained_for_operation) == 1
-
-    # Verified committed state
-    op_post = db.get_operation(op_keep_id)
-    assert op_post.persistence_status == PersistenceStatus.SAVED
-
-    ws = db.get_workspace(ws_id)
-    assert ws.active_mesh_asset_id == keep_result["asset_id"]
-
-    manifest = ws_mgr.read_manifest(ws_id)
-    assert manifest is not None
-    assert manifest["active_mesh_asset_id"] == keep_result["asset_id"]
-
-    # Part B: Discard Lifecycle
-    op_discard_id = "op_discard_002"
-    temp_dir_discard = ws_mgr.create_operation_temp(op_discard_id)
-    discard_mesh = temp_dir_discard / "preview.glb"
-    discard_mesh.write_bytes(sample_glb_bytes)
-
-    db.enqueue_operation(
-        operation_id=op_discard_id,
-        workspace_id=ws_id,
-        operation_type="texture",
-        temp_dir=str(temp_dir_discard),
-    )
-    db.update_operation_execution_status(op_discard_id, ExecutionStatus.PROCESSING)
-    db.update_operation_execution_status(op_discard_id, ExecutionStatus.COMPLETED)
-
-    assert temp_dir_discard.exists()
-    assert db.discard_operation_preview(op_discard_id, storage_manager=ws_mgr) is True
-    # Repeated Discard remains successful and does not touch retained assets.
-    assert db.discard_operation_preview(op_discard_id, storage_manager=ws_mgr) is True
-
-    # Temp purged, status discarded, saved asset untouched
-    assert not temp_dir_discard.exists()
-    op_disc = db.get_operation(op_discard_id)
-    assert op_disc.persistence_status == PersistenceStatus.DISCARDED
-    assert Path(keep_result["mesh_path"]).exists(), "Discard must not alter saved assets"
-
-
-def test_b3_t4_rejects_temp_paths_outside_operation_directory(batch3_env, sample_glb_bytes):
-    db: DatabaseManager = batch3_env["db_manager"]
-    ws_mgr: WorkspaceStorageManager = batch3_env["ws_manager"]
-    ws_id = "ws_path_guard_test"
-    ws_mgr.create_workspace_tree(ws_id)
-    db.create_workspace(workspace_id=ws_id, name="Path Guard Test")
-
-    outside_dir = Path(batch3_env["temp_dir"]) / "outside_preview"
-    outside_dir.mkdir()
-    outside_mesh = outside_dir / "outside.glb"
-    outside_mesh.write_bytes(sample_glb_bytes)
-
-    for operation_id, action in (
-        ("op_external_keep_01", "keep"),
-        ("op_external_discard_02", "discard"),
-    ):
-        db.enqueue_operation(
-            operation_id=operation_id,
-            workspace_id=ws_id,
-            operation_type="retopology",
-            temp_dir=str(outside_dir),
-        )
-        db.update_operation_execution_status(operation_id, ExecutionStatus.PROCESSING)
-        db.update_operation_execution_status(operation_id, ExecutionStatus.COMPLETED)
-
-        with pytest.raises(ValueError, match="outside its assigned temp location"):
-            if action == "keep":
-                db.keep_operation_in_workspace(operation_id, storage_manager=ws_mgr)
-            else:
-                db.discard_operation_preview(operation_id, storage_manager=ws_mgr)
-        assert outside_mesh.is_file(), "A rejected external temp path must never be deleted"
-
 
 # ==============================================================================
-# B3-T5 Tests: Startup Recovery, Error Classification, TTL Cleanup
+# B3-T5 Tests: Startup Recovery and Error Classification
 # ==============================================================================
 
 def test_b3_t5_startup_recovery_lease_check(batch3_env):
@@ -401,8 +277,7 @@ def test_b3_t5_startup_recovery_lease_check(batch3_env):
     assert err["retryable"] is True
 
 
-def test_b3_t5_error_classification_and_preview_ttl_cleanup(batch3_env, sample_glb_bytes):
-    # Error classification unit tests
+def test_b3_t5_error_classification():
     oom_err = classify_operation_error("CUDA out of memory in backward pass")
     assert oom_err["code"] == "CUDA_OOM"
     assert oom_err["retryable"] is True
@@ -410,59 +285,3 @@ def test_b3_t5_error_classification_and_preview_ttl_cleanup(batch3_env, sample_g
     vram_err = classify_operation_error("Insufficient VRAM requirement: 16GB needed")
     assert vram_err["code"] == "INSUFFICIENT_VRAM"
     assert vram_err["retryable"] is False
-
-    # TTL Cleanup tests
-    db: DatabaseManager = batch3_env["db_manager"]
-    ws_mgr: WorkspaceStorageManager = batch3_env["ws_manager"]
-    ws_id = "ws_ttl_test"
-    ws_mgr.create_workspace_tree(ws_id)
-    db.create_workspace(workspace_id=ws_id, name="TTL Test")
-
-    # Expired preview (26 hours ago)
-    expired_op_id = "op_expired_preview_01"
-    expired_temp = ws_mgr.create_operation_temp(expired_op_id)
-    (expired_temp / "expired.glb").write_bytes(sample_glb_bytes)
-
-    db.enqueue_operation(
-        operation_id=expired_op_id,
-        workspace_id=ws_id,
-        operation_type="texture",
-        temp_dir=str(expired_temp),
-    )
-    db.update_operation_execution_status(expired_op_id, ExecutionStatus.PROCESSING)
-    db.update_operation_execution_status(expired_op_id, ExecutionStatus.COMPLETED)
-
-    # Backdate created_at in DB
-    with db.get_session() as session:
-        op = session.query(OperationModel).filter_by(operation_id=expired_op_id).one()
-        op.created_at = datetime.utcnow() - timedelta(hours=26)
-        session.commit()
-
-    # Recent preview (2 hours ago)
-    recent_op_id = "op_recent_preview_02"
-    recent_temp = ws_mgr.create_operation_temp(recent_op_id)
-    (recent_temp / "recent.glb").write_bytes(sample_glb_bytes)
-
-    db.enqueue_operation(
-        operation_id=recent_op_id,
-        workspace_id=ws_id,
-        operation_type="retopology",
-        temp_dir=str(recent_temp),
-    )
-    db.update_operation_execution_status(recent_op_id, ExecutionStatus.PROCESSING)
-    db.update_operation_execution_status(recent_op_id, ExecutionStatus.COMPLETED)
-
-    # Run TTL cleanup
-    cleaned = db.cleanup_expired_previews(ttl_hours=24)
-    assert cleaned == 1
-
-    # Expired temp purged and status transitioned
-    assert not expired_temp.exists()
-    op_exp = db.get_operation(expired_op_id)
-    assert op_exp.persistence_status == PersistenceStatus.PREVIEW_EXPIRED
-    assert op_exp.execution_status == ExecutionStatus.COMPLETED
-
-    # Recent preview intact
-    assert recent_temp.exists()
-    op_rec = db.get_operation(recent_op_id)
-    assert op_rec.persistence_status == PersistenceStatus.NOT_SAVED

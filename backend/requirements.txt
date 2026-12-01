@@ -62,7 +62,7 @@ vtk
 pyrender>=0.1.45
 
 ninja
-setuptools
+setuptools==69.5.1  # pkg_resources is bundled here; needed by lightning_fabric/pytorch-lightning
 wheel
 cython
 packaging

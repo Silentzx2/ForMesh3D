@@ -1,6 +1,6 @@
 # Product Requirements
 
-> **Last reviewed:** 2026-11-29  
+> **Last reviewed:** 2026-11-30  
 > **Runtime authority:** current dev code and backend/config/models.yaml.
 
 ## 1. Product
@@ -17,14 +17,14 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 4. Submit generation or a specialist operation.
 5. Track job/operation state and progress.
 6. Inspect the result in the Three.js viewport.
-7. Keep the output in the workspace, select a retained version, or use it as input for another tool.
+7. Use the automatically retained output, select a workspace version, or use it as input for another tool.
 8. Reopen the workspace route and recover its persisted state.
 
 ## 3. Current product surfaces
 
 | Surface | Current capability |
 |---|---|
-| Generate | Image-to-raw-mesh and image-to-textured-mesh using enabled model adapters. |
+| Generate | Image-to-3D using one enabled model adapter, with raw or textured output selected by the texture option. |
 | Texture | Image-guided/text-guided texture workflows for supported adapters. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping. |
@@ -32,6 +32,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 | Rigging | SkinTokens and UniRig auto-rigging. |
 | Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
 | Assets | Workspace/global asset discovery, selection, upload, deletion/trash, and retained asset version handling. |
+| Archive/Export | Workspace `.tar.gz` export of selected categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata); defaults mesh + texture; excludes game_ready/master/source by default. |
 | Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |
 | Viewport | Local mesh rendering, inspection, orientation, material controls, and supported comparison behavior. |
 
@@ -49,7 +50,7 @@ backend/config/models.yaml controls model enablement, display metadata, VRAM req
 
 SQLite is authoritative for workspaces, assets, jobs, and operations. Asset files live under backend-managed storage. Stable workspace, asset, job, and operation identities are used for routes, API references, and lineage. A file on disk without a valid database record is not automatically a user-visible asset.
 
-Execution status and persistence status are distinct. An operation can complete inference but still fail to save its output. The UI must communicate that difference and must not mark an unsaved preview as a retained asset.
+Execution status and persistence status are distinct. Successful mesh outputs are saved automatically under the workspace; a persistence failure is reported separately from inference completion. There is no Keep/Discard preview gate.
 
 ## 6. Non-goals
 

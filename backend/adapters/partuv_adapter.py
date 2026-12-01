@@ -104,7 +104,11 @@ class PartUVUnwrappingAdapter(BaseModel):
         sample_on_faces = int(inputs.get("sample_on_faces", 10))
         sample_batch_size = int(inputs.get("sample_batch_size", 100_000))
 
-        work_dir = self._create_temporary_output_dir("partuv")
+        work_dir = self._create_temporary_output_dir(
+            "partuv",
+            workspace_id=inputs.get("workspace_id"),
+            operation_type=inputs.get("operation_type"),
+        )
         output_dir = work_dir / Path(mesh_path).stem
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -150,9 +154,15 @@ class PartUVUnwrappingAdapter(BaseModel):
         if uv_coords is None or not np.isfinite(np.asarray(uv_coords)[:, :2]).all():
             raise RuntimeError("PartUV output is missing valid UV coordinates")
 
-        out = work_dir / f"partuv_{seed}.{output_format}"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), f".{output_format}"
+        )
         uv_mesh.export(str(out), file_type=output_format)
         logger.info("[PARTUV] Unwrap complete elapsed=%.2fs packed=%s", time.perf_counter() - t0, packed)
+        try:
+            shutil.rmtree(work_dir, ignore_errors=True)
+        except Exception:
+            pass
         return {
             "success": True,
             "output_mesh_path": str(out.resolve()),

@@ -2,6 +2,7 @@ import logging
 import shutil
 import tempfile
 import time
+import uuid
 from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
@@ -155,14 +156,39 @@ class BaseModel(ABC):
             logger.error(f"[GPU UNLOAD FAILED] model={self.model_id}: {e}", exc_info=True)
             raise Exception(f"Failed to unload model {self.model_id}: {str(e)}")
 
-    def _create_temporary_output_dir(self, model_prefix: str) -> Path:
-        """Create a tracked, adapter-owned directory in the system temp root."""
+    def _create_temporary_output_dir(
+        self,
+        model_prefix: str,
+        workspace_id: Optional[str] = None,
+        operation_type: Optional[str] = None,
+    ) -> Path:
+        """Create an output work directory directly in the workspace subdir (no .operations/ staging).
+
+        When workspace_id + operation_type are provided, creates
+        storage/<workspace_id>/<subdir>/<prefix>_<uuid>/ as the adapter work dir.
+        Falls back to a system temp dir when no workspace context is available.
+        """
         safe_prefix = "".join(
             char for char in str(model_prefix).lower()
             if char.isalnum() or char in {"_", "-"}
         ).strip("_-")
         if not safe_prefix:
-            raise ValueError("A non-empty temporary output prefix is required")
+            raise ValueError("A non-empty operation output prefix is required")
+
+        if workspace_id and operation_type:
+            from core.utils.file_utils import get_workspace_storage_manager
+
+            storage_manager = get_workspace_storage_manager()
+            storage_manager.assert_safe_id(str(workspace_id))
+            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
+            subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+            subdir = ws_dir / subdir_name
+            subdir.mkdir(parents=True, exist_ok=True)
+            work_dir = subdir / f"{safe_prefix}_{uuid.uuid4().hex[:8]}"
+            work_dir.mkdir(parents=True, exist_ok=False)
+            return work_dir
+
+        # Fallback: system temp dir (tracked for cleanup).
         directory = Path(tempfile.mkdtemp(prefix=f"formesh3d_{safe_prefix}_")).resolve()
         active = getattr(self, "_active_temporary_output_dirs", None)
         if active is None:
@@ -171,8 +197,45 @@ class BaseModel(ABC):
         active.append(directory)
         return directory
 
+    def get_versioned_output_path(
+        self,
+        workspace_id: Optional[str] = None,
+        operation_type: Optional[str] = None,
+        extension: str = ".glb",
+    ) -> Path:
+        """Get a versioned output file path directly in the workspace subdir.
+
+        Returns <workspace_id><ext> or <workspace_id>_v002<ext>, ... — never a
+        hardcoded per-model filename. The adapter writes its final output here.
+        Falls back to a system-temp file when no workspace context is given.
+        """
+        if workspace_id and operation_type:
+            from core.utils.file_utils import get_workspace_storage_manager
+
+            storage_manager = get_workspace_storage_manager()
+            storage_manager.assert_safe_id(str(workspace_id))
+            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
+            subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
+            subdir = ws_dir / subdir_name
+            subdir.mkdir(parents=True, exist_ok=True)
+            return storage_manager.get_version_mesh_path(
+                workspace_id, operation_type, extension, subdir
+            )
+
+        # Fallback: system-temp file (tracked for cleanup), generated name.
+        directory = Path(tempfile.mkdtemp(prefix="formesh3d_")).resolve()
+        active = getattr(self, "_active_temporary_output_dirs", None)
+        if active is None:
+            active = []
+            self._active_temporary_output_dirs = active
+        active.append(directory)
+        return directory / f"out_{uuid.uuid4().hex[:8]}{extension}"
+
     def _cleanup_active_temporary_output_dirs(self) -> None:
-        """Delete only tracked Formesh3D temp directories created by this adapter call."""
+        """Delete only adapter-owned system-temp output dirs.
+
+        Workspace output dirs are final artifacts and are never cleaned here.
+        """
         directories = list(getattr(self, "_active_temporary_output_dirs", []) or [])
         self._active_temporary_output_dirs = []
         temp_root = Path(tempfile.gettempdir()).resolve()
@@ -184,20 +247,22 @@ class BaseModel(ABC):
                     continue
                 resolved = candidate.resolve(strict=True)
                 if (
-                    not resolved.is_dir()
-                    or resolved.parent != temp_root
-                    or not resolved.name.startswith("formesh3d_")
+                    resolved.is_dir()
+                    and resolved.parent == temp_root
+                    and resolved.name.startswith("formesh3d_")
                 ):
-                    logger.warning("Refusing to clean untrusted adapter output directory: %s", directory)
-                    continue
-                shutil.rmtree(resolved)
+                    shutil.rmtree(resolved)
+                else:
+                    logger.warning(
+                        "Refusing to clean untrusted adapter output directory: %s", directory
+                    )
             except FileNotFoundError:
                 continue
             except Exception:
                 logger.warning("Could not clean adapter output directory %s", directory, exc_info=True)
 
     def process(self, inputs: Dict[str, Any], progress_callback: Optional[Callable[[str, float, str], None]] = None) -> Dict[str, Any]:
-        """Process one request and hand successful temporary outputs to the scheduler."""
+        """Process one request and hand successful workspace-scoped outputs to the scheduler."""
         if self.status != ModelStatus.LOADED:
             raise Exception(
                 f"Model {self.model_id} is not ready for processing, its status is {self.status}"

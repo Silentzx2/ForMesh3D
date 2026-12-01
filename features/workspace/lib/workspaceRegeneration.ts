@@ -8,7 +8,7 @@ export interface WorkspaceRegenerationRequest {
   body: Record<string, unknown>;
 }
 
-/** Build a fresh request from the immutable original image-to-mesh submission. */
+/** Build a fresh request from the immutable original image-to-3D submission. */
 export function createWorkspaceRegenerationRequest(
   snapshot: WorkspaceRegenerationSnapshot,
   workspaceId: string,
@@ -20,10 +20,7 @@ export function createWorkspaceRegenerationRequest(
   if (!workspaceId || !parentOperationId) {
     throw new Error('Workspace and parent operation identities are required.');
   }
-  const allowedEndpoints = new Set([
-    '/api/v1/mesh-generation/image-to-raw-mesh',
-    '/api/v1/mesh-generation/image-to-textured-mesh',
-  ]);
+  const allowedEndpoints = new Set(['/api/v1/generate']);
   if (!allowedEndpoints.has(snapshot.endpoint)) {
     throw new Error('This operation type does not support regeneration.');
   }

@@ -23,7 +23,6 @@ import {
 import type { BatchQueueItem } from '@/types';
 import { apiClient } from '../lib/api';
 import { parseWorkspaceRouteIdentity, transitionWorkspaceToolRoute, mintWorkspaceId } from '../lib/workspaceRouteContract';
-import { captureWorkspacePreviewBaseline, createWorkspacePreviewRestorePlan } from '../lib/workspacePreviewSnapshot';
 import { createWorkspaceRegenerationRequest } from '../lib/workspaceRegeneration';
 import { resolveAssetDeletionTarget } from '../lib/assetDeletion';
 import { getApiClient, normalizeBackendAssetUrl } from '@/services/apiClient';
@@ -35,7 +34,7 @@ import { findTaskKeyForBackendJob } from '../lib/taskIdentity';
 import { useTaskManager } from '@/hooks/useTaskManager';
 import { useTaskPolling } from '@/hooks/useTaskPolling';
 import { prefetchGLB } from '../lib/glbCache';
-import { shadingModeToPreset, presetToShadingMode } from '@/lib/storeAdapter';
+import { shadingModeToPreset } from '@/lib/storeAdapter';
 import { diagnoseJobError } from '@/lib/jobDiagnostics';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -139,8 +138,7 @@ interface WorkspaceContextType {
   setActiveMeshAssetId: (id: string | null) => void;
   workspaceVersions: WorkspaceVersionItem[];
   setWorkspaceVersions: React.Dispatch<React.SetStateAction<WorkspaceVersionItem[]>>;
-  restorePreviewBaseline: (taskId?: string) => void;
-  regeneratePreview: (taskId?: string) => Promise<void>;
+  regenerateGeneration: (taskId?: string) => Promise<void>;
   executionProgress: number;
   executionStep: string;
   cancelExecution: () => Promise<void>;
@@ -166,6 +164,7 @@ interface WorkspaceContextType {
     adaptiveDensity?: boolean;
     watertightHealing?: boolean;
     outputFormat?: string;
+    modelParameters?: Record<string, any>;
   }) => Promise<void>;
   runTextureGeneration: () => Promise<void>;
   runUVUnwrapGeneration: (customSettings?: {
@@ -261,10 +260,9 @@ const DERIVED_JOB_PREFIXES = [
   'motion_generation_',
 ];
 
-function isDerivedOrTempAsset(asset: ModelAsset): boolean {
+function isDerivedAsset(asset: ModelAsset): boolean {
   if (!asset) return false;
   if (asset.asset_type === 'animated_mesh') return false;
-  if (asset.id.startsWith('preview_')) return true;
   if (asset.is_base_mesh === false) return true;
   const opType = (asset.operation_type || '').toLowerCase();
   if (opType && DERIVED_OPERATION_TYPES.has(opType)) return true;
@@ -281,12 +279,12 @@ function findPreferredVersionForTool(
   const matchers: Partial<Record<ToolType, (v: WorkspaceVersionItem) => boolean>> = {
     model: (v) =>
       Boolean(v.is_base) ||
-      ['generate', 'generate_raw_mesh', 'generate_textured_mesh'].includes(
+      ['generate'].includes(
         String(v.operation_type || '').toLowerCase()
       ),
     tools: (v) =>
       Boolean(v.is_base) ||
-      ['generate', 'generate_raw_mesh', 'generate_textured_mesh'].includes(
+      ['generate'].includes(
         String(v.operation_type || '').toLowerCase()
       ),
     texture: (v) => /texture|paint|pbr/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
@@ -638,8 +636,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const a = normalizeModelAsset(rawItem);
         // Add prefix to IDs to prevent collisions (MED-002)
         if (local.includes(rawItem as any)) {
-          // Preserve operation previews and canonical asset IDs across refreshes.
-          if (!a.id.startsWith('local_') && !a.id.startsWith('preview_') && !a.id.startsWith('ast_')) {
+          // Preserve local operation outputs and canonical asset IDs across refreshes.
+          if (!a.id.startsWith('local_') && !a.id.startsWith('ast_')) {
             a.id = `local_${a.id}`;
           }
         } else if (uploaded.includes(rawItem as any)) {
@@ -676,7 +674,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const filtered = all.filter(a => {
         if (!a || !a.id) return false;
-        if (isDerivedOrTempAsset(a)) return false;
+        if (isDerivedAsset(a)) return false;
         if (deletedAssetIds.has(a.id)) return false;
         if (seenIds.has(a.id)) return false;
 
@@ -934,6 +932,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     referenceImage: null,
     prompt: '',
     modelId: '',
+    modelParameters: {},
     maps: { albedo: true, normal: true, roughness: true, metallic: true, ao: true, height: false },
   });
 
@@ -1017,7 +1016,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const cleanStem = (asset.name || 'mesh').replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
     const shortHash = (asset.id || crypto.randomUUID()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(asset.id);
-    const finalId = asset.id.startsWith('local_') || asset.id.startsWith('ast_') || asset.id.startsWith('preview_')
+    const finalId = asset.id.startsWith('local_') || asset.id.startsWith('ast_')
       ? asset.id
       : (asset.id.startsWith('job-') || asset.id.startsWith('upload_') || asset.id.startsWith('hist_')
           ? asset.id
@@ -1092,13 +1091,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const activeTaskBelongsToResultWorkspace = Boolean(
       activeTask?.workspaceId && activeTask.workspaceId === resolvedWorkspaceId
     );
-    const shouldActivatePreview = activeTask
+    const shouldActivateResult = activeTask
       ? activeTask.backendJobId === jobId ||
         activeTask.id === matchingTask?.id ||
         (isCurrentRouteWorkspace && !activeTaskBelongsToResultWorkspace)
       : (!workspaceIdRef.current || isCurrentRouteWorkspace);
-    if (shouldActivatePreview && resolvedWorkspaceId) setWorkspaceId(resolvedWorkspaceId);
-    if (shouldActivatePreview && resolvedOperationId) {
+    if (shouldActivateResult && resolvedWorkspaceId) setWorkspaceId(resolvedWorkspaceId);
+    if (shouldActivateResult && resolvedOperationId) {
       setActiveTask(prev => prev && (prev.backendJobId === jobId || prev.id === matchingTask?.id) ? {
         ...prev,
         workspaceId: resolvedWorkspaceId || prev.workspaceId,
@@ -1167,23 +1166,23 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         const activeAsset = currentAssetRef.current as any;
         const activeAssetId = activeAsset?.asset_id || activeAsset?.id;
-        if (shouldActivatePreview && sourceAssetId && activeAssetId === sourceAssetId) {
+        if (shouldActivateResult && sourceAssetId && activeAssetId === sourceAssetId) {
           animStore.setPendingMotionClipAssetId(sourceAssetId);
           animStore.setPendingMotionClipId(resolvedClipId);
-        } else if (shouldActivatePreview && savedToLibrary) {
+        } else if (shouldActivateResult && savedToLibrary) {
           toast.info('Motion saved to My Presets. Select its source rigged mesh to apply it.');
         }
       }
       void refreshAssets();
-      if (shouldActivatePreview) {
+      if (shouldActivateResult) {
         setExecutionState('completed');
-        setPersistenceState('saved');
+        setPersistenceState(result.asset_id || result.active_mesh_asset_id ? 'saved' : 'save_failed');
       }
       return undefined;
     }
 
     if (resolvedModelUrl) {
-      // Ensure the preview URL is same-origin proxied so MeshViewer can always
+      // Ensure the model URL is same-origin proxied so MeshViewer can always
       // reach generated assets (raw output_mesh_path/download URLs otherwise
       // break MeshViewer loading).
       const proxiedModelUrl = toProxyUrl(resolvedModelUrl);
@@ -1228,7 +1227,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const isBaseMesh = !isDerivedOperation && isRetainedResult;
       const finalAssetId = isRetainedResult && retainedAssetId
         ? retainedAssetId
-        : `preview_${resolvedOperationId || jobId}`;
+        : `local_${resolvedOperationId || jobId}`;
       const outputAsset = normalizeModelAsset({
         id: finalAssetId,
         name: rawData?.active_mesh_asset?.original_filename || cleanName,
@@ -1274,7 +1273,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         addAsset(outputAsset);
         void refreshAssets();
       }
-      // The Mesh Version selector is for retained workspace assets only; never publish preview/op IDs.
+      // The Mesh Version selector is for retained workspace assets only; never publish local operation IDs.
       if (resolvedWorkspaceId && isRetainedResult && retainedAssetId && (isBaseMesh || isDerivedOperation)) {
         const versionAssetId = retainedAssetId;
         const versionLabel = isBaseMesh
@@ -1295,7 +1294,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return [...deduped, newVersion];
         });
       }
-      if (shouldActivatePreview) {
+      if (shouldActivateResult) {
         if (!isBaseMesh) {
           setActiveDerivedAsset(outputAsset);
         } else {
@@ -1864,9 +1863,9 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       const promptTitle = job.title;
       const cleanName = promptTitle && promptTitle !== 'generate' ? promptTitle : `Model_${jobId.slice(0, 6)}`;
       void prefetchGLB(modelUrl);
-      const previewAssetId = `preview_${job.operationId || job.backendJobId || job.id}`;
+      const outputAssetId = result.asset_id || result.active_mesh_asset_id || `local_${job.operationId || job.backendJobId || job.id}`;
       const outputAsset = normalizeModelAsset({
-        id: previewAssetId,
+        id: outputAssetId,
         name: cleanName,
         category: 'generation',
         workspace_id: job.workspaceId,
@@ -1893,7 +1892,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       setSelectedAssetId(outputAsset.id);
       setActiveMeshAssetId(outputAsset.id);
       setExecutionState('completed');
-      setPersistenceState('not_saved');
+      setPersistenceState(result.asset_id || result.active_mesh_asset_id ? 'saved' : 'save_failed');
       setViewportResetTrigger(prev => prev + 1);
       loadModelInViewer(modelUrl, cleanName, outputAsset as any);
       toast.success('Loaded model in viewport', { description: cleanName });
@@ -1934,7 +1933,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       viewer.setLoadedModel(null, null, null);
       return;
     }
-    const isDerived = isDerivedOrTempAsset(asset);
+    const isDerived = isDerivedAsset(asset);
     const selectedId = isDerived ? asset.id : addAsset(asset);
     if (isDerived) {
       setActiveDerivedAsset(asset);
@@ -2144,37 +2143,9 @@ function dataURLtoFile(dataURL: string, filename: string): File {
 
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'job';
     const taskId = `${slug}-${crypto.randomUUID().slice(0, 8)}`;
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('capture-viewer-viewport'));
-    const viewerState = useViewerStore.getState();
     const selectedAsset = assetsRef.current.find(asset => asset.id === selectedAssetIdRef.current) || null;
-    const previewBaseline = captureWorkspacePreviewBaseline({
-      workspaceId: workspaceIdRef.current,
-      selectedAssetId: selectedAssetIdRef.current,
-      selectedAsset,
-      activeMeshAssetId: activeMeshAssetIdRef.current,
-      workspaceVersions: workspaceVersionsRef.current,
-      executionState: viewerState.executionState,
-      persistenceState: viewerState.persistenceState,
-      viewer: {
-        loadedModelUrl: viewerState.loadedModelUrl,
-        loadedModelName: viewerState.loadedModelName,
-        selectedAsset: viewerState.selectedAsset,
-        modelStats: viewerState.modelStats,
-        shadingMode: viewerState.shadingMode,
-        wireframeOverlay: viewerState.wireframeOverlay,
-        activeContextTab: viewerState.activeContextTab,
-        viewport: viewerState.viewport,
-        compareMode: viewerState.compareMode,
-        compareSyncCamera: viewerState.compareSyncCamera,
-        compareLeftAssetId: viewerState.compareLeftAssetId,
-        compareRightAssetId: viewerState.compareRightAssetId,
-        workspaceId: viewerState.workspaceId,
-        activeMeshAssetId: viewerState.activeMeshAssetId,
-      },
-    });
     const task: ActiveTask = {
       id: taskId,
-      previewBaseline,
       isLocal: true,
       workspaceId: workspaceIdRef.current || undefined,
       type,
@@ -2202,68 +2173,6 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     return taskId;
   }, []);
 
-  const restorePreviewBaseline = useCallback((taskId?: string) => {
-    const task = taskId
-      ? jobsByIdRef.current[taskId] || (activeTaskRef.current?.id === taskId ? activeTaskRef.current : undefined)
-      : activeTaskRef.current;
-    const snapshot = task?.previewBaseline;
-    if (!snapshot) throw new Error('This preview has no in-memory baseline. Reloaded previews cannot be discarded safely.');
-
-    const currentWorkspaceId = workspaceIdRef.current;
-    if (task?.workspaceId && task.workspaceId !== currentWorkspaceId) {
-      throw new Error('The preview belongs to a different workspace.');
-    }
-    if (snapshot.workspaceId && snapshot.workspaceId !== currentWorkspaceId) {
-      throw new Error('The saved baseline belongs to a different workspace.');
-    }
-    if (!snapshot.workspaceId && task?.workspaceId && currentWorkspaceId !== task.workspaceId) {
-      throw new Error('The preview workspace changed before restoration.');
-    }
-
-    // The baseline workspace may be null when this task created the workspace.
-    const plan = createWorkspacePreviewRestorePlan(snapshot, snapshot.workspaceId);
-    if (plan.selectedAsset) addAsset(plan.selectedAsset);
-
-    setWorkspaceId(plan.workspaceId);
-    setWorkspaceVersions(plan.workspaceVersions);
-    selectedAssetIdRef.current = plan.selectedAssetId;
-    setSelectedAssetId(plan.selectedAssetId);
-    setActiveMeshAssetId(plan.activeMeshAssetId);
-
-    setExecutionState(plan.executionState);
-    setPersistenceState(plan.persistenceState);
-    setExecutionStatus(plan.executionState === 'running' || plan.executionState === 'queued' ? 'running' : 'idle');
-    setExecutionProgress(0);
-    setExecutionStep('');
-
-    const viewer = useViewerStore.getState();
-    viewer.setLoadedModel(plan.viewer.loadedModelUrl, plan.viewer.loadedModelName, plan.viewer.selectedAsset);
-    viewer.setModelStats(plan.viewer.modelStats);
-    viewer.setShadingMode(plan.viewer.shadingMode);
-    viewer.setWireframeOverlay(plan.viewer.wireframeOverlay);
-    viewer.setActiveContextTab(plan.viewer.activeContextTab);
-    if (plan.viewer.viewport) viewer.setViewport(plan.viewer.viewport);
-    else useViewerStore.setState({ viewport: null });
-    viewer.setCompareMode(plan.viewer.compareMode);
-    viewer.setCompareSyncCamera(plan.viewer.compareSyncCamera);
-    viewer.setCompareLeftAsset(plan.viewer.compareLeftAssetId);
-    viewer.setCompareRightAsset(plan.viewer.compareRightAssetId);
-    viewer.setWorkspaceId(plan.workspaceId);
-    viewer.setActiveMeshAssetId(plan.activeMeshAssetId);
-
-    setShadingModeState(presetToShadingMode(plan.viewer.shadingMode) as ShadingMode);
-    setWireframeMode(plan.viewer.wireframeOverlay ? 'overlay' : 'off');
-
-    if (plan.viewer.loadedModelUrl) {
-      loadModelInViewer(plan.viewer.loadedModelUrl, plan.viewer.loadedModelName, plan.viewer.selectedAsset);
-    } else {
-      useViewerStore.getState().setLoadedModel(null, null, null);
-    }
-    if (typeof window !== 'undefined' && plan.viewer.viewport) {
-      window.dispatchEvent(new CustomEvent('restore-viewer-viewport', { detail: plan.viewer.viewport }));
-    }
-    setActiveTask(null);
-  }, [addAsset, setWorkspaceId, setActiveMeshAssetId, setExecutionState, setPersistenceState]);
 
   const bindBackendJob = useCallback((
     localTaskId: string,
@@ -2559,18 +2468,18 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setExecutionStep,
   ]);
 
-  const regeneratePreview = useCallback(async (taskId?: string) => {
+  const regenerateGeneration = useCallback(async (taskId?: string) => {
     const sourceTask = taskId
       ? jobsByIdRef.current[taskId] || (activeTaskRef.current?.id === taskId ? activeTaskRef.current : undefined)
       : activeTaskRef.current;
     if (!sourceTask || sourceTask.type !== 'image-to-3d') {
-      throw new Error('Regenerate is currently supported for image-to-mesh previews.');
+      throw new Error('Regenerate is currently supported for image-to-mesh operations.');
     }
     if (!sourceTask.operationId || !sourceTask.workspaceId || !sourceTask.submissionSnapshot) {
       throw new Error('The original operation identity or request snapshot is unavailable.');
     }
     if (sourceTask.workspaceId !== workspaceIdRef.current) {
-      throw new Error('The preview belongs to a different workspace.');
+      throw new Error('The operation belongs to a different workspace.');
     }
 
     const request = createWorkspaceRegenerationRequest(
@@ -2691,6 +2600,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     adaptiveDensity?: boolean;
     watertightHealing?: boolean;
     outputFormat?: string;
+    modelParameters?: Record<string, any>;
   }) => {
     const localTaskId = startTask(
       'remesh',
@@ -2721,6 +2631,9 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
         workspace_id: currentAsset?.workspace_id || workspaceIdRef.current || undefined,
         ...meshRef,
       };
+      if (customSettings?.modelParameters) {
+        body.model_parameters = customSettings.modelParameters;
+      }
 
       const res = await fetch('/api/v1/retopo', {
         method: 'POST',
@@ -2771,13 +2684,21 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     try {
       const meshRef = await resolveMeshReference(currentAsset, signal);
       const { endpoint, body } = buildTextureGenerationParameters(
-        { ...textureSettings, modelId: modelPreference },
+        {
+          ...textureSettings,
+          modelId: modelPreference,
+          workspaceId: currentAsset?.workspace_id || workspaceIdRef.current || undefined,
+        },
         meshRef,
         {
           url: referenceImage,
           fileId: referenceImageFileId,
         },
       );
+
+      if (textureSettings.modelParameters) {
+        body.model_parameters = textureSettings.modelParameters;
+      }
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -3503,14 +3424,14 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     refreshSystemStats]);
 
   const executionValue = useMemo(() => ({
-    activeTask, jobsById, dismissActiveTask, restorePreviewBaseline,
+    activeTask, jobsById, dismissActiveTask,
     hoveredPartId, setHoveredPartId,
     isExecuting, executionStatus,
     executionState, setExecutionState,
     persistenceState, setPersistenceState,
     executionProgress, executionStep, cancelExecution,
     dismissJob, selectJobToView, queueGenerationJob,
-  }), [activeTask, jobsById, dismissActiveTask, restorePreviewBaseline,
+  }), [activeTask, jobsById, dismissActiveTask,
     hoveredPartId, setHoveredPartId,
     isExecuting, executionStatus,
     executionState, setExecutionState,
@@ -3537,7 +3458,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const generationActionsValue = useMemo(() => ({
       generate3DModel,
       runModelGeneration: generate3DModel,
-      regeneratePreview,
+      regenerateGeneration,
       runRemeshGeneration, runTextureGeneration,
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
@@ -3545,7 +3466,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems,
-    }), [generate3DModel, regeneratePreview,
+    }), [generate3DModel, regenerateGeneration,
       runRemeshGeneration, runTextureGeneration,
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,

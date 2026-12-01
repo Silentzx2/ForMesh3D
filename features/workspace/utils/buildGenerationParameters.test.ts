@@ -11,7 +11,7 @@ describe('buildGenerationParameters', () => {
     mode: 'image-to-3d',
     image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     imageName: 'test_character.png',
-    aiModel: 'hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh',
+    aiModel: 'hunyuan3d_dit_v2_mini_turbo_image_to_3d',
     textureQuality: 'high',
     quadTopology: false,
     topologyMode: 'triangle',
@@ -108,9 +108,9 @@ describe('buildGenerationParameters', () => {
 
   it('matches model_preference with user selected AI model', () => {
     const models = [
-      'hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh',
-      'taoflowforge_image_to_raw_mesh',
-      'pixal3d_image_to_raw_mesh',
+      'hunyuan3d_dit_v2_mini_turbo_image_to_3d',
+      'taoflowforge_image_to_3d',
+      'pixal3d_image_to_3d',
     ];
 
     for (const modelId of models) {
@@ -148,22 +148,22 @@ describe('buildGenerationParameters', () => {
 
   it('routes TripoSR generation to raw geometry when texture is disabled', () => {
     const result = buildGenerationParameters({
-      ...baseSettings, aiModel: 'triposr_image_to_raw_mesh',
+      ...baseSettings, aiModel: 'triposr_image_to_3d',
       generateTexture: false, texture_enabled: false,
     }, { raw_mesh: true, supports_texture: true });
     assert.equal(result.endpoint, '/api/v1/generate');
-    assert.equal(result.body.model_preference, 'triposr_image_to_raw_mesh');
+    assert.equal(result.body.model_preference, 'triposr_image_to_3d');
     assert.equal(result.body.texture_enabled, false);
     assert.equal(result.body.texture_resolution, undefined);
   });
 
   it('routes TripoSR generation to the optional bake path when texture is enabled', () => {
     const result = buildGenerationParameters({
-      ...baseSettings, aiModel: 'triposr_image_to_raw_mesh',
+      ...baseSettings, aiModel: 'triposr_image_to_3d',
       generateTexture: true, texture_enabled: true, textureResolution: '2K',
     }, { raw_mesh: true, supports_texture: true });
     assert.equal(result.endpoint, '/api/v1/generate');
-    assert.equal(result.body.model_preference, 'triposr_image_to_raw_mesh');
+    assert.equal(result.body.model_preference, 'triposr_image_to_3d');
     assert.equal(result.body.texture_enabled, true);
     assert.equal(result.body.texture_resolution, 2048);
   });
@@ -171,20 +171,20 @@ describe('buildGenerationParameters', () => {
   it('uses the canonical generation endpoint for textured-only models (SF3D)', () => {
     const settings: GenerationSettings = {
       ...baseSettings,
-      aiModel: 'stable_fast_3d_image_to_textured_mesh',
+      aiModel: 'stable_fast_3d_image_to_3d',
       enablePostprocess: false,
       generateTexture: true,
     };
     const result = buildGenerationParameters(settings, { supports_texture: true });
     assert.equal(result.endpoint, '/api/v1/generate');
     assert.equal(result.body.texture_enabled, true);
-    assert.equal(result.body.model_preference, 'stable_fast_3d_image_to_textured_mesh');
+    assert.equal(result.body.model_preference, 'stable_fast_3d_image_to_3d');
   });
 
   it('uses the canonical generation endpoint for SF3D even when texture is disabled', () => {
     const settings: GenerationSettings = {
       ...baseSettings,
-      aiModel: 'stable_fast_3d_image_to_textured_mesh',
+      aiModel: 'stable_fast_3d_image_to_3d',
       enablePostprocess: false,
       generateTexture: false,
       texture_enabled: false,
@@ -197,7 +197,7 @@ describe('buildGenerationParameters', () => {
   it('keeps raw model selection on the canonical generation endpoint when texture is enabled', () => {
     const settings: GenerationSettings = {
       ...baseSettings,
-      aiModel: 'hunyuan3d_shape_v21_image_to_raw_mesh',
+      aiModel: 'hunyuan3d_shape_v21_image_to_3d',
       enablePostprocess: false,
       generateTexture: true,
     };
@@ -208,7 +208,7 @@ describe('buildGenerationParameters', () => {
 
   describe('getNativeTargetCapability', () => {
     it('classifies SF3D as NATIVE_INDIRECT_CONTROL with vertex_count', () => {
-      const cap = getNativeTargetCapability('stable_fast_3d_image_to_textured_mesh');
+      const cap = getNativeTargetCapability('stable_fast_3d_image_to_3d');
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'vertex_count');
       assert.equal(cap.reachesUpstream, true);
@@ -216,46 +216,46 @@ describe('buildGenerationParameters', () => {
     });
 
     it('classifies TripoSG as NATIVE_MAX_LIMIT with faces (post-process only)', () => {
-      const cap = getNativeTargetCapability('triposg_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('triposg_image_to_3d');
       assert.equal(cap.capability, 'NATIVE_MAX_LIMIT');
       assert.equal(cap.parameterName, 'faces');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies Hunyuan3D v2.1 as NATIVE_INDIRECT_CONTROL with octree_resolution', () => {
-      const cap = getNativeTargetCapability('hunyuan3d_shape_v21_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('hunyuan3d_shape_v21_image_to_3d');
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'octree_resolution');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies Hunyuan3D Mini Turbo as NATIVE_INDIRECT_CONTROL with octree_resolution', () => {
-      const cap = getNativeTargetCapability('hunyuan3d_dit_v2_mini_turbo_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('hunyuan3d_dit_v2_mini_turbo_image_to_3d');
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'octree_resolution');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies TRELLIS as UNSUPPORTED (no native face count)', () => {
-      const cap = getNativeTargetCapability('trellis_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('trellis_image_to_3d');
       assert.equal(cap.capability, 'UNSUPPORTED');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies TRELLIS.2 as UNSUPPORTED', () => {
-      const cap = getNativeTargetCapability('trellis2_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('trellis2_image_to_3d');
       assert.equal(cap.capability, 'UNSUPPORTED');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies Pixal3D as NATIVE_INDIRECT_CONTROL', () => {
-      const cap = getNativeTargetCapability('pixal3d_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('pixal3d_image_to_3d');
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies TaoFlowForge as UNVERIFIED (target_num_vertices unwired)', () => {
-      const cap = getNativeTargetCapability('taoflowforge_image_to_raw_mesh');
+      const cap = getNativeTargetCapability('taoflowforge_image_to_3d');
       assert.equal(cap.capability, 'UNVERIFIED');
       assert.equal(cap.reachesUpstream, false);
     });
@@ -269,7 +269,7 @@ describe('buildGenerationParameters', () => {
     it('passes native parameter into model_parameters via buildGenerationParameters', () => {
       const settings: GenerationSettings = {
         ...baseSettings,
-        aiModel: 'stable_fast_3d_image_to_textured_mesh',
+        aiModel: 'stable_fast_3d_image_to_3d',
         polycount: 100000,
         enablePostprocess: false,
         generateTexture: false,
@@ -282,7 +282,7 @@ describe('buildGenerationParameters', () => {
     it('passes TripoSG faces parameter into model_parameters', () => {
       const settings: GenerationSettings = {
         ...baseSettings,
-        aiModel: 'triposg_image_to_raw_mesh',
+        aiModel: 'triposg_image_to_3d',
         polycount: 200000,
         enablePostprocess: false,
       };
@@ -294,7 +294,7 @@ describe('buildGenerationParameters', () => {
     it('passes Pixal3D pipeline_type string into model_parameters', () => {
       const settings: GenerationSettings = {
         ...baseSettings,
-        aiModel: 'pixal3d_image_to_raw_mesh',
+        aiModel: 'pixal3d_image_to_3d',
         polycount: 150000,
         enablePostprocess: false,
       };

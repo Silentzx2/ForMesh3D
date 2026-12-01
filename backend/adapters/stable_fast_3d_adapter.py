@@ -52,7 +52,7 @@ def _preload_native_ext(pkg_root: Path, pkg_name: str) -> None:
 
 class StableFast3DAdapter(BaseModel):
     MODEL_KEY = "stable-fast-3d"
-    FEATURE_TYPE = "image_to_textured_mesh"
+    FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
@@ -152,7 +152,9 @@ class StableFast3DAdapter(BaseModel):
         if not texture_enabled:
             mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh)
 
-        out = self._create_temporary_output_dir("stable_fast_3d") / f"sf3d_{uuid.uuid4().hex[:12]}.glb"
+        out = self.get_versioned_output_path(
+            inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
+        )
         mesh.export(str(out), include_normals=True)
         return {
             "success": True,

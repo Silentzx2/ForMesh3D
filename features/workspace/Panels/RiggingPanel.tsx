@@ -19,6 +19,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
+import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 
 export const RiggingPanel: React.FC = () => {
   const {
@@ -55,6 +56,7 @@ export const RiggingPanel: React.FC = () => {
 
   // Rigging model selection & parameters
   const [selectedModel, setSelectedModel] = useState<string>('unirig_auto_rigging');
+  const selectedModelDetail = modelDetails[selectedModel];
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState<boolean>(false);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +87,7 @@ export const RiggingPanel: React.FC = () => {
   const [numBeams, setNumBeams] = useState<number>(10);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
   const hasValidMesh = useMemo(() => isValidMeshAsset(currentAsset), [currentAsset]);
   const panelState = deriveDownstreamToolState({
@@ -100,23 +103,24 @@ export const RiggingPanel: React.FC = () => {
       return;
     }
     try {
+      const inlineParams =
+        selectedModel === 'unirig_auto_rigging'
+          ? { faces_target_count: facesTargetCount }
+          : {
+              top_k: topK,
+              top_p: topP,
+              temperature,
+              repetition_penalty: repetitionPenalty,
+              num_beams: numBeams,
+              use_skeleton: useSkeleton,
+              use_transfer: useTransfer,
+              use_postprocess: usePostprocess,
+            };
       await runAutoRigging({
         skeletonTemplate: 'humanoid',
         exportFormat: 'glb',
         modelPreference: selectedModel,
-        modelParameters:
-          selectedModel === 'unirig_auto_rigging'
-            ? { faces_target_count: facesTargetCount }
-            : {
-                top_k: topK,
-                top_p: topP,
-                temperature,
-                repetition_penalty: repetitionPenalty,
-                num_beams: numBeams,
-                use_skeleton: useSkeleton,
-                use_transfer: useTransfer,
-                use_postprocess: usePostprocess,
-              },
+        modelParameters: { ...inlineParams, ...modelAdvancedParams },
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -443,6 +447,20 @@ export const RiggingPanel: React.FC = () => {
             </div>
           )}
           </div>
+
+          {/* Model-native parameters from manifest (auto-added when YAML gains new keys) */}
+          <ModelAdvancedParams
+            modelDetails={selectedModelDetail}
+            values={modelAdvancedParams}
+            onChange={(path, value) => {
+              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+            }}
+            skipKeys={[
+              'faces_target_count',
+              'top_k', 'top_p', 'temperature', 'repetition_penalty',
+              'num_beams', 'use_skeleton', 'use_transfer', 'use_postprocess',
+            ]}
+          />
         </AdvancedSettingsFlyout>
       </div>
 
