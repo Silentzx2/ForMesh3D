@@ -1335,8 +1335,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           const triCount = child.geometry?.index
             ? child.geometry.index.count / 3
             : (child.geometry?.attributes?.position?.count || 0) / 3;
-          // Ultra-dense meshes (>800k tris) bypass shadow-map rasterization to preserve 60 FPS
-          child.castShadow = triCount < 800_000;
+          // TODO(performance): Keep shadows enabled for dense meshes (including 3M+ triangles).
+          // If this causes viewport lag on low-end GPUs, optimize the shadow pass/proxy rather than disabling shadows.
+          child.castShadow = true;
           child.receiveShadow = true;
           child.frustumCulled = true;
           if (!hasAnimations) {
