@@ -51,7 +51,17 @@ The SQLAlchemy schema defines WorkspaceModel, AssetModel, OperationModel, and Jo
 - SQLite is authoritative; filesystem manifests are projections only.
 - API responses should expose IDs and verified routes, never arbitrary storage paths.
 
+**Archive/export:** `GET /api/v1/system/workspaces/{workspace_id}/archive` creates a `.tar.gz` of selected workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata); default mesh + texture; never game_ready/master/source; thumbnails only when selected. Sync handler (runs in a threadpool) + unique temp dir + `BackgroundTask` cleanup — no server blocking. Individual download converts `glb`/`obj`/`stl`/`ply` on demand from the stored mesh via trimesh (OBJ/STL/PLY geometry-only); `gltf`/`fbx` are served only when already present.
+
 Execution terminal states: completed, failed, interrupted, cancelled. Persistence states: not_saved, saving, saved, save_failed. The old mesh Preview/Keep/Discard and preview-TTL lifecycle is removed.
+
+## Lighting system
+
+Four lighting presets (studio, warm, cool, neutral) with per-light intensity/color controls. Quality tier auto-detected (low/medium/high) based on GPU texture size and CPU cores; controls pixel ratio, shadow map size, tone mapping. Smooth intensity transitions via state machine interpolation. Shadows use PCFSoftShadowMap with configurable bias/darkness. No gimbal lock — quaternion-only math for orientation.
+
+## Orientation system
+
+Quaternion-based slerp interpolation for mesh orientation (no Euler angles, no gimbal lock). Applies rotation around mesh world-center (no sinking/drifting). XYZ gizmo visual feedback highlights active axis. Camera preset resets to identity orientation.
 
 ## Workspace UI
 

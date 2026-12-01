@@ -1127,6 +1127,110 @@ class WorkspaceStorageManager:
                 best_match = candidate
         return best_match
 
+    # Formats this manager can produce on demand from any loadable mesh.
+    # glTF is excluded: .gltf needs a sidecar .bin, so it cannot be one download.
+    CONVERTIBLE_MESH_FORMATS = frozenset({"glb", "obj", "stl", "ply"})
+    _MESH_SOURCE_EXTENSIONS = ("glb", "gltf", "fbx", "obj", "stl", "ply")
+    # shortcut: the whole mesh is loaded into RAM; raise this only after adding
+    # streaming/decimation, otherwise a huge asset can OOM the worker.
+    MAX_CONVERT_BYTES = 256 * 1024 * 1024
+
+    def convert_mesh_file(self, source: Path, extension: str) -> Tuple[Optional[Path], Optional[Path]]:
+        """Convert ``source`` to ``extension`` in a fresh temp dir.
+
+        Returns ``(converted_path, temp_dir)``, or ``(None, None)`` when the
+        format is unsupported or the conversion fails. The caller owns
+        ``temp_dir`` and must delete it after the response is sent.
+        """
+        fmt = (extension or "").lower().lstrip(".")
+        if fmt not in self.CONVERTIBLE_MESH_FORMATS:
+            return None, None
+        if source.stat().st_size > self.MAX_CONVERT_BYTES:
+            logger.warning("Mesh conversion skipped, file too large: %s", source)
+            return None, None
+
+        temp_dir: Optional[Path] = None
+        try:
+            import trimesh
+
+            loaded = trimesh.load(str(source), force="scene")
+            scene = loaded if isinstance(loaded, trimesh.Scene) else trimesh.Scene(loaded)
+            if not len(scene.geometry):
+                return None, None
+
+            self.temp_root.mkdir(parents=True, exist_ok=True)
+            temp_dir = Path(tempfile.mkdtemp(prefix="formesh3d_convert_", dir=self.temp_root))
+            out_path = temp_dir / f"{source.stem}.{fmt}"
+
+            if fmt == "glb":
+                # GLB embeds buffers and textures, so the whole scene is kept.
+                scene.export(str(out_path), file_type="glb")
+            else:
+                # OBJ/STL/PLY are geometry-only single files. Textures and
+                # materials are not converted into them here.
+                merged = (
+                    scene.to_geometry()
+                    if hasattr(scene, "to_geometry")  # trimesh >= 4.x
+                    else scene.dump(concatenate=True)
+                )
+                if not len(merged.vertices) or not len(merged.faces):
+                    raise ValueError("source mesh has no geometry")
+                trimesh.Trimesh(
+                    vertices=merged.vertices, faces=merged.faces, process=False
+                ).export(str(out_path), file_type=fmt)
+
+            if out_path.is_file() and out_path.stat().st_size > 0:
+                return out_path, temp_dir
+            logger.warning("Mesh conversion produced no output: %s -> %s", source, fmt)
+        except Exception as exc:  # noqa: BLE001 - conversion must never 500 the download
+            logger.warning("Mesh conversion failed: %s -> %s: %s", source, fmt, exc)
+
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        return None, None
+
+    def ensure_artifact_format(self, artifact_path: Path, extension: str) -> Tuple[Path, Optional[Path]]:
+        """Return ``(path, temp_dir)`` for ``artifact_path`` in ``extension``.
+
+        The artifact itself is reused when it already has that extension.
+        ``temp_dir`` is None for a reused file, so the caller only deletes a
+        temp dir that this manager created.
+        """
+        fmt = (extension or "").lower().lstrip(".")
+        if not fmt or artifact_path.suffix.lower() == f".{fmt}":
+            return artifact_path, None
+        converted, temp_dir = self.convert_mesh_file(artifact_path, fmt)
+        if converted is None:
+            raise ValueError(f"Could not convert {artifact_path.name} to {fmt.upper()}")
+        return converted, temp_dir
+
+    def find_or_convert_artifact(
+        self,
+        workspace_id: str,
+        operation_type: str,
+        extension: str,
+        stems: Optional[List[str]] = None,
+    ) -> Tuple[Optional[Path], Optional[Path]]:
+        """Find ``extension`` in a workspace subdir, converting any mesh if absent.
+
+        Returns ``(path, temp_dir)``; ``(None, None)`` when the format is not
+        convertible and no exact file exists.
+        """
+        found = self.find_artifact_in_workspace(workspace_id, operation_type, extension, stems)
+        if found is not None:
+            return found, None
+
+        fmt = extension.lower().lstrip(".")
+        if fmt not in self.CONVERTIBLE_MESH_FORMATS:
+            return None, None
+        for source_ext in self._MESH_SOURCE_EXTENSIONS:
+            if source_ext == fmt:
+                continue
+            source = self.find_artifact_in_workspace(workspace_id, operation_type, source_ext, stems)
+            if source is not None:
+                return self.convert_mesh_file(source, fmt)
+        return None, None
+
 
 _workspace_storage_instance: Optional[WorkspaceStorageManager] = None
 

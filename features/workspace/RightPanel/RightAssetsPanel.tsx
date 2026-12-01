@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useAppStore } from '@/stores/useAppStore';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
@@ -25,9 +25,34 @@ import {
   MoreVerticalIcon,
   StarIcon,
   Trash2,
-  ZoomInIcon,
 } from '@hugeicons/core-free-icons';
 import { QualityBadge } from '../Panels/GeneratePanel';
+import { downloadArtifact } from '../lib/artifactDownload';
+
+// Formats the download endpoint can serve, in the order shown. Any mesh asset
+// can be converted on demand to glb/obj/stl/ply; gltf/fbx only when the asset
+// already ships them.
+const ASSET_FORMATS = ['glb', 'obj', 'stl', 'ply', 'gltf', 'fbx'] as const;
+const CONVERTIBLE_FORMATS = ['glb', 'obj', 'stl', 'ply'] as const;
+type AssetFormat = (typeof ASSET_FORMATS)[number];
+
+// Archive categories accepted by the backend, in display order. One list drives
+// the checkbox markup and the state object so they cannot drift apart.
+const ARCHIVE_CATEGORIES = [
+  { key: 'mesh', label: 'Mesh files' },
+  { key: 'texture', label: 'Texture (PBR)' },
+  { key: 'segmentation', label: 'Segmentation' },
+  { key: 'retopology', label: 'Retopology' },
+  { key: 'uv', label: 'UV' },
+  { key: 'rigging', label: 'Rigging' },
+  { key: 'animation', label: 'Animation' },
+  { key: 'thumbnails', label: 'Thumbnails' },
+  { key: 'metadata', label: 'Metadata' },
+] as const;
+type ArchiveCategory = (typeof ARCHIVE_CATEGORIES)[number]['key'];
+const DEFAULT_ARCHIVE_CATEGORIES = Object.fromEntries(
+  ARCHIVE_CATEGORIES.map(({ key }) => [key, key === 'mesh' || key === 'texture']),
+) as Record<ArchiveCategory, boolean>;
 
 export const RightAssetsPanel: React.FC = () => {
   const {
@@ -53,6 +78,13 @@ export const RightAssetsPanel: React.FC = () => {
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
 
+  // ── Download / Archive state ──
+  const [downloadFormat, setDownloadFormat] = useState<AssetFormat>('glb');
+  const [downloadLoading, setDownloadLoading] = useState(false);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  // Keys must match the backend's accepted archive categories.
+  const [archiveCategory, setArchiveCategory] = useState<Record<ArchiveCategory, boolean>>(DEFAULT_ARCHIVE_CATEGORIES);
+
   const loadTrashItems = useCallback(async () => {
     setTrashLoading(true);
     try {
@@ -66,6 +98,71 @@ export const RightAssetsPanel: React.FC = () => {
       setTrashLoading(false);
     }
   }, []);
+
+  // Only offer formats that are actually servable: formats the asset ships,
+  // plus the ones the backend can convert any mesh into on demand.
+  const availableFormats = useMemo<AssetFormat[]>(() => {
+    const found = new Set<AssetFormat>();
+    for (const key of Object.keys(currentAsset?.artifacts?.gameReadyFormats ?? {})) {
+      if ((ASSET_FORMATS as readonly string[]).includes(key)) found.add(key as AssetFormat);
+    }
+    const own = (currentAsset?.format || currentAsset?.name?.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
+    if ((ASSET_FORMATS as readonly string[]).includes(own)) {
+      found.add(own as AssetFormat);
+      for (const format of CONVERTIBLE_FORMATS) found.add(format);
+    }
+    const ordered = ASSET_FORMATS.filter((format) => found.has(format));
+    return ordered.length ? ordered : ['glb'];
+  }, [currentAsset]);
+
+  const activeFormat = availableFormats.includes(downloadFormat) ? downloadFormat : availableFormats[0];
+  const downloadBaseName = (currentAsset?.name || currentAsset?.id || 'asset')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  // ── Individual download ──
+  const handleDownloadAsset = useCallback(async (asset: ModelAsset, format: AssetFormat) => {
+    setDownloadLoading(true);
+    try {
+      const url = asset.artifacts?.gameReadyFormats?.[format]
+        || `/api/v1/system/jobs/${encodeURIComponent(asset.id)}/download?artifact_format=${format}`;
+      const base = asset.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_') || asset.id;
+      await downloadArtifact(url, `${base}.${format}`, format);
+      toast.success(`Downloaded ${base}.${format}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Download failed");
+    } finally {
+      setDownloadLoading(false);
+    }
+  }, []);
+
+  // ── Archive download ──
+  const handleDownloadArchive = useCallback(async () => {
+    if (!workspaceId) {
+      toast.error("No workspace selected");
+      return;
+    }
+    const selected = Object.entries(archiveCategory).filter(([, v]) => v).map(([k]) => k);
+    if (selected.length === 0) {
+      toast.error("Select at least one category to archive");
+      return;
+    }
+    setArchiveLoading(true);
+    try {
+      const include = selected.join(",");
+      const filename = `${workspaceId}_archive.tar.gz`;
+      await downloadArtifact(
+        `/api/v1/system/workspaces/${encodeURIComponent(workspaceId)}/archive?include=${encodeURIComponent(include)}`,
+        filename,
+        'tar.gz',
+      );
+      toast.success(`Downloaded ${filename}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Archive download failed");
+    } finally {
+      setArchiveLoading(false);
+    }
+  }, [workspaceId, archiveCategory]);
 
   const openDeleteModal = useCallback(async (asset: ModelAsset) => {
     if (asset.isLocalDuplicate) {
@@ -287,7 +384,7 @@ export const RightAssetsPanel: React.FC = () => {
 
   return (
     <>
-    <div id="panel-assets-library" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none">
+      <div id="panel-assets-library" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none">
       {/* Hidden file input for uploading custom 3D files */}
       <input
         ref={fileInputRef}
@@ -384,11 +481,8 @@ export const RightAssetsPanel: React.FC = () => {
                 : 'border-[hsl(var(--border))] hover:border-[hsl(var(--accent))] hover:bg-[hsl(var(--surface-2))]/50'
             }`}
           >
-            <div className="flex flex-col gap-0.5">
+            <div className="flex-1 flex flex-col gap-0.5">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-sm">
-                  <HugeiconsIcon icon={ArrowUp01Icon} size={14} className="stroke-[2.5]" />
-                </div>
                 <span className="text-sm font-semibold text-[hsl(var(--foreground))] leading-tight">
                   Upload 3D Model
                 </span>
@@ -397,11 +491,15 @@ export const RightAssetsPanel: React.FC = () => {
                 GLB, OBJ, FBX, STL · Size ≤ 200MB
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[hsl(var(--muted-foreground))]">
-              <span className="flex items-center gap-1">
+            <div className="flex items-center gap-3 text-xs text-[hsl(var(--muted-foreground))]">
+              <span className="flex items-center gap-2">
                 <HugeiconsIcon icon={FolderOpenIcon} size={12} className="text-[hsl(var(--muted-foreground))]" />
                 Browse files or drag & drop
               </span>
+              <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-[hsl(var(--surface-2))]/50 border border-[hsl(var(--border))]/40">
+                <HugeiconsIcon icon={ArrowUp01Icon} size={11} className="text-[hsl(var(--muted-foreground))]" />
+                <span className="text-[10px] font-medium text-[hsl(var(--foreground))] leading-none">Upload</span>
+              </div>
             </div>
           </div>
 
@@ -433,7 +531,7 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative aspect-[1/1.05] cursor-grab active:cursor-grabbing transition-all flex flex-col ${
+                className={`group relative aspect-[1/1.05] cursor-grab active:cursor-grabbing transition-all flex flex-col overflow-visible ${
                   isSelected
                     ? 'ring-2 ring-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-md shadow-[hsl(var(--primary))]/15'
                     : 'border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60 hover:border-[hsl(var(--foreground))]/25 hover:bg-[hsl(var(--surface-2))]'
@@ -451,56 +549,20 @@ export const RightAssetsPanel: React.FC = () => {
                     <img
                       src={asset.thumbnail}
                       alt={asset.name}
-                      className="w-full h-full object-contain p-1.5 group-hover:scale-105 transition-transform duration-300"
+                      className={`w-full h-full object-contain p-1.5 group-hover:scale-105 transition-transform duration-300 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}
                       crossOrigin="anonymous"
                       onError={() => {
                         setFailedThumbnails((prev) => new Set(prev).add(`${asset.id}:${asset.thumbnail}`));
                       }}
                     />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1">
+                    <div className={`w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}>
                       <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] flex items-center justify-center">
                         <HugeiconsIcon icon={Box} size={16} className="w-4 h-4 text-zinc-400" />
                       </div>
                       <span className="text-[9px] font-bold text-zinc-400 uppercase">
                         {asset.format}
                       </span>
-                    </div>
-                  )}
-
-                  {/* Top-right action buttons: zoom + delete, grouped, no overlap */}
-                  <div className="absolute top-1.5 right-1.5 z-20 flex flex-row gap-1.5 pointer-events-none group-hover:pointer-events-auto">
-                    {asset.thumbnail && (
-                      <SimpleTooltip label="Zoom preview" side="top">
-                        <a
-                          href={asset.thumbnail}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex p-1.5 rounded-lg bg-black/80 backdrop-blur-sm hover:bg-black text-zinc-200 hover:text-primary border border-white/15 shadow-lg transition-all"
-                          aria-label={`Zoom preview for ${asset.name}`}
-                        >
-                          <HugeiconsIcon icon={ZoomInIcon} size={13} className="w-3.5 h-3.5" />
-                        </a>
-                      </SimpleTooltip>
-                    )}
-                    <SimpleTooltip label="Delete asset" side="top">
-                      <button
-                        type="button"
-                        aria-label={`Delete ${asset.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openDeleteModal(asset);
-                        }}
-                        className="inline-flex p-1.5 rounded-lg bg-black/80 backdrop-blur-sm hover:bg-black text-zinc-200 hover:text-rose-400 border border-white/15 shadow-lg transition-all"
-                      >
-                        <HugeiconsIcon icon={Trash2} size={13} className="w-3.5 h-3.5" />
-                      </button>
-                    </SimpleTooltip>
-                  </div>
-
-                  {isSelected && (
-                    <div className="absolute bottom-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-primary flex items-center justify-center text-black shadow-md">
-                      <HugeiconsIcon icon={CheckIcon} size={14} className="w-3 h-3 stroke-[3]" />
                     </div>
                   )}
                 </div>
@@ -529,7 +591,7 @@ export const RightAssetsPanel: React.FC = () => {
                     </button>
 
                       {activeMenuAssetId === asset.id && (
-                        <div className="absolute right-0 top-full mt-1 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
+                        <div className="absolute left-1/2 top-full mt-1 -translate-x-1/2 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
                           <button
                             type="button"
                             aria-pressed={Boolean(asset.isFavorite)}
@@ -698,6 +760,94 @@ export const RightAssetsPanel: React.FC = () => {
           </button>
         </div>
       </div>
+    {/* ── Download / Archive Section ── */}
+    <div className="flex-shrink-0 px-4 py-3 border-t border-white/[0.08] bg-[hsl(var(--surface-0))]">
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="text-sm font-bold text-zinc-100 uppercase tracking-tighter">
+          Download / Archive
+        </h3>
+      </div>
+      <div className="grid grid-cols-1 gap-3">
+        {/* Normal Download */}
+        <div className="bg-[hsl(var(--surface-1))] border border-white/[0.06] rounded-xl p-3">
+          <h4 className="text-xs font-bold text-zinc-400 uppercase mb-2">Individual Download</h4>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <label htmlFor="download-format" className="text-[10px] text-zinc-300">
+                Format
+              </label>
+              <select
+                id="download-format"
+                value={activeFormat}
+                onChange={(e) => setDownloadFormat(e.target.value as AssetFormat)}
+                className="flex-1 bg-[hsl(var(--surface-2))] border border-white/[0.06] rounded px-2 py-1 text-[10px] text-zinc-200 focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                {availableFormats.map((format) => (
+                  <option key={format} value={format}>
+                    {format.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[9px] text-zinc-500 font-mono truncate" title={`${downloadBaseName}.${activeFormat}`}>
+              {downloadBaseName}.{activeFormat}
+            </p>
+            <button
+              type="button"
+              onClick={() => currentAsset && handleDownloadAsset(currentAsset, activeFormat)}
+              disabled={!currentAsset || downloadLoading}
+              className="w-full bg-primary text-primary-foreground font-semibold text-xs py-1.5 rounded hover:bg-primary/90 active:scale-95 transition-all"
+              aria-label={`Download ${currentAsset?.name ?? ''} in ${activeFormat.toUpperCase()}`}
+            >
+              {downloadLoading ? 'Downloading...' : `Download ${activeFormat.toUpperCase()}`}
+            </button>
+          </div>
+        </div>
+
+        {/* Archive Download */}
+        <div className="bg-[hsl(var(--surface-1))] border border-white/[0.06] rounded-xl p-3">
+          <h4 className="text-xs font-bold text-zinc-400 uppercase mb-2">Archive Workspace</h4>
+          <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                {ARCHIVE_CATEGORIES.map(({ key, label }) => (
+                  <div key={key} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={archiveCategory[key]}
+                      onChange={(e) => setArchiveCategory((prev) => ({ ...prev, [key]: e.target.checked }))}
+                      id={`archive-${key}`}
+                      className="rounded border-[hsl(var(--border))] text-primary bg-[hsl(var(--surface-0))] focus:ring-primary"
+                    />
+                    <label htmlFor={`archive-${key}`} className="text-[10px] text-zinc-300 cursor-pointer">
+                      {label}
+                    </label>
+                  </div>
+                ))}
+              </div>
+            <p className="text-[9px] text-zinc-400 mb-2">
+              Excludes: game_ready, master, source files
+            </p>
+            <div className="text-[9px] text-zinc-500 mb-2">
+              {Object.values(archiveCategory).filter(Boolean).length} of {ARCHIVE_CATEGORIES.length} categories selected
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadArchive}
+              disabled={archiveLoading || Object.values(archiveCategory).every((v) => !v)}
+              className={`w-full py-1.5 rounded font-semibold text-xs transition-all ${
+                archiveLoading || Object.values(archiveCategory).every((v) => !v)
+                  ? 'bg-[hsl(var(--border))] text-zinc-400 cursor-not-allowed'
+                  : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 cursor-pointer'
+              }`}
+              aria-label={`Download workspace archive${archiveLoading ? ' (creating...)' : ''}`}
+            >
+              {archiveLoading ? 'Creating Archive...' : 'Download Archive (.tar.gz)'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
     </div>
     <Dialog open={collectionAssetId !== null} onOpenChange={open => {
       if (!open) {
@@ -842,6 +992,7 @@ export const RightAssetsPanel: React.FC = () => {
         }
       }}
     />
+
     </>
   );
 };

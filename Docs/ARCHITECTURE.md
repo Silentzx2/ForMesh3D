@@ -82,6 +82,8 @@ SQLite is authoritative for workspace, asset, operation, and job state. Files ar
 
 Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`); no `.operations/` staging directory is used. Artifact download resolves files dynamically via versioned naming (`<workspace_id>.<ext>`, `<workspace_id>_v002.<ext>`, …) — no hardcoded filenames like `mesh.glb`.
 
+**Archive/export:** `GET /workspaces/{workspace_id}/archive` builds a `.tar.gz` of selectable workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; defaults mesh + texture), excludes `game_ready`/`master`/`source` by default, validates the workspace ID against a strict allowlist, and streams the archive with a temp-dir cleanup background task.
+
 ### Operation lifecycle
 
 ~~~mermaid
@@ -116,7 +118,16 @@ ARDY generates motion clips through its adapter. The motion service validates an
 
 Saving an animation associates the exported animated mesh with its source asset and motion clip through workspace asset/operation lineage.
 
-## 8. Explicit non-architecture
+## 8. Viewport presentation systems — lighting and orientation
+
+The Three.js viewport ships two local, browser-side presentation systems:
+
+- **Lighting:** four presets (studio, warm, cool, neutral) with per-light intensity/color controls; an auto-detected quality tier (low/medium/high) drives shadow-map size, pixel ratio, and tone mapping; smooth intensity transitions use state-machine interpolation; shadows use PCFSoftShadowMap. Implemented in `features/workspace/Viewport/meshOrientation.ts` (`applyLightingPreset`) and driven by the viewer store's `lightingMode`/`qualityTier`.
+- **Orientation:** quaternion-based slerp interpolation around the mesh world-center (no Euler angles, no gimbal lock, no sinking/drifting), XYZ gizmo axis feedback, and camera-preset reset to identity. Orientation state (idle/orienting/saved) lives in `ViewportToolOverlay.tsx`; saving an orientation creates a durable workspace operation record with asset/operation lineage.
+
+These do not alter persisted mesh geometry until the user saves an orientation.
+
+## 9. Explicit non-architecture
 
 The following historical designs are not current contracts:
 

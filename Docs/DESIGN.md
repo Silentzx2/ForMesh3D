@@ -106,3 +106,12 @@ Workspace deep links carry workspace identity in the route. The bare /workspace 
 - [ ] Verify narrow and short viewports.
 - [ ] Keep heavy panels dynamically loaded where the current shell already does so.
 - [ ] Keep visual claims aligned with shipped functionality.
+
+## 9. Download and archive UI
+
+The right workspace panel (`features/workspace/RightPanel/RightAssetsPanel.tsx`) contains a Download / Archive section:
+
+- **Individual Download:** format selector for the formats a mesh can be delivered in. `glb`/`obj`/`stl`/`ply` are always offered and converted on demand from the stored mesh (OBJ/STL/PLY are geometry-only; GLB embeds textures). `gltf`/`fbx` appear only when the asset already ships them. The filename preview reflects the chosen format and a missing artifact errors instead of downloading a renamed file.
+- **Archive Workspace:** category checkboxes in two columns (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata), a selected-count line, and a `Download Archive (.tar.gz)` button calling `GET /workspaces/{workspace_id}/archive?include=...`. Disabled when no category is selected or an archive is being built.
+
+Both sections stack in one column inside the right panel, reuse existing design tokens, and label every control (`htmlFor`/`id`, `aria-label`).

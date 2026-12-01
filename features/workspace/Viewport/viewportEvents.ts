@@ -13,7 +13,7 @@ export const VIEWPORT_EVENTS = {
   SET_MESH_ORIENTATION: 'setMeshOrientation',
   /** Request MeshViewer to capture a 1080p PNG snapshot of the mesh. */
   TAKE_SNAPSHOT: 'takeViewportSnapshot',
-  /** Update MeshViewer studio lighting tone. */
+  /** Update MeshViewer studio lighting tone (key/fill/rim 3-point rig). */
   SET_LIGHTING: 'setViewportLighting',
   /** Update MeshViewer tone-mapping exposure. */
   SET_EXPOSURE: 'setViewportExposure',

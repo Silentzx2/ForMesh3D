@@ -18,8 +18,18 @@ import { useAnimationStore } from '@/stores/useAnimationStore';
 import { getApiClient } from '@/services/apiClient';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
-import { VIEWPORT_EVENTS, type MeshOrientationAxis } from './viewportEvents';
-import { orientMeshAxisToView } from './meshOrientation';
+import {
+  computeTargetQuaternion,
+  resetMeshOrientation,
+  applyQuaternionAroundCenter,
+  detectQualityTier,
+  applyLightingPreset,
+  LIGHTING_PRESETS,
+  QUALITY_CONFIGS,
+  type QualityTier,
+  type LightingMode,
+} from './meshOrientation';
+import { VIEWPORT_EVENTS, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -292,6 +302,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const selectionRequestId = useViewerStore((state) => state.selectionRequestId);
+  // Subscribed (not snapshot) so lighting/quality changes re-run the sync effect.
+  const lightingMode = useViewerStore((state) => state.lightingMode);
+  const qualityTier = useViewerStore((state) => state.qualityTier);
 
   const [loadState, setLoadState] = useState<
     | { status: 'empty'; hasModel: false; error: null }
@@ -323,18 +336,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const shadingModeRef = useRef(shadingMode);
   const showWireframeRef = useRef(showWireframe);
   const wireframeModeRef = useRef(wireframeMode);
-  const reducedMotionRef = useRef(reducedMotion);
-  const scanRevealRef = useRef<{ active: boolean; startMs: number; minY: number; maxY: number }>({
-    active: false,
-    startMs: 0,
-    minY: 0,
-    maxY: 2.0,
-  });
   useEffect(() => {
     shadingModeRef.current = shadingMode;
     showWireframeRef.current = showWireframe;
     wireframeModeRef.current = wireframeMode;
-    reducedMotionRef.current = reducedMotion;
     invalidateRenderRef.current();
   }, [shadingMode, showWireframe, wireframeMode, reducedMotion]);
 
@@ -351,6 +356,32 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const boundExternalClipRef = useRef<THREE.AnimationClip | null>(null);
   const clockRef = useRef<THREE.Clock>(new THREE.Clock());
+
+  // ── Orientation state machine (implicit, ref-based) ──
+  // States: IDLE | ORIENTING | RESETTING
+  // orientationStartRef/targetOrientationRef hold absolute mesh orientations;
+  // each frame applies the world delta from the group's real quaternion.
+  const targetOrientationRef = useRef<THREE.Quaternion>(new THREE.Quaternion());
+  const orientationStartRef = useRef<THREE.Quaternion>(new THREE.Quaternion());
+  const orientationProgressRef = useRef(0); // 0 → 1 interpolation
+  const isOrientingRef = useRef(false);
+  const ORIENT_SPEED = 8; // per second
+
+  // ── Lighting & quality state machine (implicit, ref-based) ──
+  // States: IDLE | ADJUSTING
+  const lightingTargetRef = useRef<{
+    ambientIntensity: number;
+    keyLightIntensity: number;
+    keyLightColor: number;
+    fillLightIntensity: number;
+    fillLightColor: number;
+    rimLightIntensity: number;
+    rimLightColor: number;
+    exposure: number;
+  } | null>(null);
+  const lightingProgressRef = useRef(0);
+  const isLightingAdjustingRef = useRef(false);
+  const LIGHTING_SPEED = 4; // per second for smooth intensity transitions
 
   const disposeMixer = useCallback((resetStore = true) => {
     const mixer = mixerRef.current;
@@ -404,9 +435,15 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       return;
     }
     let renderer: THREE.WebGLRenderer;
+    // Detect device capability for performance-conscious defaults
+    const qualityTier = detectQualityTier();
+    const qc = QUALITY_CONFIGS[qualityTier];
+    // Store quality tier in store for UI controls
+    useViewerStore.getState().setQualityTier(qualityTier);
+    const pixelRatio = Math.min(window.devicePixelRatio, qc.pixelRatio);
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: qc.antialias,
         alpha: true,
         preserveDrawingBuffer: true,
         failIfMajorPerformanceCaveat: false,
@@ -420,9 +457,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     }
 
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(pixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = qc.toneMapping as THREE.ToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -451,28 +488,38 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     controls.minDistance = 0.5;
     controlsRef.current = controls;
 
-    // Lights - Natural Studio Lighting (balanced old + new for crisp details, no dark left side)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    // Lights — Smart 3-point lighting with studio-quality presets
+    // Default to studio preset; lightingMode from store can override
+    const storeLightingMode = useViewerStore.getState().lightingMode;
+    const preset = LIGHTING_PRESETS[storeLightingMode];
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, preset.ambientIntensity);
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    const keyLight = new THREE.DirectionalLight(preset.keyLightColor, preset.keyLightIntensity);
     keyLight.position.set(3, 5, 4);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    keyLight.shadow.mapSize.width = preset.shadowMapSize;
+    keyLight.shadow.mapSize.height = preset.shadowMapSize;
+    keyLight.shadow.bias = preset.shadowBias;
+    keyLight.shadow.normalBias = preset.shadowNormalBias;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 50;
+    keyLight.shadow.camera.left = -10;
+    keyLight.shadow.camera.right = 10;
+    keyLight.shadow.camera.top = 10;
+    keyLight.shadow.camera.bottom = -10;
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd4d4d4, 0.7);
+    const fillLight = new THREE.DirectionalLight(preset.fillLightColor, preset.fillLightIntensity);
     fillLight.position.set(-4, 2, -2);
     fillLight.castShadow = false;
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xfff1d4, 1.2);
+    const rimLight = new THREE.DirectionalLight(preset.rimLightColor, preset.rimLightIntensity);
     rimLight.position.set(0, 4, -4);
     rimLight.castShadow = false;
     rimLightRef.current = rimLight;
@@ -488,16 +535,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const modelGroup = new THREE.Group();
     modelGroupRef.current = modelGroup;
     scene.add(modelGroup);
-
-    // Real-mesh bottom-to-top scan reveal plane & glowing gold ring
-    const revealPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10);
-    const scanRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.05, 0.012, 8, 64),
-      new THREE.MeshBasicMaterial({ color: 0xf5c542, transparent: true, opacity: 0.85 })
-    );
-    scanRing.rotation.x = Math.PI / 2;
-    scanRing.visible = false;
-    scene.add(scanRing);
 
     // Render on demand. OrbitControls emits "change" while damping settles;
     // imported model animations and the optional turntable keep their own RAF alive.
@@ -527,46 +564,83 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         keepAnimating = true;
       }
 
-      // ~0.95s bottom-to-top scan reveal on newly loaded mesh
-      const reveal = scanRevealRef.current;
-      if (reveal.active && modelGroupRef.current && !reducedMotionRef.current) {
-        const t = Math.min(1, (performance.now() - reveal.startMs) / 950);
-        const y = reveal.minY + (reveal.maxY - reveal.minY) * t;
-        renderer.localClippingEnabled = true;
-        revealPlane.constant = y;
-        scanRing.visible = t < 1;
-        scanRing.position.y = y;
-        modelGroupRef.current.traverse((c) => {
-          if (c instanceof THREE.Mesh && c.material) {
-            const mats = Array.isArray(c.material) ? c.material : [c.material];
-            mats.forEach((m) => {
-              if (!m.clippingPlanes || m.clippingPlanes[0] !== revealPlane) {
-                m.clippingPlanes = [revealPlane];
-                m.needsUpdate = true;
-              }
-            });
-          }
-        });
-        if (t >= 1) {
-          reveal.active = false;
-          scanRing.visible = false;
-          renderer.localClippingEnabled = false;
-          modelGroupRef.current.traverse((c) => {
-            if (c instanceof THREE.Mesh && c.material) {
-              const mats = Array.isArray(c.material) ? c.material : [c.material];
-              mats.forEach((m) => {
-                if (m.clippingPlanes) {
-                  m.clippingPlanes = null;
-                  m.needsUpdate = true;
-                }
-              });
-            }
-          });
+      // ── Orientation state machine: smooth quaternion interpolation ──
+      // No Euler angles → no gimbal lock. Interpolates current → target quaternion.
+      if (isOrientingRef.current && modelGroupRef.current && cameraRef.current) {
+        const progress = Math.min(1, orientationProgressRef.current + delta * ORIENT_SPEED);
+        orientationProgressRef.current = progress;
+
+        // Slerp between absolute start and target orientations.
+        const startQ = orientationStartRef.current;
+        const slerped = startQ.clone().slerp(targetOrientationRef.current, progress);
+
+        // World-space delta from the group's real orientation to the slerped one.
+        const deltaQ = slerped.clone().multiply(modelGroupRef.current.quaternion.clone().invert());
+
+        // Apply delta around the mesh's world center (no sinking/drifting)
+        applyQuaternionAroundCenter(modelGroupRef.current, deltaQ);
+
+        if (progress >= 1) {
+          isOrientingRef.current = false;
+          orientationProgressRef.current = 0;
         } else {
           keepAnimating = true;
         }
-      } else {
-        scanRing.visible = false;
+      }
+
+      // ── Lighting state machine: smooth intensity interpolation ──
+      if (isLightingAdjustingRef.current && lightingTargetRef.current) {
+        const progress = Math.min(1, lightingProgressRef.current + delta * LIGHTING_SPEED);
+        lightingProgressRef.current = progress;
+
+        const target = lightingTargetRef.current;
+
+        // Ambient
+        if (ambientLightRef.current) {
+          ambientLightRef.current.intensity =
+            ambientLightRef.current.intensity +
+            (target.ambientIntensity - ambientLightRef.current.intensity) * progress;
+        }
+        // Key light
+        if (keyLightRef.current) {
+          keyLightRef.current.intensity =
+            keyLightRef.current.intensity +
+            (target.keyLightIntensity - keyLightRef.current.intensity) * progress;
+          keyLightRef.current.color.setHex(target.keyLightColor);
+        }
+        // Fill light
+        if (fillLightRef.current) {
+          fillLightRef.current.intensity =
+            fillLightRef.current.intensity +
+            (target.fillLightIntensity - fillLightRef.current.intensity) * progress;
+          fillLightRef.current.color.setHex(target.fillLightColor);
+        }
+        // Rim light
+        if (rimLightRef.current) {
+          rimLightRef.current.intensity =
+            rimLightRef.current.intensity +
+            (target.rimLightIntensity - rimLightRef.current.intensity) * progress;
+          rimLightRef.current.color.setHex(target.rimLightColor);
+        }
+        // Exposure
+        if (rendererRef.current) {
+          rendererRef.current.toneMappingExposure =
+            rendererRef.current.toneMappingExposure +
+            (target.exposure - rendererRef.current.toneMappingExposure) * progress;
+        }
+
+        if (progress >= 1) {
+          isLightingAdjustingRef.current = false;
+          lightingProgressRef.current = 0;
+          // Snap to exact target values
+          if (ambientLightRef.current) ambientLightRef.current.intensity = target.ambientIntensity;
+          if (keyLightRef.current) keyLightRef.current.intensity = target.keyLightIntensity;
+          if (fillLightRef.current) fillLightRef.current.intensity = target.fillLightIntensity;
+          if (rimLightRef.current) rimLightRef.current.intensity = target.rimLightIntensity;
+          if (rendererRef.current) rendererRef.current.toneMappingExposure = target.exposure;
+        } else {
+          keepAnimating = true;
+        }
       }
 
       renderer.setRenderTarget(null);
@@ -613,8 +687,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
       disposeObject3D(scene);
-      scanRing.geometry.dispose();
-      (scanRing.material as THREE.Material).dispose();
       renderer.dispose();
       sceneRef.current = null;
       cameraRef.current = null;
@@ -697,37 +769,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   }, []);
 
   // XYZ is an independent mesh-orientation controller; it never changes the viewer camera.
-  useEffect(() => {
-    const handleMeshOrientation = (e: CustomEvent<MeshOrientationAxis>) => {
-      const group = modelGroupRef.current;
-      const camera = cameraRef.current;
-      const controls = controlsRef.current;
-      if (!group || !camera || !controls || group.children.length === 0) return;
-
-      const cameraDirection = camera.position.clone().sub(controls.target);
-      orientMeshAxisToView(group, e.detail, cameraDirection);
-
-      // After mesh orientation, the mesh center has moved (rotated around its world center).
-      // Update controls.target to the new mesh center so orbit controls don't feel "locked".
-      const box = new THREE.Box3().setFromObject(group);
-      const center = box.getCenter(new THREE.Vector3());
-      controls.target.copy(center);
-      controls.update();
-
-      invalidateRenderRef.current();
-    };
-
-    window.addEventListener(
-      VIEWPORT_EVENTS.SET_MESH_ORIENTATION,
-      handleMeshOrientation as EventListener,
-    );
-    return () => {
-      window.removeEventListener(
-        VIEWPORT_EVENTS.SET_MESH_ORIENTATION,
-        handleMeshOrientation as EventListener,
-      );
-    };
-  }, []);
 
   // 3. Viewport Lighting & Exposure Listeners
   useEffect(() => {
@@ -738,6 +779,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     };
 
+    // Instant 3-point key/fill/rim colour response to a lighting tone change.
     const handleLighting = (e: CustomEvent<{ tone?: LightTone }>) => {
       const tone = e.detail?.tone;
       if (tone && LIGHT_TONES[tone]) {
@@ -751,9 +793,48 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     window.addEventListener('setViewportExposure', handleExposure as EventListener);
     window.addEventListener('setViewportLighting', handleLighting as EventListener);
+
+    // ── Orientation state machine listeners ──
+    const handleMeshOrientation = (e: CustomEvent<MeshOrientationAxis>) => {
+      const group = modelGroupRef.current;
+      const camera = cameraRef.current;
+      if (!group || !camera) return;
+
+      const worldDirection = new THREE.Vector3(0, 0, -1);
+      worldDirection.applyQuaternion(camera.quaternion);
+      worldDirection.normalize();
+
+      const targetQuat = computeTargetQuaternion(group, e.detail, worldDirection);
+      // computeTargetQuaternion returns a delta; store the absolute target.
+      targetOrientationRef.current.copy(targetQuat).multiply(group.quaternion);
+      orientationStartRef.current.copy(group.quaternion);
+      orientationProgressRef.current = 0;
+      isOrientingRef.current = true;
+      // Publish active axis for XYZ gizmo visual feedback
+      useViewerStore.getState().setMeshOrientationAxis(e.detail);
+    };
+
+    const handleCameraPreset = (e: CustomEvent<CameraPresetKey>) => {
+      if (e.detail === 'perspective') {
+        const group = modelGroupRef.current;
+        if (!group) return;
+        // Reset mesh orientation to identity + fit camera
+        targetOrientationRef.current.set(0, 0, 0, 1);
+        orientationStartRef.current.copy(group.quaternion);
+        orientationProgressRef.current = 0;
+        isOrientingRef.current = true;
+        useViewerStore.getState().setMeshOrientationAxis(null);
+      }
+    };
+
+    window.addEventListener(VIEWPORT_EVENTS.SET_MESH_ORIENTATION, handleMeshOrientation as EventListener);
+    window.addEventListener(VIEWPORT_EVENTS.SET_CAMERA_PRESET, handleCameraPreset as EventListener);
+
     return () => {
       window.removeEventListener('setViewportExposure', handleExposure as EventListener);
       window.removeEventListener('setViewportLighting', handleLighting as EventListener);
+      window.removeEventListener(VIEWPORT_EVENTS.SET_MESH_ORIENTATION, handleMeshOrientation as EventListener);
+      window.removeEventListener(VIEWPORT_EVENTS.SET_CAMERA_PRESET, handleCameraPreset as EventListener);
     };
   }, []);
 
@@ -891,26 +972,49 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     if (meshes.length > 0) preloadShadingMaterials(meshes);
   }, [modelGroupRef.current, preloadShadingMaterials]);
 
-  // Sync environment settings with Three.js scene lights & exposure
+  // Sync lighting & quality state with Three.js scene lights & exposure
+  // Implicit state machine: IDLE | ADJUSTING — smooth intensity transitions
   useEffect(() => {
-    if (!environmentSettings) return;
-    if (ambientLightRef.current && typeof environmentSettings.ambientIntensity === 'number') {
-      ambientLightRef.current.intensity = environmentSettings.ambientIntensity;
+    const qc = QUALITY_CONFIGS[qualityTier];
+    const preset = LIGHTING_PRESETS[lightingMode];
+
+    // Blend preset shadow map size with quality tier shadow map size
+    const shadowMapSize = Math.min(preset.shadowMapSize, qc.shadowMapSize);
+
+    // Capture current light intensities as start values for smooth transition
+    const currentAmbient = ambientLightRef.current?.intensity ?? preset.ambientIntensity;
+    const currentKey = keyLightRef.current?.intensity ?? preset.keyLightIntensity;
+    const currentFill = fillLightRef.current?.intensity ?? preset.fillLightIntensity;
+    const currentRim = rimLightRef.current?.intensity ?? preset.rimLightIntensity;
+
+    lightingTargetRef.current = {
+      ambientIntensity: preset.ambientIntensity,
+      keyLightIntensity: preset.keyLightIntensity,
+      keyLightColor: preset.keyLightColor,
+      fillLightIntensity: preset.fillLightIntensity,
+      fillLightColor: preset.fillLightColor,
+      rimLightIntensity: preset.rimLightIntensity,
+      rimLightColor: preset.rimLightColor,
+      exposure: preset.exposure,
+    };
+    lightingProgressRef.current = 0;
+    isLightingAdjustingRef.current = true;
+
+    // Apply shadow map size immediately (requires map recreation)
+    if (keyLightRef.current) {
+      keyLightRef.current.shadow.mapSize.width = shadowMapSize;
+      keyLightRef.current.shadow.mapSize.height = shadowMapSize;
+      const shadowMap = keyLightRef.current.shadow.map as THREE.Texture | null;
+      if (shadowMap) shadowMap.needsUpdate = true;
     }
-    if (keyLightRef.current && typeof environmentSettings.keyLightIntensity === 'number') {
-      keyLightRef.current.intensity = environmentSettings.keyLightIntensity;
-    }
-    if (fillLightRef.current && typeof environmentSettings.fillLightIntensity === 'number') {
-      fillLightRef.current.intensity = environmentSettings.fillLightIntensity;
-    }
-    if (rimLightRef.current && typeof environmentSettings.rimLightIntensity === 'number') {
-      rimLightRef.current.intensity = environmentSettings.rimLightIntensity;
-    }
-    if (rendererRef.current && typeof environmentSettings.exposure === 'number') {
-      rendererRef.current.toneMappingExposure = environmentSettings.exposure;
+    if (rendererRef.current) {
+      rendererRef.current.toneMapping = qc.toneMapping as THREE.ToneMapping;
+      rendererRef.current.setPixelRatio(Math.min(window.devicePixelRatio, qc.pixelRatio));
     }
     invalidateRenderRef.current();
-  }, [environmentSettings]);
+  }, [lightingMode, qualityTier]);
+
+  // Lighting interpolation in render loop
 
   // 4. Grid, Wireframe & Shading Mode Toggle
   useEffect(() => {
@@ -937,20 +1041,20 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         const quadEdges = mesh.userData.__quadEdgesGeometry as THREE.BufferGeometry | undefined;
         if (quadEdges) {
           const lineMat = new THREE.LineBasicMaterial({
-            color: 0xf9cf00,
+            color: 0x000000,
             transparent: true,
-            opacity: 0.55,
+            opacity: 0.7,
           });
           overlayChild = new THREE.LineSegments(quadEdges, lineMat);
         } else {
           const overlayMat = new THREE.MeshBasicMaterial({
-            color: 0xf9cf00,
+            color: 0x000000,
             wireframe: true,
             polygonOffset: true,
             polygonOffsetFactor: -1,
-            polygonOffsetUnits: -1,
+            polygonOffsetUnits: -2,
             transparent: true,
-            opacity: 0.45,
+            opacity: 0.65,
           });
           overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
         }
@@ -1099,7 +1203,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const tracksSelection = selectionState.assetSelectionState === 'loading';
     if (!modelUrl || !modelGroupRef.current) {
       if (!modelUrl && tracksSelection) selectionState.failAssetLoad(requestId, 'Selected asset has no renderable model URL.');
-      scanRevealRef.current.active = false;
       if (rendererRef.current) rendererRef.current.localClippingEnabled = false;
       setLoadState({ status: 'empty', hasModel: false, error: null });
       const group = modelGroupRef.current;
@@ -1204,15 +1307,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       useAnimationStore.getState().setLoadedSkeletonBoneNames(boneNames.length > 0 ? boneNames : null);
       useViewerStore.getState().setActiveModelObject(object);
       fitCameraToModel(object);
-      if (!reducedMotionRef.current) {
-        const box = new THREE.Box3().setFromObject(object);
-        scanRevealRef.current = {
-          active: true,
-          startMs: performance.now(),
-          minY: Number.isFinite(box.min.y) ? box.min.y - 0.05 : 0,
-          maxY: Number.isFinite(box.max.y) ? box.max.y + 0.05 : 2.0,
-        };
-      }
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });
     };

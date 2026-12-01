@@ -32,6 +32,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 | Rigging | SkinTokens and UniRig auto-rigging. |
 | Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
 | Assets | Workspace/global asset discovery, selection, upload, deletion/trash, and retained asset version handling. |
+| Archive/Export | Workspace `.tar.gz` export of selected categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata); defaults mesh + texture; excludes game_ready/master/source by default. |
 | Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |
 | Viewport | Local mesh rendering, inspection, orientation, material controls, and supported comparison behavior. |
 

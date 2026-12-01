@@ -1,4 +1,4 @@
-type ArtifactFormat = 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply' | 'zip';
+type ArtifactFormat = 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply' | 'zip' | 'tar.gz';
 
 type DownloadOptions = {
   fetcher?: typeof fetch;
@@ -13,6 +13,7 @@ const EXPECTED_CONTENT_TYPES: Record<ArtifactFormat, string[]> = {
   stl: ['model/stl', 'text/plain', 'application/octet-stream'],
   ply: ['model/ply', 'text/plain', 'application/octet-stream'],
   zip: ['application/zip', 'application/x-zip-compressed'],
+  'tar.gz': ['application/gzip', 'application/x-gzip'],
 };
 
 function responseFilename(response: Response, fallback: string): string {
