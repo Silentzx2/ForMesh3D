@@ -50,6 +50,23 @@ describe('collectMeshStats', () => {
     material.dispose();
   });
 
+  it('uses supplied native bounds for dimensions', () => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const material = new THREE.MeshStandardMaterial();
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry, material));
+    const nativeBounds = new THREE.Box3(
+      new THREE.Vector3(-2, -1, -3),
+      new THREE.Vector3(2, 1, 3),
+    );
+
+    const stats = collectMeshStats(group, nativeBounds);
+
+    assert.deepEqual(stats?.dimensions, { x: 4, y: 2, z: 6 });
+    geometry.dispose();
+    material.dispose();
+  });
+
   it('counts instanced geometry once per instance', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([

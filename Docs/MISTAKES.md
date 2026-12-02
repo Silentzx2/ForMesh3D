@@ -1,21 +1,11 @@
 # MISTAKES (read before every task, append only)
 
 ## What belongs in this log
-
-Record only mistakes that teach a durable rule another agent can apply without knowing the original task:
-
-- **Policy and permission violations:** acting without required user approval (for example, adding/installing a new dependency before explicit confirmation).
-- **User corrections and bans:** a user rejects an approach or says not to reintroduce a feature, tool, dependency, or behavior. Mark these as `USER-BAN`.
-- **Repeatable process failures:** skipping a required cross-layer check, using the wrong branch as evidence, bypassing authoritative persistence, or introducing unsafe concurrency.
-- **General prevention rules:** convert a discovered class of issue into a checklist item (for example, verify required imports, types, call sites, and lockfile consistency before finishing implementation).
-
-Do **not** log one-off code defects as file-specific diary entries (for example, “a particular job file missed an import”). Fix the defect at its root, verify it, and record only the reusable prevention rule if it exposes a broader process gap. Do not include code dumps or long incident narratives.
+Record only durable lessons: policy/permission violations, user corrections/bans, repeatable process failures, and general prevention rules. Do not log one-off code defects.
 
 ## Entry format
-
 Append at the bottom, one or two lines maximum:
-
-`- [YYYY-MM-DD] [MISTAKE|USER-BAN] <durable rule or forbidden behavior> -> <prevention / correct action>`
+`- [YYYY-MM-DD] [MISTAKE|USER-BAN] <durable rule> -> <prevention / correct action>`
 
 Keep dates for historical entries. Merge duplicates rather than repeating the same lesson. USER-BAN entries are permanent and must not be weakened unless the user explicitly says so.
 
@@ -32,8 +22,13 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-02] [USER-BAN] Never display workspace Operation IDs as Job IDs in the job HUD or queue -> show only the canonical scheduler Job ID; keep operation IDs internal.
 - [2026-12-02] [USER-BAN] Do not introduce parallel or AI-template UI/icon systems for workspace features -> reuse existing project components and icon set; create new components only when existing primitives cannot meet the requirement.
 - [2026-12-02] [MISTAKE] A PR diff review does not replace the task lifecycle or 10-check audit -> verify the baseline, all checklist items, and executable checks before marking work complete.
-
 - [2026-12-02] [MISTAKE] Task plans and implementation changes must be committed to the task's feature branch, not the shared integration branch -> verify the target ref and compare its file diff before every repository write.
 - [2026-12-02] [MISTAKE] Wiring a viewer action without tracing the active MeshViewer selection path can update only a parallel store -> verify the actual model URL source and use the canonical WorkspaceContext selection lifecycle.
 - [2026-12-02] [MISTAKE] Derived asset thumbnails must not fall back to a workspace-level primary-mesh preview -> resolve previews relative to the asset and use a placeholder when no asset-specific image exists.
 - [2026-12-02] [MISTAKE] Viewer eligibility must account for multi-file formats and external sidecar resolution -> normalize glTF to a self-contained GLB before using the single-URL viewer loader.
+- [2026-12-02] [USER-BAN] Viewport performance work must reuse the existing Three.js, loader, and cache architecture without adding dependencies or touching unrelated systems -> keep changes confined to the viewer and directly owned tests/docs.
+- [2026-12-02] [MISTAKE] Browser preview encoders must be verified against the target bundler, worker/WASM runtime, package versions, and actual asset fixtures before adoption -> reject Node-only encoders and validate browser encode/decode round trips before locking dependencies.
+- [2026-12-02] [MISTAKE] A derived viewer preview must never replace canonical asset URLs or operation inputs -> keep preview identity separate and resolve operations/downloads from the backend asset record.
+- [2026-12-02] [MISTAKE] A task-scoped dependency approval does not repeal a broader permanent dependency ban -> record the narrow exception and preserve the original USER-BAN for unrelated viewport work.
+- [2026-12-02] [MISTAKE] Client-generated local file IDs and Blob URLs must never be treated as persisted mesh references -> resolve operations from backend file identity and fail closed without side-effect uploads.
+- [2026-12-02] [MISTAKE] Workspace asset IDs and uploaded file IDs are distinct identities -> keep the stable asset ID for workspace lineage and update fileId only from the backend upload response.

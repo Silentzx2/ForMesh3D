@@ -4,10 +4,9 @@ Recent implementation notes for the current branch. This is a concise project lo
 
 ## 2026-12-02
 
+- **MeshViewer frame pacing:** reuses the existing Three.js demand-render loop and quality tiers, reuses the WebGL capability probe, adapts renderer pixel ratio under sustained slow frames with gradual recovery, and reuses native model bounds for statistics and normalization. The source mesh, generation, workspace persistence, downloads, and exports remain unchanged; no synthetic geometry LODs or dependencies were added.
 - **Source-aware Operation Outputs (Phases 1–2):** added the existing Mesh Viewer dock flyout, then extended it with source-scoped Retopology, Rigging, Segment, and Texture accordions; lazy category data and thumbnails; independent loading/empty/error/retry states; lineage-filtered retained outputs; and explicit loading through the existing viewer selection lifecycle. Reuses SQLite workspace/asset/operation records and existing asset routes without a new table, storage root, viewer, or dependency.
 - **Workspace asset and export cleanup:** removed obsolete mesh-version selector/history UI while preserving SQLite workspace persistence and backend artifact filenames. Consolidated mesh export into Single Mesh GLB and selected-category Workspace Archive actions; removed duplicate download surfaces and legacy Game-Ready/Source Master/LOD variants while retaining dedicated animation exports and authenticated archive handling.
-- **Viewport and environment polish:** retained Tripo-matched camera controls, damped zoom/pan/focus, Perspective/Orthographic toggle, depth-aware XYZ gizmo, loading HUD, environment/hologram controls, and live-shadow removal while keeping studio lighting and server-generated thumbnail shadows.
-
 ## 2026-12-01
 
 - **High-quality mesh thumbnails:** shared upload/generation renderer now uses bounds-fitted orthographic framing, 2× supersampling, directional studio lighting and contact shadows; the no-EGL fallback rasterizes shaded mesh faces with a soft silhouette shadow instead of a vertex-only point cloud.

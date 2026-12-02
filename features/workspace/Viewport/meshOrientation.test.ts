@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   LIGHTING_PRESET_STUDIO,
+  getTargetPixelRatio,
+  adaptPixelRatioForFrameTime,
   orientMeshAxisToView,
 } from './meshOrientation';
 import type { MeshOrientationAxis } from './viewportEvents';
@@ -81,5 +83,28 @@ describe('orientMeshAxisToView', () => {
       centerBefore.distanceTo(centerAfter) < 1e-10,
       'world-space center must stay fixed after orientation rotation',
     );
+  });
+});
+
+describe('adaptive viewport rendering quality', () => {
+  it('caps device pixel ratio at the detected quality tier', () => {
+    assert.equal(getTargetPixelRatio(2.5, 'low'), 1);
+    assert.equal(getTargetPixelRatio(2.5, 'medium'), 1.5);
+    assert.equal(getTargetPixelRatio(2.5, 'high'), 2);
+    assert.equal(getTargetPixelRatio(0, 'high'), 1);
+  });
+
+  it('reduces pixel ratio on sustained slow frames without crossing its floor', () => {
+    assert.equal(adaptPixelRatioForFrameTime(1.5, 2, 24), 1.375);
+    assert.equal(adaptPixelRatioForFrameTime(0.8, 2, 24), 0.75);
+  });
+
+  it('restores pixel ratio gradually when frame pacing recovers', () => {
+    assert.equal(adaptPixelRatioForFrameTime(1, 2, 16), 1.0625);
+    assert.equal(adaptPixelRatioForFrameTime(2, 2, 16), 2);
+  });
+
+  it('keeps the current pixel ratio inside the hysteresis band', () => {
+    assert.equal(adaptPixelRatioForFrameTime(1.25, 2, 19), 1.25);
   });
 });
