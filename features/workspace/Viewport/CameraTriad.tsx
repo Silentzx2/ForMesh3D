@@ -100,9 +100,12 @@ export const CameraTriad: React.FC = () => {
     const onQuatSync = (e: CustomEvent<[number, number, number, number]>) => {
       if (!Array.isArray(e.detail) || e.detail.length !== 4) return;
       targetQuatRef.current.set(e.detail[0], e.detail[1], e.detail[2], e.detail[3]).normalize();
-      if (rafRef.current === null) {
-        rafRef.current = requestAnimationFrame(tick);
+      currentQuatRef.current.copy(targetQuatRef.current);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
+      applyProjection(currentQuatRef.current);
     };
 
     window.addEventListener(VIEWPORT_EVENTS.CAMERA_QUATERNION_SYNC, onQuatSync as EventListener);

@@ -458,12 +458,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const qc = QUALITY_CONFIGS[qualityTier];
     // Store quality tier in store for UI controls
     useViewerStore.getState().setQualityTier(qualityTier);
-    const pixelRatio = Math.min(window.devicePixelRatio, qc.pixelRatio);
+    const pixelRatio = Math.min(window.devicePixelRatio, qualityTier === 'low' ? 1 : 1.5);
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: qc.antialias,
         alpha: true,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer: false,
         failIfMajorPerformanceCaveat: false,
         powerPreference: 'high-performance',
       });
@@ -471,7 +471,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const msg = err instanceof Error ? err.message : 'Unknown WebGL error';
       setWebglError(msg);
       rendererRef.current = null;
-      console.error('[MeshViewer] WebGL context creation failed:', msg);
+      console.warn('[MeshViewer] WebGL context creation failed:', msg);
       return;
     }
 
@@ -481,7 +481,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.toneMapping = qc.toneMapping as THREE.ToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     rendererRef.current = renderer;
@@ -607,7 +607,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const scratchInvQ = new THREE.Quaternion();
     const scratchDeltaQ = new THREE.Quaternion();
     let hasSyncedInitialQuat = false;
-    let lastQuatSyncTime = 0;
     let cachedCanvasRect: DOMRect | null = null;
     let lastWidth = width;
     let lastHeight = height;
@@ -621,17 +620,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       const quatChanged = !hasSyncedInitialQuat || (1 - Math.abs(lastSyncedQuat.dot(camera.quaternion))) > 1e-5;
       if (quatChanged) {
-        const now = performance.now();
-        if (!hasSyncedInitialQuat || now - lastQuatSyncTime >= 33) {
-          lastSyncedQuat.copy(camera.quaternion);
-          hasSyncedInitialQuat = true;
-          lastQuatSyncTime = now;
-          syncedQuatTuple[0] = camera.quaternion.x;
-          syncedQuatTuple[1] = camera.quaternion.y;
-          syncedQuatTuple[2] = camera.quaternion.z;
-          syncedQuatTuple[3] = camera.quaternion.w;
-          dispatchCameraQuaternionSync(syncedQuatTuple);
-        }
+        lastSyncedQuat.copy(camera.quaternion);
+        hasSyncedInitialQuat = true;
+        syncedQuatTuple[0] = camera.quaternion.x;
+        syncedQuatTuple[1] = camera.quaternion.y;
+        syncedQuatTuple[2] = camera.quaternion.z;
+        syncedQuatTuple[3] = camera.quaternion.w;
+        dispatchCameraQuaternionSync(syncedQuatTuple);
       }
 
       let keepAnimating = false;
@@ -1682,8 +1677,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const stage = pointCloudStageRef.current;
     if (!stage) return;
 
-    let completionFallbackTimer: ReturnType<typeof setTimeout> | null = null;
-
     if (isActivelyGenerating) {
       const wasInactive = !stage.isActive();
       const jobKey = activeTask?.id || activeTask?.backendJobId || null;
@@ -1727,40 +1720,26 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       return;
     }
 
-    // Job completed: keep particle logo visible until final GLB finishes downloading/parsing
+    // Job completed: immediately fade out particle logo so mesh loading/reveal takes over cleanly
     if (stage.isActive()) {
-      const pendingModelLoad = modelLoadStatus === 'loading' || (activeTask?.status === 'completed' && !hasModel);
-      if (!pendingModelLoad && hasModel && stage.phase !== 'transitioning_to_mesh') {
-        stage.beginCompletionTransition(reducedMotionRef.current);
-        pointCloudPhaseRef.current = stage.phase;
-        setPointCloudPhase(stage.phase);
-        if (modelGroupRef.current) modelGroupRef.current.visible = true;
-        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-        invalidateRenderRef.current();
-      } else if (executionStatus === 'idle' && activeTask?.status !== 'completed' && modelLoadStatus !== 'loading') {
+      if (activeTask?.status === 'completed' || hasModel) {
+        if (stage.phase !== 'transitioning_to_mesh') {
+          stage.beginCompletionTransition(reducedMotionRef.current);
+          pointCloudPhaseRef.current = stage.phase;
+          setPointCloudPhase(stage.phase);
+          if (modelGroupRef.current) modelGroupRef.current.visible = true;
+          if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+          invalidateRenderRef.current();
+        }
+      } else if (executionStatus === 'idle' && modelLoadStatus !== 'loading') {
         stage.stop();
         pointCloudPhaseRef.current = stage.phase;
         setPointCloudPhase(stage.phase);
         if (modelGroupRef.current) modelGroupRef.current.visible = true;
         if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
         invalidateRenderRef.current();
-      } else if (activeTask?.status === 'completed' && !hasModel && modelLoadStatus === 'empty') {
-        completionFallbackTimer = setTimeout(() => {
-          if (pointCloudStageRef.current?.isActive()) {
-            pointCloudStageRef.current.stop();
-            pointCloudPhaseRef.current = pointCloudStageRef.current.phase;
-            setPointCloudPhase(pointCloudStageRef.current.phase);
-            if (modelGroupRef.current) modelGroupRef.current.visible = true;
-            if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-            invalidateRenderRef.current();
-          }
-        }, 2500);
       }
     }
-
-    return () => {
-      if (completionFallbackTimer) clearTimeout(completionFallbackTimer);
-    };
   }, [
     isActivelyGenerating,
     executionStatus,

@@ -422,7 +422,7 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative aspect-square rounded-xl cursor-grab active:cursor-grabbing transition-all duration-200 flex flex-col overflow-visible ${
+                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-all duration-200 flex flex-col overflow-visible ${
                   isSelected
                     ? 'ring-2 ring-[#8c7cff] bg-[#503be3]/20 shadow-[0_0_12px_rgba(140,124,255,0.35)]'
                     : 'border border-white/[0.1] bg-[hsl(var(--surface-2))] hover:border-white/25 hover:bg-[hsl(var(--surface-3))]'
@@ -430,7 +430,7 @@ export const RightAssetsPanel: React.FC = () => {
               >
                 {/* 3D Asset Thumbnail */}
                 <div
-                  className="relative w-full flex-1 overflow-hidden rounded-t-xl"
+                  className="relative w-full aspect-square overflow-hidden rounded-t-xl"
                   style={{
                     background:
                       'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',

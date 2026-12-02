@@ -354,7 +354,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Dynamic Mesh Versions Selector (Hidden if only base raw mesh exists) */}
       {workspaceMeshVersions.length > 1 && (
         <div className="pointer-events-auto absolute top-4 left-4 md:left-6 flex items-center gap-2 z-20">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/90 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-[hsl(var(--border))] shadow-lg">
             <span className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap uppercase tracking-tighter">
               Mesh Version
             </span>
@@ -698,7 +698,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         <AnimationPlayerBar />
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 backdrop-blur-md border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button

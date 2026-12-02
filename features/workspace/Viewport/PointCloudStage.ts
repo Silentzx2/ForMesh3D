@@ -15,9 +15,9 @@ import {
 } from './pointCloudSamplers';
 
 const PARTICLE_BUDGET_BY_TIER: Record<QualityTier, number> = {
-  low: 2800,
-  medium: 3600,
-  high: 4000,
+  low: 3600,
+  medium: 4800,
+  high: 5800,
 };
 
 const VERTEX_SHADER = /* glsl */ `
@@ -110,13 +110,13 @@ const VERTEX_SHADER = /* glsl */ `
     float sizeVaried = mix(0.68, 1.45, aSeed * aSeed);
     float boost = 1.0 + hoverGlow * 0.35 + pulseGlow * 0.25;
     float perspectiveSize = (uPointSize * sizeVaried * boost * uPixelRatio) / max(0.35, -mvPosition.z);
-    gl_PointSize = clamp(perspectiveSize, 1.0 * uPixelRatio, 5.2 * uPixelRatio);
+    gl_PointSize = clamp(perspectiveSize, 1.2 * uPixelRatio, 5.8 * uPixelRatio);
 
     vColor = aColor;
     vHoverGlow = hoverGlow;
     vPulseGlow = pulseGlow;
     vSeed = aSeed;
-    vAlpha = mix(0.58, 0.96, fract(aSeed * 13.37)) * uFade;
+    vAlpha = mix(0.75, 1.0, fract(aSeed * 13.37)) * uFade;
   }
 `;
 
@@ -149,7 +149,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 finalColor = mix(vColor, brandHighlight, clamp(vHoverGlow * 0.48 + vPulseGlow * 0.25, 0.0, 0.65));
     float intensity = shimmer * (1.0 + vHoverGlow * 0.45 + vPulseGlow * 0.35);
 
-    float alpha = clamp(shape * vAlpha * intensity, 0.0, 0.92);
+    float alpha = clamp(shape * vAlpha * intensity, 0.0, 1.0);
     if (alpha < 0.01) discard;
 
     gl_FragColor = vec4(clamp(finalColor * intensity, 0.0, 1.0), alpha);
