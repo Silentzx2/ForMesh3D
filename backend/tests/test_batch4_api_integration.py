@@ -629,7 +629,7 @@ def test_b4_t3_auto_rigging_operation_and_prerequisites(batch4_app_client):
 
     bad_resp = client.post(
         "/api/v1/rig",
-        json={"mesh_file_id": img_ast.asset_id},
+        json={"mesh_file_id": img_ast.asset_id, "model_preference": "mock_auto_rig"},
     )
     assert bad_resp.status_code == 400
     assert "Prerequisite failed" in bad_resp.text
@@ -651,7 +651,7 @@ def test_b4_t3_auto_rigging_operation_and_prerequisites(batch4_app_client):
 
     good_resp = client.post(
         "/api/v1/rig",
-        json={"mesh_file_id": mesh_ast.asset_id},
+        json={"mesh_file_id": mesh_ast.asset_id, "model_preference": "mock_auto_rig"},
     )
     assert good_resp.status_code == 200, good_resp.text
     data = good_resp.json()
@@ -899,6 +899,7 @@ def test_source_scoped_workspace_outputs_are_lineage_and_persistence_aware(batch
         source_record.operation_id = source_echo_id
         source_record.operation_type = "retopology"
         session.commit()
+    db.update_operation_execution_status(source_echo_id, ExecutionStatus.PROCESSING)
     db.update_operation_execution_status(
         source_echo_id, ExecutionStatus.COMPLETED, progress=1.0, result={"asset_id": source_id}
     )
