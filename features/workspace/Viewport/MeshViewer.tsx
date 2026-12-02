@@ -709,6 +709,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const hideSolid = pointCloudStage.shouldHideSolidMesh();
       modelGroup.visible = !hideSolid;
       shadowPlane.visible = !hideSolid;
+      controls.enabled = pointCloudStage.isOrbitAllowed();
 
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -1417,6 +1418,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       fitCameraToModel(object);
       if (pointCloudStageRef.current?.isActive()) {
         pointCloudStageRef.current.beginCompletionTransition(reducedMotionRef.current);
+        pointCloudPhaseRef.current = pointCloudStageRef.current.phase;
+        setPointCloudPhase(pointCloudStageRef.current.phase);
         group.visible = true;
         if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
       }
@@ -1674,7 +1677,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       executionStatus === 'cancelled' ||
       activeTask?.status === 'failed' ||
       activeTask?.status === 'interrupted' ||
-      activeTask?.status === 'cancelled';
+      activeTask?.status === 'cancelled' ||
+      modelLoadStatus === 'error' ||
+      Boolean(loadError);
 
     if (isAbortedOrFailed) {
       stage.stop();
@@ -1688,6 +1693,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     // Job completed: keep particle cloud visible until final GLB finishes downloading/parsing
     if (stage.isActive()) {
+      const jobKey = activeTask?.id || activeTask?.backendJobId || null;
+      if (activeTask?.previewUrl && activeTask?.previewSeq && jobKey && !hasModel) {
+        void stage.applyBackendPreview(jobKey, activeTask.previewUrl, activeTask.previewSeq).then(() => {
+          invalidateRenderRef.current();
+        });
+      }
       const pendingModelLoad = modelLoadStatus === 'loading' || (activeTask?.status === 'completed' && !hasModel);
       if (!pendingModelLoad && hasModel && stage.phase !== 'transitioning_to_mesh') {
         stage.beginCompletionTransition(reducedMotionRef.current);
@@ -1703,6 +1714,17 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         if (modelGroupRef.current) modelGroupRef.current.visible = true;
         if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
         invalidateRenderRef.current();
+      } else if (activeTask?.status === 'completed' && !hasModel && modelLoadStatus === 'empty') {
+        specialistTimer = setTimeout(() => {
+          if (pointCloudStageRef.current?.isActive()) {
+            pointCloudStageRef.current.stop();
+            pointCloudPhaseRef.current = pointCloudStageRef.current.phase;
+            setPointCloudPhase(pointCloudStageRef.current.phase);
+            if (modelGroupRef.current) modelGroupRef.current.visible = true;
+            if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+            invalidateRenderRef.current();
+          }
+        }, 2500);
       }
     }
 
@@ -1720,6 +1742,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     activeTask?.previewSeq,
     modelLoadStatus,
     hasModel,
+    loadError,
   ]);
 
   // Single source of truth for the viewport UI shell: one mutually exclusive
@@ -1799,7 +1822,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1.5"
         >
           <span className="text-[11px] font-medium tracking-wide text-zinc-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
-            {executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Generating…')}
+            {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
+              ? 'Loading 3D mesh…'
+              : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Generating…'))}
           </span>
           <div className="w-56 h-1 rounded-full bg-white/10 border border-white/5 overflow-hidden">
             <div

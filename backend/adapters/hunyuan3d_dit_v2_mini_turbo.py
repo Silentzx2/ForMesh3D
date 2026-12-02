@@ -85,6 +85,7 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
         steps = int(inputs.get("num_inference_steps", 20))
         progress_cb = inputs.get("progress_callback")
+        preview_cb = inputs.get("preview_callback")
         params = {
             "num_inference_steps": steps,
             "guidance_scale": float(inputs.get("guidance_scale", 7.5)),
@@ -103,6 +104,9 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
         )
         mesh.export(str(out))
+        if preview_cb is not None:
+            from core.utils.point_cloud_preview import emit_mesh_preview
+            emit_mesh_preview(preview_cb, "shape_ready", mesh)
         return {
             "success": True,
             "output_mesh_path": str(out.resolve()),

@@ -433,21 +433,21 @@ export const RightAssetsPanel: React.FC = () => {
                   className="relative w-full flex-1 overflow-hidden rounded-t-xl"
                   style={{
                     background:
-                      'radial-gradient(ellipse 75% 75% at 50% 45%, #34363c 0%, #24262b 55%, #18191d 100%)',
+                      'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
                   }}
                 >
                   {asset.thumbnail && !failedThumbnails.has(`${asset.id}:${asset.thumbnail}`) ? (
                     <img
                       src={asset.thumbnail}
                       alt={asset.name}
-                      className={`w-full h-full object-contain p-1.5 group-hover:scale-105 transition-transform duration-300 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       crossOrigin="anonymous"
                       onError={() => {
                         setFailedThumbnails((prev) => new Set(prev).add(`${asset.id}:${asset.thumbnail}`));
                       }}
                     />
                   ) : (
-                    <div className={`w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1 ${isSelected ? 'ring-2 ring-[hsl(var(--primary))] ring-offset-1 ring-offset-[hsl(var(--surface-0))]' : ''}`}>
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-[hsl(var(--surface-1))] gap-1 p-1">
                       <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] flex items-center justify-center">
                         <HugeiconsIcon icon={Box} size={16} className="w-4 h-4 text-zinc-400" />
                       </div>

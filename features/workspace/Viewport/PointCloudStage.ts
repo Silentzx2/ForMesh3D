@@ -72,18 +72,16 @@ const VERTEX_SHADER = /* glsl */ `
       pos.y += morphMid * sin(aSeed * 25.13 + uTime * 3.0) * 0.06;
     }
 
-    // Subtle organic idle drift so particles shimmer alive without blurring silhouette
-    float driftAmp = mix(0.009, 0.006, clamp(uMode, 0.0, 1.0)) * motionScale;
+    // Minimal organic micro-shimmer so silhouette stays razor-sharp
+    float driftAmp = mix(0.0028, 0.0020, clamp(uMode, 0.0, 1.0)) * motionScale;
     vec3 drift = vec3(
-      sin(uTime * 1.35 + aSeed * 62.831 + pos.y * 2.5),
-      cos(uTime * 1.15 + aSeed * 43.982 + pos.x * 2.5),
-      sin(uTime * 1.55 + aSeed * 31.415 + pos.z * 2.5)
+      sin(uTime * 1.1 + aSeed * 62.831 + pos.y * 2.5),
+      cos(uTime * 0.95 + aSeed * 43.982 + pos.x * 2.5),
+      sin(uTime * 1.25 + aSeed * 31.415 + pos.z * 2.5)
     ) * driftAmp;
     pos += drift;
 
-    // Periodic heartbeat pulse:
-    // - Logo intro: soft 3.6s double-beat breathing
-    // - 3D point cloud: ~10.0s radial outward wave without interrupting orbit
+    // Rare, subtle heartbeat pulse (10s in logo intro, 14s in 3D cloud) without interrupting orbit
     float pulseGlow = 0.0;
     if (motionScale > 0.5) {
       vec3 fromCenter = pos - uCenter;
@@ -91,25 +89,23 @@ const VERTEX_SHADER = /* glsl */ `
       vec3 radialDir = distFromCenter > 1e-4 ? fromCenter / distFromCenter : vec3(0.0, 1.0, 0.0);
 
       if (uMode < 0.5) {
-        float beatCycle = mod(uHeartbeatClock, 3.6);
-        float beat1 = exp(-pow((beatCycle - 0.22) / 0.13, 2.0));
-        float beat2 = 0.55 * exp(-pow((beatCycle - 0.50) / 0.17, 2.0));
-        float wave = (beat1 + beat2) * smoothstep(1.35, 0.05, abs(distFromCenter - beatCycle * 1.4));
-        pos += radialDir * (wave * 0.035);
-        pulseGlow = wave * 0.65;
+        float beatCycle = mod(uHeartbeatClock, 10.0);
+        float beat1 = exp(-pow((beatCycle - 0.35) / 0.18, 2.0));
+        float beat2 = 0.45 * exp(-pow((beatCycle - 0.72) / 0.22, 2.0));
+        float wave = (beat1 + beat2) * smoothstep(1.3, 0.08, abs(distFromCenter - beatCycle * 1.1));
+        pos += radialDir * (wave * 0.015);
+        pulseGlow = wave * 0.35;
       } else {
-        float cycle10 = mod(uHeartbeatClock, 10.0);
-        // Fire cleanly around every 10s (and an initial gentle wave at t=1.2s after morph settles)
-        float waveFront = cycle10 * 1.65;
-        float ring = exp(-pow((distFromCenter - waveFront) / 0.28, 2.0)) * smoothstep(1.8, 1.2, cycle10);
-        float bloom = 0.5 * exp(-pow((cycle10 - 0.35) / 0.22, 2.0));
-        float wave = clamp(ring + bloom * 0.45, 0.0, 1.0);
-        pos += radialDir * (wave * 0.065);
-        pulseGlow = wave * 0.9;
+        float cycle14 = mod(uHeartbeatClock, 14.0);
+        float waveFront = cycle14 * 1.45;
+        float ring = exp(-pow((distFromCenter - waveFront) / 0.32, 2.0)) * smoothstep(2.0, 1.3, cycle14);
+        float wave = clamp(ring, 0.0, 1.0);
+        pos += radialDir * (wave * 0.022);
+        pulseGlow = wave * 0.45;
       }
     }
 
-    // 3D cursor ray interaction (works cleanly from any orbit angle)
+    // Clean, rich Gaussian stardust wake on cursor hover (no hard circular cutout)
     float hoverGlow = 0.0;
     if (uMouseStrength > 0.005) {
       vec3 toPt = pos - uRayOrigin;
@@ -117,14 +113,18 @@ const VERTEX_SHADER = /* glsl */ `
       vec3 closestOnRay = uRayOrigin + uRayDir * proj;
       vec3 radialVec = pos - closestOnRay;
       float rayDist = length(radialVec);
-      float influence = smoothstep(uBrushRadius, 0.0, rayDist) * uMouseStrength;
+      float sigma = max(0.04, uBrushRadius * 0.55);
+      float influence = exp(-(rayDist * rayDist) / (2.0 * sigma * sigma)) * uMouseStrength;
 
-      if (influence > 0.001) {
+      if (influence > 0.002) {
         vec3 pushDir = rayDist > 1e-4 ? radialVec / rayDist : vec3(0.0, 1.0, 0.0);
         vec3 swirlDir = normalize(cross(uRayDir, pushDir) + vec3(1e-5, 0.0, 0.0));
-        float ripple = 0.78 + 0.22 * sin(rayDist * 24.0 - uTime * 7.5);
-        pos += pushDir * (influence * uRepelStrength * ripple)
-             + swirlDir * (influence * uRepelStrength * 0.28 * motionScale);
+        vec3 scatter = vec3(
+          sin(aSeed * 47.12 + uTime * 4.2),
+          cos(aSeed * 31.41 + uTime * 3.6),
+          sin(aSeed * 59.69 - uTime * 3.9)
+        ) * 0.042;
+        pos += (pushDir * (uRepelStrength * 0.42) + swirlDir * (uRepelStrength * 0.30) + scatter * motionScale) * influence;
         hoverGlow = influence;
       }
     }
@@ -134,22 +134,22 @@ const VERTEX_SHADER = /* glsl */ `
       vec3 fromCenter = pos - uCenter;
       float d = length(fromCenter);
       vec3 radialDir = d > 1e-4 ? fromCenter / d : vec3(0.0, 1.0, 0.0);
-      pos += radialDir * ((1.0 - uFade) * 0.14);
+      pos += radialDir * ((1.0 - uFade) * 0.12);
     }
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float sizeVaried = mix(0.62, 1.85, aSeed * aSeed);
-    float boost = 1.0 + hoverGlow * 0.65 + pulseGlow * 0.45;
+    float sizeVaried = mix(0.68, 1.45, aSeed * aSeed);
+    float boost = 1.0 + hoverGlow * 0.35 + pulseGlow * 0.25;
     float perspectiveSize = (uPointSize * sizeVaried * boost * uPixelRatio) / max(0.35, -mvPosition.z);
-    gl_PointSize = clamp(perspectiveSize, 1.25 * uPixelRatio, 18.0 * uPixelRatio);
+    gl_PointSize = clamp(perspectiveSize, 1.0 * uPixelRatio, 5.2 * uPixelRatio);
 
     vColor = col;
     vHoverGlow = hoverGlow;
     vPulseGlow = pulseGlow;
     vSeed = aSeed;
-    vAlpha = mix(0.45, 0.96, fract(aSeed * 13.37)) * uFade;
+    vAlpha = mix(0.38, 0.88, fract(aSeed * 13.37)) * uFade;
   }
 `;
 
@@ -168,24 +168,24 @@ const FRAGMENT_SHADER = /* glsl */ `
     float dist = length(uv);
     if (dist > 0.5) discard;
 
-    // Luminous hot core + soft radial halo
-    float core = smoothstep(0.5, 0.0, dist);
-    float radialGlow = exp(-dist * dist * 16.0);
-    float shape = mix(core, radialGlow, 0.62);
+    // Crisp pinpoint core with soft anti-aliased edge
+    float core = smoothstep(0.5, 0.08, dist);
+    float radialGlow = exp(-dist * dist * 12.0);
+    float shape = mix(core, radialGlow, 0.35);
 
     float shimmer = uReducedMotion > 0.5
       ? 1.0
-      : 0.80 + 0.20 * sin(uTime * 2.8 + vSeed * 94.247);
+      : 0.84 + 0.16 * sin(uTime * 2.2 + vSeed * 94.247);
 
-    // Highlight color shifts gently toward ForMesh gold (#f9cf00) on cursor hover & pulse
-    vec3 brandHighlight = vec3(1.0, 0.87, 0.35);
-    vec3 finalColor = mix(vColor, brandHighlight, clamp(vHoverGlow * 0.55 + vPulseGlow * 0.32, 0.0, 0.75));
-    float intensity = shimmer * (1.0 + vHoverGlow * 0.85 + vPulseGlow * 0.65);
+    // Subtle warm gold highlight on cursor stardust wake & rare pulse
+    vec3 brandHighlight = vec3(1.0, 0.88, 0.42);
+    vec3 finalColor = mix(vColor, brandHighlight, clamp(vHoverGlow * 0.48 + vPulseGlow * 0.25, 0.0, 0.65));
+    float intensity = shimmer * (1.0 + vHoverGlow * 0.45 + vPulseGlow * 0.35);
 
-    float alpha = clamp(shape * vAlpha * intensity, 0.0, 1.0);
+    float alpha = clamp(shape * vAlpha * intensity, 0.0, 0.92);
     if (alpha < 0.01) discard;
 
-    gl_FragColor = vec4(finalColor * intensity, alpha);
+    gl_FragColor = vec4(clamp(finalColor * intensity, 0.0, 1.0), alpha);
   }
 `;
 
@@ -248,16 +248,16 @@ export class PointCloudStage {
         uRayOrigin: { value: new THREE.Vector3(0, 1, 5) },
         uRayDir: { value: new THREE.Vector3(0, 0, -1) },
         uMouseStrength: { value: 0 },
-        uBrushRadius: { value: 0.28 },
-        uRepelStrength: { value: 0.17 },
-        uPointSize: { value: 17.5 },
+        uBrushRadius: { value: 0.24 },
+        uRepelStrength: { value: 0.085 },
+        uPointSize: { value: 5.4 },
         uPixelRatio: { value: dpr },
         uReducedMotion: { value: 0 },
         uCenter: { value: new THREE.Vector3(0, 1.0, 0) },
       },
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
 
     this.points = new THREE.Points(this.geometry, this.material);
@@ -282,6 +282,10 @@ export class PointCloudStage {
 
   shouldHideSolidMesh(): boolean {
     return shouldHideSolidMeshForPreview(this.state.phase);
+  }
+
+  isOrbitAllowed(): boolean {
+    return this.state.phase !== 'logo_intro';
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -356,7 +360,7 @@ export class PointCloudStage {
     this.state = next;
     this.fetchingSeq = 0;
     this.stageTime = 0;
-    this.heartbeatClock = 0;
+    this.heartbeatClock = 2.0;
     this.fadeProgress = 0;
     this.points.visible = true;
     this.material.uniforms.uMode.value = 0.0;
@@ -394,7 +398,7 @@ export class PointCloudStage {
 
       const enteringCloud = this.state.phase === 'logo_intro';
       this.state = next;
-      if (enteringCloud) this.heartbeatClock = 0.4;
+      if (enteringCloud) this.heartbeatClock = 3.0;
       this.material.uniforms.uMode.value = 1.0;
       this.transitionToCloud(cloud, false);
     } catch {
@@ -415,7 +419,7 @@ export class PointCloudStage {
     if (!cloud) return;
 
     this.state = next;
-    this.heartbeatClock = 0.4;
+    this.heartbeatClock = 3.0;
     this.material.uniforms.uMode.value = 1.0;
     this.transitionToCloud(cloud, false);
   }

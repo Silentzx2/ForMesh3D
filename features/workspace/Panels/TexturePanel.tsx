@@ -420,7 +420,11 @@ export const TexturePanel: React.FC = () => {
           </div>
           <div
             className={`grid gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08] ${
-              supportedResolutions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+              supportedResolutions.length >= 4
+                ? 'grid-cols-4'
+                : supportedResolutions.length === 3
+                  ? 'grid-cols-3'
+                  : 'grid-cols-2'
             }`}
           >
             {supportedResolutions.map((res) => (

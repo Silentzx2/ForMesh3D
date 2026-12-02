@@ -871,7 +871,11 @@ export const GeneratePanel: React.FC = () => {
                 const activeIdx = Math.max(0, uniqueResolutions.indexOf(textureQuality));
                 return (
                   <div className={`relative grid p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] ${
-                    uniqueResolutions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+                    uniqueResolutions.length >= 4
+                      ? 'grid-cols-4'
+                      : uniqueResolutions.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-2'
                   }`}>
                     <div
                       aria-hidden="true"
@@ -1087,8 +1091,8 @@ export const GeneratePanel: React.FC = () => {
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
             <JobProgressStage
               label={executionStatus === 'queued'
-                ? (typeof activeTask?.queuePosition === 'number' ? `Queued · position ${activeTask.queuePosition}` : 'Queued · waiting for a worker')
-                : executionStep || 'Generating 3D model...'}
+                ? (typeof activeTask?.queuePosition === 'number' ? `Queued · #${activeTask.queuePosition}` : 'Queued')
+                : (activeTask?.stage ? activeTask.stage.replace(/[_-]+/g, ' ') : 'Generating')}
               status={executionStatus === 'completed' ? 'completed' : executionStatus === 'failed' || executionStatus === 'interrupted' ? 'error' : 'loading'}
             />
             <JobProgressBar

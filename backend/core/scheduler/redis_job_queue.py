@@ -82,6 +82,8 @@ class RedisJobQueue:
         self.progress_hash_key = f"{queue_prefix}:progress"
         self.stage_hash_key = f"{queue_prefix}:stage"
         self.message_hash_key = f"{queue_prefix}:message"
+        self.preview_seq_hash_key = f"{queue_prefix}:preview_seq"
+        self.preview_stage_hash_key = f"{queue_prefix}:preview_stage"
         self.completed_index_key = f"{queue_prefix}:completed_at"
         self.cancel_request_key = f"{queue_prefix}:cancel_requested"
         
@@ -509,6 +511,37 @@ class RedisJobQueue:
         _append_log(job_data, stage or "processing", value, message or "Processing")
         await self.redis.hset(self.jobs_hash_key, job_id, json.dumps(job_data))
 
+    async def update_job_preview(
+        self,
+        job_id: str,
+        preview_seq: int,
+        stage: Optional[str] = None,
+    ) -> None:
+        """Record an intermediate 3D point-cloud preview sequence on an active job."""
+        if not self.redis:
+            return
+
+        await self.redis.hset(self.preview_seq_hash_key, job_id, str(int(preview_seq)))
+        if stage:
+            await self.redis.hset(self.preview_stage_hash_key, job_id, stage)
+
+        job_data_str = await self.redis.hget(self.jobs_hash_key, job_id)
+        if not job_data_str:
+            return
+        job_data = json.loads(job_data_str)
+        if job_data.get("status") in _TERMINAL_STATUSES:
+            return
+        metadata = job_data.get("metadata")
+        if isinstance(metadata, str):
+            metadata = json.loads(metadata) if metadata else {}
+        elif not isinstance(metadata, dict):
+            metadata = {}
+        metadata["preview_seq"] = int(preview_seq)
+        if stage:
+            metadata["preview_stage"] = stage
+        job_data["metadata"] = metadata
+        await self.redis.hset(self.jobs_hash_key, job_id, json.dumps(job_data))
+
 
     async def prepare_postprocess_retry(self, job_id: str) -> Optional[JobRequest]:
         """Move a failed/completed job back to processing for deterministic postprocess retry."""
@@ -580,10 +613,12 @@ class RedisJobQueue:
             logger.debug("get_job: job_id=%s found", job_id)
         
         job_data = json.loads(job_data_str)
-        hot_progress, hot_stage, hot_message = await asyncio.gather(
+        hot_progress, hot_stage, hot_message, hot_preview_seq, hot_preview_stage = await asyncio.gather(
             self.redis.hget(self.progress_hash_key, job_id),
             self.redis.hget(self.stage_hash_key, job_id),
             self.redis.hget(self.message_hash_key, job_id),
+            self.redis.hget(self.preview_seq_hash_key, job_id),
+            self.redis.hget(self.preview_stage_hash_key, job_id),
         )
         if hot_progress is not None:
             job_data["progress"] = float(hot_progress)
@@ -597,6 +632,12 @@ class RedisJobQueue:
             job_data["inputs"] = json.loads(job_data["inputs"])
         if "metadata" in job_data and isinstance(job_data["metadata"], str):
             job_data["metadata"] = json.loads(job_data["metadata"])
+        if hot_preview_seq is not None:
+            metadata = job_data.setdefault("metadata", {})
+            if isinstance(metadata, dict):
+                metadata["preview_seq"] = int(hot_preview_seq)
+                if hot_preview_stage is not None:
+                    metadata["preview_stage"] = hot_preview_stage
 
         # Reads are side-effect free; progress remains owned by worker events.
         if job_data["status"] == _status_to_str(JobStatus.COMPLETED):
@@ -861,6 +902,8 @@ class RedisJobQueue:
             await self.redis.hdel(self.progress_hash_key, job_id)
             await self.redis.hdel(self.stage_hash_key, job_id)
             await self.redis.hdel(self.message_hash_key, job_id)
+            await self.redis.hdel(self.preview_seq_hash_key, job_id)
+            await self.redis.hdel(self.preview_stage_hash_key, job_id)
             await self.redis.zrem(self.completed_index_key, job_id)
             
             # Delete result if exists (string key; there is no results hash)

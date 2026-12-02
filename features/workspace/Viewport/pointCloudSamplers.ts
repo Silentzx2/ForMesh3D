@@ -104,7 +104,7 @@ export function resamplePointCloud(
   } else {
     for (let i = 0; i < targetCount; i++) {
       const idx = i < srcCount ? i : Math.floor(rng() * srcCount);
-      const jitter = i < srcCount ? 0 : 0.012;
+      const jitter = i < srcCount ? 0 : 0.0025;
       outPositions[i * 3] = positions[idx * 3] + (rng() - 0.5) * jitter;
       outPositions[i * 3 + 1] = positions[idx * 3 + 1] + (rng() - 0.5) * jitter;
       outPositions[i * 3 + 2] = positions[idx * 3 + 2] + (rng() - 0.5) * jitter;
@@ -224,13 +224,45 @@ export function sampleLogoParticlesFromRGBA(
   positions.set(fillSample.positions, edgeTarget * 3);
   colors.set(fillSample.colors, edgeTarget * 3);
 
-  // Subtle volumetric Z scatter so orbiting the logo shows depth instead of a flat card
+  // Extrude logo into a genuine 3D volumetric slab (front/back faces + dense contour side walls)
+  const halfDepth = 0.24;
+  const tiltY = -0.22;
+  const tiltX = 0.12;
+  const cy = Math.cos(tiltY), sy = Math.sin(tiltY);
+  const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+
   for (let i = 0; i < targetCount; i++) {
     const isEdge = i < edgeTarget;
-    const spread = isEdge ? 0.035 : 0.075;
-    positions[i * 3] += (rng() - 0.5) * 0.008;
-    positions[i * 3 + 1] += (rng() - 0.5) * 0.008;
-    positions[i * 3 + 2] += (rng() - 0.5) * spread;
+    let x = positions[i * 3];
+    let y = positions[i * 3 + 1] - WORLD_CENTER_Y;
+    let z = positions[i * 3 + 2];
+
+    if (isEdge) {
+      // Contour particles span the full 3D side walls from front to back
+      z = (rng() * 2 - 1) * halfDepth;
+    } else {
+      // Interior particles populate front face, back face, and subtle core volume
+      const layer = rng();
+      if (layer < 0.45) z = halfDepth * (0.85 + rng() * 0.15);
+      else if (layer < 0.72) z = -halfDepth * (0.85 + rng() * 0.15);
+      else z = (rng() * 2 - 1) * halfDepth * 0.8;
+    }
+
+    // Subtle 3D perspective tilt so extruded depth is immediately visible
+    const rx = x * cy - z * sy;
+    const rz1 = x * sy + z * cy;
+    const ry = y * cx - rz1 * sx;
+    const rz = y * sx + rz1 * cx;
+
+    positions[i * 3] = rx;
+    positions[i * 3 + 1] = ry + WORLD_CENTER_Y;
+    positions[i * 3 + 2] = rz;
+
+    // Depth-cue brightness: front particles brighter, back particles subtly dimmer for 3D legibility
+    const depthFactor = 0.62 + 0.38 * ((rz + halfDepth) / (2 * halfDepth));
+    colors[i * 3] *= depthFactor;
+    colors[i * 3 + 1] *= depthFactor;
+    colors[i * 3 + 2] *= depthFactor;
   }
 
   return { positions, colors, count: targetCount };
@@ -449,9 +481,9 @@ export function samplePointCloudFromObject3D(
     const w1 = r1 * (1 - r2);
     const w2 = r1 * r2;
 
-    rawPositions[i * 3] = tri.ax * w0 + tri.bx * w1 + tri.cx * w2 + (rng() - 0.5) * 0.008;
-    rawPositions[i * 3 + 1] = tri.ay * w0 + tri.by * w1 + tri.cy * w2 + (rng() - 0.5) * 0.008;
-    rawPositions[i * 3 + 2] = tri.az * w0 + tri.bz * w1 + tri.cz * w2 + (rng() - 0.5) * 0.008;
+    rawPositions[i * 3] = tri.ax * w0 + tri.bx * w1 + tri.cx * w2 + (rng() - 0.5) * 0.002;
+    rawPositions[i * 3 + 1] = tri.ay * w0 + tri.by * w1 + tri.cy * w2 + (rng() - 0.5) * 0.002;
+    rawPositions[i * 3 + 2] = tri.az * w0 + tri.bz * w1 + tri.cz * w2 + (rng() - 0.5) * 0.002;
 
     const lum = 0.84 + rng() * 0.16;
     colors[i * 3] = lum;

@@ -121,9 +121,16 @@ describe('pointCloudSamplers', () => {
     assert.equal(cloud.count, 300);
     assert.equal(cloud.positions.length, 900);
     assert.equal(cloud.colors.length, 900);
+    let minZ = Infinity;
+    let maxZ = -Infinity;
     for (let i = 0; i < cloud.positions.length; i++) {
       assert.ok(Number.isFinite(cloud.positions[i]));
+      if (i % 3 === 2) {
+        minZ = Math.min(minZ, cloud.positions[i]);
+        maxZ = Math.max(maxZ, cloud.positions[i]);
+      }
     }
+    assert.ok(maxZ - minZ > 0.3, `expected 3D logo depth, got z-span=${maxZ - minZ}`);
   });
 
   it('parses FMPC binary point clouds and normalizes to ground-centered viewer frame', () => {

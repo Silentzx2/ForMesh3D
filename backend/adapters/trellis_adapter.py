@@ -125,7 +125,7 @@ class _TrellisBaseAdapter(BaseModel):
                 cond = self._pipeline.get_cond([pre_img])
                 torch.manual_seed(seed)
                 coords = self._pipeline.sample_sparse_structure(cond, 1, ss_params)
-                if coords is not None and len(coords) > 0:
+                if preview_cb is not None and coords is not None and len(coords) > 0:
                     # coords[:, 1:4] holds [x, y, z] indices on TRELLIS's 64^3 voxel grid
                     pts = coords[:, 1:4].detach().cpu().numpy().astype(np.float32)
                     preview_cb("sparse_structure", pts, None)

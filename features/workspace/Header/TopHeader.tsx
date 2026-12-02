@@ -65,7 +65,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-9 px-2 bg-[hsl(var(--surface-1))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-white/[0.05] md:backdrop-blur-[20px] md:rounded-[25px] md:overflow-hidden md:border md:border-white/[0.14]"
+      className="h-9 px-2 bg-[hsl(var(--surface-1))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-white/[0.05] md:backdrop-blur-[20px] md:rounded-[25px] md:overflow-visible md:border md:border-white/[0.14]"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">

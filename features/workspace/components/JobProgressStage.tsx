@@ -42,7 +42,7 @@ export const JobProgressStage: React.FC<JobProgressStageProps> = React.memo(func
   return (
     <span
       className={[
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[9px] font-medium leading-none',
+        'inline-flex items-center gap-1.5 max-w-full overflow-hidden px-2 py-0.5 rounded-full border text-[9px] font-medium leading-none capitalize',
         'border-transparent bg-transparent',
         status === 'loading' ? 'border-[#F9CF00]/40 text-[#F9CF00]' : '',
         status === 'completed' ? 'border-emerald-500/40 text-emerald-400' : '',
@@ -51,9 +51,9 @@ export const JobProgressStage: React.FC<JobProgressStageProps> = React.memo(func
       ].filter(Boolean).join(' ')}
     >
       {cfg.icon && (
-        <HugeiconsIcon icon={cfg.icon} size={10} className={cfg.animate ? 'animate-spin' : ''} />
+        <HugeiconsIcon icon={cfg.icon} size={10} className={`flex-shrink-0 ${cfg.animate ? 'animate-spin' : ''}`} />
       )}
-      <span className="whitespace-nowrap">{label}</span>
+      <span className="truncate">{label}</span>
     </span>
   );
 });
