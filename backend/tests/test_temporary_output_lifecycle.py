@@ -104,7 +104,7 @@ def test_workspace_operation_writes_output_inside_workspace(tmp_path, monkeypatc
     )
 
     adapter = _TemporaryOutputAdapter()
-    result = adapter.process({"workspace_id": workspace_id, "operation_id": "generate"})
+    result = adapter.process({"workspace_id": workspace_id, "operation_type": "generate"})
     output_dir = adapter.created_dir
 
     assert output_dir.is_dir()

@@ -1,16 +1,12 @@
 # Changelog
 
-Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
+Recent implementation notes for the current branch. This is a concise project log, not a full commit history.
 
 ## 2026-12-02
 
-- **Removed obsolete Mesh Viewer version history:** deleted the frontend mesh-version selector state, tool-switch version fallback, unused viewport version-list builder, and per-version delete UI. The active mesh remains the viewport source; SQLite workspace persistence and backend versioned artifact filenames are unchanged.
-
-- **Single-source export UX:** the Mesh Viewer bottom-dock Export button is now the only mesh-export entry point. Its modal has separate Single Mesh GLB and category-selected Workspace Archive (`.tar.gz`) actions with explicit action-aware state and a synchronous duplicate-action lock. Archive downloads use the authenticated API client; the backend enforces configured API-key auth and verifies the SQLite workspace record before reading persisted files. Removed Game-Ready/Source Master/LOD variants, quick profiles, duplicate panel downloads, and the orphaned artifact-download helper; animation clip exports remain dedicated.
-
-- **Tripo-matched viewport camera, gizmo, & loading UX:** tuned `MeshViewer.tsx` `OrbitControls` (`dampingFactor: 0.07`, `rotateSpeed: 0.9`, `panSpeed: 1.35`, `minDistance: 0.3`, `maxDistance: 10`), added smooth exponential damped wheel zoom (`0.95 ** (-delta * speed)`) for both Perspective and Orthographic cameras, `Shift + Left Drag` pan, double-click focus/reset, Perspective/Orthographic toggle (`O` hotkey + Viewport Settings), `visibilitychange` background GPU pause, `CameraTriad.tsx` `72×72` depth-aware XYZ gizmo (`#ff3653` / `#8adb00` / `#2c8fff`), and upgraded loading/generation orbital synthesis HUDs; trimmed shading dock to 7 modes + Explode (`R/G/W/E` hotkeys) and added lazy thumbnail decoding in `RightAssetsPanel.tsx`.
-- **Environment and hologram controls:** expanded the viewport settings popover with environment presets, strength, rotation, auto-rotate, and active-hologram speed/strength/opacity/color controls, all wired to the live Three.js scene.
-- **Disabled live viewport shadows & simplified generation feedback:** removed Three.js shadow maps, shadow-casting/receiving flags, ground shadow catcher, and temporary particle intro while retaining studio lighting, server-generated thumbnail shadows, and `MeshViewer`-matched thumbnail framing.
+- **Source-aware Operation Outputs (Phases 1–2):** added the existing Mesh Viewer dock flyout, then extended it with source-scoped Retopology, Rigging, Segment, and Texture accordions; lazy category data and thumbnails; independent loading/empty/error/retry states; lineage-filtered retained outputs; and explicit loading through the existing viewer selection lifecycle. Reuses SQLite workspace/asset/operation records and existing asset routes without a new table, storage root, viewer, or dependency.
+- **Workspace asset and export cleanup:** removed obsolete mesh-version selector/history UI while preserving SQLite workspace persistence and backend artifact filenames. Consolidated mesh export into Single Mesh GLB and selected-category Workspace Archive actions; removed duplicate download surfaces and legacy Game-Ready/Source Master/LOD variants while retaining dedicated animation exports and authenticated archive handling.
+- **Viewport and environment polish:** retained Tripo-matched camera controls, damped zoom/pan/focus, Perspective/Orthographic toggle, depth-aware XYZ gizmo, loading HUD, environment/hologram controls, and live-shadow removal while keeping studio lighting and server-generated thumbnail shadows.
 
 ## 2026-12-01
 

@@ -55,7 +55,8 @@ The canonical registry is backend/config/models.yaml. These model entries are cu
 | **Texture & PBR tools** | Generate or paint textures with supported model adapters; available outputs depend on the selected model. |
 | **Mesh processing** | Run AI retopology, UV unwrapping, and semantic segmentation through dedicated workspace panels. |
 | **Character workflow** | Auto-rig with SkinTokens or UniRig, generate motion with ARDY, preview clips, and export animated GLB assets. |
-| **Workspace assets & versions** | Keep source and derived assets associated with a workspace, switch the active mesh, and revisit work through workspace routes. |
+| **Workspace assets** | Keep primary/source meshes associated with a workspace, switch the active mesh, and revisit work through workspace routes. |
+| **Operation Outputs** | Inspect source-scoped Retopology, Rigging, Segment, and Texture results in lazy-loaded categories; load a retained mesh output into the existing viewport on demand. |
 | **Export** | Use the viewport's single Export entry for a standalone mesh GLB or a selected-category workspace `.tar.gz` archive; animation clips keep their dedicated export controls. |
 | **Jobs, logs & resources** | Inspect recent jobs, operation progress, server logs, and runtime/GPU status from the studio. |
 | **Persistent storage** | Store workspace metadata, operations, assets, and job state on the backend rather than relying on temporary browser state. |

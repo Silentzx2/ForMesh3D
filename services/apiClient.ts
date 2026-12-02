@@ -38,6 +38,35 @@ import {
   MotionGenerationRequest,
 } from '@/types/api';
 
+export type WorkspaceOutputCategory = 'retopology' | 'rigging' | 'segment' | 'texture';
+
+export interface WorkspaceOperationOutputAsset {
+  asset_id: string;
+  filename: string;
+  file_type: string;
+  asset_type?: string | null;
+  format: string;
+  size_bytes: number;
+  created_at?: string | null;
+  thumbnail_url?: string | null;
+  download_url: string;
+  can_load_in_viewer: boolean;
+}
+
+export interface WorkspaceOperationOutput {
+  operation_id: string;
+  operation_type: string;
+  created_at?: string | null;
+  outputs: WorkspaceOperationOutputAsset[];
+}
+
+export interface WorkspaceOperationOutputsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  category: WorkspaceOutputCategory;
+  operations: WorkspaceOperationOutput[];
+}
+
 class ApiClient {
   private client: AxiosInstance;
   private config: ApiConfig;
@@ -324,6 +353,19 @@ class ApiClient {
           if (onProgress) onProgress(progressEvent.loaded, progressEvent.total);
         }
       }
+    );
+    return response.data;
+  }
+
+  async getWorkspaceOperationOutputs(
+    workspaceId: string,
+    sourceAssetId: string,
+    category: WorkspaceOutputCategory,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceOperationOutputsResponse> {
+    const response = await this.client.get<WorkspaceOperationOutputsResponse>(
+      `/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}/outputs`,
+      { params: { category }, signal },
     );
     return response.data;
   }

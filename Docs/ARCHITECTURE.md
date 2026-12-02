@@ -84,6 +84,8 @@ Execution and persistence are separate state dimensions. Successful mesh outputs
 
 **Archive/export:** `GET /workspaces/{workspace_id}/archive` requires the configured bearer API key when API-key enforcement is enabled, verifies the workspace record in SQLite before accessing its storage directory, and builds a `.tar.gz` of selected persisted categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; API default is mesh + texture). It excludes `game_ready`/`master`/`source`, validates the workspace ID and category allowlist, and streams the archive with a temp-dir cleanup background task. The only mesh-export entry point is the Mesh Viewer bottom-dock Export button; its modal separates active-viewport Single Mesh GLB from the selected-category workspace archive. Animation clip exports remain in the Animation workflow.
 
+**Source-aware operation outputs:** `GET /api/v1/system/workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=...` reads the existing SQLite workspace, asset, and operation records. It verifies the selected mesh belongs to the workspace, follows `parent_operation_id` and input-asset lineage, and returns only completed, saved, retained assets whose files resolve inside that workspace. Categories are fetched independently by the Outputs flyout; the generated `generate` operation is intentionally excluded. The existing job download/thumbnail routes serve registered assets, and the frontend switches the active derived asset through `setCurrentAsset()` only after an explicit user action, allowing the existing viewer selection lifecycle to load it. No new table, storage root, or viewer state is introduced.
+
 ### Operation lifecycle
 
 ~~~mermaid

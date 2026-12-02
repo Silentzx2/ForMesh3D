@@ -29,12 +29,14 @@ Canonical prefix: /api/v1/system.
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
 | Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
-| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled) |
+| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|rigging\|segment\|texture, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled) |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
 | Trash | GET /trash, restore, single-item delete, and empty-trash routes |
 | Storage | GET /storage-breakdown, POST /storage-cleanup |
 | Logs | GET /logs, POST /logs, GET /logs/stream (SSE), log-file list/read/delete, log config and level routes |
 | Result lifecycle | Job cancellation/deletion, result deletion, and canonical post-processing retry routes |
+
+The source-scoped outputs route requires the source asset to be a retained mesh in the requested workspace. It returns only completed, saved operations with registered files present inside that workspace; the Image-to-3D `generate` output and the selected source asset itself are never returned. Category values are `retopology`, `rigging`, `segment`, and `texture`. The route uses the configured API-key dependency and exposes stable asset IDs plus existing job download/thumbnail URLs, never filesystem paths. GLTF outputs use the existing download conversion path to serve a self-contained GLB, so external buffer and texture sidecars do not break the viewer's single-URL loader.
 
 The API also exposes system status, model readiness, and workspace reporting functions. The removed Admin-only database/queue-control surface is not part of the current contract.
 

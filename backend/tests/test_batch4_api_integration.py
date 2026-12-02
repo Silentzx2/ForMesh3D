@@ -848,3 +848,185 @@ def test_b4_t2_job_history_uses_scheduler_job_ids_not_operation_ids(batch4_app_c
     assert len(jobs) == 1
     assert jobs[0]["job_id"] == job_id
     assert jobs[0].get("operation_id") is None
+
+
+def test_source_scoped_workspace_outputs_are_lineage_and_persistence_aware(batch4_app_client):
+    env = batch4_app_client
+    client, db, ws_manager = env["client"], env["db"], env["ws_manager"]
+    workspace_id = generate_workspace_id("outputs-source")
+    workspace_dir = ws_manager.create_workspace_tree(workspace_id)
+    db.create_workspace(workspace_id, "Outputs Source", settings_json="{}")
+
+    def add_mesh_asset(filename: str, folder: str = "mesh", operation_id: Optional[str] = None,
+                       operation_type: Optional[str] = None, source_asset_id: Optional[str] = None,
+                       create_file: bool = True, file_type: str = "mesh"):
+        relative_path = f"{folder}/{filename}"
+        path = workspace_dir / relative_path
+        if create_file:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"workspace mesh fixture")
+        asset_id = generate_asset_id()
+        db.add_asset(
+            asset_id=asset_id,
+            workspace_id=workspace_id,
+            file_type=file_type,
+            relative_path=relative_path,
+            original_filename=filename,
+            byte_size=path.stat().st_size if create_file else 0,
+            sha256=hashlib.sha256(b"workspace mesh fixture").hexdigest(),
+            operation_id=operation_id,
+            operation_type=operation_type,
+            source_asset_id=source_asset_id,
+            is_retained=True,
+        )
+        return asset_id
+
+    source_id = add_mesh_asset("source.glb")
+    other_source_id = add_mesh_asset("other-source.glb")
+    db.create_workspace(
+        workspace_id, "Outputs Source", active_mesh_asset_id=source_id,
+        source_asset_id=source_id, settings_json="{}",
+    )
+    source_echo_id = generate_operation_id()
+    db.enqueue_operation(
+        operation_id=source_echo_id,
+        workspace_id=workspace_id,
+        operation_type="retopology",
+        input_asset_id=source_id,
+    )
+    with db.get_session() as session:
+        source_record = session.query(AssetModel).filter_by(asset_id=source_id).one()
+        source_record.operation_id = source_echo_id
+        source_record.operation_type = "retopology"
+        session.commit()
+    db.update_operation_execution_status(
+        source_echo_id, ExecutionStatus.COMPLETED, progress=1.0, result={"asset_id": source_id}
+    )
+    db.update_operation_persistence_status(source_echo_id, PersistenceStatus.SAVING)
+    db.update_operation_persistence_status(source_echo_id, PersistenceStatus.SAVED)
+    source_thumbnail = workspace_dir / "mesh" / "mesh_thumb.png"
+    source_thumbnail.write_bytes(b"primary-source-thumbnail")
+
+    def add_operation(operation_type: str, input_asset_id: str, filename: str,
+                      parent_operation_id: Optional[str] = None, create_file: bool = True,
+                      complete: bool = True, save: bool = True, fail: bool = False,
+                      file_type: str = "mesh"):
+        operation_id = generate_operation_id()
+        db.enqueue_operation(
+            operation_id=operation_id,
+            workspace_id=workspace_id,
+            operation_type=operation_type,
+            input_asset_id=input_asset_id,
+            parent_operation_id=parent_operation_id,
+        )
+        asset_id = add_mesh_asset(
+            filename,
+            folder={"retopology": "retopology", "rigging": "rigging",
+                    "segmentation": "segmentation", "texture": "texture/pbr"}.get(operation_type, "mesh"),
+            operation_id=operation_id,
+            operation_type=operation_type,
+            source_asset_id=input_asset_id,
+            create_file=create_file,
+            file_type=file_type,
+        )
+        db.update_operation_execution_status(operation_id, ExecutionStatus.PROCESSING)
+        if fail:
+            db.update_operation_execution_status(
+                operation_id, ExecutionStatus.FAILED, error="fixture failure"
+            )
+        elif complete:
+            db.update_operation_execution_status(
+                operation_id, ExecutionStatus.COMPLETED, progress=1.0, result={"asset_id": asset_id}
+            )
+            if save:
+                db.update_operation_persistence_status(operation_id, PersistenceStatus.SAVING)
+                db.update_operation_persistence_status(operation_id, PersistenceStatus.SAVED)
+        return operation_id, asset_id
+
+    retopo_id, retopo_asset_id = add_operation("retopology", source_id, "retopo.glb")
+    gltf_id, _ = add_operation("retopology", source_id, "retopo.gltf")
+    db.create_workspace(
+        workspace_id, "Outputs Source", active_mesh_asset_id=retopo_asset_id,
+        source_asset_id=source_id, settings_json="{}",
+    )
+    rigging_id, _ = add_operation("rigging", retopo_asset_id, "rigged.glb", retopo_id)
+    add_operation("segmentation", other_source_id, "other-segment.glb")
+    add_operation("retopology", source_id, "missing.glb", create_file=False)
+    add_operation("retopology", source_id, "failed.glb", fail=True)
+    add_operation("texture", source_id, "painted.png", file_type="image")
+    add_operation("texture", source_id, "processing.glb", complete=False)
+
+    unregistered_id = generate_operation_id()
+    db.enqueue_operation(
+        operation_id=unregistered_id,
+        workspace_id=workspace_id,
+        operation_type="retopology",
+        input_asset_id=source_id,
+    )
+    db.update_operation_execution_status(unregistered_id, ExecutionStatus.PROCESSING)
+    db.update_operation_execution_status(
+        unregistered_id, ExecutionStatus.COMPLETED, progress=1.0,
+        result={"asset_id": "ast_unregistered_fixture"},
+    )
+    db.update_operation_persistence_status(unregistered_id, PersistenceStatus.SAVING)
+    db.update_operation_persistence_status(unregistered_id, PersistenceStatus.SAVED)
+
+    retopo = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "retopology"},
+    )
+    assert retopo.status_code == 200, retopo.text
+    retopo_data = retopo.json()
+    assert {item["operation_id"] for item in retopo_data["operations"]} == {gltf_id, retopo_id}
+    outputs_by_operation = {item["operation_id"]: item["outputs"][0] for item in retopo_data["operations"]}
+    output = outputs_by_operation[retopo_id]
+    assert output["asset_id"] == retopo_asset_id
+    assert output["can_load_in_viewer"] is True
+    assert output["download_url"].endswith(f"/{retopo_asset_id}/download")
+    gltf_output = outputs_by_operation[gltf_id]
+    assert gltf_output["format"] == "GLTF"
+    assert gltf_output["can_load_in_viewer"] is True
+    assert gltf_output["download_url"].endswith("?artifact_format=glb")
+    assert output["thumbnail_url"].endswith(f"/{retopo_asset_id}/thumbnail")
+    source_thumb_response = client.get(f"/api/v1/system/jobs/{source_id}/thumbnail")
+    assert source_thumb_response.content == b"primary-source-thumbnail"
+    derived_thumb_response = client.get(f"/api/v1/system/jobs/{retopo_asset_id}/thumbnail")
+    assert derived_thumb_response.headers.get("X-Thumbnail-Generated") == "placeholder"
+
+    rigging = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "rigging"},
+    )
+    assert [item["operation_id"] for item in rigging.json()["operations"]] == [rigging_id]
+
+    texture = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "texture"},
+    )
+    assert texture.status_code == 200, texture.text
+    texture_output = texture.json()["operations"][0]["outputs"][0]
+    assert texture_output["file_type"] == "image"
+    assert texture_output["can_load_in_viewer"] is False
+    assert texture_output["thumbnail_url"] == texture_output["download_url"]
+
+    unrelated = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "segment"},
+    )
+    assert unrelated.status_code == 200
+    assert unrelated.json()["operations"] == []
+
+    other_source = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{other_source_id}/outputs",
+        params={"category": "segment"},
+    )
+    assert len(other_source.json()["operations"]) == 1
+
+    assert client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "unknown"},
+    ).status_code == 422
+    assert client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{generate_asset_id()}/outputs",
+        params={"category": "retopology"},
+    ).status_code == 404

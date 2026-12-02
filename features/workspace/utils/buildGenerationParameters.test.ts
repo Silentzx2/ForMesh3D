@@ -37,7 +37,6 @@ describe('buildGenerationParameters', () => {
 
     // Texture options must NOT be forced to false
     assert.equal(result.body.texture_enabled, true);
-    assert.equal(result.body.generate_texture, true);
     assert.equal(result.body.texture_resolution, 4096);
     assert.equal(result.body.bake_normal_maps, true);
 
@@ -143,7 +142,6 @@ describe('buildGenerationParameters', () => {
     };
     const result = buildGenerationParameters(settings);
     assert.equal(result.body.texture_enabled, false);
-    assert.equal(result.body.generate_texture, false);
   });
 
   it('routes TripoSR generation to raw geometry when texture is disabled', () => {
