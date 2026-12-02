@@ -70,7 +70,7 @@ def test_texture_off_runs_only_official_raw_mesh_extraction(tmp_path):
     image_path = make_image(tmp_path / "reference.png")
     result = adapter._process_request({"image_path": str(image_path), "texture_enabled": False})
     try:
-        assert adapter.model.extract_calls[0][1:] == (True, 256)
+        assert adapter.model.extract_calls[0][1:] == (True, 512)
         assert adapter._bake_texture is None
         assert result["texture_enabled"] is False and result["texture_maps"] == []
         assert result["generation_info"]["mode"] == "raw"
@@ -90,7 +90,7 @@ def test_texture_on_extracts_mesh_then_runs_official_baker(tmp_path):
         "image_path": str(image_path), "texture_enabled": True, "texture_resolution": 1024,
     })
     try:
-        assert adapter.model.extract_calls[0][1:] == (False, 256)
+        assert adapter.model.extract_calls[0][1:] == (False, 512)
         assert calls and calls[0][1] is adapter.model and calls[0][3] == 1024
         assert result["texture_enabled"] is True
         assert result["generation_info"]["mode"] == "textured"
