@@ -83,7 +83,8 @@ export type ShadingMode =
   | 'pbr'
   | 'normals'
   | 'matcap'
-  | 'uv-checker';
+  | 'uv-checker'
+  | 'hologram';
 
 export type LightTone = 'studio' | 'warm' | 'cool' | 'neutral';
 

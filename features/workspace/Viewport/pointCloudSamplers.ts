@@ -176,10 +176,10 @@ export function sampleLogoParticlesFromRGBA(
       const b = rgba[pIdx + 2] / 255;
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-      // Luminous studio tint: crisp silver-white base with subtle gold/violet brand glow
-      const tintR = 0.86 + 0.14 * r;
-      const tintG = 0.86 + 0.10 * g;
-      const tintB = 0.90 + 0.10 * b;
+      // Bright crisp white-silver studio tint so logo points read clearly on dark backdrop
+      const tintR = 0.92 + 0.08 * r;
+      const tintG = 0.92 + 0.08 * g;
+      const tintB = 0.95 + 0.05 * b;
 
       const nx = (x / width - 0.5) * 1.75;
       const ny = -(y / height - 0.5) * 1.75 + WORLD_CENTER_Y;
@@ -187,10 +187,10 @@ export function sampleLogoParticlesFromRGBA(
 
       if (grad > 0.18) {
         edgeCoords.push(nx, ny, nz);
-        edgeColors.push(Math.min(1, tintR + 0.08), Math.min(1, tintG + 0.07), Math.min(1, tintB + 0.05));
+        edgeColors.push(Math.min(1, tintR + 0.06), Math.min(1, tintG + 0.06), Math.min(1, tintB + 0.04));
       } else {
         fillCoords.push(nx, ny, nz);
-        fillColors.push(tintR * 0.85, tintG * 0.85, tintB * 0.88);
+        fillColors.push(tintR * 0.94, tintG * 0.94, tintB * 0.96);
       }
     }
   }
@@ -224,17 +224,13 @@ export function sampleLogoParticlesFromRGBA(
   positions.set(fillSample.positions, edgeTarget * 3);
   colors.set(fillSample.colors, edgeTarget * 3);
 
-  // Extrude logo into a genuine 3D volumetric slab (front/back faces + dense contour side walls)
-  const halfDepth = 0.24;
-  const tiltY = -0.22;
-  const tiltX = 0.12;
-  const cy = Math.cos(tiltY), sy = Math.sin(tiltY);
-  const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+  // Extrude logo straight in the center with genuine 3D depth (front/back faces + contour walls)
+  const halfDepth = 0.18;
 
   for (let i = 0; i < targetCount; i++) {
     const isEdge = i < edgeTarget;
-    let x = positions[i * 3];
-    let y = positions[i * 3 + 1] - WORLD_CENTER_Y;
+    const x = positions[i * 3];
+    const y = positions[i * 3 + 1] - WORLD_CENTER_Y;
     let z = positions[i * 3 + 2];
 
     if (isEdge) {
@@ -243,23 +239,17 @@ export function sampleLogoParticlesFromRGBA(
     } else {
       // Interior particles populate front face, back face, and subtle core volume
       const layer = rng();
-      if (layer < 0.45) z = halfDepth * (0.85 + rng() * 0.15);
-      else if (layer < 0.72) z = -halfDepth * (0.85 + rng() * 0.15);
+      if (layer < 0.48) z = halfDepth * (0.85 + rng() * 0.15);
+      else if (layer < 0.74) z = -halfDepth * (0.85 + rng() * 0.15);
       else z = (rng() * 2 - 1) * halfDepth * 0.8;
     }
 
-    // Subtle 3D perspective tilt so extruded depth is immediately visible
-    const rx = x * cy - z * sy;
-    const rz1 = x * sy + z * cy;
-    const ry = y * cx - rz1 * sx;
-    const rz = y * sx + rz1 * cx;
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = y + WORLD_CENTER_Y;
+    positions[i * 3 + 2] = z;
 
-    positions[i * 3] = rx;
-    positions[i * 3 + 1] = ry + WORLD_CENTER_Y;
-    positions[i * 3 + 2] = rz;
-
-    // Depth-cue brightness: front particles brighter, back particles subtly dimmer for 3D legibility
-    const depthFactor = 0.62 + 0.38 * ((rz + halfDepth) / (2 * halfDepth));
+    // Depth-cue brightness: front particles brighter, back particles subtly softer
+    const depthFactor = 0.78 + 0.22 * ((z + halfDepth) / (2 * halfDepth));
     colors[i * 3] *= depthFactor;
     colors[i * 3 + 1] *= depthFactor;
     colors[i * 3 + 2] *= depthFactor;

@@ -822,6 +822,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           </button>
         </SimpleTooltip>
 
+        <SimpleTooltip label="Hologram" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('hologram')}
+            aria-label="Hologram Shader"
+            aria-pressed={shadingMode === 'hologram'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'hologram'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#083344] via-[#06b6d4] to-[#a5f3fc] border border-cyan-300/60 shadow-[inset_0_0_6px_rgba(165,243,252,0.75)]" />
+          </button>
+        </SimpleTooltip>
+
         <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
 
         {/* Export Button */}

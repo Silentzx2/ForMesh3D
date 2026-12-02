@@ -149,7 +149,7 @@ const VERTEX_SHADER = /* glsl */ `
     vHoverGlow = hoverGlow;
     vPulseGlow = pulseGlow;
     vSeed = aSeed;
-    vAlpha = mix(0.38, 0.88, fract(aSeed * 13.37)) * uFade;
+    vAlpha = mix(0.58, 0.96, fract(aSeed * 13.37)) * uFade;
   }
 `;
 

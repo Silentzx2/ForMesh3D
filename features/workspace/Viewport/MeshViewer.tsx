@@ -254,10 +254,11 @@ const disposeObject3D = (obj: THREE.Object3D) => {
       if (child.material && child.material !== orig && !helperMats.includes(child.material)) {
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => {
+            if (m?.userData?.__isSharedHologram) return;
             disposeMaterialTextures(m);
             m?.dispose?.();
           });
-        } else {
+        } else if (!child.material.userData?.__isSharedHologram) {
           disposeMaterialTextures(child.material);
           child.material?.dispose?.();
         }
@@ -363,6 +364,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const pointCloudStageRef = useRef<PointCloudStage | null>(null);
+  const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
   const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
   const invalidateRenderRef = useRef<() => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
@@ -702,6 +704,17 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       if (pointCloudStage.update(delta)) {
         keepAnimating = true;
       }
+      if (
+        shadingModeRef.current === 'hologram' &&
+        hologramMaterialRef.current &&
+        modelGroup.visible &&
+        modelGroup.children.length > 0
+      ) {
+        if (!reducedMotionRef.current) {
+          hologramMaterialRef.current.uniforms.uTime.value += Math.min(delta, 0.05);
+          keepAnimating = true;
+        }
+      }
       if (pointCloudStage.phase !== pointCloudPhaseRef.current) {
         pointCloudPhaseRef.current = pointCloudStage.phase;
         setPointCloudPhase(pointCloudStage.phase);
@@ -775,6 +788,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
       disposeObject3D(scene);
+      if (hologramMaterialRef.current) {
+        hologramMaterialRef.current.dispose();
+        hologramMaterialRef.current = null;
+      }
       envRenderTarget.dispose();
       renderer.dispose();
       sceneRef.current = null;
@@ -1228,6 +1245,51 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         });
       }
       mesh.material = mesh.userData.__uvCheckerMaterial;
+    } else if (mode === 'hologram') {
+      if (!hologramMaterialRef.current) {
+        const holoMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+          },
+          vertexShader: /* glsl */ `
+            varying vec3 vWorldPos;
+            varying vec3 vWorldNormal;
+            void main() {
+              vec4 worldPos = modelMatrix * vec4(position, 1.0);
+              vWorldPos = worldPos.xyz;
+              vWorldNormal = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            uniform float uTime;
+            varying vec3 vWorldPos;
+            varying vec3 vWorldNormal;
+            void main() {
+              vec3 viewDir = normalize(cameraPosition - vWorldPos);
+              float ndotv = abs(dot(viewDir, normalize(vWorldNormal)));
+              float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.15);
+
+              // Subtle world-space horizontal scanlines + slow vertical scan sweep
+              float scanlines = 0.80 + 0.20 * sin(vWorldPos.y * 62.0 - uTime * 3.2);
+              float scanSweep = smoothstep(0.55, 1.0, sin(vWorldPos.y * 4.5 - uTime * 1.35)) * 0.28;
+
+              vec3 coreColor = vec3(0.03, 0.56, 0.78);
+              vec3 rimColor = vec3(0.55, 0.96, 1.00);
+              vec3 color = mix(coreColor, rimColor, fresnel) * (scanlines + scanSweep);
+              float alpha = clamp(0.10 + fresnel * 0.76 + scanSweep * 0.24, 0.08, 0.90);
+              gl_FragColor = vec4(color, alpha);
+            }
+          `,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        });
+        holoMat.userData = { __isSharedHologram: true };
+        hologramMaterialRef.current = holoMat;
+      }
+      mesh.material = hologramMaterialRef.current;
     } else {
       // 'textured' or default
       mesh.material = orig;
