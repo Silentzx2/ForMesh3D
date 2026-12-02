@@ -401,42 +401,6 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       id="viewport-tool-overlay"
       className="absolute inset-0 pointer-events-none z-10 overflow-hidden select-none"
     >
-      {/* Dynamic Mesh Versions Selector (Hidden if only base raw mesh exists) */}
-      {workspaceMeshVersions.length > 1 && (
-        <div className="pointer-events-auto absolute top-4 left-4 md:left-6 flex items-center gap-2 z-20">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-[hsl(var(--border))] shadow-lg">
-            <span className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap uppercase tracking-tighter">
-              Mesh Version
-            </span>
-            <select
-              value={activeMeshAssetId || currentAsset?.id || ''}
-              onChange={(e) => {
-                const selectedId = e.target.value;
-                const version = workspaceMeshVersions.find((v) => v.id === selectedId);
-                if (version) {
-                  if (version.asset) {
-                    selectAsset(version.asset.id);
-                    loadModelInViewer(version.url, version.asset.name, version.asset as any);
-                  } else {
-                    loadModelInViewer(version.url, version.label);
-                  }
-                } else {
-                  toast.error('Selected mesh version is unavailable');
-                }
-              }}
-              className="bg-transparent rounded-lg px-2.5 py-0.5 text-xs text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer border border-transparent hover:border-[hsl(var(--border))]/50 appearance-none"
-              aria-label="Select Mesh Version"
-            >
-              {workspaceMeshVersions.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[hsl(var(--surface-1))] text-zinc-100 py-1.5">
-                  {v.label}
-                </option>
-              ))}
-            </select>
-            <HugeiconsIcon icon={ChevronDownIcon} size={12} className="text-muted-foreground pointer-events-none shrink-0" />
-          </div>
-        </div>
-      )}
 
       {/* Top-Right Borderless Telemetry HUD + Interactive XYZ Triad */}
       <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-3.5 z-20">

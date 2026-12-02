@@ -312,23 +312,16 @@ export const ExportModal: React.FC = () => {
 
   return (
     <Dialog open={isExportModalOpen} onOpenChange={(open) => setIsExportModalOpen(open)}>
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[hsl(var(--surface-2))] shadow-2xl text-xs select-none">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[380px] max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs select-none">
         {/* Header */}
-        <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 pr-12 flex-shrink-0 text-left">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/30">
-              <HugeiconsIcon icon={FileBoxIcon} size={16} className="h-5 w-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <DialogTitle className="text-sm font-bold text-white">Export 3D Asset</DialogTitle>
-              <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[200px] sm:max-w-[280px]">
-                {assetName}
-              </DialogDescription>
-            </div>
-          </div>
+        <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-1))] px-4 py-3 pr-10 flex-shrink-0 text-left">
+          <DialogTitle className="text-sm font-semibold text-white leading-tight">Export</DialogTitle>
+          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[290px]">
+            {assetName}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 p-4 sm:p-5 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700">
+        <div className="space-y-3 p-4 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700">
           {/* QA Quality Score Banner */}
           {qaScore !== undefined && (
             <div className={`p-3 rounded-xl border flex items-center justify-between ${
@@ -581,16 +574,12 @@ export const ExportModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
-          <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
-          </span>
-          <div className="flex items-center justify-end gap-2.5">
+        <div className="flex items-center gap-2 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] px-4 py-3 flex-shrink-0">
           <button
             type="button"
             onClick={() => setIsExportModalOpen(false)}
             disabled={isExporting}
-            className="flex-1 sm:flex-initial rounded-xl px-4 h-8 text-xs font-semibold text-zinc-300 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer flex items-center justify-center"
+            className="rounded-full px-4 h-9 text-xs font-semibold text-zinc-300 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:text-white transition-colors cursor-pointer flex items-center justify-center"
           >
             Cancel
           </button>
@@ -598,7 +587,7 @@ export const ExportModal: React.FC = () => {
             type="button"
             onClick={() => void handleExport()}
             disabled={isExporting}
-            className="flex-1 sm:flex-initial px-5 sm:px-6 h-8 text-xs font-semibold rounded-xl bg-primary text-black hover:brightness-105 shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+            className="flex-1 px-4 h-9 text-xs font-bold rounded-full bg-primary text-black hover:brightness-105 shadow-[0_0_18px_rgba(249,207,0,0.28)] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {isExporting ? (
               <>
@@ -612,7 +601,6 @@ export const ExportModal: React.FC = () => {
               </>
             )}
           </button>
-          </div>
         </div>
       </DialogContent>
     </Dialog>
