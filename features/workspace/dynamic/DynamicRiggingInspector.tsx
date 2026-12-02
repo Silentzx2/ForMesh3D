@@ -1,19 +1,15 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useReducer, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
-import { downloadArtifact } from '../lib/artifactDownload';
-import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
-import { downloadBlob, exportThreeObject } from '../utils/clientExporters';
 import {
   Bone,
   RotateCw,
   Sparkles,
-  Download,
 } from '@/components/icons/hugeicons-components';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
@@ -107,17 +103,13 @@ function applyBoneRotationDeg(bone: THREE.Bone, rx: number, ry: number, rz: numb
 }
 
 export const DynamicRiggingInspector: React.FC = () => {
-  const { currentAsset, setHoveredPartId } = useWorkspace();
+  const { setHoveredPartId } = useWorkspace();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const [bones, setBones] = useState<BoneJoint[]>(CANONICAL_BONES);
   const [selectedBoneId, setSelectedBoneId] = useState<string>('arm_l');
   const [orbitYaw, setOrbitYaw] = useState<number>(0);
   const [symmetrySnap, setSymmetrySnap] = useState<boolean>(true);
   const [xrayMode, setXrayMode] = useState<boolean>(true);
-  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
-  const exportLockRef = useRef(false);
-  const isExporting = exportState.status === 'exporting';
-  const exportError = exportState.status === 'failed' ? exportState.message : null;
 
   const { isRealRig, realBoneCount, skinnedMeshCount } = useMemo(() => {
     if (!activeModelObject) return { isRealRig: false, realBoneCount: 0, skinnedMeshCount: 0 };
@@ -285,39 +277,6 @@ export const DynamicRiggingInspector: React.FC = () => {
     else toast.error('No compatible bones were found for this pose.');
   };
 
-  const handleExportRig = async () => {
-    if (exportLockRef.current) return;
-    exportLockRef.current = true;
-    dispatchExport({ type: 'start' });
-    toast.info(hasSkinnedRig ? 'Exporting the current rig pose...' : 'Retrieving the saved rigged model...');
-    try {
-      if (activeModelObject && hasSkinnedRig) {
-        // Export a skeleton-safe snapshot so the GLB captures the pose at click time.
-        const blob = await exportThreeObject(activeModelObject, 'glb');
-        downloadBlob(blob, `${currentAsset?.name || "rigged_model"}.glb`);
-        toast.success('Current rig pose exported (.glb)');
-        return;
-      }
-
-      const riggedArtifactUrl = currentAsset?.artifacts?.rigged;
-      if (!riggedArtifactUrl) {
-        throw new Error('No rigged GLB artifact is saved. Run rigging first or select a rigged mesh.');
-      }
-      await downloadArtifact(
-        riggedArtifactUrl,
-        `${currentAsset?.name || 'rigged_mesh'}.glb`,
-        'glb',
-      );
-      toast.success('Saved rigged model exported (.glb)');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Rigged model export failed.';
-      dispatchExport({ type: 'failure', message });
-      toast.error('Export failed', { description: message });
-    } finally {
-      dispatchExport({ type: 'finish' });
-      exportLockRef.current = false;
-    }
-  };
 
   return (
     <div className="space-y-2 select-none text-xs">
@@ -364,7 +323,7 @@ export const DynamicRiggingInspector: React.FC = () => {
       )}
       {!isRealRig && (
         <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
-          No skeleton is loaded in the viewport. Bone editing and pose presets are disabled; a saved rigged GLB can still be exported when available.
+          No skeleton is loaded in the viewport. Bone editing and pose presets are disabled.
         </div>
       )}
       {isRealRig && availableBones.length === 0 && (
@@ -384,7 +343,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             id="rigging-bone-select"
             value={availableBones.some((bone) => bone.id === selectedBoneId) ? selectedBoneId : availableBones[0]?.id || ''}
             onChange={(event) => setSelectedBoneId(event.target.value)}
-            disabled={!hasSkinnedRig || availableBones.length === 0 || isExporting}
+            disabled={!hasSkinnedRig || availableBones.length === 0}
             className="max-w-[65%] min-w-0 rounded-md border border-white/[0.12] bg-[hsl(var(--surface-2))] px-2 py-1 text-[10px] text-white disabled:opacity-40"
           >
             {availableBones.map((bone) => <option key={bone.id} value={bone.id}>{bone.name}</option>)}
@@ -395,7 +354,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               resetSelectedBone();
               toast.info(`Reset rotation for ${selectedBone.name}`);
             }}
-            disabled={availableBones.length === 0 || isExporting}
+            disabled={availableBones.length === 0}
             className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer font-mono disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <SimpleTooltip label="Reset bone rotation">
@@ -417,7 +376,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               max={180}
               step={5}
               value={selectedBone.rot[axis]}
-              disabled={availableBones.length === 0 || isExporting}
+              disabled={availableBones.length === 0}
               onChange={(e) => handleRotationChange(axis, parseInt(e.target.value, 10))}
               className="w-full h-1 rounded-full appearance-none cursor-pointer bg-white/10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[hsl(var(--primary))]"
             />
@@ -436,7 +395,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               key={pose.id}
               type="button"
               onClick={() => applyPosePreset(pose.id)}
-              disabled={availableBones.length === 0 || isExporting}
+              disabled={availableBones.length === 0}
               className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.04] flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{pose.label}</span>
@@ -454,7 +413,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             role="switch"
             aria-checked={symmetrySnap}
             onClick={() => setSymmetrySnap(!symmetrySnap)}
-            disabled={availableBones.length === 0 || isExporting}
+            disabled={availableBones.length === 0}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${symmetrySnap ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
           >
             <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${symmetrySnap ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
@@ -467,7 +426,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             role="switch"
             aria-checked={xrayMode}
             onClick={() => setXrayMode(!xrayMode)}
-            disabled={!isRealRig || isExporting}
+            disabled={!isRealRig}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${xrayMode ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
           >
             <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${xrayMode ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
@@ -486,20 +445,7 @@ export const DynamicRiggingInspector: React.FC = () => {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={handleExportRig}
-        disabled={isExporting || (!hasSkinnedRig && !currentAsset?.artifacts?.rigged)}
-        className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-      >
-        <SimpleTooltip label={hasSkinnedRig ? 'Export the current rig pose from the viewport' : 'Download the saved rigged model artifact'}>
-          <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
-          <span>{isExporting ? 'Exporting Rigged GLB...' : 'Export Rigged Model (.GLB)'}</span>
-        </SimpleTooltip>
-      </button>
-      {exportError && (
-        <div role="alert" aria-live="polite" className="text-[10px] text-rose-400">{exportError}</div>
-      )}
+
     </div>
   );
 };

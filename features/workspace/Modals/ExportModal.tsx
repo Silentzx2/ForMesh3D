@@ -1,14 +1,10 @@
-import React, { useState, useEffect, useRef, useReducer } from 'react';
-import * as THREE from 'three';
+'use client';
+
+import React, { useEffect, useReducer, useState } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Archive, BookmarkIcon, Cancel, DownloadIcon, FileBoxIcon, LoaderCircle, Plus, ShieldCheckIcon, Trash2, TriangleAlertIcon } from '@hugeicons/core-free-icons';
-import { downloadArtifact } from '../lib/artifactDownload';
-import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
-import { settingsPersistence, type ExportQuickProfile } from '@/services/settingsPersistence';
-import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { cloneObjectForExport, exportThreeObject, downloadBlob, type ClientSupportedExportFormat } from '../utils/clientExporters';
 import { useViewerStore } from '@/stores/useViewerStore';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -16,591 +12,270 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Archive, DownloadIcon, LoaderCircle } from '@hugeicons/core-free-icons';
+import { toast } from 'sonner';
+import { downloadArtifact } from '../lib/artifactDownload';
+import { exportUiReducer, initialExportUiState, type ExportAction } from '../lib/exportUiState';
+import { downloadBlob, exportThreeObject } from '../utils/clientExporters';
+
+const ARCHIVE_CATEGORIES = [
+  { id: 'mesh', label: 'Meshes' },
+  { id: 'texture', label: 'Textures / PBR' },
+  { id: 'segmentation', label: 'Segmentation' },
+  { id: 'retopology', label: 'Retopology' },
+  { id: 'uv', label: 'UV' },
+  { id: 'rigging', label: 'Rigging' },
+  { id: 'animation', label: 'Animation' },
+  { id: 'thumbnails', label: 'Thumbnails' },
+  { id: 'metadata', label: 'Metadata' },
+] as const;
+
+type ArchiveCategory = (typeof ARCHIVE_CATEGORIES)[number]['id'];
 
 export const ExportModal: React.FC = () => {
-  const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
+  const {
+    isExportModalOpen,
+    setIsExportModalOpen,
+    currentAsset,
+    workspaceId: activeWorkspaceId,
+  } = useWorkspace();
+  const activeModelObject = useViewerStore((state) => state.activeModelObject);
+  const viewerSelectedAsset = useViewerStore((state) => state.selectedAsset);
+  const viewerLoadState = useViewerStore((state) => state.assetSelectionState);
+  const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
-  const exportLockRef = useRef(false);
+  const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
+    () => ARCHIVE_CATEGORIES.map((category) => category.id),
+  );
+
   const isExporting = exportState.status === 'exporting';
-  const error = exportState.status === 'failed' ? exportState.message : null;
+  const archiveWorkspaceId = currentAsset?.workspace_id || activeWorkspaceId || null;
+  const viewerMatchesCurrentAsset = Boolean(
+    currentAsset &&
+    viewerSelectedAsset?.id === currentAsset.id &&
+    viewerLoadState === 'ready' &&
+    loadedModelUrl,
+  );
+  const canExportSingleMesh = Boolean(activeModelObject && viewerMatchesCurrentAsset);
+  const assetBaseName = (currentAsset?.name || 'mesh')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_')
+    .trim() || 'mesh';
 
-  // Quick Profiles
-  const [profiles, setProfiles] = useState<ExportQuickProfile[]>(() => settingsPersistence.getExportProfiles());
-  const [selectedProfileId, setSelectedProfileId] = useState<string>('default-glb');
-  const [isCreatingProfile, setIsCreatingProfile] = useState(false);
-  const [newProfileName, setNewProfileName] = useState('');
-
-  // Variant & Format states
-  const [variant, setVariant] = useState<'source' | 'game_ready' | 'lod_package'>('game_ready');
-  const [exportFormat, setExportFormat] = useState<'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply'>('glb');
-
-  // Packaging toggles & Engine Options
-  const [packageZip, setPackageZip] = useState(false);
-  const [lodSelection, setLodSelection] = useState<string>('lod0');
-
-  // Load profiles on mount
   useEffect(() => {
-    setProfiles(settingsPersistence.getExportProfiles());
+    if (!isExportModalOpen) dispatchExport({ type: 'reset' });
   }, [isExportModalOpen]);
 
-  const handleApplyProfile = (profileId: string) => {
-    setSelectedProfileId(profileId);
-    const profile = profiles.find(p => p.id === profileId);
-    if (!profile) return;
-    setVariant(profile.variant);
-    setExportFormat(profile.exportFormat);
-    setPackageZip(profile.packageZip);
-    if (profile.lodSelection) setLodSelection(profile.lodSelection);
-  };
-
-  const handleSaveCurrentAsProfile = () => {
-    const trimmed = newProfileName.trim();
-    if (!trimmed) return;
-    const saved = settingsPersistence.saveExportProfile({
-      name: trimmed,
-      variant,
-      exportFormat,
-      packageZip,
-      lodSelection,
-    });
-    const refreshed = settingsPersistence.getExportProfiles();
-    setProfiles(refreshed);
-    setSelectedProfileId(saved.id);
-    setNewProfileName('');
-    setIsCreatingProfile(false);
-  };
-
-  const handleDeleteProfile = (profileId: string) => {
-    settingsPersistence.deleteExportProfile(profileId);
-    const refreshed = settingsPersistence.getExportProfiles();
-    setProfiles(refreshed);
-    if (refreshed.length > 0) {
-      handleApplyProfile(refreshed[0].id);
-    }
-  };
-
-  const assetName = currentAsset?.name || 'character';
-  const assetBaseName = assetName.replace(/\.[^.]+$/, '');
-  const qaScore = currentAsset?.qaScore ?? (currentAsset?.artifacts?.qaReport as any)?.game_ready_score;
-  const qaStatus = currentAsset?.qaStatus ?? (currentAsset?.artifacts?.qaReport as any)?.status;
-  const qaWarnings = currentAsset?.qaWarnings ?? (currentAsset?.artifacts?.qaReport as any)?.warnings ?? [];
-
-  const handleExport = async () => {
-    if (exportLockRef.current) return;
-    exportLockRef.current = true;
-    dispatchExport({ type: 'start' });
+  const runExport = async (
+    action: ExportAction,
+    operation: () => Promise<void>,
+  ) => {
+    if (exportState.status === 'exporting') return;
+    dispatchExport({ type: 'start', action });
     try {
-    const artifacts = currentAsset?.artifacts;
-    // A saved parts ZIP wins when present; otherwise package the whole workspace as tar.gz.
-    const partsZipUrl = artifacts?.zipUrl || null;
-    const workspaceArchiveUrl = currentAsset?.workspace_id
-      ? `/api/v1/system/workspaces/${encodeURIComponent(currentAsset.workspace_id)}/archive?include=mesh,texture,segmentation,retopology,uv,rigging,animation,thumbnails,metadata`
-      : null;
-    // Older generated assets without a workspace can only use the job ZIP endpoint.
-    const legacyZipUrl = !partsZipUrl && !workspaceArchiveUrl && currentAsset?.category === 'generation' && currentAsset.id
-      ? `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=zip`
-      : null;
-    const packageUrl = partsZipUrl || workspaceArchiveUrl || legacyZipUrl;
-    const packageExtension = partsZipUrl || legacyZipUrl ? 'zip' : 'tar.gz';
-    const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
-
-    const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
-    const assetNameExtension = currentAsset?.name?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
-    const sourceFormatCandidate = sourceFilenameExtension || currentAsset?.format?.toLowerCase() || assetNameExtension || '';
-    const sourceFormat = ['glb', 'gltf', 'fbx', 'obj', 'stl', 'ply'].includes(sourceFormatCandidate) ? sourceFormatCandidate : null;
-
-    let selectedUrl: string | null = null;
-    let downloadExtension: string = variant === 'lod_package' ? 'glb' : exportFormat;
-
-    if (packageZip) {
-      selectedUrl = packageUrl;
-      downloadExtension = packageExtension;
-    } else if (variant === 'lod_package') {
-      if (lodSelection === 'all') {
-        selectedUrl = packageUrl;
-        downloadExtension = packageExtension;
-      } else if (lodSelection === 'lod0') {
-        selectedUrl = artifacts?.gameReadyFormats?.glb || artifacts?.gameReady || null;
-        downloadExtension = 'glb';
-      } else if (lodSelection === 'lod1') {
-        selectedUrl = artifacts?.lods?.[0] || null;
-        downloadExtension = 'glb';
-      } else if (lodSelection === 'lod2') {
-        selectedUrl = artifacts?.lods?.[1] || null;
-        downloadExtension = 'glb';
-      } else if (lodSelection === 'lod3') {
-        selectedUrl = artifacts?.lods?.[2] || null;
-        downloadExtension = 'glb';
-      }
-    } else if (variant === 'source') {
-      const sourceFileId = currentAsset?.source?.fileId;
-      const directSourceUrl = sourceFileId && !sourceFileId.startsWith('job-')
-        ? `/api/v1/file-upload/download/${encodeURIComponent(sourceFileId)}`
-        : null;
-      selectedUrl = sourceFormat ? sourceArtifact || directSourceUrl : null;
-      downloadExtension = sourceFormat || 'glb';
-    } else {
-      // variant === 'game_ready'
-      if (exportFormat === 'glb') {
-        selectedUrl = artifacts?.gameReadyFormats?.glb || artifacts?.gameReady || null;
-      } else if (exportFormat === 'fbx') {
-        selectedUrl = artifacts?.gameReadyFormats?.fbx || artifacts?.riggedFbx || null;
-      } else {
-        selectedUrl = artifacts?.gameReadyFormats?.[exportFormat] || null;
-      }
-
-      if (!selectedUrl && currentAsset?.category === 'generation') {
-        // Prefer source.fileId which carries job-${jobId} for non-retained results
-        // (matches MeshViewer's URL construction). Fall back to asset id lookup.
-        const fileId = currentAsset.source?.fileId;
-        if (fileId?.startsWith('job-')) {
-          selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(fileId.slice(4))}/download?artifact_format=${exportFormat}`;
-        } else if (!fileId && currentAsset.id) {
-          selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=${exportFormat}`;
-        }
-      }
-      downloadExtension = exportFormat;
-    }
-
-    if (!selectedUrl) {
-      if (packageZip) {
-        dispatchExport({ type: 'failure', message: 'This asset has no workspace to archive yet. Export it into a workspace first.' });
-        return;
-      }
-      if (variant === 'source') {
-        dispatchExport({ type: 'failure', message: sourceFormat ? 'The original source master is not available. A viewport export is not a substitute for the source file.' : 'The original source format is not supported for direct export.' });
-        return;
-      }
-      if (exportFormat === 'fbx' && variant === 'game_ready') {
-        dispatchExport({ type: 'failure', message: 'No saved FBX artifact is available for this asset. Generate an FBX-capable rigged artifact first, or choose GLB/OBJ.' });
-        return;
-      }
-
-      // On-demand LOD decimation fallback via Three.js SimplifyModifier
-      if (variant === 'lod_package' && lodSelection === 'all') {
-        dispatchExport({ type: 'failure', message: 'No workspace archive is available for the LOD bundle. Select one LOD level to generate a local GLB, or export the asset into a workspace first.' });
-        return;
-      }
-
-      if (variant === 'lod_package' && lodSelection !== 'all') {
-        const activeObj = useViewerStore.getState().activeModelObject;
-        if (activeObj) {
-          dispatchExport({ type: 'start' });
-          try {
-            const modifier = new SimplifyModifier();
-            const exportSingleLod = async (lodLevel: string, ratio: number) => {
-              const clone = cloneObjectForExport(activeObj);
-              if (ratio < 1.0) {
-                const meshes: THREE.Mesh[] = [];
-                clone.traverse((node) => {
-                  if (node instanceof THREE.Mesh && node.geometry) meshes.push(node);
-                });
-                if (meshes.some((mesh) => mesh instanceof THREE.SkinnedMesh)) {
-                  throw new Error('Local LOD simplification does not preserve skin weights. Generate a saved LOD artifact for rigged models.');
-                }
-                const generatedGeometries: THREE.BufferGeometry[] = [];
-                let simplifiedMeshCount = 0;
-                try {
-                  for (const mesh of meshes) {
-                    const vertCount = mesh.geometry.attributes.position?.count || 0;
-                    const countToRemove = Math.floor(vertCount * (1 - ratio));
-                    if (countToRemove > 0 && vertCount > 20) {
-                      const sourceGeometry = mesh.geometry.clone();
-                      try {
-                        const simplified = await modifier.modify(sourceGeometry, countToRemove);
-                        const simplifiedVertexCount = simplified.attributes.position?.count || 0;
-                        if (simplifiedVertexCount < 3 || simplifiedVertexCount >= vertCount) {
-                          if (simplified !== sourceGeometry) simplified.dispose();
-                          throw new Error('The simplifier did not produce a smaller valid mesh.');
-                        }
-                        mesh.geometry = simplified;
-                        generatedGeometries.push(simplified);
-                        simplifiedMeshCount += 1;
-                        if (simplified !== sourceGeometry) sourceGeometry.dispose();
-                      } catch (error) {
-                        sourceGeometry.dispose();
-                        throw new Error(`Could not simplify ${mesh.name || 'a mesh'} for ${lodLevel.toUpperCase()}: ${error instanceof Error ? error.message : 'unknown simplification error'}`);
-                      }
-                    }
-                  }
-                  if (ratio < 1.0 && simplifiedMeshCount === 0) {
-                    throw new Error(`No mesh geometry could be simplified for ${lodLevel.toUpperCase()}.`);
-                  }
-                  const blob = await exportThreeObject(clone, 'glb');
-                  downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
-                } finally {
-                  generatedGeometries.forEach((geometry) => geometry.dispose());
-                }
-              } else {
-                // LOD0 requires no simplification, but must still export the full-resolution GLB.
-                const blob = await exportThreeObject(clone, 'glb');
-                downloadBlob(blob, `${assetBaseName}_${lodLevel.toUpperCase()}.glb`);
-              }
-            };
-
-            const ratio = lodSelection === 'lod1' ? 0.5 : lodSelection === 'lod2' ? 0.25 : lodSelection === 'lod3' ? 0.125 : 1.0;
-            await exportSingleLod(lodSelection, ratio);
-
-            setIsExportModalOpen(false);
-            return;
-          } catch (lodErr: any) {
-            console.error('On-demand LOD decimation error:', lodErr);
-            dispatchExport({ type: 'failure', message: lodErr?.message || 'Failed to generate LOD level on demand' });
-            return;
-          } finally {
-            dispatchExport({ type: 'finish' });
-          }
-        }
-      }
-
-      // Client-side Three.js exporter fallback for unbaked/local models
-      const activeObj = useViewerStore.getState().activeModelObject;
-      const clientFmt = (['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension) ? downloadExtension : 'glb') as ClientSupportedExportFormat;
-      if (activeObj && clientFmt) {
-        dispatchExport({ type: 'start' });
-        try {
-          const blob = await exportThreeObject(activeObj, clientFmt);
-          downloadBlob(blob, `${assetBaseName}.${clientFmt}`);
-          setIsExportModalOpen(false);
-          return;
-        } catch (clientErr: any) {
-          console.error('Client export fallback failed:', clientErr);
-        }
-      }
-
-      dispatchExport({ type: 'failure', message: variant === 'lod_package' ? `The requested ${lodSelection.toUpperCase()} artifact is not available yet.` : `The ${exportFormat.toUpperCase()} artifact is not available yet.` });
-      return;
-    }
-
-    dispatchExport({ type: 'start' });
-
-    try {
-      await downloadArtifact(
-        selectedUrl,
-        `${assetBaseName}.${downloadExtension}`,
-        downloadExtension as any,
-      );
-      setIsExportModalOpen(false);
-    } catch (err) {
-      // Only game-ready formats can be reconstructed from the viewport. Source, LOD and ZIP outputs are not interchangeable.
-      const activeObj = useViewerStore.getState().activeModelObject;
-      const clientFmt = variant === 'game_ready' && ['glb', 'gltf', 'obj', 'stl', 'ply'].includes(downloadExtension)
-        ? downloadExtension as ClientSupportedExportFormat
-        : null;
-      if (activeObj && clientFmt) {
-        try {
-          const blob = await exportThreeObject(activeObj, clientFmt);
-          downloadBlob(blob, `${assetBaseName}.${clientFmt}`);
-          setIsExportModalOpen(false);
-          return;
-        } catch (clientErr) {
-          console.error('Client export fallback also failed:', clientErr);
-        }
-      }
-      dispatchExport({ type: 'failure', message: err instanceof Error ? err.message : 'Export failed.' });
-    } finally {
-      dispatchExport({ type: 'finish' });
-    }
+      await operation();
+      dispatchExport({ type: 'success', action });
+      toast.success(action === 'single-glb' ? 'Mesh GLB exported' : 'Workspace archive downloaded');
     } catch (error) {
-      dispatchExport({ type: 'failure', message: error instanceof Error ? error.message : 'Export failed.' });
-    } finally {
-      dispatchExport({ type: 'finish' });
-      exportLockRef.current = false;
+      const message = error instanceof Error ? error.message : 'Export failed.';
+      dispatchExport({ type: 'failure', action, message });
+      toast.error('Export failed', { description: message });
     }
   };
+
+  const handleSingleMeshExport = () => runExport('single-glb', async () => {
+    if (!currentAsset || !activeModelObject || !viewerMatchesCurrentAsset) {
+      throw new Error('Load the selected mesh in the viewport before exporting it.');
+    }
+    const blob = await exportThreeObject(activeModelObject, 'glb');
+    downloadBlob(blob, `${assetBaseName}.glb`);
+  });
+
+  const handleWorkspaceArchive = () => runExport('workspace-archive', async () => {
+    if (!archiveWorkspaceId) throw new Error('Select a workspace asset before creating an archive.');
+    if (selectedArchiveCategories.length === 0) {
+      throw new Error('Select at least one workspace category to archive.');
+    }
+    const include = encodeURIComponent(selectedArchiveCategories.join(','));
+    const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}`;
+    await downloadArtifact(url, `${archiveWorkspaceId}_archive.tar.gz`, 'tar.gz');
+  });
+
+  const updateArchiveCategory = (category: ArchiveCategory, checked: boolean) => {
+    setSelectedArchiveCategories((current) => checked
+      ? (current.includes(category) ? current : [...current, category])
+      : current.filter((item) => item !== category));
+    dispatchExport({ type: 'reset' });
+  };
+
+  const isSingleExporting = exportState.status === 'exporting' && exportState.action === 'single-glb';
+  const isArchiveExporting = exportState.status === 'exporting' && exportState.action === 'workspace-archive';
 
   return (
-    <Dialog open={isExportModalOpen} onOpenChange={(open) => setIsExportModalOpen(open)}>
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[380px] max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs select-none">
-        {/* Header */}
-        <DialogHeader className="border-b border-white/[0.08] bg-[hsl(var(--surface-1))] px-4 py-3 pr-10 flex-shrink-0 text-left">
-          <DialogTitle className="text-sm font-semibold text-white leading-tight">Export</DialogTitle>
-          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[290px]">
-            {assetName}
+    <Dialog
+      open={isExportModalOpen}
+      onOpenChange={(open) => {
+        if (!isExporting) setIsExportModalOpen(open);
+      }}
+    >
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs">
+        <DialogHeader className="border-b border-white/[0.08] px-4 py-3 pr-10 text-left">
+          <DialogTitle className="text-sm font-semibold text-white">Export</DialogTitle>
+          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[320px]">
+            Choose a single mesh download or a workspace archive. These actions are independent.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 p-4 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700">
-          {/* QA Quality Score Banner */}
-          {qaScore !== undefined && (
-            <div className={`p-3 rounded-xl border flex items-center justify-between ${
-              qaScore >= 80
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : qaScore >= 50
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-            }`}>
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon icon={ShieldCheckIcon} size={16} className="w-4 h-4 text-[hsl(var(--neon-green))]" />
-                <div>
-                  <div className="font-bold text-xs flex items-center gap-1.5">
-                    <span>Quality Score: {qaScore}/100</span>
-                    <span className="text-[9px] uppercase px-1.5 py-0.2 rounded font-mono font-bold bg-black/30">
-                      {qaStatus || (qaScore >= 80 ? 'PASS' : 'WARN')}
-                    </span>
-                  </div>
-                  <div className="text-[10px] opacity-80">
-                    {qaWarnings.length > 0 ? qaWarnings[0] : 'Asset validated for game engine compliance'}
-                  </div>
-                </div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+          <section
+            aria-labelledby="export-single-mesh-title"
+            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
+                <HugeiconsIcon icon={DownloadIcon} size={17} />
               </div>
-              <span className="text-[10px] font-mono font-bold">
-                {currentAsset?.faces?.toLocaleString() ?? 0} tris
-              </span>
-            </div>
-          )}
-
-          {/* Quick-Profile Selector */}
-          <div className="space-y-2 p-3 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon icon={BookmarkIcon} size={16} className="w-4 h-4 text-primary" />
-                <span className="text-xs font-bold text-white">Export Quick-Profile</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {!isCreatingProfile ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsCreatingProfile(true)}
-                    disabled={isExporting}
-                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
-                  >
-                    <HugeiconsIcon icon={Plus} size={14} className="w-3 h-3 text-primary" />
-                    <span>Save Current</span>
-                  </button>
-                ) : null}
-                {profiles.find(p => p.id === selectedProfileId && !p.isBuiltIn) && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProfile(selectedProfileId)}
-                    disabled={isExporting}
-                    className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                  >
-                    <SimpleTooltip label="Delete profile">
-                      <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
-                    </SimpleTooltip>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {isCreatingProfile ? (
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  placeholder="Profile Name (e.g. Unity Mobile)"
-                  value={newProfileName}
-                  onChange={e => setNewProfileName(e.target.value)}
-                  disabled={isExporting}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveCurrentAsProfile(); } if (e.key === 'Escape') setIsCreatingProfile(false); }}
-                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.15] text-xs text-white outline-none focus:border-primary"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveCurrentAsProfile}
-                  disabled={isExporting || !newProfileName.trim()}
-                  className="px-2.5 py-1.5 rounded-lg bg-primary text-black font-bold text-xs hover:brightness-105 cursor-pointer"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingProfile(false)}
-                  className="p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  <HugeiconsIcon icon={Cancel} size={14} className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <select
-                  id="export-profile-select"
-                  value={selectedProfileId}
-                  onChange={e => { handleApplyProfile(e.target.value); dispatchExport({ type: 'reset' }); }}
-                  disabled={isExporting}
-                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
-                >
-                  {profiles.map(p => (
-                    <option key={p.id} value={p.id} className="bg-[hsl(var(--surface-1))] text-white">
-                      {p.name} {p.isBuiltIn ? '(Preset)' : '(Custom)'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Section 1: Asset Variant */}
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Asset Variant</label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'game_ready', label: 'Game-Ready', tip: 'Optimized budget' },
-                { id: 'source', label: 'Source Master', tip: 'Original source asset' },
-                { id: 'lod_package', label: 'LOD Package', tip: 'LOD0–LOD3 cascade' },
-              ].map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => { setVariant(v.id as any); dispatchExport({ type: 'reset' }); }}
-                  aria-pressed={variant === v.id}
-                  disabled={isExporting}
-                  className={`p-2.5 rounded-xl border text-left transition-all duration-200 active:scale-[0.98] cursor-pointer ${
-                    variant === v.id
-                      ? 'border-primary bg-[hsl(var(--surface-3))] text-white shadow-[0_0_14px_rgba(249,207,0,0.2)]'
-                      : 'border-white/[0.08] bg-[hsl(var(--surface-2))] text-zinc-300 hover:border-white/[0.16]'
-                  }`}
-                >
-                  <span className={`block text-xs font-bold ${variant === v.id ? 'text-primary' : 'text-zinc-200'}`}>
-                    {v.label}
-                  </span>
-                  <span className="block text-[9px] text-zinc-400 mt-0.5">{v.tip}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-
-          {/* Section 2: Format Selector */}
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Target Format</label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {[
-                { id: 'glb', label: 'GLB', tip: 'Binary' },
-                { id: 'gltf', label: 'GLTF', tip: 'JSON' },
-                { id: 'fbx', label: 'FBX', tip: 'Autodesk' },
-                { id: 'obj', label: 'OBJ', tip: 'Wavefront' },
-                { id: 'stl', label: 'STL', tip: '3D Print' },
-                { id: 'ply', label: 'PLY', tip: 'Polygon' },
-              ].map(fmt => (
-                <button
-                  key={fmt.id}
-                  type="button"
-                  onClick={() => { setExportFormat(fmt.id as any); dispatchExport({ type: 'reset' }); }}
-                  aria-pressed={exportFormat === fmt.id}
-                  disabled={isExporting || variant !== 'game_ready' || (fmt.id === 'fbx' && !currentAsset?.artifacts?.gameReadyFormats?.fbx && !currentAsset?.artifacts?.riggedFbx)}
-                  className={`p-2 rounded-xl border text-center transition-all duration-200 active:scale-[0.98] cursor-pointer ${
-                    exportFormat === fmt.id
-                      ? 'border-primary bg-[hsl(var(--surface-3))] text-primary font-bold shadow-[0_0_12px_rgba(249,207,0,0.2)]'
-                      : 'border-white/[0.08] bg-[hsl(var(--surface-2))] text-zinc-300 hover:border-white/[0.16]'
-                  }`}
-                >
-                  <span className="block text-xs">{fmt.label}</span>
-                  <span className="block text-[8px] text-zinc-400 mt-0.5">{fmt.tip}</span>
-                </button>
-              ))}
-            </div>
-            <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-              Format applies to Game Ready exports. Source keeps its original format; LOD exports are GLB. GLB/GLTF preserve skinning, while animation clips export separately. OBJ/STL/PLY are static geometry formats; FBX requires a saved rigged artifact.
-            </p>
-          </div>
-
-          {/* Section 3: Engine Options (LOD & Optimization) */}
-          <div className="space-y-2.5 p-3.5 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-              Engine &amp; Asset Optimization
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] text-zinc-400 block mb-1">LOD Cascade Selection</label>
-                <select
-                  id="export-lod-selection"
-                  value={lodSelection}
-                  onChange={e => { setLodSelection(e.target.value); dispatchExport({ type: 'reset' }); }}
-                  disabled={isExporting || variant !== 'lod_package'}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus:border-primary cursor-pointer"
-                >
-                  <option value="lod0" className="bg-[hsl(var(--surface-1))]">LOD 0 (Full Quality)</option>
-                  <option value="lod1" className="bg-[hsl(var(--surface-1))]">LOD 1 (Medium - 50%)</option>
-                  <option value="lod2" className="bg-[hsl(var(--surface-1))]">LOD 2 (Low - 25%)</option>
-                  <option value="lod3" className="bg-[hsl(var(--surface-1))]">LOD 3 (Very Low - 12.5%)</option>
-                  <option value="all" className="bg-[hsl(var(--surface-1))]">All LOD Levels (Workspace Archive)</option>
-                </select>
-                <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-                  Browser-generated LODs support static meshes only. Rigged models need saved LOD artifacts to preserve skin weights.
+              <div className="min-w-0 flex-1">
+                <h3 id="export-single-mesh-title" className="text-xs font-bold text-white">
+                  Single Mesh GLB
+                </h3>
+                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                  Export only the currently loaded viewport mesh as one binary GLB. Animation clips use their dedicated export controls.
                 </p>
               </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="w-full h-11 rounded-full"
+              onClick={() => void handleSingleMeshExport()}
+              disabled={!canExportSingleMesh || isExporting}
+              aria-busy={isSingleExporting}
+            >
+              {isSingleExporting ? (
+                <>
+                  <HugeiconsIcon icon={LoaderCircle} size={15} className="mr-1.5 animate-spin" />
+                  Exporting GLB…
+                </>
+              ) : (
+                <>
+                  <HugeiconsIcon icon={DownloadIcon} size={15} className="mr-1.5" />
+                  Export Single GLB
+                </>
+              )}
+            </Button>
+            {!canExportSingleMesh && (
+              <p className="text-[10px] text-zinc-500" role="status">
+                Select a mesh and wait until it is loaded in the viewport to enable this action.
+              </p>
+            )}
+            {exportState.status === 'success' && exportState.action === 'single-glb' && (
+              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+                GLB download started successfully.
+              </p>
+            )}
+            {exportState.status === 'failed' && exportState.action === 'single-glb' && (
+              <p className="text-[10px] text-rose-400" role="alert">
+                {exportState.message}
+              </p>
+            )}
+          </section>
 
-              <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
-                {packageZip || (variant === 'lod_package' && lodSelection === 'all')
-                  ? 'The workspace archive includes files already present; this export does not generate new textures or collision meshes.'
-                  : variant === 'source'
-                  ? 'The source master is downloaded unchanged in its original format.'
-                  : variant === 'lod_package'
-                  ? 'Local LODs are GLB exports. Existing materials are retained when supported; texture baking is not performed.'
-                  : ['glb', 'gltf', 'fbx'].includes(exportFormat)
-                  ? 'Existing PBR maps are preserved when present. Texture baking is not performed.'
-                  : 'OBJ/STL/PLY contain geometry only; material and texture sidecars are not generated.'}
+          <section
+            aria-labelledby="export-workspace-title"
+            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
+                <HugeiconsIcon icon={Archive} size={17} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 id="export-workspace-title" className="text-xs font-bold text-white">
+                  Workspace Archive (.tar.gz)
+                </h3>
+                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                  Package the files already saved in the selected workspace. Extract the archive and choose any mesh file you need.
+                </p>
               </div>
             </div>
 
-            <p className="border-t border-white/[0.06] pt-2 text-[10px] text-zinc-400 leading-relaxed">
-              Collision meshes are included in the workspace archive only when a collision artifact already exists. This export panel does not generate collision geometry.
-            </p>
-          </div>
-
-          {/* Section 4: Packaging Options */}
-          <div className="space-y-2 p-3.5 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
-            <div className="flex items-center gap-2">
-              <HugeiconsIcon icon={Archive} size={16} className="w-4 h-4 text-primary" />
-              <div>
-                <span className="text-zinc-200 font-bold block text-xs">Complete Workspace Archive</span>
-                <span className="text-[10px] text-zinc-400">
-                  Compressed .tar.gz of the workspace: mesh, textures, segmentation, retopology, UV, rigging,
-                  animation, thumbnails, and metadata. Master, game-ready, and source files are excluded.
-                </span>
-              </div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {ARCHIVE_CATEGORIES.map((category) => (
+                <label
+                  key={category.id}
+                  htmlFor={`archive-category-${category.id}`}
+                  className="flex min-w-0 min-h-11 items-center gap-2 py-1 text-[10px] text-zinc-300 cursor-pointer"
+                >
+                  <Checkbox
+                    id={`archive-category-${category.id}`}
+                    checked={selectedArchiveCategories.includes(category.id)}
+                    onCheckedChange={(checked) => updateArchiveCategory(category.id, checked === true)}
+                    disabled={isExporting}
+                    className="h-4 w-4"
+                  />
+                  <span>{category.label}</span>
+                </label>
+              ))}
             </div>
-            <label className="flex items-center justify-between text-zinc-300 cursor-pointer">
-              <span>Package complete workspace</span>
-              <input
-                type="checkbox"
-                checked={packageZip}
-                onChange={e => { setPackageZip(e.target.checked); dispatchExport({ type: 'reset' }); }}
-                disabled={isExporting}
-                className="rounded accent-primary"
-              />
-            </label>
-          </div>
 
-          {error && (
-            <div role="alert" aria-live="polite" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
-              <HugeiconsIcon icon={TriangleAlertIcon} size={16} className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+            <div className="flex items-center justify-between border-t border-white/[0.08] pt-2">
+              <span className="text-[10px] text-zinc-500 tabular-nums">
+                {selectedArchiveCategories.length} / {ARCHIVE_CATEGORIES.length} categories selected
+              </span>
+              <span className="text-[10px] font-mono text-zinc-500">.tar.gz</span>
             </div>
-          )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-full h-9 rounded-full border-white/[0.14] text-zinc-100"
+              onClick={() => void handleWorkspaceArchive()}
+              disabled={!archiveWorkspaceId || selectedArchiveCategories.length === 0 || isExporting}
+              aria-busy={isArchiveExporting}
+            >
+              {isArchiveExporting ? (
+                <>
+                  <HugeiconsIcon icon={LoaderCircle} size={15} className="mr-1.5 animate-spin" />
+                  Building Archive…
+                </>
+              ) : (
+                <>
+                  <HugeiconsIcon icon={Archive} size={15} className="mr-1.5" />
+                  Export Workspace Archive
+                </>
+              )}
+            </Button>
+            {!archiveWorkspaceId && (
+              <p className="text-[10px] text-zinc-500" role="status">
+                This asset is not attached to a workspace yet. Save or select a workspace asset to enable archive export.
+              </p>
+            )}
+            {exportState.status === 'success' && exportState.action === 'workspace-archive' && (
+              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+                Workspace archive download started successfully.
+              </p>
+            )}
+            {exportState.status === 'failed' && exportState.action === 'workspace-archive' && (
+              <p className="text-[10px] text-rose-400" role="alert">
+                {exportState.message}
+              </p>
+            )}
+          </section>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] px-4 py-3 flex-shrink-0">
-          <button
+        <div className="flex justify-end border-t border-white/[0.08] px-4 py-3">
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
+            className="h-11 min-w-20"
             onClick={() => setIsExportModalOpen(false)}
             disabled={isExporting}
-            className="rounded-full px-4 h-9 text-xs font-semibold text-zinc-300 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:text-white transition-colors cursor-pointer flex items-center justify-center"
           >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={isExporting}
-            className="flex-1 px-4 h-9 text-xs font-bold rounded-full bg-primary text-black hover:brightness-105 shadow-[0_0_18px_rgba(249,207,0,0.28)] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {isExporting ? (
-              <>
-                <HugeiconsIcon icon={LoaderCircle} size={16} className="h-4 w-4 animate-spin" />
-                <span>Exporting…</span>
-              </>
-            ) : (
-              <>
-                <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
-              </>
-            )}
-          </button>
+            Close
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

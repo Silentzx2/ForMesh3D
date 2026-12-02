@@ -82,7 +82,7 @@ SQLite is authoritative for workspace, asset, operation, and job state. Files ar
 
 Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`); no `.operations/` staging directory is used. Artifact download resolves files dynamically via versioned naming (`<workspace_id>.<ext>`, `<workspace_id>_v002.<ext>`, …) — no hardcoded filenames like `mesh.glb`.
 
-**Archive/export:** `GET /workspaces/{workspace_id}/archive` builds a `.tar.gz` of selectable workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; defaults mesh + texture), excludes `game_ready`/`master`/`source` by default, validates the workspace ID against a strict allowlist, and streams the archive with a temp-dir cleanup background task.
+**Archive/export:** `GET /workspaces/{workspace_id}/archive` builds a `.tar.gz` of selected persisted workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; API default is mesh + texture), excludes `game_ready`/`master`/`source`, validates the workspace ID against a strict allowlist, and streams the archive with a temp-dir cleanup background task. The only mesh-export entry point is the Mesh Viewer bottom-dock Export button; its modal separates active-viewport Single Mesh GLB from the selected-category workspace archive. Animation clip exports remain in the Animation workflow.
 
 ### Operation lifecycle
 

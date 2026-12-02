@@ -1,34 +1,33 @@
+export type ExportAction = 'single-glb' | 'workspace-archive';
+
 export type ExportUiState =
   | { status: 'idle' }
-  | { status: 'exporting' }
-  | { status: 'success' }
-  | { status: 'failed'; message: string };
+  | { status: 'exporting'; action: ExportAction }
+  | { status: 'success'; action: ExportAction }
+  | { status: 'failed'; action: ExportAction; message: string };
 
 export type ExportUiEvent =
-  | { type: 'start' }
-  | { type: 'success' }
-  | { type: 'failure'; message: string }
-  | { type: 'reset' }
-  | { type: 'finish' };
+  | { type: 'start'; action: ExportAction }
+  | { type: 'success'; action: ExportAction }
+  | { type: 'failure'; action: ExportAction; message: string }
+  | { type: 'reset' };
 
 export const initialExportUiState: ExportUiState = { status: 'idle' };
 
-/**
- * Export UI state machine.
- * A reset cannot hide an in-flight export; terminal outcomes remain visible
- * until the caller explicitly resets them or starts another export.
- */
 export function exportUiReducer(state: ExportUiState, event: ExportUiEvent): ExportUiState {
   switch (event.type) {
     case 'start':
-      return { status: 'exporting' };
+      return state.status === 'exporting' ? state : { status: 'exporting', action: event.action };
     case 'success':
-      return { status: 'success' };
+      return state.status === 'exporting' && state.action === event.action
+        ? { status: 'success', action: event.action }
+        : state;
     case 'failure':
-      return { status: 'failed', message: event.message };
+      return state.status === 'exporting' && state.action === event.action
+        ? { status: 'failed', action: event.action, message: event.message }
+        : state;
     case 'reset':
-    case 'finish':
-      return initialExportUiState;
+      return state.status === 'exporting' ? state : initialExportUiState;
     default:
       return state;
   }

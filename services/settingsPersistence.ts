@@ -9,66 +9,6 @@ interface StoredSettingsData {
   lastUpdated: string;
 }
 
-export interface ExportQuickProfile {
-  id: string;
-  name: string;
-  variant: 'source' | 'game_ready' | 'lod_package';
-  exportFormat: 'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply';
-  packageZip: boolean;
-  lodSelection?: string;
-  includeCollision?: boolean;
-  textureResolution?: string;
-  isBuiltIn?: boolean;
-}
-
-export const DEFAULT_EXPORT_PROFILES: ExportQuickProfile[] = [
-  {
-    id: 'default-glb',
-    name: 'GLB Game-Ready',
-    variant: 'game_ready',
-    exportFormat: 'glb',
-    packageZip: false,
-    lodSelection: 'lod0',
-    includeCollision: false,
-    textureResolution: '2048',
-    isBuiltIn: true,
-  },
-  {
-    id: 'unity-mobile',
-    name: 'Unity Mobile',
-    variant: 'game_ready',
-    exportFormat: 'fbx',
-    packageZip: false,
-    lodSelection: 'lod1',
-    includeCollision: true,
-    textureResolution: '1024',
-    isBuiltIn: true,
-  },
-  {
-    id: 'unreal-high-poly',
-    name: 'Unreal High-Poly',
-    variant: 'game_ready',
-    exportFormat: 'fbx',
-    packageZip: true,
-    lodSelection: 'lod0',
-    includeCollision: true,
-    textureResolution: '4096',
-    isBuiltIn: true,
-  },
-  {
-    id: 'blender-raw',
-    name: 'Blender Raw',
-    variant: 'source',
-    exportFormat: 'obj',
-    packageZip: false,
-    lodSelection: 'all',
-    includeCollision: false,
-    textureResolution: 'original',
-    isBuiltIn: true,
-  },
-];
-
-const PROFILES_STORAGE_KEY = 'formash3d_export_profiles';
 const DCC_TARGET_KEY = 'formash3d_last_dcc_target';
 
 /**
@@ -162,72 +102,6 @@ export class SettingsPersistenceService {
       return stored !== null;
     } catch (error) {
       console.error('Failed to check for stored settings:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Get all export quick-profiles (defaults + custom saved)
-   */
-  getExportProfiles(): ExportQuickProfile[] {
-    try {
-      if (typeof window === 'undefined') return [...DEFAULT_EXPORT_PROFILES];
-      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
-      if (!raw) return [...DEFAULT_EXPORT_PROFILES];
-      const userProfiles: ExportQuickProfile[] = JSON.parse(raw);
-      return [...DEFAULT_EXPORT_PROFILES, ...userProfiles];
-    } catch (error) {
-      console.error('Failed to load export quick-profiles:', error);
-      return [...DEFAULT_EXPORT_PROFILES];
-    }
-  }
-
-  /**
-   * Save a new or update an existing custom export quick-profile
-   */
-  saveExportProfile(profile: Omit<ExportQuickProfile, 'id'> & { id?: string }): ExportQuickProfile {
-    try {
-      if (typeof window === 'undefined') {
-        return { ...profile, id: profile.id || `profile-${Date.now()}`, isBuiltIn: false };
-      }
-      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
-      const existing: ExportQuickProfile[] = raw ? JSON.parse(raw) : [];
-      const newId = profile.id || `profile-${Date.now()}`;
-      const updatedProfile: ExportQuickProfile = {
-        ...profile,
-        id: newId,
-        isBuiltIn: false,
-      };
-
-      const index = existing.findIndex(p => p.id === newId);
-      if (index >= 0) {
-        existing[index] = updatedProfile;
-      } else {
-        existing.push(updatedProfile);
-      }
-
-      localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(existing));
-      return updatedProfile;
-    } catch (error) {
-      console.error('Failed to save export quick-profile:', error);
-      return { ...profile, id: profile.id || `profile-${Date.now()}`, isBuiltIn: false };
-    }
-  }
-
-  /**
-   * Delete a custom export quick-profile by id
-   */
-  deleteExportProfile(id: string): boolean {
-    try {
-      if (typeof window === 'undefined') return false;
-      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
-      if (!raw) return false;
-      const existing: ExportQuickProfile[] = JSON.parse(raw);
-      const filtered = existing.filter(p => p.id !== id);
-      localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(filtered));
-      return true;
-    } catch (error) {
-      console.error('Failed to delete export quick-profile:', error);
       return false;
     }
   }

@@ -5,18 +5,16 @@ import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
-import { Download, RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
+import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
 
 export const DynamicUVInspector: React.FC = () => {
-  const { currentAsset, runUVUnwrapGeneration, isExecuting, shadingMode, setShadingMode } = useWorkspace();
+  const { runUVUnwrapGeneration, isExecuting, shadingMode, setShadingMode } = useWorkspace();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [highlightSeams, setHighlightSeams] = useState(false);
   const viewportChecker = shadingMode === 'uv-checker';
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
   const [forceRefresh, setForceRefresh] = useState(0);
 
   useEffect(() => {
@@ -236,25 +234,6 @@ export const DynamicUVInspector: React.FC = () => {
     setShadingMode(viewportChecker ? 'textured' : 'uv-checker');
   };
 
-  // Export 2D UV Layout PNG
-  const handleExportUV = () => {
-    if (!canvasRef.current) return;
-    setIsExporting(true);
-    setExportError(null);
-    try {
-      const dataUrl = canvasRef.current.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = `${currentAsset?.name || 'model'}_uv_layout.png`;
-      a.click();
-      toast.success('UV Layout exported as PNG');
-    } catch (err: any) {
-      setExportError(err.message || 'Failed to export UV layout');
-      toast.error('Failed to export UV layout', { description: err.message });
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   return (
     <div className="space-y-2.5">
@@ -352,16 +331,7 @@ export const DynamicUVInspector: React.FC = () => {
       </div>
 
       {/* Action Buttons */}
-      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-        <button
-          type="button"
-          onClick={handleExportUV}
-          disabled={isExporting || !uvData?.hasUV}
-          className="h-8 px-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95"
-        >
-          <Download className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-          <span>{isExporting ? 'Exporting...' : 'Export Layout'}</span>
-        </button>
+      <div className="grid grid-cols-1 gap-1.5 pt-0.5">
 
         <button
           type="button"
@@ -376,9 +346,7 @@ export const DynamicUVInspector: React.FC = () => {
           <span>Auto Unwrap UV</span>
         </button>
       </div>
-      {exportError && (
-        <div className="text-[10px] text-rose-400">{exportError}</div>
-      )}
+
     </div>
   );
 };

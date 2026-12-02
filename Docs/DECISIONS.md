@@ -1,17 +1,17 @@
-# Architecture Decisions
+# Active Architecture Decisions
 
-> **Updated:** 2026-11-29  
-> Keep current decisions that materially constrain implementation. Superseded implementation history belongs in Git.
+## ADR-119 — Separate viewport mesh export from workspace archive (2026-12-02)
 
-## ADR-119 — Workspace export is tar.gz; mesh formats convert on demand (2026-12-01)
-
-**Context:** The old export offered a format list and a ZIP bundle. The backend only served files that already existed, so a non-existent format produced a renamed file or a 404, and the ZIP path depended on a saved artifact that most assets never had.
+**Context:** The export modal mixed mesh formats, Game-Ready/Source Master/LOD variants, quick profiles, and an archive checkbox behind one shared action. Other panels also exposed direct mesh or artifact downloads, creating multiple export entry points and inconsistent behavior.
 
 **Decision:**
 
-1. `GET /workspaces/{workspace_id}/archive` is the only bundle format: `.tar.gz`, built in a unique temp dir and cleaned up by a `BackgroundTask` so the frontend/backend stay up during export.
-2. Archive categories are explicit (`include=`) and default to mesh + texture; `game_ready`, `master`, and `source` are never included. Thumbnails are only included when that category is selected.
-3. Individual download serves the requested mesh format: `glb`/`obj`/`stl`/`ply` are converted on demand with trimesh when no exact file exists (OBJ/STL/PLY are geometry-only; GLB embeds textures), and `gltf`/`fbx` are served only when already present. Conversion runs in a threadpool, writes to `storage/temp`, is cleaned by a `BackgroundTask`, and never persists a new workspace artifact.
+1. The Mesh Viewer bottom-dock Export button is the only user-facing mesh-export entry point.
+2. Its modal presents two independent actions: Single Mesh GLB (the active viewport object) and Workspace Archive (`.tar.gz`) with explicit category selection.
+3. Remove Game-Ready, Source Master, LOD-package, export quick-profile, and duplicate mesh/file download UI from other panels and Job Details.
+4. Keep dedicated animation clip, animated GLB, and motion-clip download controls in the Animation workflow.
+5. Preserve backend job artifact routes and internal production/source selection for pipeline compatibility. They are not additional mesh-export UI.
+6. Archive only files already persisted in the supported workspace categories. Do not claim missing assets are generated; add new categories only when the storage layout has a canonical persisted location.
 
 ## ADR-118 — Direct3D-S2 temporarily disabled as unstable (2026-11-29)
 

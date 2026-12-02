@@ -34,20 +34,13 @@ export function getJobPresentation(job: JobData) {
   return {
     productionStatus,
     outputUrl,
-    outputKind: usesGameReady
-      ? 'game-ready' as const
-      : masterUrl
-        ? 'master' as const
-        : outputUrl
-          ? 'inference-output' as const
-          : null,
     canRetryPostprocess: masterAvailable &&
       productionStatus !== 'ready' &&
       productionStatus !== 'degraded' &&
       (productionStatus === 'failed' || job.status === 'failed'),
     title: productionStatus === 'ready'
       ? gameReady && !gameReadyUrl
-        ? 'Production Complete — Game-ready GLB Unavailable'
+        ? 'Production Complete — Output Unavailable'
         : 'Production Asset Ready'
       : productionStatus === 'degraded'
         ? 'Production Complete — Some Artifacts Unavailable'

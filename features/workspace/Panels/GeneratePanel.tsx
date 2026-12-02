@@ -45,8 +45,6 @@ export const GeneratePanel: React.FC = () => {
     activeTask,
     cancelExecution,
     generate3DModel,
-    isExportModalOpen,
-    setIsExportModalOpen,
     generationSettings,
     setGenerationSettings,
   } = useWorkspace();

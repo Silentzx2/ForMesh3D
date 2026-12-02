@@ -51,7 +51,7 @@ The SQLAlchemy schema defines WorkspaceModel, AssetModel, OperationModel, and Jo
 - SQLite is authoritative; filesystem manifests are projections only.
 - API responses should expose IDs and verified routes, never arbitrary storage paths.
 
-**Archive/export:** `GET /api/v1/system/workspaces/{workspace_id}/archive` creates a `.tar.gz` of selected workspace categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata); default mesh + texture; never game_ready/master/source; thumbnails only when selected. Sync handler (runs in a threadpool) + unique temp dir + `BackgroundTask` cleanup — no server blocking. Individual download converts `glb`/`obj`/`stl`/`ply` on demand from the stored mesh via trimesh (OBJ/STL/PLY geometry-only); `gltf`/`fbx` are served only when already present.
+**Export UI:** The Mesh Viewer bottom-dock Export button is the only mesh-export entry. Its modal has independent Single Mesh GLB (active viewport object) and Workspace Archive (`.tar.gz`) actions. Archive categories are mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, and metadata; the UI explicitly sends the selected categories (the API default remains mesh + texture). Game-ready/master/source files are excluded. Animation clip exports remain separate. The archive endpoint uses a threadpool, unique temp directory, and `BackgroundTask` cleanup.
 
 Execution terminal states: completed, failed, interrupted, cancelled. Persistence states: not_saved, saving, saved, save_failed. The old mesh Preview/Keep/Discard and preview-TTL lifecycle is removed.
 

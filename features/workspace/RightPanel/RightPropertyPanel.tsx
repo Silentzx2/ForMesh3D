@@ -8,7 +8,6 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Box,
   ChevronDown,
-  DownloadIcon,
   EyeIcon,
   HexagonIcon,
   PaletteIcon,
@@ -388,27 +387,7 @@ export const RightPropertyPanel: React.FC = () => {
             </div>
           </div>
 
-          {currentAsset?.artifacts?.pbrMaps && Object.keys(currentAsset.artifacts.pbrMaps).length > 0 && (
-            <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
-                Baked PBR Maps
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {Object.entries(currentAsset.artifacts.pbrMaps).map(([mapType, url]) => (
-                  <a
-                    key={mapType}
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-2 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-3))] text-[11px] font-medium text-[hsl(var(--foreground))] flex items-center justify-between border border-[hsl(var(--border))] transition-colors"
-                  >
-                    <span className="capitalize">{mapType}</span>
-                    <HugeiconsIcon icon={DownloadIcon} size={16} className="w-3 h-3 text-[hsl(var(--muted-foreground))]" />
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
+
         </div>
       </div>
     );
@@ -422,7 +401,7 @@ export const RightPropertyPanel: React.FC = () => {
         </div>
         <div className="text-xs font-semibold text-[hsl(var(--foreground))]">No Active 3D Asset</div>
         <div className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1.5 leading-relaxed max-w-[210px]">
-          Generate a model or select one from the Assets tab to inspect geometry, PBR maps, and exports.
+          Generate a model or select one from the Assets tab to inspect geometry and material properties.
         </div>
       </div>
     );

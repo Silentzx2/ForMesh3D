@@ -1,20 +1,15 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useReducer, useRef } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
-import { downloadArtifact } from '../lib/artifactDownload';
-import { exportUiReducer, initialExportUiState } from '../lib/exportUiState';
-import { downloadBlob } from '../utils/clientExporters';
 import {
   Scissors,
   Eye,
   EyeOff,
-  FolderArchive,
   Sparkles,
 } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
@@ -39,85 +34,14 @@ const PART_PALETTE = [
   '#F97316', // Orange (Backpack/Gear)
 ];
 
-const CRC_TABLE = new Uint32Array(256);
-for (let i = 0; i < 256; i++) {
-  let c = i;
-  for (let j = 0; j < 8; j++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-  CRC_TABLE[i] = c;
-}
-
-function buildSimpleZip(files: { name: string; data: Uint8Array }[]): Blob {
-  const fileEntries: { nameBytes: Uint8Array; data: Uint8Array; offset: number; crc: number }[] = [];
-  let offset = 0;
-  const parts: Uint8Array[] = [];
-
-  for (const file of files) {
-    const nameBytes = new TextEncoder().encode(file.name);
-    let crc = ~0;
-    for (let i = 0; i < file.data.length; i++) {
-      crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ file.data[i]) & 0xff];
-    }
-    crc = (crc ^ ~0) >>> 0;
-
-    const header = new Uint8Array(30 + nameBytes.length);
-    const view = new DataView(header.buffer);
-    view.setUint32(0, 0x04034b50, true);
-    view.setUint16(4, 20, true);
-    view.setUint16(6, 0, true);
-    view.setUint16(8, 0, true);
-    view.setUint32(14, crc, true);
-    view.setUint32(18, file.data.length, true);
-    view.setUint32(22, file.data.length, true);
-    view.setUint16(26, nameBytes.length, true);
-    header.set(nameBytes, 30);
-
-    fileEntries.push({ nameBytes, data: file.data, offset, crc });
-    parts.push(header);
-    parts.push(file.data);
-    offset += header.length + file.data.length;
-  }
-
-  const cdOffset = offset;
-  let cdSize = 0;
-  for (const entry of fileEntries) {
-    const cd = new Uint8Array(46 + entry.nameBytes.length);
-    const view = new DataView(cd.buffer);
-    view.setUint32(0, 0x02014b50, true);
-    view.setUint16(4, 20, true);
-    view.setUint16(6, 20, true);
-    view.setUint32(16, entry.crc, true);
-    view.setUint32(20, entry.data.length, true);
-    view.setUint32(24, entry.data.length, true);
-    view.setUint16(28, entry.nameBytes.length, true);
-    view.setUint32(42, entry.offset, true);
-    cd.set(entry.nameBytes, 46);
-    parts.push(cd);
-    cdSize += cd.length;
-  }
-
-  const eocd = new Uint8Array(22);
-  const eView = new DataView(eocd.buffer);
-  eView.setUint32(0, 0x06054b50, true);
-  eView.setUint16(8, fileEntries.length, true);
-  eView.setUint16(10, fileEntries.length, true);
-  eView.setUint32(12, cdSize, true);
-  eView.setUint32(16, cdOffset, true);
-  parts.push(eocd);
-
-  return new Blob(parts as unknown as BlobPart[], { type: 'application/zip' });
-}
 
 export const DynamicSegmentationInspector: React.FC = () => {
-  const { currentAsset, setHoveredPartId } = useWorkspace();
+  const { setHoveredPartId } = useWorkspace();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const [highlightBoundaries, setHighlightBoundaries] = useState(false);
   const [colorizeViewport, setColorizeViewport] = useState(true);
   const [selectedPartId, setSelectedPartId] = useState<string | null>('p1');
   const [viewAngle, setViewAngle] = useState<'front' | 'ortho' | 'side'>('ortho');
-  const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
-  const exportLockRef = useRef(false);
-  const isExportingZip = exportState.status === 'exporting';
-  const exportError = exportState.status === 'failed' ? exportState.message : null;
 
   // Extract REAL submesh parts from loaded model
   const { realParts, isRealModelData } = useMemo(() => {
@@ -274,102 +198,6 @@ export const DynamicSegmentationInspector: React.FC = () => {
     toast.info(allVisible ? 'Hidden all parts' : 'Showing all parts');
   };
 
-  // Real Export: Downloads backend ZIP or generates real multi-part client ZIP
-  const handleExportZip = async () => {
-    if (exportLockRef.current) return;
-    exportLockRef.current = true;
-    dispatchExport({ type: 'start' });
-    toast.info('Packaging segmented parts into ZIP archive...');
-    try {
-
-      const assetId = currentAsset?.id;
-      if (assetId) {
-        try {
-          await downloadArtifact(`/api/v1/system/jobs/${encodeURIComponent(assetId)}/download?artifact_format=zip`, `${currentAsset?.name || 'segmented_parts'}.zip`, 'zip');
-          toast.success('Segmented parts exported as ZIP archive (.zip)');
-          return;
-        } catch {
-          // Fall through to client zip generation
-        }
-      }
-
-      if (activeModelObject) {
-        const objExporter = new OBJExporter();
-        const files: { name: string; data: Uint8Array }[] = [];
-
-        const meshNodes: THREE.Mesh[] = [];
-        activeModelObject.traverse((node) => {
-          if (node instanceof THREE.Mesh && node.geometry && !node.userData?.__isWireframeOverlay) meshNodes.push(node);
-        });
-        if (meshNodes.length < 2) {
-          throw new Error('Saved individual part files are unavailable. Re-run segmentation with Save Individual Part Files enabled.');
-        }
-        if (meshNodes.some((mesh) => mesh instanceof THREE.SkinnedMesh)) {
-          throw new Error('The browser OBJ fallback cannot preserve skin weights or animation. Use the saved segmentation archive for rigged parts.');
-        }
-
-        const usedNames = new Set<string>();
-        meshNodes.forEach((node, meshIdx) => {
-          const part = parts[meshIdx];
-          const rawPartName = part?.name || node.name || `part_${meshIdx + 1}`;
-          const normalized = rawPartName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-          const safeBase = normalized
-            .replace(/[\\/<>:"|?*\u0000-\u001f\u007f]/g, '_')
-            .replace(/\.\.+/g, '_')
-            .replace(/[^A-Za-z0-9._-]/g, '_')
-            .replace(/^[._-]+|[._-]+$/g, '')
-            .slice(0, 80) || `part_${meshIdx + 1}`;
-          let partName = safeBase;
-          let suffix = 2;
-          while (usedNames.has(partName.toLowerCase())) partName = `${safeBase}_${suffix++}`;
-          usedNames.add(partName.toLowerCase());
-
-          // Export all parts in their original positions, regardless of the
-          // current explode slider or visibility toggles in the preview.
-          const originalVisible = node.visible;
-          const originalPosition = node.position.clone();
-          try {
-            node.visible = true;
-            if (node.userData.__origPos instanceof THREE.Vector3) {
-              node.position.copy(node.userData.__origPos);
-            }
-            activeModelObject.updateMatrixWorld(true);
-            const objText = objExporter.parse(node);
-            files.push({
-              name: `${partName}.obj`,
-              data: new TextEncoder().encode(objText),
-            });
-          } finally {
-            node.visible = originalVisible;
-            node.position.copy(originalPosition);
-            activeModelObject.updateMatrixWorld(true);
-          }
-        });
-
-        const zipBlob = buildSimpleZip(files);
-        const rawArchiveName = (currentAsset?.name || 'segmented_parts').replace(/\.[^.]+$/, '');
-        const safeArchiveName = rawArchiveName
-          .normalize('NFKD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[\\/<>:"|?*\u0000-\u001f\u007f]/g, '_')
-          .replace(/\.\.+/g, '_')
-          .replace(/[^A-Za-z0-9._-]/g, '_')
-          .replace(/^[._-]+|[._-]+$/g, '')
-          .slice(0, 80) || 'segmented_parts';
-        downloadBlob(zipBlob, `${safeArchiveName}.zip`);
-        toast.success(`Exported ${files.length} parts as ZIP archive (.zip)`);
-      } else {
-        throw new Error('No active 3D model available to export');
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Segmentation ZIP export failed.';
-      dispatchExport({ type: 'failure', message });
-      toast.error('Export failed', { description: message });
-    } finally {
-      dispatchExport({ type: 'finish' });
-      exportLockRef.current = false;
-    }
-  };
 
   return (
     <div className="space-y-2 select-none text-xs">
@@ -571,22 +399,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
         </div>
       </div>
 
-      {/* Real Export ZIP */}
-      <p className="text-[10px] leading-relaxed text-zinc-500">
-        Exports every part at its original position, including hidden parts. If no saved parts archive exists, the browser fallback writes geometry-only OBJ files without materials, textures, skin weights, or animation.
-      </p>
-      <button
-        type="button"
-        onClick={handleExportZip}
-        disabled={isExportingZip || (!currentAsset?.id && !activeModelObject)}
-        className="w-full h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-      >
-        <FolderArchive className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
-        <span>{isExportingZip ? 'Packaging ZIP Archive...' : 'Export Separate Parts (.ZIP)'}</span>
-      </button>
-      {exportError && (
-        <div role="alert" aria-live="polite" className="text-[10px] text-rose-400">{exportError}</div>
-      )}
+
     </div>
   );
 };

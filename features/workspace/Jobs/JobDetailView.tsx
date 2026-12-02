@@ -10,7 +10,7 @@ import { getJobPresentation } from '../lib/jobPresentation';
 
 
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ActivityIcon, AlertCircle, Box, CameraIcon, CheckIcon, CheckmarkCircle02Icon, Copy, DownloadIcon, LayersIcon, RefreshCw, SparklesIcon, StopCircleIcon, Trash2 } from '@hugeicons/core-free-icons';
+import { ActivityIcon, AlertCircle, Box, CameraIcon, CheckIcon, CheckmarkCircle02Icon, Copy, LayersIcon, RefreshCw, SparklesIcon, StopCircleIcon, Trash2 } from '@hugeicons/core-free-icons';
 const MeshViewer = dynamic(() => import('../Viewport/MeshViewer').then(mod => mod.MeshViewer), {
   ssr: false,
   loading: () => <div className="w-full h-full bg-[hsl(var(--surface-0))] animate-pulse flex items-center justify-center text-xs text-zinc-500">Loading 3D Output...</div>
@@ -280,13 +280,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
         fileId: `job-${selectedJob.id}`,
       },
     } as any);
-    toast.success(`Loaded ${
-      presentation.outputKind === 'game-ready'
-        ? 'game-ready output'
-        : presentation.outputKind === 'master'
-          ? 'source master'
-          : 'available inference output'
-    } into active viewport`);
+    toast.success('Loaded job output into active viewport');
     if (onBack) onBack();
   };
 
@@ -555,7 +549,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               {/* Output Actions & Details Card */}
               {jobStatus === 'completed' && jobPresentation && (
                 <div className={`rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 ${
-                  jobPresentation.productionStatus === 'ready' && jobPresentation.outputKind === 'game-ready'
+                  jobPresentation.productionStatus === 'ready'
                     ? 'bg-emerald-500/10 border border-emerald-500/30'
                     : jobPresentation.productionStatus === 'failed'
                       ? 'bg-rose-500/10 border border-rose-500/30'
@@ -563,7 +557,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                 }`}>
                   <div className="space-y-1 text-left w-full sm:w-auto">
                     <div className={`text-xs font-bold flex items-center gap-1.5 ${
-                      jobPresentation.productionStatus === 'ready' && jobPresentation.outputKind === 'game-ready'
+                      jobPresentation.productionStatus === 'ready'
                         ? 'text-emerald-300'
                         : jobPresentation.productionStatus === 'failed'
                           ? 'text-rose-300'
@@ -578,39 +572,26 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     </div>
                     <p className="text-[11px] text-zinc-300">
                       {jobPresentation.productionStatus === 'failed'
-                        ? 'Inference completed, but production processing failed. The preserved source master is available here.'
+                        ? 'Inference completed, but production processing failed. Retry processing or inspect the job diagnostics.'
                         : jobPresentation.productionStatus === 'ready'
-                          ? jobPresentation.outputKind === 'game-ready'
-                            ? 'The backend reports production complete and the game-ready output is available.'
-                            : 'The backend reports production complete, but no game-ready GLB is available.'
+                          ? jobPresentation.outputUrl
+                            ? 'The generated mesh is ready to load into the viewport.'
+                            : 'Production completed, but no mesh output is currently available.'
                           : jobPresentation.productionStatus === 'degraded'
                             ? 'Inference completed; production artifacts may be incomplete.'
                             : 'Inference completed. Production readiness has not been reported.'}
                     </p>
                   </div>
                   {jobPresentation.outputUrl && (
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <div className="w-full sm:w-auto">
                       <button
+                        type="button"
                         onClick={handleLoadResultToViewport}
-                        className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-primary hover:brightness-105 text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
+                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-primary hover:brightness-105 text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
                       >
                         <HugeiconsIcon icon={SparklesIcon} size={16} className="w-3.5 h-3.5" />
                         <span>Load into Viewport</span>
                       </button>
-                      <a
-                        href={jobPresentation.outputUrl}
-                        download
-                        className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[hsl(var(--surface-2))] hover:bg-white/[0.12] text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/[0.08] transition-colors"
-                      >
-                        <HugeiconsIcon icon={DownloadIcon} size={16} className="w-3.5 h-3.5" />
-                        <span>
-                          {jobPresentation.outputKind === 'game-ready'
-                            ? 'Download Game-ready GLB'
-                            : jobPresentation.outputKind === 'master'
-                              ? 'Download Source Master'
-                              : 'Download Available Output'}
-                        </span>
-                      </a>
                     </div>
                   )}
                 </div>
@@ -622,7 +603,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     <div className="text-xs font-bold text-amber-200">
                       {jobPresentation.productionStatus === 'failed' ? 'Production processing failed' : 'Production retry available'}
                     </div>
-                    <div className="text-[10px] text-amber-100/70 mt-0.5">The immutable master is preserved, so production processing can be retried without rerunning AI inference.</div>
+                    <div className="text-[10px] text-amber-100/70 mt-0.5">The original inference output is preserved, so production processing can be retried without rerunning AI inference.</div>
                   </div>
                   <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <button type="button" onClick={() => void handleRetryPostprocess()} disabled={retryingPostprocess} className="w-full sm:w-auto inline-flex justify-center items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-black disabled:opacity-50 cursor-pointer">
@@ -637,34 +618,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                 </div>
               )}
 
-              {(selectedJob.result as any)?.artifacts && (
-                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 space-y-3 md:col-span-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-white">
-                    <HugeiconsIcon icon={LayersIcon} size={16} className="w-4 h-4 text-primary" />
-                    <span>Artifacts</span><span className="ml-auto text-[9px] text-zinc-500">Backend artifact manifest</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {Object.entries((selectedJob.result as any).artifacts).flatMap(([group, value]: [string, any]) => {
-                      const entries = value && typeof value === 'object' && !('status' in value)
-                        ? Object.entries(value).map(([key, item]) => [`${group} / ${key}`, item] as const)
-                        : [[group, value] as const];
-                      return entries;
-                     }).map(([label, item]: readonly [string, any]) => (
-                      <div key={label} className="rounded-lg border border-white/[0.06] bg-[hsl(var(--surface-2))] p-2.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-semibold text-zinc-200 truncate">{label}</div>
-                          <div className="text-[9px] text-zinc-500 uppercase">{item?.status || 'unknown'}</div>
-                        </div>
-                        {item?.status === 'ready' && item?.url ? (
-                          <a href={item.url} download className="text-primary hover:text-white transition-colors" aria-label={`Download ${label}`}>
-                            <HugeiconsIcon icon={DownloadIcon} size={16} className="w-4 h-4" />
-                          </a>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {/* Two Column GridIcon: Parameters & Telemetry */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
