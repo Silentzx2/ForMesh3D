@@ -116,6 +116,8 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             return {"success": False, "error": f"image not found: {image_path}"}
 
         seed = int(inputs["seed"])
+        progress_cb = inputs.get("progress_callback")
+        preview_cb = inputs.get("preview_callback")
         workdir = self._create_temporary_output_dir(
             "taoflowforge",
             workspace_id=inputs.get("workspace_id"),
@@ -124,12 +126,25 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
         workdir.mkdir(parents=True, exist_ok=True)
         try:
             result = None
+            if progress_cb:
+                progress_cb("generating", 0.15, "Generating 3D geometry")
             with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
                 for update in self._pipeline.iter_run(image_path, output_dir=workdir, seed=seed, show_progress=True):
+                    if progress_cb and hasattr(update, "progress") and update.progress is not None:
+                        try:
+                            progress_cb("generating", min(0.85, max(0.15, float(update.progress))), getattr(update, "stage", None) or "Generating 3D geometry")
+                        except Exception:
+                            pass
+                    if preview_cb is not None and getattr(update, "result", None) is not None and getattr(update.result, "mesh", None) is not None:
+                        from core.utils.point_cloud_preview import emit_mesh_preview
+                        emit_mesh_preview(preview_cb, "mesh_extracted", update.result.mesh)
                     if update.result is not None:
                         result = update.result
             if result is None or result.mesh is None:
                 return {"success": False, "error": "TaoFlowForge produced no mesh"}
+            if preview_cb is not None:
+                from core.utils.point_cloud_preview import emit_mesh_preview
+                emit_mesh_preview(preview_cb, "mesh_extracted", result.mesh)
 
             validate_mesh_arrays(np.asarray(result.mesh.vertices), np.asarray(result.mesh.faces), stage="decoded mesh", check_domain_box=False)
             # Primary target: versioned workspace output (no hardcoded filename).

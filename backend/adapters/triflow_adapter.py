@@ -136,6 +136,8 @@ class TriFlowRetopologyAdapter(BaseModel):
         adaptive = bool(inputs.get("adaptive") if "adaptive" in inputs else inputs.get("adaptiveDensity", True))
         output_format = str(inputs.get("output_format") or "obj").lower().lstrip(".")
         steps = int(inputs.get("num_inference_steps", 50))
+        progress_cb = inputs.get("progress_callback")
+        preview_cb = inputs.get("preview_callback")
 
         if self.pipeline_components is None:
             self.pipeline_components = self._load_model()
@@ -163,6 +165,8 @@ class TriFlowRetopologyAdapter(BaseModel):
 
                 c_map = self.pipeline_components
                 acc = c_map["accelerator"]
+                if progress_cb:
+                    progress_cb("preprocessing", 0.15, "Preprocessing mesh for retopology")
                 results, trimesh_mesh, augmented_mesh, _ = process_one_mesh(
                     mesh_path, res_fine=512, pad=1.5, round_verts=False, decimate_length=1.0,
                     vertex_merge_threshold=0.0, augment=False, augment_strength=1.0, augment_density=False,
@@ -184,8 +188,15 @@ class TriFlowRetopologyAdapter(BaseModel):
                     batch["mesh"]["augmented"][0], remesh_method="adaptive" if adaptive else "sdf",
                     allow_collapse=False, get_metadata=False, verbose=False,
                 )
+                if preview_cb is not None:
+                    from core.utils.point_cloud_preview import emit_mesh_preview
+                    emit_mesh_preview(preview_cb, "remeshed_base", remeshed)
+                if progress_cb:
+                    progress_cb("sampling", 0.45, "Generating quad topology flow")
                 with torch.no_grad(), acc.autocast():
                     res = FlowEulerSampler(1e-5).sample(c_map["model"], noise=noise, cond=c_map["get_cond"](batch), steps=steps, verbose=True)
+                if progress_cb:
+                    progress_cb("reconstructing", 0.80, "Reconstructing retopologized mesh")
                 recon = c_map["post_process"](batch["data"], res.samples)
                 mesh_qem = topology_flow2mesh_QEM(
                     remeshed, recon["occ_fine"][:, 1:].cpu().numpy(), recon["nvv_fine"].cpu().numpy(), int(recon["res_fine"]),
@@ -193,6 +204,9 @@ class TriFlowRetopologyAdapter(BaseModel):
                     root_threshold=0.5, merge_threshold=1.0 if watertight else 0.0,
                     target_face_count=target_faces, max_quadratic_error=qem_threshold, target_position_weight=0.1, verbose=False,
                 )
+                if preview_cb is not None:
+                    from core.utils.point_cloud_preview import emit_mesh_preview
+                    emit_mesh_preview(preview_cb, "mesh_retopologized", mesh_qem)
             return self._build_result(mesh_qem, mesh_path, output_format, poly_type, target_faces, quad_ratio, inputs, start_time, "triflow", "triflow")
         except ModuleNotFoundError as exc:
             if "pyfqmr_triflow" in str(exc):

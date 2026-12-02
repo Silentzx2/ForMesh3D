@@ -357,8 +357,14 @@ interface BackendJobPayload {
   progress?: number;
   stage?: string;
   message?: string;
+  preview_url?: string;
+  preview_seq?: number;
   logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
-  metadata?: { logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[] };
+  metadata?: {
+    preview_url?: string;
+    preview_seq?: number;
+    logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
+  };
   result?: Record<string, any>;
   error?: string | null;
   error_code?: string;
@@ -406,11 +412,17 @@ function normalizeBackendJob(raw: BackendJobPayload) {
   const sourceModelUrl = previewSourceUrl(raw.result)
     ? toProxyUrl(previewSourceUrl(raw.result)!)
     : undefined;
+  const rawPreviewUrl = raw.preview_url ?? raw.metadata?.preview_url;
+  const previewUrl = rawPreviewUrl ? toProxyUrl(rawPreviewUrl) : undefined;
+  const rawPreviewSeq = Number(raw.preview_seq ?? raw.metadata?.preview_seq ?? 0);
+  const previewSeq = Number.isFinite(rawPreviewSeq) && rawPreviewSeq > 0 ? rawPreviewSeq : undefined;
   return {
     status: raw.status,
     progress: Math.max(0, Math.min(100, Math.round(normalizedProgress))),
     stage: raw.stage || raw.status,
     message: raw.message || (raw.status === 'processing' ? 'Processing' : raw.status === 'queued' ? 'Queued' : undefined),
+    previewUrl,
+    previewSeq,
     error_message: typeof raw.error === 'string' ? raw.error : undefined,
     error_code: raw.error_code,
     logs: Array.isArray(raw.logs)
@@ -431,6 +443,8 @@ function normalizeBackendJob(raw: BackendJobPayload) {
     progress: number;
     stage: string;
     message?: string;
+    previewUrl?: string;
+    previewSeq?: number;
     error_message?: string;
     logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
     result?: (Record<string, any> & {
@@ -1709,6 +1723,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                 progress,
                 stage: data.stage || task.stage,
                 currentStep: currentMessage,
+                previewUrl: data.previewUrl || task.previewUrl,
+                previewSeq: data.previewSeq ?? task.previewSeq,
                 errorMessage: data.error_message || task.errorMessage,
                 errorCode: (data as any).error_code || task.errorCode,
                 logs: data.logs || task.logs,
@@ -1748,6 +1764,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                   progress,
                   stage: data.stage,
                   currentStep: currentMessage,
+                  previewUrl: data.previewUrl || prev.previewUrl,
+                  previewSeq: data.previewSeq ?? prev.previewSeq,
                   errorMessage: data.error_message || prev.errorMessage,
                   errorCode: (data as any).error_code || prev.errorCode,
                   diagnostic: diagnostic || prev.diagnostic,

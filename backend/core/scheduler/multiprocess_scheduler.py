@@ -543,15 +543,47 @@ def model_worker_process(
                     job_request, result_callback_id = job_data
                     logger.info(f"Worker {worker_id} received job {job_request.job_id}")
 
-                    def _worker_progress_cb(stage: str, fraction: float, message: str) -> None:
+                    def _worker_progress_cb(stage: str, fraction: float, message: str = "") -> None:
                         try:
                             response_queue.put((
                                 "__progress__",
                                 {
                                     "job_id": job_request.job_id,
                                     "stage": stage,
-                                    "progress": float(fraction),
+                                    "progress": min(1.0, max(0.0, float(fraction))),
                                     "message": message,
+                                },
+                            ))
+                        except Exception:
+                            pass
+
+                    _preview_seq_counter = [0]
+
+                    def _worker_preview_cb(stage: str, points_xyz: Any, colors_rgb: Any = None) -> None:
+                        try:
+                            from core.utils.point_cloud_preview import (
+                                resolve_job_preview_path,
+                                write_fmpc_preview,
+                            )
+
+                            ws_id = (
+                                job_request.inputs.get("workspace_id")
+                                if isinstance(job_request.inputs, dict)
+                                else None
+                            )
+                            preview_path = resolve_job_preview_path(ws_id, job_request.job_id)
+                            if preview_path is None:
+                                return
+                            written = write_fmpc_preview(preview_path, points_xyz, colors_rgb)
+                            if written <= 0:
+                                return
+                            _preview_seq_counter[0] += 1
+                            response_queue.put((
+                                "__preview__",
+                                {
+                                    "job_id": job_request.job_id,
+                                    "stage": stage,
+                                    "preview_seq": _preview_seq_counter[0],
                                 },
                             ))
                         except Exception:
@@ -566,6 +598,7 @@ def model_worker_process(
                         gpu_id,
                         worker_config.resource_plan,
                         progress_callback=_worker_progress_cb,
+                        preview_callback=_worker_preview_cb,
                     )
                     status_str = "SUCCESS" if result.get("success") else "FAILED"
                     logger.info(
@@ -887,6 +920,7 @@ def _process_job_in_worker(
     gpu_id: Optional[int],
     resource_plan: Optional[Dict[str, Any]] = None,
     progress_callback: Optional[Callable[[str, float, str], None]] = None,
+    preview_callback: Optional[Callable[..., None]] = None,
 ) -> Tuple[Dict[str, Any], Optional[BaseModel], Optional[str]]:
     """Process a job in the worker process - simplified for single model"""
     try:
@@ -1100,7 +1134,11 @@ def _process_job_in_worker(
                 c_inputs = dict(model_inputs)
                 c_inputs["seed"] = c_seed
                 logger.info(f"[CANDIDATE GENERATION] Running candidate {c_idx + 1}/{total_seeds_to_run} with seed {c_seed}")
-                c_res = loaded_model.process(c_inputs)
+                c_res = loaded_model.process(
+                    c_inputs,
+                    progress_callback=progress_callback,
+                    preview_callback=preview_callback if c_idx == 0 else None,
+                )
                 if not isinstance(c_res, dict) or not c_res.get("success", True):
                     continue
                 c_mesh = (
@@ -1135,7 +1173,9 @@ def _process_job_in_worker(
                 canonical_dest_path=canonical_output_path,
                 early_stop_threshold=early_stop_score,
             )
-            result = candidate_results[best_idx] if candidate_results else loaded_model.process(model_inputs)
+            result = candidate_results[best_idx] if candidate_results else loaded_model.process(
+                model_inputs, progress_callback=progress_callback, preview_callback=preview_callback
+            )
             if candidate_results and isinstance(result, dict):
                 operation_output_dirs = []
                 for candidate_result in candidate_results:
@@ -1162,7 +1202,11 @@ def _process_job_in_worker(
                             except Exception:
                                 pass
         else:
-            result = loaded_model.process(model_inputs, progress_callback=progress_callback)
+            result = loaded_model.process(
+                model_inputs,
+                progress_callback=progress_callback,
+                preview_callback=preview_callback,
+            )
 
         effective_info = result.get("generation_info") if isinstance(result, dict) else None
         if isinstance(effective_info, dict):
@@ -3965,6 +4009,19 @@ class MultiprocessModelScheduler:
                                     ),
                                     self.main_event_loop,
                                 )
+                            continue
+                        if callback_id == "__preview__" and isinstance(result, dict):
+                            if self.main_event_loop and result.get("job_id"):
+                                updater = getattr(self.job_queue, "update_job_preview", None)
+                                if updater is not None:
+                                    asyncio.run_coroutine_threadsafe(
+                                        updater(
+                                            result["job_id"],
+                                            int(result.get("preview_seq", 1)),
+                                            stage=result.get("stage"),
+                                        ),
+                                        self.main_event_loop,
+                                    )
                             continue
                         success = bool(result.get("success")) if isinstance(result, dict) else False
                         logger.info(

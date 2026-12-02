@@ -83,15 +83,21 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs["seed"])
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
+        steps = int(inputs.get("num_inference_steps", 20))
+        progress_cb = inputs.get("progress_callback")
         params = {
-            "num_inference_steps": int(inputs.get("num_inference_steps", 20)),
+            "num_inference_steps": steps,
             "guidance_scale": float(inputs.get("guidance_scale", 7.5)),
             "octree_resolution": int(inputs.get("octree_resolution", 380)),
             "num_chunks": int(inputs.get("num_chunks", 20000)),
         }
+        call_params: Dict[str, Any] = dict(params)
+        if progress_cb is not None:
+            from core.utils.point_cloud_preview import diffusion_callback_kwargs
+            call_params.update(diffusion_callback_kwargs(self._pipeline, progress_cb, steps, 0.85))
 
         with torch.no_grad():
-            mesh = self._pipeline(image=str(image_path), generator=gen, **params)[0]
+            mesh = self._pipeline(image=str(image_path), generator=gen, **call_params)[0]
 
         out = self.get_versioned_output_path(
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"

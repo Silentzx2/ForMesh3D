@@ -2,6 +2,11 @@
 
 Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
 
+## 2026-12-02
+
+- **Interactive Particle Logo Intro & Live 3D Point-Cloud Preview:** added GPU-driven `PointCloudStage` (`features/workspace/Viewport/PointCloudStage.ts`, `pointCloudSamplers.ts`, `pointCloudStateMachine.ts`) inside `MeshViewer.tsx` across all workspace tool pages. Jobs start with ForMesh3D's edge-weighted particle logo (`/icons/icon-256.png`), morph smoothly into an interactive 3D point cloud (from real backend intermediates for `image-to-3d` or active input mesh geometry for specialist tools) with 3D orbit/zoom/pan, cursor ray repulsion/glow, and a ~10s radial heartbeat pulse, then crossfade cleanly into the completed GLB. Added bounded `.fmpc` preview emission (`backend/core/utils/point_cloud_preview.py`, `base.py`, `multiprocess_scheduler.py`, `GET /api/v1/system/jobs/{job_id}/preview`) and progress/preview hooks across all enabled and disabled adapters without altering any YAML/UI model parameters.
+- **MeshViewer-matched mesh thumbnails:** updated `backend/core/utils/thumbnail_utils.py` to render meshes over `MeshViewer`'s `#5c5c5c` → `#000000` elliptical radial gradient with a soft contact shadow (removing the flat gray floor slab), preserve scene transforms/materials/vertex colors, and tighten camera angle/zoom (`elevation=16°`, `azimuth=25°`).
+
 ## 2026-12-01
 
 - **High-quality mesh thumbnails:** shared upload/generation renderer now uses bounds-fitted orthographic framing, 2× supersampling, directional studio lighting and contact shadows; the no-EGL fallback rasterizes shaded mesh faces with a soft silhouette shadow instead of a vertex-only point cloud.
@@ -30,13 +35,6 @@ Recent implementation notes for the dev branch. This is a concise project log, n
 - **Asset panel polish:** asset cards increased in height, top-right zoom/delete buttons grouped into a single non-overlapping hover-activated row, clean dark-surface look.
 - **Unified image-to-3D generation** under the image_to_3d feature and generate operation. Raw/textured output is selected through texture_enabled and model capability metadata; model adapters and the separate mesh-painting endpoint remain intact.
 
-
-## 2026-11-29
-
-- **Direct3D-S2 marked unstable:** the adapter and upstream source are retained, but the model is disabled in models.yaml and excluded from normal model selection until the complete refiner → VAE decode → mesh extraction path is reliable.
-- **Scheduler offload behavior:** removed the scheduler's forced CPU-only override for cpu_offload; resource planning remains responsible for selecting a valid placement. Commit: 1edc0bb833c96a536ca3c7dca0cfdd4554902cc1.
-- **Model-owned advanced parameters:** the system models endpoint exposes manifest defaults and capabilities; the floating flyout renders model-specific controls from metadata.
-- **Workspace flyout positioning:** the advanced flyout accounts for the left workspace panel's open/collapsed width.
 
 ## Documentation policy
 

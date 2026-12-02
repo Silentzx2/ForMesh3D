@@ -103,6 +103,7 @@ class PartUVUnwrappingAdapter(BaseModel):
         pack_method = str(inputs.get("pack_method", "blender")).strip().lower()
         sample_on_faces = int(inputs.get("sample_on_faces", 10))
         sample_batch_size = int(inputs.get("sample_batch_size", 100_000))
+        progress_cb = inputs.get("progress_callback")
 
         work_dir = self._create_temporary_output_dir(
             "partuv",
@@ -113,6 +114,8 @@ class PartUVUnwrappingAdapter(BaseModel):
         output_dir.mkdir(parents=True, exist_ok=True)
 
         t0 = time.perf_counter()
+        if progress_cb:
+            progress_cb("preprocess", 0.20, "Preprocessing mesh for UV unwrapping")
         processed_mesh, _, tree_dict, _ = self._preprocess(
             str(mesh_path),
             self._pf_model,
@@ -122,6 +125,8 @@ class PartUVUnwrappingAdapter(BaseModel):
             sample_on_faces=sample_on_faces,
             sample_batch_size=sample_batch_size,
         )
+        if progress_cb:
+            progress_cb("unwrapping", 0.55, "Computing UV chart unwrapping")
         final_parts, individual_parts = self._pipeline_numpy(
             V=processed_mesh.vertices,
             F=processed_mesh.faces,
@@ -131,6 +136,8 @@ class PartUVUnwrappingAdapter(BaseModel):
         )
         self._save_results(output_dir, final_parts, individual_parts)
         unwrapped_path = output_dir / "final_components.obj"
+        if progress_cb:
+            progress_cb("packing", 0.80, "Packing UV charts")
 
         packed = False
         if pack_method in {"blender", "auto"}:

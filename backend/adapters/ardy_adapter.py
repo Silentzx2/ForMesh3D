@@ -226,6 +226,9 @@ class ArdyMotionGenerationAdapter(BaseModel):
                 text_feat = torch.zeros(1, 1, 4096, device="cpu")
                 text_pad_mask = torch.zeros(1, 1, dtype=torch.bool, device="cpu")
 
+            progress_cb = inputs.get("progress_callback")
+            if progress_cb:
+                progress_cb("motion_diffusion", 0.20, "Generating 3D character motion")
             with torch.no_grad():
                 motion = model(
                     texts,
@@ -240,6 +243,8 @@ class ArdyMotionGenerationAdapter(BaseModel):
                     text_pad_mask=text_pad_mask,
                     crop_history_length=crop_history_length,
                 )
+            if progress_cb:
+                progress_cb("motion_export", 0.88, "Converting motion clip")
             output = model.motion_rep.inverse(motion, is_normalized=True)
 
             if inputs.get("post_process") and "g1" not in (self._loaded_checkpoint or "").lower():

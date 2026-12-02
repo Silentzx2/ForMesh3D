@@ -130,10 +130,13 @@ class SkinTokensAdapter(BaseModel):
             return {"success": False, "error": f"Mesh not found: {mesh_path}"}
 
         seed = int(inputs["seed"])
+        progress_cb = inputs.get("progress_callback")
         torch.manual_seed(seed)
         out_file = self.get_versioned_output_path(
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
         )
+        if progress_cb:
+            progress_cb("rigging", 0.25, "Predicting character skeleton and skin weights")
         rig_kwargs = {
             "filepaths": [Path(mesh_path)],
             "top_k": int(inputs.get("top_k", 5)),
@@ -166,6 +169,8 @@ class SkinTokensAdapter(BaseModel):
 
         if not out_file.is_file() or out_file.stat().st_size == 0:
             return {"success": False, "error": "SkinTokens produced no rigged GLB"}
+        if progress_cb:
+            progress_cb("rigged", 0.95, "Finalizing rigged character")
 
         return {
             "success": True,

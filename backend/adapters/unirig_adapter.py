@@ -104,6 +104,7 @@ class UniRigAdapter(BaseModel):
 
         seed = str(int(inputs["seed"]))
         faces_target = str(int(inputs.get("faces_target_count", 50000)))
+        progress_cb = inputs.get("progress_callback")
         workdir = self._create_temporary_output_dir(
             "unirig",
             workspace_id=inputs.get("workspace_id"),
@@ -122,6 +123,8 @@ class UniRigAdapter(BaseModel):
         )
         run_tag = time.strftime("%Y_%m_%d_%H_%M_%S")
 
+        if progress_cb:
+            progress_cb("extract_mesh", 0.15, "Extracting mesh features for auto-rigging")
         self._run_py([
             "-m", "src.data.extract",
             f"--config={_DATA_CFG}", f"--require_suffix={_SUFFIXES}",
@@ -129,11 +132,15 @@ class UniRigAdapter(BaseModel):
             f"--faces_target_count={faces_target}", f"--input={local_mesh}", f"--output_dir={npz_dir}",
         ], "extract(mesh)")
 
+        if progress_cb:
+            progress_cb("skeleton", 0.38, "Generating character skeleton")
         self._run_py([
             "run.py", f"--task={_SKEL_TASK}", f"--seed={seed}",
             f"--input={local_mesh}", f"--output={skel_fbx}", f"--npz_dir={npz_dir}",
         ], "generate_skeleton")
 
+        if progress_cb:
+            progress_cb("extract_skeleton", 0.58, "Preparing skeleton joints for skinning")
         self._run_py([
             "-m", "src.data.extract",
             f"--config={_DATA_CFG}", f"--require_suffix={_SUFFIXES}",
@@ -141,11 +148,15 @@ class UniRigAdapter(BaseModel):
             f"--faces_target_count={faces_target}", f"--input={skel_fbx}", f"--output_dir={npz_dir}",
         ], "extract(skeleton)")
 
+        if progress_cb:
+            progress_cb("skinning", 0.78, "Predicting skinning weights")
         self._run_py([
             "run.py", f"--task={_SKIN_TASK}", f"--seed={seed}",
             f"--input={skel_fbx}", f"--output={skin_fbx}", f"--npz_dir={npz_dir}", "--data_name=raw_data.npz",
         ], "generate_skin")
 
+        if progress_cb:
+            progress_cb("merge", 0.92, "Merging rig onto target mesh")
         self._run_py([
             "-m", "src.inference.merge",
             f"--require_suffix={_SUFFIXES}", "--num_runs=1", "--id=0",

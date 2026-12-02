@@ -31,6 +31,8 @@ import {
   type LightingMode,
 } from './meshOrientation';
 import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
+import { PointCloudStage } from './PointCloudStage';
+import { SPECIALIST_INTRO_MIN_MS, type PointCloudPreviewPhase } from './pointCloudStateMachine';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -279,6 +281,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     isExecuting,
     executionStatus,
     executionProgress,
+    executionStep,
+    activeTask,
     environmentSettings,
     hoveredPartId,
     setHoveredPartId,
@@ -322,6 +326,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const loadError = loadState.error;
   const [retryKey, setRetryKey] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotionRef = useRef(false);
+  const [pointCloudPhase, setPointCloudPhase] = useState<PointCloudPreviewPhase>('inactive');
+  const pointCloudPhaseRef = useRef<PointCloudPreviewPhase>('inactive');
   const [webglError, setWebglError] = useState<string | null>(null);
   const [webglInitKey, setWebglInitKey] = useState(0);
 
@@ -345,6 +352,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     shadingModeRef.current = shadingMode;
     showWireframeRef.current = showWireframe;
     wireframeModeRef.current = wireframeMode;
+    reducedMotionRef.current = reducedMotion;
+    pointCloudStageRef.current?.setReducedMotion(reducedMotion);
     invalidateRenderRef.current();
   }, [shadingMode, showWireframe, wireframeMode, reducedMotion]);
 
@@ -353,6 +362,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const pointCloudStageRef = useRef<PointCloudStage | null>(null);
+  const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
   const invalidateRenderRef = useRef<() => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
   isTurntableRef.current = isTurntable;
@@ -549,6 +560,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = -0.002;
     shadowPlane.receiveShadow = true;
+    shadowPlaneRef.current = shadowPlane;
     scene.add(shadowPlane);
 
     // Ground Grid - Soft Studio Grid with Clean Axes
@@ -561,6 +573,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const modelGroup = new THREE.Group();
     modelGroupRef.current = modelGroup;
     scene.add(modelGroup);
+
+    // Interactive GPU particle intro & live 3D point-cloud preview stage
+    const pointCloudStage = new PointCloudStage(scene, qualityTier);
+    pointCloudStage.setReducedMotion(reducedMotionRef.current);
+    pointCloudStageRef.current = pointCloudStage;
 
     // Render on demand. OrbitControls emits "change" while damping settles;
     // imported model animations and the optional turntable keep their own RAF alive.
@@ -682,6 +699,17 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         }
       }
 
+      if (pointCloudStage.update(delta)) {
+        keepAnimating = true;
+      }
+      if (pointCloudStage.phase !== pointCloudPhaseRef.current) {
+        pointCloudPhaseRef.current = pointCloudStage.phase;
+        setPointCloudPhase(pointCloudStage.phase);
+      }
+      const hideSolid = pointCloudStage.shouldHideSolidMesh();
+      modelGroup.visible = !hideSolid;
+      shadowPlane.visible = !hideSolid;
+
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
 
@@ -693,6 +721,21 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     };
     invalidateRenderRef.current = scheduleRender;
     controls.addEventListener('change', scheduleRender);
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!pointCloudStage.isActive()) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      pointCloudStage.setPointerNdc(ndcX, ndcY, camera);
+      scheduleRender();
+    };
+    const handlePointerLeave = () => {
+      pointCloudStage.clearPointer();
+      if (pointCloudStage.isActive()) scheduleRender();
+    };
+    renderer.domElement.addEventListener('pointermove', handlePointerMove, { passive: true });
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
     const handleViewportInvalidation = () => scheduleRender();
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
     scheduleRender();
@@ -720,8 +763,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       window.removeEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
       resizeObserver.disconnect();
       disposeMixer(true);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      pointCloudStage.dispose();
+      pointCloudStageRef.current = null;
+      shadowPlaneRef.current = null;
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
@@ -1367,6 +1415,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       useAnimationStore.getState().setLoadedSkeletonBoneNames(boneNames.length > 0 ? boneNames : null);
       useViewerStore.getState().setActiveModelObject(object);
       fitCameraToModel(object);
+      if (pointCloudStageRef.current?.isActive()) {
+        pointCloudStageRef.current.beginCompletionTransition(reducedMotionRef.current);
+        group.visible = true;
+        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+      }
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });
     };
@@ -1559,13 +1612,124 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     return unsub;
   }, [disposeMixer]);
 
+  // Drive PointCloudStage across all tool pages from genuine backend job & model load state
+  const isActivelyGenerating =
+    executionStatus === 'queued' ||
+    executionStatus === 'running' ||
+    activeTask?.status === 'queued' ||
+    activeTask?.status === 'running';
+
+  useEffect(() => {
+    const stage = pointCloudStageRef.current;
+    if (!stage) return;
+
+    let specialistTimer: ReturnType<typeof setTimeout> | null = null;
+
+    if (isActivelyGenerating) {
+      const wasInactive = !stage.isActive();
+      const jobKey = activeTask?.id || activeTask?.backendJobId || null;
+      stage.startGeneration(jobKey);
+
+      if (wasInactive && !hasModel && cameraRef.current && controlsRef.current) {
+        controlsRef.current.target.set(0, 1.0, 0);
+        cameraRef.current.position.set(0, 1.12, 3.05);
+        controlsRef.current.update();
+      }
+      if (modelGroupRef.current) {
+        modelGroupRef.current.visible = !stage.shouldHideSolidMesh();
+      }
+      if (shadowPlaneRef.current) {
+        shadowPlaneRef.current.visible = !stage.shouldHideSolidMesh();
+      }
+
+      if (activeTask?.previewUrl && activeTask?.previewSeq && jobKey) {
+        void stage.applyBackendPreview(jobKey, activeTask.previewUrl, activeTask.previewSeq).then(() => {
+          invalidateRenderRef.current();
+        });
+      } else if (
+        activeTask?.type &&
+        activeTask.type !== 'image-to-3d' &&
+        modelGroupRef.current &&
+        modelGroupRef.current.children.length > 0
+      ) {
+        specialistTimer = setTimeout(() => {
+          if (pointCloudStageRef.current && modelGroupRef.current) {
+            pointCloudStageRef.current.tryTransitionToSourceMesh(modelGroupRef.current);
+            invalidateRenderRef.current();
+          }
+        }, SPECIALIST_INTRO_MIN_MS + 40);
+      }
+
+      pointCloudPhaseRef.current = stage.phase;
+      setPointCloudPhase(stage.phase);
+      invalidateRenderRef.current();
+      return () => {
+        if (specialistTimer) clearTimeout(specialistTimer);
+      };
+    }
+
+    const isAbortedOrFailed =
+      executionStatus === 'failed' ||
+      executionStatus === 'interrupted' ||
+      executionStatus === 'cancelled' ||
+      activeTask?.status === 'failed' ||
+      activeTask?.status === 'interrupted' ||
+      activeTask?.status === 'cancelled';
+
+    if (isAbortedOrFailed) {
+      stage.stop();
+      pointCloudPhaseRef.current = stage.phase;
+      setPointCloudPhase(stage.phase);
+      if (modelGroupRef.current) modelGroupRef.current.visible = true;
+      if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+      invalidateRenderRef.current();
+      return;
+    }
+
+    // Job completed: keep particle cloud visible until final GLB finishes downloading/parsing
+    if (stage.isActive()) {
+      const pendingModelLoad = modelLoadStatus === 'loading' || (activeTask?.status === 'completed' && !hasModel);
+      if (!pendingModelLoad && hasModel && stage.phase !== 'transitioning_to_mesh') {
+        stage.beginCompletionTransition(reducedMotionRef.current);
+        pointCloudPhaseRef.current = stage.phase;
+        setPointCloudPhase(stage.phase);
+        if (modelGroupRef.current) modelGroupRef.current.visible = true;
+        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+        invalidateRenderRef.current();
+      } else if (executionStatus === 'idle' && activeTask?.status !== 'completed' && modelLoadStatus !== 'loading') {
+        stage.stop();
+        pointCloudPhaseRef.current = stage.phase;
+        setPointCloudPhase(stage.phase);
+        if (modelGroupRef.current) modelGroupRef.current.visible = true;
+        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
+        invalidateRenderRef.current();
+      }
+    }
+
+    return () => {
+      if (specialistTimer) clearTimeout(specialistTimer);
+    };
+  }, [
+    isActivelyGenerating,
+    executionStatus,
+    activeTask?.id,
+    activeTask?.backendJobId,
+    activeTask?.status,
+    activeTask?.type,
+    activeTask?.previewUrl,
+    activeTask?.previewSeq,
+    modelLoadStatus,
+    hasModel,
+  ]);
+
   // Single source of truth for the viewport UI shell: one mutually exclusive
   // status replaces the previously overlapping JSX conditions (empty, loading,
   // executing, or error).
   type ViewportUIStatus = 'idle' | 'empty' | 'loading' | 'executing' | 'error';
+  const isParticleStageActive = pointCloudPhase !== 'inactive';
   const viewportStatus: ViewportUIStatus = loadError
     ? 'error'
-    : isExecuting
+    : (isExecuting || isActivelyGenerating || isParticleStageActive)
       ? 'executing'
       : modelLoadStatus === 'loading'
         ? 'loading'
@@ -1627,20 +1791,27 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         </div>
       )}
 
-      {/* Execution Progress Bar — bottom center */}
-      {executionStatus === 'running' && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-          <div className="w-64 h-1.5 rounded-full bg-white/10 border border-white/5">
+      {/* Generation Status Caption & Progress — subtle Tripo-style overlay below particle cloud */}
+      {(isActivelyGenerating || (isParticleStageActive && pointCloudPhase !== 'transitioning_to_mesh')) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1.5"
+        >
+          <span className="text-[11px] font-medium tracking-wide text-zinc-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            {executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Generating…')}
+          </span>
+          <div className="w-56 h-1 rounded-full bg-white/10 border border-white/5 overflow-hidden">
             <div
-              className="h-full rounded-full transition-all duration-300 bg-white"
+              className="h-full rounded-full transition-all duration-300 bg-[hsl(var(--primary))]"
               style={{
                 width: `${Math.max(0, Math.min(100, Math.round(executionProgress)))}%`,
               }}
             />
           </div>
-          <p className="text-[10px] text-white font-mono mt-1 text-center">
+          <span className="text-[10px] text-zinc-300/80 font-mono">
             {Math.round(executionProgress)}%
-          </p>
+          </span>
         </div>
       )}
 

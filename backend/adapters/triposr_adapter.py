@@ -153,12 +153,34 @@ class TripoSRAdapter(BaseModel):
 
         image = self._prepare_image(image_path, foreground_ratio=float(inputs.get("foreground_ratio", 0.85)))
         mc_resolution = int(inputs.get("mc_resolution", 512))
+        progress_cb = inputs.get("progress_callback")
+        preview_cb = inputs.get("preview_callback")
 
         t0 = time.perf_counter()
         with torch.no_grad():
+            if progress_cb:
+                progress_cb("triplane", 0.15, "Encoding 3D triplane representation")
             scene_codes = self.model([image], device=self.device)
             scene_code = scene_codes[0]
             logger.info("[TRIPOSR] Triplane sampling completed elapsed=%.2fs", time.perf_counter() - t0)
+            if progress_cb:
+                progress_cb("isosurface", 0.45, "Extracting 3D surface")
+
+            if preview_cb is not None and not painting and hasattr(self.model, "renderer") and hasattr(self.model.renderer, "query_triplane"):
+                try:
+                    radius = float(getattr(getattr(self.model.renderer, "cfg", None), "radius", 0.87))
+                    lin = torch.linspace(-radius * 0.9, radius * 0.9, 32, device=self.device)
+                    gx, gy, gz = torch.meshgrid(lin, lin, lin, indexing="ij")
+                    grid_pts = torch.stack([gx, gy, gz], dim=-1).reshape(-1, 3)
+                    out_q = self.model.renderer.query_triplane(self.model.decoder, grid_pts, scene_code)
+                    density = out_q.get("density_act") if isinstance(out_q, dict) else None
+                    if density is not None:
+                        density_flat = density.reshape(-1)
+                        occ = grid_pts[density_flat > 5.0]
+                        if len(occ) >= 200:
+                            preview_cb("coarse_density", occ.detach().cpu().numpy(), None)
+                except Exception as exc:
+                    logger.debug("TripoSR coarse point preview skipped: %s", exc)
 
             if painting:
                 mesh = trimesh.load(str(inputs["mesh_path"]), force="mesh", process=False)
@@ -166,13 +188,23 @@ class TripoSRAdapter(BaseModel):
                 radius = float(self.model.renderer.cfg.radius)
                 sample_mesh = mesh.copy()
                 sample_mesh.vertices = (np.asarray(mesh.vertices) - mesh.bounds.mean(axis=0)) * (1.7 * radius / max(extent, 1e-8))
+                if progress_cb:
+                    progress_cb("painting", 0.65, "Baking textures onto mesh")
                 baked = self._get_texture_baker()(sample_mesh, self.model, scene_code, resolution)
                 output_mesh = self._export_mesh(mesh, baked, resolution, "triposr_paint",
                                                 workspace_id=inputs.get("workspace_id"), operation_type=inputs.get("operation_type"))
+                if preview_cb is not None:
+                    from core.utils.point_cloud_preview import emit_mesh_preview
+                    emit_mesh_preview(preview_cb, "mesh_painted", output_mesh)
                 mode, geometry_generated = "image_mesh_painting", False
             else:
                 mesh = self.model.extract_mesh(scene_codes, not texture_enabled, resolution=mc_resolution)[0]
                 mesh.fix_normals()
+                if preview_cb is not None:
+                    from core.utils.point_cloud_preview import emit_mesh_preview
+                    emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
+                if progress_cb and texture_enabled:
+                    progress_cb("texture", 0.78, "Baking 3D texture")
                 baked = self._get_texture_baker()(mesh, self.model, scene_code, resolution) if texture_enabled else None
                 output_mesh = self._export_mesh(
                     mesh, baked, resolution, "triposr_textured" if texture_enabled else "triposr_raw",

@@ -81,8 +81,12 @@ class Hunyuan3DV20PaintImageMeshPaintingAdapter(BaseModel):
             return {"success": False, "error": f"Image not found: {image_path}"}
 
         seed = int(inputs["seed"])
+        progress_cb = inputs.get("progress_callback")
+        preview_cb = inputs.get("preview_callback")
         mesh = trimesh.load(mesh_path, process=False)
         image = Image.open(image_path)
+        if progress_cb:
+            progress_cb("painting", 0.25, "Painting 3D textures")
         with torch.no_grad():
             textured = self._paint_pipeline(mesh=mesh, image=image)
 
@@ -90,6 +94,11 @@ class Hunyuan3DV20PaintImageMeshPaintingAdapter(BaseModel):
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
         )
         textured.export(str(out))
+        if preview_cb is not None:
+            from core.utils.point_cloud_preview import emit_mesh_preview
+            emit_mesh_preview(preview_cb, "textured_preview", textured)
+        if progress_cb:
+            progress_cb("textured", 0.95, "Finalizing textured 3D mesh")
         return {
             "success": True,
             "output_mesh_path": str(out.resolve()),

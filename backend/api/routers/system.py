@@ -1555,6 +1555,16 @@ async def get_job_status(job_id: str, request: Request):
                     "persistence_status": op.persistence_status,
                 }
 
+        if job_status.get("status") in ("queued", "processing"):
+            from core.utils.point_cloud_preview import resolve_job_preview_path
+            meta = job_status.get("metadata") if isinstance(job_status.get("metadata"), dict) else {}
+            seq = int(job_status.get("preview_seq") or meta.get("preview_seq") or 0)
+            if seq > 0:
+                preview_path = resolve_job_preview_path(ws_id, job_id)
+                if preview_path and preview_path.is_file() and preview_path.stat().st_size >= 16:
+                    job_status["preview_seq"] = seq
+                    job_status["preview_url"] = f"{request.base_url}api/v1/system/jobs/{job_id}/preview?seq={seq}"
+
         return job_status
     except HTTPException:
         raise
@@ -2572,6 +2582,49 @@ def download_workspace_archive(
     except Exception as e:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Error creating archive: {str(e)}")
+
+
+@router.get("/jobs/{job_id}/preview", summary="Download intermediate 3D point-cloud preview")
+async def download_job_preview(
+    job_id: str,
+    scheduler=Depends(get_scheduler),
+):
+    """Serve the latest intermediate FMPC binary point-cloud preview for an active job."""
+    from core.scheduler.database_manager import DatabaseManager
+    from core.utils.point_cloud_preview import resolve_job_preview_path
+
+    raw_status = scheduler.get_job_status(job_id)
+    job_status = await raw_status if asyncio.iscoroutine(raw_status) else raw_status
+
+    ws_id = None
+    if isinstance(job_status, dict):
+        ws_id = (
+            job_status.get("workspace_id")
+            or (job_status.get("inputs") or {}).get("workspace_id")
+            or (job_status.get("metadata") or {}).get("workspace_id")
+        )
+    if not ws_id:
+        db = DatabaseManager()
+        job_row = db.get_job(job_id)
+        if job_row:
+            job_dict = job_row.to_dict()
+            ws_id = (job_dict.get("inputs") or {}).get("workspace_id") or (job_dict.get("metadata") or {}).get("workspace_id")
+        else:
+            op_row = db.get_operation(job_id)
+            if op_row:
+                ws_id = op_row.workspace_id
+            elif db.get_workspace(job_id):
+                ws_id = job_id
+
+    preview_path = resolve_job_preview_path(ws_id, job_id)
+    if not preview_path or not preview_path.is_file():
+        raise HTTPException(status_code=404, detail="Intermediate preview not available")
+
+    return FileResponse(
+        path=str(preview_path),
+        media_type="application/octet-stream",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/jobs/{job_id}/thumbnail", summary="Download job thumbnail")
