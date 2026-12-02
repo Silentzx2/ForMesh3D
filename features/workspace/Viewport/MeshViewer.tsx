@@ -1911,11 +1911,23 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   }, [disposeMixer]);
 
   // Keep the viewport progress state aligned with the actual job lifecycle.
+  // Any terminal status (cancelled, failed, interrupted, completed) immediately clears active generation.
+  const isTerminalExecution =
+    executionStatus === 'cancelled' ||
+    executionStatus === 'failed' ||
+    executionStatus === 'interrupted' ||
+    executionStatus === 'completed' ||
+    activeTask?.status === 'cancelled' ||
+    activeTask?.status === 'failed' ||
+    activeTask?.status === 'interrupted' ||
+    activeTask?.status === 'completed';
+
   const isActivelyGenerating =
-    executionStatus === 'queued' ||
-    executionStatus === 'running' ||
-    activeTask?.status === 'queued' ||
-    activeTask?.status === 'running';
+    !isTerminalExecution &&
+    (executionStatus === 'queued' ||
+      executionStatus === 'running' ||
+      activeTask?.status === 'queued' ||
+      activeTask?.status === 'running');
 
   // Single source of truth for the viewport UI shell: one mutually exclusive
   // status replaces the previously overlapping JSX conditions (empty, loading,
