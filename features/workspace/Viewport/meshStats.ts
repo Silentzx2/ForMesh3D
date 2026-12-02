@@ -66,7 +66,10 @@ export function countGeometryTriangles(geometry: THREE.BufferGeometry): number {
  * Read mesh statistics from the loaded Three.js scene before MeshViewer
  * recenters/scales it for presentation.
  */
-export function collectMeshStats(object: THREE.Object3D): ModelMeshStats | null {
+export function collectMeshStats(
+  object: THREE.Object3D,
+  bounds: THREE.Box3 = new THREE.Box3().setFromObject(object),
+): ModelMeshStats | null {
   const geometryInstances = new Map<THREE.BufferGeometry, number>();
   const materials = new Set<THREE.Material>();
 
@@ -122,7 +125,6 @@ export function collectMeshStats(object: THREE.Object3D): ModelMeshStats | null 
     if (allEdgesAvailable) edges = edgeTotal;
   }
 
-  const bounds = new THREE.Box3().setFromObject(object);
   const dimensions = bounds.isEmpty()
     ? new THREE.Vector3()
     : bounds.getSize(new THREE.Vector3());

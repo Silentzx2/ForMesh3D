@@ -24,6 +24,8 @@ import {
   resetMeshOrientation,
   applyQuaternionAroundCenter,
   detectQualityTier,
+  getTargetPixelRatio,
+  adaptPixelRatioForFrameTime,
   LIGHTING_PRESETS,
   QUALITY_CONFIGS,
   type QualityTier,
@@ -364,6 +366,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const perspCameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const orthoCameraRef = useRef<THREE.OrthographicCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const targetPixelRatioRef = useRef(1);
   const controlsRef = useRef<OrbitControls | null>(null);
   const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
   const isExploded = useViewerStore((state) => state.isExploded);
@@ -476,11 +479,15 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     }
     let renderer: THREE.WebGLRenderer;
     // Detect device capability for performance-conscious defaults
-    const qualityTier = detectQualityTier();
+    const qualityTier = detectQualityTier(webglContext);
     const qc = QUALITY_CONFIGS[qualityTier];
+    webglContext.getExtension('WEBGL_lose_context')?.loseContext();
+    webglProbe.width = 0;
+    webglProbe.height = 0;
     // Store quality tier in store for UI controls
     useViewerStore.getState().setQualityTier(qualityTier);
-    const pixelRatio = Math.min(window.devicePixelRatio, qualityTier === 'low' ? 1 : 1.5);
+    const pixelRatio = getTargetPixelRatio(window.devicePixelRatio, qualityTier);
+    targetPixelRatioRef.current = pixelRatio;
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: qc.antialias,
@@ -592,6 +599,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
     let isDisposed = false;
+    let previousFrameTimestamp: number | null = null;
+    let averageFrameIntervalMs = 16.67;
+    let frameSamples = 0;
     const lastSyncedQuat = new THREE.Quaternion(0, 0, 0, 1);
     const syncedQuatTuple: [number, number, number, number] = [0, 0, 0, 1];
     const scratchSlerpQ = new THREE.Quaternion();
@@ -603,9 +613,35 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     let lastWidth = width;
     let lastHeight = height;
 
-    const renderFrame = () => {
+    const renderFrame = (timestamp: number) => {
       animId = null;
       if (isDisposed) return;
+
+      if (previousFrameTimestamp !== null) {
+        const frameInterval = timestamp - previousFrameTimestamp;
+        if (frameInterval > 0 && frameInterval <= 1000) {
+          averageFrameIntervalMs = frameSamples === 0
+            ? frameInterval
+            : averageFrameIntervalMs + (frameInterval - averageFrameIntervalMs) * 0.15;
+          frameSamples += 1;
+
+          if (frameSamples >= 3) {
+            const currentPixelRatio = renderer.getPixelRatio();
+            const nextPixelRatio = adaptPixelRatioForFrameTime(
+              currentPixelRatio,
+              targetPixelRatioRef.current,
+              averageFrameIntervalMs,
+            );
+            if (Math.abs(nextPixelRatio - currentPixelRatio) >= 0.0625) {
+              renderer.setPixelRatio(nextPixelRatio);
+            }
+          }
+        } else {
+          averageFrameIntervalMs = 16.67;
+          frameSamples = 0;
+        }
+      }
+      previousFrameTimestamp = timestamp;
 
       const delta = Math.min(clockRef.current.getDelta(), 0.1);
       const activeCam = cameraRef.current ?? camera;
@@ -771,6 +807,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        previousFrameTimestamp = null;
+        averageFrameIntervalMs = 16.67;
+        frameSamples = 0;
         if (animId !== null) {
           cancelAnimationFrame(animId);
           animId = null;
@@ -1163,7 +1202,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     if (rendererRef.current) {
       rendererRef.current.toneMapping = qc.toneMapping as THREE.ToneMapping;
-      rendererRef.current.setPixelRatio(Math.min(window.devicePixelRatio, qc.pixelRatio));
+      const targetPixelRatio = getTargetPixelRatio(window.devicePixelRatio, qualityTier);
+      targetPixelRatioRef.current = targetPixelRatio;
+      rendererRef.current.setPixelRatio(targetPixelRatio);
     }
     invalidateRenderRef.current();
   }, [lightingMode, qualityTier]);
@@ -1660,13 +1701,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         return;
       }
 
-      // Capture native geometry before viewport normalization changes its dimensions.
-      const stats = collectMeshStats(object);
+      // Capture native geometry bounds once, before viewport normalization.
+      const box = new THREE.Box3().setFromObject(object);
+      const stats = collectMeshStats(object, box);
       useViewerStore.getState().setModelStats(stats);
       if (tracksSelection) useViewerStore.getState().completeAssetLoad(requestId, modelUrl, currentAsset?.name ?? null, stats);
 
       // Center and normalize model dimensions to fit comfortably inside unit space
-      const box = new THREE.Box3().setFromObject(object);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);

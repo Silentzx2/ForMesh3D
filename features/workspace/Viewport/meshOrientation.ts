@@ -242,28 +242,74 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
 };
 
 /**
- * Detect device capability and return appropriate quality tier.
- * Checks canvas WebGL limits and navigator hardware concurrency.
+ * Clamp the renderer's device pixel ratio to the selected quality tier.
  */
-export function detectQualityTier(): QualityTier {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return 'medium';
+export function getTargetPixelRatio(devicePixelRatio: number, tier: QualityTier): number {
+  const safeDeviceRatio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
+    ? devicePixelRatio
+    : 1;
+  return Math.min(safeDeviceRatio, QUALITY_CONFIGS[tier].pixelRatio);
+}
+
+/**
+ * Reduce render resolution under sustained slow frames and restore it gradually
+ * when frame pacing recovers. The source mesh geometry is never modified.
+ */
+export function adaptPixelRatioForFrameTime(
+  currentPixelRatio: number,
+  targetPixelRatio: number,
+  averageFrameTimeMs: number,
+): number {
+  if (
+    !Number.isFinite(currentPixelRatio) ||
+    !Number.isFinite(targetPixelRatio) ||
+    !Number.isFinite(averageFrameTimeMs) ||
+    currentPixelRatio <= 0 ||
+    targetPixelRatio <= 0
+  ) return currentPixelRatio;
+
+  const minimumPixelRatio = Math.min(targetPixelRatio, 0.75);
+  if (averageFrameTimeMs > 21) {
+    return Math.max(minimumPixelRatio, currentPixelRatio - 0.125);
   }
-  const canvas = document.createElement('canvas');
-  const gl =
-    canvas.getContext('webgl') || canvas.getContext('webgl2');
+  if (averageFrameTimeMs < 17.5) {
+    return Math.min(targetPixelRatio, currentPixelRatio + 0.0625);
+  }
+  return currentPixelRatio;
+}
+
+/**
+ * Detect device capability and return appropriate quality tier.
+ * Reuses a caller-owned WebGL probe when supplied; otherwise releases its
+ * temporary probe context after reading the device limits.
+ */
+export function detectQualityTier(
+  providedContext?: WebGLRenderingContext | WebGL2RenderingContext | null,
+): QualityTier {
+  if (
+    providedContext === undefined &&
+    (typeof window === 'undefined' || typeof navigator === 'undefined')
+  ) return 'medium';
+
+  let canvas: HTMLCanvasElement | null = null;
+  const gl = providedContext === undefined
+    ? ((canvas = document.createElement('canvas')),
+      canvas.getContext('webgl') || canvas.getContext('webgl2'))
+    : providedContext;
   if (!gl) return 'low';
 
-  const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const hardwareConcurrency = navigator.hardwareConcurrency || 2;
+  try {
+    const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const hardwareConcurrency = navigator.hardwareConcurrency || 2;
 
-  // Low-end: small texture size or few CPU cores
-  if (maxTextureSize < 2048 || hardwareConcurrency <= 2) {
-    return 'low';
+    if (maxTextureSize < 2048 || hardwareConcurrency <= 2) return 'low';
+    if (maxTextureSize >= 4096 && hardwareConcurrency >= 4) return 'high';
+    return 'medium';
+  } finally {
+    if (canvas) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
-  // High-end: large texture size and 4+ cores
-  if (maxTextureSize >= 4096 && hardwareConcurrency >= 4) {
-    return 'high';
-  }
-  return 'medium';
 }

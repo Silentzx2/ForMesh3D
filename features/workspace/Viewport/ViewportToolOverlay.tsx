@@ -330,6 +330,9 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
       setOrientationState('saving');
       const saved = await getApiClient().replaceWorkspaceMeshFile(workspaceId, selectedAssetId, orientedFile);
+      if (!saved.file_id?.trim()) {
+        throw new Error('The backend did not return the replacement mesh file ID.');
+      }
       const cacheToken = Date.now();
       const baseUrl = saved.url || `/api/v1/system/jobs/${encodeURIComponent(selectedAssetId)}/download`;
       const savedUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}v=${cacheToken}`;
@@ -342,6 +345,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         id: selectedAsset.id,
         asset_id: selectedAssetId,
         workspace_id: workspaceId,
+        fileId: saved.file_id,
         name: selectedAsset.name,
         category: selectedAsset.category,
         format: 'GLB',
@@ -357,7 +361,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           subfolder: selectedAsset.source?.subfolder || 'mesh',
           type: selectedAsset.source?.type || 'output',
           viewUrl: savedUrl,
-          fileId: selectedAssetId,
+          fileId: saved.file_id,
         },
       });
 

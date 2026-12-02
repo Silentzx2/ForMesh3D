@@ -24,6 +24,7 @@ import { apiClient } from '../lib/api';
 import { parseWorkspaceRouteIdentity, transitionWorkspaceToolRoute, mintWorkspaceId } from '../lib/workspaceRouteContract';
 import { createWorkspaceRegenerationRequest } from '../lib/workspaceRegeneration';
 import { resolveAssetDeletionTarget } from '../lib/assetDeletion';
+import { getCanonicalMeshReference } from '../lib/meshReference';
 import { getApiClient, normalizeBackendAssetUrl } from '@/services/apiClient';
 import { useAppStore } from '@/stores/useAppStore';
 import { useViewerStore, loadModelInViewer } from '@/stores/useViewerStore';
@@ -2506,44 +2507,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     }
   }, [startTask, bindBackendJob, parseApiError, parseApiData, setIsExecuting, setExecutionState, setExecutionStep]);
 
-async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSignal): Promise<{ mesh_file_id?: string; mesh_path?: string }> {
-  if (!asset) {
-    throw new Error('No model selected. Generate or import a model first.');
-  }
-  const explicitFileId = asset.source?.fileId || asset.fileId;
-  if (explicitFileId) {
-    return { mesh_file_id: explicitFileId };
-  }
-  const rawUrl = asset.source?.localUrl || asset.source?.viewUrl || '';
-  if (!rawUrl) {
-    throw new Error('This model has no backend file reference. Re-import it via Assets to run this tool.');
-  }
-  const matchFileId = rawUrl.match(/\/api\/v1\/file-upload\/download\/([^/?#]+)/i);
-  if (matchFileId) {
-    return { mesh_file_id: matchFileId[1] };
-  }
-  if (rawUrl.startsWith('blob:')) {
-    try {
-      const blobRes = await fetch(rawUrl, { signal });
-      const blob = await blobRes.blob();
-      const fileName = asset.name ? (asset.name.endsWith('.glb') || asset.name.endsWith('.obj') ? asset.name : `${asset.name}.glb`) : 'model.glb';
-      const formData = new FormData();
-      formData.append('file', new File([blob], fileName, { type: blob.type || 'model/gltf-binary' }));
-      const uploadRes = await fetch('/api/v1/file-upload/mesh', { method: 'POST', body: formData, signal });
-      if (uploadRes.ok) {
-        const uploadData = await uploadRes.json();
-        const fileId = uploadData.file_id || uploadData.id;
-        if (fileId) {
-          if (asset.source) asset.source.fileId = fileId;
-          return { mesh_file_id: fileId };
-        }
-      }
-    } catch (e: any) {
-      if (signal?.aborted || e?.name === 'AbortError') throw new Error('Operation cancelled by user');
-      console.warn('Auto-upload local blob mesh failed:', e);
-    }
-  }
-  return { mesh_path: rawUrl };
+function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: string; mesh_path?: string } {
+  return getCanonicalMeshReference(asset);
 }
 
   const runRemeshGeneration = useCallback(async (customSettings?: {
@@ -2565,7 +2530,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const signal = activeAbortControllerRef.current?.signal;
     try {
       setIsExecuting(true);
-      const meshRef = await resolveMeshReference(currentAsset, signal);
+      const meshRef = await resolveMeshReference(currentAsset);
       const targetPoly = customSettings?.targetPolycount ?? remeshSettings.targetPolycount;
       const polyType = customSettings?.polyType || remeshSettings.polyType;
       const meshUrl = currentAsset?.source?.localUrl || currentAsset?.source?.viewUrl || (meshRef.mesh_file_id ? `/api/v1/file-upload/download/${meshRef.mesh_file_id}` : '');
@@ -2636,7 +2601,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const localTaskId = startTask('texture', 'Texture generation', undefined, modelPreference);
     const signal = activeAbortControllerRef.current?.signal;
     try {
-      const meshRef = await resolveMeshReference(currentAsset, signal);
+      const meshRef = await resolveMeshReference(currentAsset);
       const { endpoint, body } = buildTextureGenerationParameters(
         {
           ...textureSettings,
@@ -2707,7 +2672,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const signal = activeAbortControllerRef.current?.signal;
     try {
       setIsExecuting(true);
-      const meshRef = await resolveMeshReference(currentAsset, signal);
+      const meshRef = await resolveMeshReference(currentAsset);
       const meshUrl = currentAsset?.source?.localUrl || currentAsset?.source?.viewUrl || (meshRef.mesh_file_id ? `/api/v1/file-upload/download/${meshRef.mesh_file_id}` : '');
 
       // AI Mode Execution
@@ -2780,7 +2745,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const signal = activeAbortControllerRef.current?.signal;
     try {
       setIsExecuting(true);
-      const meshRef = await resolveMeshReference(currentAsset, signal);
+      const meshRef = await resolveMeshReference(currentAsset);
       const meshUrl = currentAsset?.source?.localUrl || currentAsset?.source?.viewUrl || (meshRef.mesh_file_id ? `/api/v1/file-upload/download/${meshRef.mesh_file_id}` : '');
 
       // AI Mode Execution
@@ -2838,7 +2803,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     const localTaskId = startTask('rigging', 'Auto-Rig Character', undefined, modelPref);
     const signal = activeAbortControllerRef.current?.signal;
     try {
-      const meshRef = await resolveMeshReference(currentAsset, signal);
+      const meshRef = await resolveMeshReference(currentAsset);
       const body: Record<string, unknown> = {
         workspace_id: currentAsset?.workspace_id || workspaceIdRef.current || undefined,
         rig_mode: options?.skeletonTemplate || 'humanoid',
