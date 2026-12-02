@@ -2,7 +2,7 @@
 
 > **Updated:** 2026-12-02
 > **Branch:** feature/outputs-panel-phase-1 (PR #105; base dev)
-> **Status:** Phase 2 implementation pushed in one commit; final validation remains.
+> **Status:** Phase 2 implementation and CI follow-up fixes pushed; final validation remains.
 
 ## Phase 2 — Source-aware Operation Outputs
 

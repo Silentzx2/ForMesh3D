@@ -1042,7 +1042,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
-              className={`h-7 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+              className={`min-h-11 min-w-11 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
                 isOutputsOpen
                   ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(249,207,0,0.28)]'
                   : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
