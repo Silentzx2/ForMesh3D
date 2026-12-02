@@ -179,13 +179,6 @@ class SchedulerAdapter:
             return self._job_queue
     
     @property
-    def model_registry(self) -> Dict[str, Dict[str, Any]]:
-        """Expose model capabilities consistently in both scheduler modes."""
-        if self._scheduler:
-            return getattr(self._scheduler, "model_registry", {})
-        return self._model_registry
-
-    @property
     def model_configs(self) -> Dict[str, Dict[str, Any]]:
         """
         Get model configurations (for compatibility with code expecting scheduler.model_configs).

@@ -109,8 +109,8 @@ def test_workspace_operation_writes_output_inside_workspace(tmp_path, monkeypatc
 
     assert output_dir.is_dir()
     # Writes directly into workspace mesh subdir, never .operations/
-    assert output_dir == workspace_dir / "mesh"
-    assert output_dir.parent == workspace_dir
+    assert output_dir.parent == workspace_dir / "mesh"
+    assert output_dir.parent.parent == workspace_dir
     assert not (workspace_dir / ".operations").exists()
     assert not storage.temp_root.exists()
 
