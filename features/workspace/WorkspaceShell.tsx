@@ -297,19 +297,16 @@ export const WorkspaceShell: React.FC = () => {
 
   // Responsive panel management: on tablet/mobile (< 1024px), keep right panel closed by default to give generous 3D canvas room
   useEffect(() => {
-    const handleInitialResponsiveLayout = () => {
-      if (typeof window !== 'undefined') {
-        const width = window.innerWidth;
-        if (width < 1024) {
-          setIsRightPanelOpen(false);
-        }
-        if (width < 768) {
-          // On mobile, start with clean viewport
-          setIsLeftPanelOpen(false);
-        }
+    const desktopLayout = window.matchMedia('(min-width: 1024px)');
+    const handleResponsiveLayout = () => {
+      setIsRightPanelOpen(desktopLayout.matches);
+      if (window.innerWidth < 768) {
+        setIsLeftPanelOpen(false);
       }
     };
-    handleInitialResponsiveLayout();
+    handleResponsiveLayout();
+    desktopLayout.addEventListener('change', handleResponsiveLayout);
+    return () => desktopLayout.removeEventListener('change', handleResponsiveLayout);
   }, [setIsLeftPanelOpen, setIsRightPanelOpen]);
 
   // Ensure mobile nav resets when crossing desktop breakpoint

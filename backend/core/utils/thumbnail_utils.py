@@ -172,20 +172,20 @@ class MeshThumbnailGenerator:
 
             scene = pyrender.Scene(
                 bg_color=(0.0, 0.0, 0.0, 0.0),
-                ambient_light=[0.42, 0.42, 0.45],
+                ambient_light=[0.28, 0.28, 0.30],
             )
             # Add each geometry with its exact scene transform so textures/materials stay intact
             for geom, pose in scene_geometries:
                 scene.add(pyrender.Mesh.from_trimesh(geom, smooth=True), pose=pose)
 
             key_pose = self._calculate_camera_pose(mesh, radius * 4.0, 48.0, 35.0)
-            scene.add(pyrender.DirectionalLight(color=[1.0, 0.98, 0.94], intensity=3.2), pose=key_pose)
+            scene.add(pyrender.DirectionalLight(color=[1.0, 0.98, 0.94], intensity=2.0), pose=key_pose)
 
             fill_pose = self._calculate_camera_pose(mesh, radius * 4.0, 22.0, -50.0)
-            scene.add(pyrender.DirectionalLight(color=[0.82, 0.88, 1.0], intensity=1.4), pose=fill_pose)
+            scene.add(pyrender.DirectionalLight(color=[0.82, 0.88, 1.0], intensity=0.75), pose=fill_pose)
 
             rim_pose = self._calculate_camera_pose(mesh, radius * 4.0, 30.0, 175.0)
-            scene.add(pyrender.DirectionalLight(color=[0.92, 0.94, 1.0], intensity=1.6), pose=rim_pose)
+            scene.add(pyrender.DirectionalLight(color=[0.92, 0.94, 1.0], intensity=0.85), pose=rim_pose)
 
             camera_pose = self._calculate_camera_pose(
                 mesh, distance, elevation_angle, azimuth_angle

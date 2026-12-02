@@ -481,7 +481,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.toneMapping = qc.toneMapping as THREE.ToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     rendererRef.current = renderer;
@@ -501,10 +501,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    // OrbitControls: smooth damping orbit around target (mesh center)
+    // OrbitControls: snappy damping orbit around target (mesh center)
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
+    controls.dampingFactor = 0.12;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 20;
     controls.minDistance = 0.5;
@@ -516,7 +516,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const roomEnv = new RoomEnvironment();
     const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.35;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -527,7 +527,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.42);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.24);
     hemiLight.position.set(0, 10, 0);
     hemiLight.matrixAutoUpdate = false;
     hemiLight.updateMatrix();
@@ -569,7 +569,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     // Lightweight 2-triangle ground shadow catcher below grid
     const shadowPlaneGeo = new THREE.PlaneGeometry(14, 14);
-    const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.38 });
+    const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.48 });
     const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = -0.002;
@@ -1257,14 +1257,20 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
               float ndotv = abs(dot(viewDir, normalize(vWorldNormal)));
               float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.15);
 
-              // Subtle world-space horizontal scanlines + slow vertical scan sweep
-              float scanlines = 0.80 + 0.20 * sin(vWorldPos.y * 62.0 - uTime * 3.2);
-              float scanSweep = smoothstep(0.55, 1.0, sin(vWorldPos.y * 4.5 - uTime * 1.35)) * 0.28;
+              float scanPhase = vWorldPos.y * 68.0 - uTime * 8.0;
+              float scanlines = 0.86 + 0.14 * pow(0.5 + 0.5 * sin(scanPhase), 8.0);
+              float sweepPhase = fract(uTime * 0.16);
+              float sweepDistance = abs(fract(vWorldPos.y * 0.32 - sweepPhase + 0.5) - 0.5);
+              float scanSweep = exp(-sweepDistance * sweepDistance * 720.0);
+              float pulse = 0.94 + 0.06 * sin(uTime * 2.1);
+              float edge = smoothstep(0.18, 0.9, fresnel);
 
-              vec3 coreColor = vec3(0.03, 0.56, 0.78);
-              vec3 rimColor = vec3(0.55, 0.96, 1.00);
-              vec3 color = mix(coreColor, rimColor, fresnel) * (scanlines + scanSweep);
-              float alpha = clamp(0.10 + fresnel * 0.76 + scanSweep * 0.24, 0.08, 0.90);
+              vec3 coreColor = vec3(0.04, 0.36, 0.62);
+              vec3 rimColor = vec3(0.45, 0.88, 1.00);
+              vec3 color = mix(coreColor, rimColor, edge);
+              color = mix(color, vec3(0.85, 0.98, 1.00), clamp(scanSweep * 0.8 + fresnel * 0.12, 0.0, 1.0));
+              color *= scanlines * pulse;
+              float alpha = clamp(0.12 + edge * 0.52 + scanSweep * 0.22, 0.10, 0.86);
               gl_FragColor = vec4(color, alpha);
             }
           `,

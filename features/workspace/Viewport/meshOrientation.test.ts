@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { orientMeshAxisToView } from './meshOrientation';
+import {
+  LIGHTING_PRESET_STUDIO,
+  QUALITY_CONFIGS,
+  orientMeshAxisToView,
+} from './meshOrientation';
 import type { MeshOrientationAxis } from './viewportEvents';
 
 const AXES: Array<[MeshOrientationAxis, THREE.Vector3]> = [
@@ -12,6 +16,19 @@ const AXES: Array<[MeshOrientationAxis, THREE.Vector3]> = [
   ['positive-z', new THREE.Vector3(0, 0, 1)],
   ['negative-z', new THREE.Vector3(0, 0, -1)],
 ];
+
+describe('studio lighting preset', () => {
+  it('keeps the combined direct lights below the former overexposed setup', () => {
+    const directLightTotal =
+      LIGHTING_PRESET_STUDIO.keyLightIntensity +
+      LIGHTING_PRESET_STUDIO.fillLightIntensity +
+      LIGHTING_PRESET_STUDIO.rimLightIntensity;
+
+    assert.ok(directLightTotal < 2.5);
+    assert.equal(LIGHTING_PRESET_STUDIO.exposure, 0.9);
+    assert.equal(QUALITY_CONFIGS.high.shadowMapSize, 1080);
+  });
+});
 
 describe('orientMeshAxisToView', () => {
   for (const [axis, localDirection] of AXES) {

@@ -110,7 +110,7 @@ const VERTEX_SHADER = /* glsl */ `
     float sizeVaried = mix(0.68, 1.45, aSeed * aSeed);
     float boost = 1.0 + hoverGlow * 0.35 + pulseGlow * 0.25;
     float perspectiveSize = (uPointSize * sizeVaried * boost * uPixelRatio) / max(0.35, -mvPosition.z);
-    gl_PointSize = clamp(perspectiveSize, 1.2 * uPixelRatio, 5.8 * uPixelRatio);
+    gl_PointSize = clamp(perspectiveSize, 1.2 * uPixelRatio, 7.2 * uPixelRatio);
 
     vColor = aColor;
     vHoverGlow = hoverGlow;
@@ -213,7 +213,7 @@ export class PointCloudStage {
         uMouseStrength: { value: 0 },
         uBrushRadius: { value: 0.24 },
         uRepelStrength: { value: 0.085 },
-        uPointSize: { value: 5.4 },
+        uPointSize: { value: 6.2 },
         uPixelRatio: { value: dpr },
         uReducedMotion: { value: 0 },
         uCenter: { value: new THREE.Vector3(0, 1.0, 0) },

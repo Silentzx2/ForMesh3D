@@ -428,9 +428,9 @@ export const RightAssetsPanel: React.FC = () => {
                     : 'border border-white/[0.1] bg-[hsl(var(--surface-2))] hover:border-white/25 hover:bg-[hsl(var(--surface-3))]'
                 }`}
               >
-                {/* 3D Asset Thumbnail */}
+                {/* 3D Asset Thumbnail (Full-bleed square, floating transparent 3-dots) */}
                 <div
-                  className="relative w-full aspect-square overflow-hidden rounded-t-xl"
+                  className="relative w-full aspect-square overflow-hidden rounded-xl"
                   style={{
                     background:
                       'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
@@ -458,31 +458,22 @@ export const RightAssetsPanel: React.FC = () => {
                   )}
                 </div>
 
-                {/* Bottom Asset Label */}
-                <div className="px-2 py-1.5 bg-[hsl(var(--surface-1))] border-t border-white/[0.06] rounded-b-xl flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                    <span className={`text-xs truncate font-medium ${isSelected ? 'text-primary font-bold' : 'text-zinc-200'}`}>
-                      {asset.name}
-                    </span>
-                    <QualityBadge asset={asset} size="sm" />
-                  </div>
+                {/* Floating Transparent 3-Dots Menu */}
+                <div className="absolute bottom-1.5 right-1.5 z-20 flex items-center" data-asset-menu={asset.id}>
+                  <button
+                    type="button"
+                    aria-label={`Options for ${asset.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveMenuAssetId(activeMenuAssetId === asset.id ? null : asset.id);
+                    }}
+                    className="p-1 rounded-md text-white/80 bg-black/35 hover:text-white hover:bg-black/65 transition-colors cursor-pointer"
+                  >
+                    <HugeiconsIcon icon={MoreVerticalIcon} size={14} className="w-3.5 h-3.5" />
+                  </button>
 
-                  {/* 3-Dots Menu */}
-                  <div className="relative flex items-center flex-shrink-0" data-asset-menu={asset.id}>
-                    <button
-                      type="button"
-                      aria-label={`Options for ${asset.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveMenuAssetId(activeMenuAssetId === asset.id ? null : asset.id);
-                      }}
-                      className="p-1 rounded-md text-zinc-200 bg-[hsl(var(--surface-2))] hover:text-white hover:bg-[hsl(var(--surface-3))] border border-white/[0.1] transition-colors cursor-pointer"
-                    >
-                      <HugeiconsIcon icon={MoreVerticalIcon} size={14} className="w-3.5 h-3.5" />
-                    </button>
-
-                      {activeMenuAssetId === asset.id && (
-                        <div className="absolute left-1/2 top-full mt-1 -translate-x-1/2 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
+                  {activeMenuAssetId === asset.id && (
+                    <div className="absolute right-0 top-full mt-1 w-52 py-1.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.1] shadow-2xl z-50 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
                           <button
                             type="button"
                             aria-pressed={Boolean(asset.isFavorite)}
@@ -586,7 +577,6 @@ export const RightAssetsPanel: React.FC = () => {
                        </div>
                      )}
                   </div>
-                </div>
               </div>
             );
           })}

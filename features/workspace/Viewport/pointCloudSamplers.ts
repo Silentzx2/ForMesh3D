@@ -128,12 +128,12 @@ export function sampleLogoParticlesFromRGBA(
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
       // Bright crisp white-silver studio tint so logo points read clearly on dark backdrop
-      const tintR = 0.92 + 0.08 * r;
-      const tintG = 0.92 + 0.08 * g;
-      const tintB = 0.95 + 0.05 * b;
+      const tintR = 0.97 + 0.03 * r;
+      const tintG = 0.97 + 0.03 * g;
+      const tintB = 0.98 + 0.02 * b;
 
-      const nx = (x / width - 0.5) * 1.75;
-      const ny = -(y / height - 0.5) * 1.75 + WORLD_CENTER_Y;
+      const nx = (x / width - 0.5) * 2.1;
+      const ny = -(y / height - 0.5) * 2.1 + WORLD_CENTER_Y;
       const nz = (lum - 0.45) * 0.12;
 
       if (grad > 0.18) {
@@ -141,7 +141,7 @@ export function sampleLogoParticlesFromRGBA(
         edgeColors.push(Math.min(1, tintR + 0.06), Math.min(1, tintG + 0.06), Math.min(1, tintB + 0.04));
       } else {
         fillCoords.push(nx, ny, nz);
-        fillColors.push(tintR * 0.94, tintG * 0.94, tintB * 0.96);
+        fillColors.push(tintR * 0.98, tintG * 0.98, tintB * 0.99);
       }
     }
   }

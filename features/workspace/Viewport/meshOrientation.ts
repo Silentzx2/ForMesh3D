@@ -96,7 +96,7 @@ export interface LightingPreset {
   rimLightColor: number;
   exposure: number;
   toneMapping: number; // THREE.ToneMapping value
-  shadowMapSize: number; // 512, 1024, 2048
+  shadowMapSize: number; // 512, 1024, 1080
   shadowBias: number;
   shadowNormalBias: number;
   shadowDarkness: number;
@@ -108,16 +108,16 @@ export interface LightingPreset {
  */
 export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   mode: 'studio',
-  ambientIntensity: 0.34,
-  keyLightIntensity: 2.2,
+  ambientIntensity: 0.2,
+  keyLightIntensity: 1.35,
   keyLightColor: 0xffffff,
-  fillLightIntensity: 0.65,
+  fillLightIntensity: 0.35,
   fillLightColor: 0xe8e8e8,
-  rimLightIntensity: 1.25,
+  rimLightIntensity: 0.65,
   rimLightColor: 0xffffff,
-  exposure: 1.0,
+  exposure: 0.9,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 2048,
+  shadowMapSize: 1080,
   shadowBias: -0.0002,
   shadowNormalBias: 0.015,
   shadowDarkness: 0.6,
@@ -129,16 +129,16 @@ export const LIGHTING_PRESET_STUDIO: LightingPreset = {
  */
 export const LIGHTING_PRESET_WARM: LightingPreset = {
   mode: 'warm',
-  ambientIntensity: 0.35,
-  keyLightIntensity: 2.35,
+  ambientIntensity: 0.2,
+  keyLightIntensity: 1.45,
   keyLightColor: 0xffefc6,
-  fillLightIntensity: 0.6,
+  fillLightIntensity: 0.35,
   fillLightColor: 0xffd8a8,
-  rimLightIntensity: 1.3,
+  rimLightIntensity: 0.65,
   rimLightColor: 0xffd54f,
-  exposure: 1.05,
+  exposure: 0.92,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 2048,
+  shadowMapSize: 1080,
   shadowBias: -0.00025,
   shadowNormalBias: 0.018,
   shadowDarkness: 0.55,
@@ -150,16 +150,16 @@ export const LIGHTING_PRESET_WARM: LightingPreset = {
  */
 export const LIGHTING_PRESET_COOL: LightingPreset = {
   mode: 'cool',
-  ambientIntensity: 0.3,
-  keyLightIntensity: 2.3,
+  ambientIntensity: 0.18,
+  keyLightIntensity: 1.4,
   keyLightColor: 0xe1f5fe,
-  fillLightIntensity: 0.7,
+  fillLightIntensity: 0.38,
   fillLightColor: 0xb3e5fc,
-  rimLightIntensity: 1.35,
+  rimLightIntensity: 0.68,
   rimLightColor: 0x81d4fa,
-  exposure: 0.98,
+  exposure: 0.9,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 2048,
+  shadowMapSize: 1080,
   shadowBias: -0.0002,
   shadowNormalBias: 0.015,
   shadowDarkness: 0.65,
@@ -170,16 +170,16 @@ export const LIGHTING_PRESET_COOL: LightingPreset = {
  */
 export const LIGHTING_PRESET_NEUTRAL: LightingPreset = {
   mode: 'neutral',
-  ambientIntensity: 0.35,
-  keyLightIntensity: 2.2,
+  ambientIntensity: 0.2,
+  keyLightIntensity: 1.35,
   keyLightColor: 0xffffff,
-  fillLightIntensity: 0.65,
+  fillLightIntensity: 0.35,
   fillLightColor: 0xffffff,
-  rimLightIntensity: 1.25,
+  rimLightIntensity: 0.65,
   rimLightColor: 0xffffff,
-  exposure: 1.0,
+  exposure: 0.9,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 2048,
+  shadowMapSize: 1080,
   shadowBias: -0.0002,
   shadowNormalBias: 0.015,
   shadowDarkness: 0.6,
@@ -227,7 +227,7 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
   high: {
     tier: 'high',
     pixelRatio: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1080,
     antialias: true,
     toneMapping: THREE.ACESFilmicToneMapping,
   },
