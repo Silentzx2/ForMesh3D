@@ -357,12 +357,8 @@ interface BackendJobPayload {
   progress?: number;
   stage?: string;
   message?: string;
-  preview_url?: string;
-  preview_seq?: number;
   logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
   metadata?: {
-    preview_url?: string;
-    preview_seq?: number;
     logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
   };
   result?: Record<string, any>;
@@ -412,17 +408,11 @@ function normalizeBackendJob(raw: BackendJobPayload) {
   const sourceModelUrl = previewSourceUrl(raw.result)
     ? toProxyUrl(previewSourceUrl(raw.result)!)
     : undefined;
-  const rawPreviewUrl = raw.preview_url ?? raw.metadata?.preview_url;
-  const previewUrl = rawPreviewUrl ? toProxyUrl(rawPreviewUrl) : undefined;
-  const rawPreviewSeq = Number(raw.preview_seq ?? raw.metadata?.preview_seq ?? 0);
-  const previewSeq = Number.isFinite(rawPreviewSeq) && rawPreviewSeq > 0 ? rawPreviewSeq : undefined;
   return {
     status: raw.status,
     progress: Math.max(0, Math.min(100, Math.round(normalizedProgress))),
     stage: raw.stage || raw.status,
     message: raw.message || (raw.status === 'processing' ? 'Processing' : raw.status === 'queued' ? 'Queued' : undefined),
-    previewUrl,
-    previewSeq,
     error_message: typeof raw.error === 'string' ? raw.error : undefined,
     error_code: raw.error_code,
     logs: Array.isArray(raw.logs)
@@ -443,8 +433,6 @@ function normalizeBackendJob(raw: BackendJobPayload) {
     progress: number;
     stage: string;
     message?: string;
-    previewUrl?: string;
-    previewSeq?: number;
     error_message?: string;
     logs?: { stage: string; progress: number; message: string; level: string; timestamp: string }[];
     result?: (Record<string, any> & {
@@ -883,13 +871,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const onExecutionProgress = useCallback((step: string, pct: number, stage?: string) => {
     setExecutionStep(step);
     setExecutionProgress(pct);
-    setActiveTask(prev => prev ? {
-      ...prev,
-      status: 'running',
-      progress: pct,
-      stage: stage || prev.stage,
-      currentStep: step,
-    } : prev);
+    setActiveTask(prev => {
+      if (!prev) return prev;
+      const nextStage = stage || prev.stage;
+      if (prev.status === 'running' && prev.progress === pct && prev.stage === nextStage && prev.currentStep === step) {
+        return prev;
+      }
+      return {
+        ...prev,
+        status: 'running',
+        progress: pct,
+        stage: nextStage,
+        currentStep: step,
+      };
+    });
   }, []);
 
   const onExecutionLog = useCallback((message: string) => {
@@ -1518,7 +1513,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const d = data as { value?: number; max?: number; node?: string };
       const progress = (d.max && d.max > 0) ? Math.min(100, Math.round(((d.value ?? 0) / d.max) * 100)) : 0;
       setExecutionProgress(progress);
-      setActiveTask(prev => prev ? { ...prev, status: 'running', progress, activeNode: d.node ?? prev.activeNode, currentStep: d.node ? `Executing ${d.node}` : prev.currentStep } : prev);
+      setActiveTask(prev => {
+        if (!prev) return prev;
+        const nextNode = d.node ?? prev.activeNode;
+        const nextStep = d.node ? `Executing ${d.node}` : prev.currentStep;
+        if (prev.status === 'running' && prev.progress === progress && prev.activeNode === nextNode && prev.currentStep === nextStep) {
+          return prev;
+        }
+        return { ...prev, status: 'running', progress, activeNode: nextNode, currentStep: nextStep };
+      });
     };
     const onExecuting = (data: unknown) => {
       const d = data as { node?: string };
@@ -1674,6 +1677,17 @@ function dataURLtoFile(dataURL: string, filename: string): File {
   return new File([u8arr], filename, { type: mime });
 }
 
+  const activeJobPollKey = useMemo(() => {
+    return Object.entries(jobsById)
+      .filter(([_, task]) => {
+        const isTerminal = task.status === 'completed' || task.status === 'failed' || task.status === 'interrupted';
+        return !isTerminal && !!task.backendJobId && !task.isLocal;
+      })
+      .map(([taskKey, task]) => `${taskKey}:${task.backendJobId}`)
+      .sort()
+      .join('|');
+  }, [jobsById]);
+
   // Poll all active jobs in jobsById from backend so each queued/running job updates in real time
   useEffect(() => {
     // Poll backend job status so every generation reaches a terminal state
@@ -1681,12 +1695,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     // the progress bar. Jobs live in jobsById under their local task id key
     // (e.g. slug-hash or queue_*), while task.backendJobId holds the real
     // backend UUID to query against /api/v1/system/jobs/{id}.
-    const activeJobEntries = Object.entries(jobsById).filter(([_, task]) => {
-      const isTerminal = task.status === 'completed' || task.status === 'failed' || task.status === 'interrupted';
-      return !isTerminal && !!task.backendJobId && !task.isLocal;
-    });
-
-    if (activeJobEntries.length === 0) {
+    if (!activeJobPollKey) {
       return;
     }
 
@@ -1695,6 +1704,12 @@ function dataURLtoFile(dataURL: string, filename: string): File {
 
     const poll = async () => {
       if (stopped) return;
+      const activeJobEntries = Object.entries(jobsByIdRef.current).filter(([_, task]) => {
+        const isTerminal = task.status === 'completed' || task.status === 'failed' || task.status === 'interrupted';
+        return !isTerminal && !!task.backendJobId && !task.isLocal;
+      });
+      if (activeJobEntries.length === 0) return;
+
       try {
         await Promise.all(
           activeJobEntries.map(async ([taskKey, task]) => {
@@ -1717,63 +1732,80 @@ function dataURLtoFile(dataURL: string, filename: string): File {
 
               const resolvedWorkspaceId = raw?.workspace_id || task.workspaceId;
               const resolvedOperationId = raw?.operation_id || task.operationId;
-              const nextTask: ActiveTask = {
-                ...task,
-                status: nextStatus,
-                progress,
-                stage: data.stage || task.stage,
-                currentStep: currentMessage,
-                previewUrl: data.previewUrl || task.previewUrl,
-                previewSeq: data.previewSeq ?? task.previewSeq,
-                errorMessage: data.error_message || task.errorMessage,
-                errorCode: (data as any).error_code || task.errorCode,
-                logs: data.logs || task.logs,
-                result: data.result || task.result,
-                workspaceId: resolvedWorkspaceId,
-                operationId: resolvedOperationId,
-              };
+              const nextStage = data.stage || task.stage;
+              const nextErrorMessage = data.error_message || task.errorMessage;
+              const nextErrorCode = (data as any).error_code || task.errorCode;
+              const nextLogs = data.logs || task.logs;
+              const nextResult = data.result || task.result;
+
+              const hasTaskChanged =
+                task.status !== nextStatus ||
+                task.progress !== progress ||
+                task.stage !== nextStage ||
+                task.currentStep !== currentMessage ||
+                task.errorMessage !== nextErrorMessage ||
+                task.errorCode !== nextErrorCode ||
+                (data.logs !== undefined && data.logs.length !== (task.logs?.length ?? 0)) ||
+                (data.result !== undefined && (task.result === undefined || nextStatus !== task.status)) ||
+                task.workspaceId !== resolvedWorkspaceId ||
+                task.operationId !== resolvedOperationId;
+
               if (resolvedWorkspaceId && resolvedWorkspaceId !== workspaceIdRef.current && activeTaskRef.current?.id === task.id) {
                 setWorkspaceId(resolvedWorkspaceId);
               }
-              // jobsById is keyed by the local task ID; backendJobId is only for API requests.
-              jobsByIdRef.current[taskKey] = nextTask;
 
-              setJobsById(prev => {
-                const existing = prev[taskKey];
-                if (!existing) return prev;
-                return {
-                  ...prev,
-                  [taskKey]: nextTask,
-                };
-              });
-
-              if (activeTaskRef.current?.id === task.id || activeTaskRef.current?.backendJobId === backendJobId) {
-                setExecutionProgress(progress);
-                setExecutionStep(currentMessage);
-                const diagnostic = (nextStatus === 'failed' || nextStatus === 'interrupted') ? diagnoseJobError({
-                  id: backendJobId,
-                  status: data.status,
-                  error: data.error_message,
-                  error_message: data.error_message,
-                  model_id: (task as any)?.provider || (data as any)?.model_id,
-                  provider: (task as any)?.provider || (data as any)?.model_id,
-                } as any) : undefined;
-                setActiveTask(prev => prev && (prev.id === task.id || prev.backendJobId === backendJobId) ? {
-                  ...prev,
+              if (hasTaskChanged) {
+                const nextTask: ActiveTask = {
+                  ...task,
                   status: nextStatus,
                   progress,
-                  stage: data.stage,
+                  stage: nextStage,
                   currentStep: currentMessage,
-                  previewUrl: data.previewUrl || prev.previewUrl,
-                  previewSeq: data.previewSeq ?? prev.previewSeq,
-                  errorMessage: data.error_message || prev.errorMessage,
-                  errorCode: (data as any).error_code || prev.errorCode,
-                  diagnostic: diagnostic || prev.diagnostic,
-                  logs: data.logs || prev.logs,
-                  result: data.result || prev.result,
-                  workspaceId: resolvedWorkspaceId || prev.workspaceId,
-                  operationId: resolvedOperationId || prev.operationId,
-                } : prev);
+                  errorMessage: nextErrorMessage,
+                  errorCode: nextErrorCode,
+                  logs: nextLogs,
+                  result: nextResult,
+                  workspaceId: resolvedWorkspaceId,
+                  operationId: resolvedOperationId,
+                };
+                // jobsById is keyed by the local task ID; backendJobId is only for API requests.
+                jobsByIdRef.current[taskKey] = nextTask;
+
+                setJobsById(prev => {
+                  const existing = prev[taskKey];
+                  if (!existing) return prev;
+                  return {
+                    ...prev,
+                    [taskKey]: nextTask,
+                  };
+                });
+
+                if (activeTaskRef.current?.id === task.id || activeTaskRef.current?.backendJobId === backendJobId) {
+                  setExecutionProgress(progress);
+                  setExecutionStep(currentMessage);
+                  const diagnostic = (nextStatus === 'failed' || nextStatus === 'interrupted') ? diagnoseJobError({
+                    id: backendJobId,
+                    status: data.status,
+                    error: data.error_message,
+                    error_message: data.error_message,
+                    model_id: (task as any)?.provider || (data as any)?.model_id,
+                    provider: (task as any)?.provider || (data as any)?.model_id,
+                  } as any) : undefined;
+                  setActiveTask(prev => prev && (prev.id === task.id || prev.backendJobId === backendJobId) ? {
+                    ...prev,
+                    status: nextStatus,
+                    progress,
+                    stage: data.stage,
+                    currentStep: currentMessage,
+                    errorMessage: data.error_message || prev.errorMessage,
+                    errorCode: (data as any).error_code || prev.errorCode,
+                    diagnostic: diagnostic || prev.diagnostic,
+                    logs: data.logs || prev.logs,
+                    result: data.result || prev.result,
+                    workspaceId: resolvedWorkspaceId || prev.workspaceId,
+                    operationId: resolvedOperationId || prev.operationId,
+                  } : prev);
+                }
               }
 
                if (data.status === 'completed' && task.status !== 'completed') {
@@ -1845,7 +1877,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
        stopped = true;
        if (timerId) clearTimeout(timerId);
      };
-   }, [jobsById, loadCompletedJobResult]);
+   }, [activeJobPollKey, loadCompletedJobResult]);
 
   const dismissJob = useCallback((jobId: string) => {
     setJobsById(prev => {
@@ -2089,7 +2121,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       activeAbortControllerRef.current = null;
     }
 
-    const currentTask = activeTaskRef.current || activeTask;
+    const currentTask = activeTaskRef.current;
     const jobId = currentTask?.id;
 
     setIsExecuting(false);
@@ -2150,7 +2182,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       jobsByIdRef.current = next;
       return next;
     });
-  }, [activeTask, getApiClient, setExecutionState, setIsExecuting, completeTask]);
+  }, [getApiClient, setExecutionState, setIsExecuting, completeTask]);
 
   const startTask = useCallback((type: ActiveTask['type'], title: string, _promptId?: string, provider?: string, inputImage?: string, inputImageName?: string, sourceModelUrl?: string) => {
     // Every execution gets its own task identity. Workspace and backend job

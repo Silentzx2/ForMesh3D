@@ -76,7 +76,7 @@ The Generate panel supports image input and mesh input, upload progress, model s
 - Floating viewport tool docks use `--surface-2/95` with `border-white/[0.18]`; `CameraTriad` syncs live with `MeshViewer`'s `camera.quaternion` via `requestAnimationFrame` slerp and supports dragging to orbit or clicking axis poles to orient.
 - Supported mesh formats and validation rules are owned by the current upload/viewer implementation.
 - Camera interaction, material display, orientation tools, mesh statistics, and before/after comparison belong to existing viewport components.
-- During active jobs (`queued`/`running`), `PointCloudStage` renders ForMesh3D's interactive particle logo intro and morphs into an orbitable, cursor-reactive 3D point cloud once genuine 3D intermediates (or specialist source-mesh points) are available, then crossfades into the completed GLB.
+- During active jobs (`queued`/`running`), `PointCloudStage` renders ForMesh3D's interactive particle logo intro (`logo_intro` with cursor stardust wake, 10s heartbeat, and orbit lock), then crossfades cleanly into the completed GLB.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.
 - Keep comparison tied to verified source/output asset lineage; an operation ID is not a mesh asset ID.
 

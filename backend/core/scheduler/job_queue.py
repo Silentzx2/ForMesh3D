@@ -878,25 +878,6 @@ class JobQueue:
         if snapshot is not None and not await asyncio.to_thread(self.db_manager.save_job, snapshot):
             logger.error(f"Failed to persist job progress for {job_id}")
 
-    async def update_job_preview(
-        self,
-        job_id: str,
-        preview_seq: int,
-        stage: Optional[str] = None,
-    ) -> None:
-        """Record an intermediate 3D point-cloud preview sequence on an active job."""
-        snapshot: Optional[JobRequest] = None
-        async with self._cache_lock:
-            job = self._processing_cache.get(job_id)
-            if job is None:
-                return
-            job.metadata["preview_seq"] = int(preview_seq)
-            if stage:
-                job.metadata["preview_stage"] = stage
-            snapshot = copy.deepcopy(job)
-        if snapshot is not None:
-            await asyncio.to_thread(self.db_manager.save_job, snapshot)
-
     async def update_completed_result(self, job_id: str, result: Dict[str, Any]) -> bool:
         """Merge background post-processing results into a completed job."""
         async with self._cache_lock:

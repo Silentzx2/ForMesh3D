@@ -216,7 +216,6 @@ class PartFieldSegmentationAdapter(BaseModel):
         save_individual = bool(inputs["save_individual_parts"])
         hierarchical = bool(inputs.get("hierarchical", False))
         progress = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
 
         source_file = Path(mesh_path).resolve()
         workspace_id = inputs.get("workspace_id")
@@ -227,14 +226,14 @@ class PartFieldSegmentationAdapter(BaseModel):
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         if callable(progress):
-            progress("preprocess", 0.05, "Loading source mesh")
+            progress("Loading source mesh", 5, "preprocess")
         original_mesh = to_single_trimesh(load_mesh_safe(source_file))
         face_count = len(original_mesh.faces)
         if face_count < 2:
             raise ValueError("PartField needs at least two mesh faces to segment")
 
         if callable(progress):
-            progress("inference", 0.15, "Extracting trained PartField feature fields")
+            progress("Extracting trained PartField feature fields", 15, "inference")
         t0 = time.perf_counter()
         tree, _, _ = self.model.process_face(
             str(source_file), mesh=original_mesh.copy(), output_path=None,
@@ -247,7 +246,7 @@ class PartFieldSegmentationAdapter(BaseModel):
         logger.info("[PARTFIELD] Feature inference completed in %.2fs", time.perf_counter() - t0)
 
         if callable(progress):
-            progress("clustering", 0.75, "Clustering learned PartField features")
+            progress("Clustering learned PartField features", 75, "clustering")
         labels = _labels_from_merge_tree(tree, face_count, min(target_parts, face_count))
         if min_face_island > 0:
             labels = _merge_small_islands(labels, original_mesh.triangles_center, min_face_island)
@@ -262,9 +261,6 @@ class PartFieldSegmentationAdapter(BaseModel):
             for pid in range(actual_parts):
                 fc[labels == pid] = palette[pid % len(palette)]
             segmented_mesh.visual.face_colors = fc
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "segmented_preview", segmented_mesh)
 
         individual_paths: List[str] = []
         if save_individual:

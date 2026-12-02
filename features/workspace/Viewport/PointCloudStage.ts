@@ -11,22 +11,19 @@ import {
 } from './pointCloudStateMachine';
 import {
   loadForMeshLogoParticles,
-  parseFmpcPointCloud,
-  samplePointCloudFromObject3D,
   type SampledPointCloud,
 } from './pointCloudSamplers';
 
 const PARTICLE_BUDGET_BY_TIER: Record<QualityTier, number> = {
-  low: 6000,
-  medium: 14000,
-  high: 24000,
+  low: 2800,
+  medium: 3600,
+  high: 4000,
 };
 
 const VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
-  uniform float uMorph;
   uniform float uFade;
-  uniform float uMode;
+  uniform float uDissolving;
   uniform float uHeartbeatClock;
   uniform vec3 uRayOrigin;
   uniform vec3 uRayDir;
@@ -38,9 +35,7 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uReducedMotion;
   uniform vec3 uCenter;
 
-  attribute vec3 aTargetPosition;
-  attribute vec3 aColorStart;
-  attribute vec3 aColorTarget;
+  attribute vec3 aColor;
   attribute float aSeed;
 
   varying vec3 vColor;
@@ -49,31 +44,12 @@ const VERTEX_SHADER = /* glsl */ `
   varying float vPulseGlow;
   varying float vSeed;
 
-  float easeInOutCubic(float t) {
-    return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) * 0.5;
-  }
-
   void main() {
-    float tMorph = easeInOutCubic(clamp(uMorph, 0.0, 1.0));
-    vec3 pos = mix(position, aTargetPosition, tMorph);
-    vec3 col = mix(aColorStart, aColorTarget, tMorph);
-
+    vec3 pos = position;
     float motionScale = 1.0 - uReducedMotion;
 
-    // Swirl arc during shape morph (Logo -> 3D Subject Cloud)
-    float morphMid = sin(tMorph * 3.14159265);
-    if (morphMid > 0.001 && motionScale > 0.5) {
-      float angle = morphMid * (aSeed - 0.5) * 1.4;
-      vec3 rel = pos - uCenter;
-      float s = sin(angle);
-      float c = cos(angle);
-      pos.x = uCenter.x + rel.x * c - rel.z * s;
-      pos.z = uCenter.z + rel.x * s + rel.z * c;
-      pos.y += morphMid * sin(aSeed * 25.13 + uTime * 3.0) * 0.06;
-    }
-
     // Minimal organic micro-shimmer so silhouette stays razor-sharp
-    float driftAmp = mix(0.0028, 0.0020, clamp(uMode, 0.0, 1.0)) * motionScale;
+    float driftAmp = 0.0028 * motionScale;
     vec3 drift = vec3(
       sin(uTime * 1.1 + aSeed * 62.831 + pos.y * 2.5),
       cos(uTime * 0.95 + aSeed * 43.982 + pos.x * 2.5),
@@ -81,28 +57,19 @@ const VERTEX_SHADER = /* glsl */ `
     ) * driftAmp;
     pos += drift;
 
-    // Rare, subtle heartbeat pulse (10s in logo intro, 14s in 3D cloud) without interrupting orbit
+    // Rare, subtle 10s heartbeat pulse without interrupting orbit
     float pulseGlow = 0.0;
     if (motionScale > 0.5) {
       vec3 fromCenter = pos - uCenter;
       float distFromCenter = length(fromCenter);
       vec3 radialDir = distFromCenter > 1e-4 ? fromCenter / distFromCenter : vec3(0.0, 1.0, 0.0);
 
-      if (uMode < 0.5) {
-        float beatCycle = mod(uHeartbeatClock, 10.0);
-        float beat1 = exp(-pow((beatCycle - 0.35) / 0.18, 2.0));
-        float beat2 = 0.45 * exp(-pow((beatCycle - 0.72) / 0.22, 2.0));
-        float wave = (beat1 + beat2) * smoothstep(1.3, 0.08, abs(distFromCenter - beatCycle * 1.1));
-        pos += radialDir * (wave * 0.015);
-        pulseGlow = wave * 0.35;
-      } else {
-        float cycle14 = mod(uHeartbeatClock, 14.0);
-        float waveFront = cycle14 * 1.45;
-        float ring = exp(-pow((distFromCenter - waveFront) / 0.32, 2.0)) * smoothstep(2.0, 1.3, cycle14);
-        float wave = clamp(ring, 0.0, 1.0);
-        pos += radialDir * (wave * 0.022);
-        pulseGlow = wave * 0.45;
-      }
+      float beatCycle = mod(uHeartbeatClock, 10.0);
+      float beat1 = exp(-pow((beatCycle - 0.35) / 0.18, 2.0));
+      float beat2 = 0.45 * exp(-pow((beatCycle - 0.72) / 0.22, 2.0));
+      float wave = (beat1 + beat2) * smoothstep(1.3, 0.08, abs(distFromCenter - beatCycle * 1.1));
+      pos += radialDir * (wave * 0.015);
+      pulseGlow = wave * 0.35;
     }
 
     // Clean, rich Gaussian stardust wake on cursor hover (no hard circular cutout)
@@ -130,7 +97,7 @@ const VERTEX_SHADER = /* glsl */ `
     }
 
     // Completion dissolve expansion
-    if (uMode > 1.5) {
+    if (uDissolving > 0.5) {
       vec3 fromCenter = pos - uCenter;
       float d = length(fromCenter);
       vec3 radialDir = d > 1e-4 ? fromCenter / d : vec3(0.0, 1.0, 0.0);
@@ -145,7 +112,7 @@ const VERTEX_SHADER = /* glsl */ `
     float perspectiveSize = (uPointSize * sizeVaried * boost * uPixelRatio) / max(0.35, -mvPosition.z);
     gl_PointSize = clamp(perspectiveSize, 1.0 * uPixelRatio, 5.2 * uPixelRatio);
 
-    vColor = col;
+    vColor = aColor;
     vHoverGlow = hoverGlow;
     vPulseGlow = pulseGlow;
     vSeed = aSeed;
@@ -207,12 +174,11 @@ export class PointCloudStage {
   private state: PointCloudPreviewMachineState = INITIAL_POINT_CLOUD_PREVIEW_STATE;
   private logoCloud: SampledPointCloud | null = null;
   private logoLoadingPromise: Promise<SampledPointCloud> | null = null;
-  private morphProgress = 1;
+  private logoUploaded = false;
   private stageTime = 0;
   private heartbeatClock = 0;
   private fadeProgress = 1;
   private activeJobId: string | null = null;
-  private fetchingSeq = 0;
   private isDisposed = false;
 
   constructor(scene: THREE.Scene, qualityTier: QualityTier) {
@@ -221,18 +187,16 @@ export class PointCloudStage {
 
     this.geometry = new THREE.BufferGeometry();
     const zeros = new Float32Array(this.maxParticles * 3);
-    const ones = new Float32Array(this.maxParticles * 3).fill(0.92);
+    const colors = new Float32Array(this.maxParticles * 3).fill(0.92);
     const seeds = new Float32Array(this.maxParticles);
     for (let i = 0; i < this.maxParticles; i++) {
       seeds[i] = ((i * 2654435761) >>> 0) / 4294967296;
     }
 
     this.geometry.setAttribute('position', new THREE.BufferAttribute(zeros, 3));
-    this.geometry.setAttribute('aTargetPosition', new THREE.BufferAttribute(new Float32Array(zeros), 3));
-    this.geometry.setAttribute('aColorStart', new THREE.BufferAttribute(ones, 3));
-    this.geometry.setAttribute('aColorTarget', new THREE.BufferAttribute(new Float32Array(ones), 3));
+    this.geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
     this.geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
-    // Large bounding sphere prevents premature frustum culling during GPU morph/pulse
+    // Large bounding sphere prevents premature frustum culling during GPU pulse
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 4.0);
 
     const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
@@ -241,9 +205,8 @@ export class PointCloudStage {
       fragmentShader: FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
-        uMorph: { value: 1 },
         uFade: { value: 0 },
-        uMode: { value: 0 },
+        uDissolving: { value: 0 },
         uHeartbeatClock: { value: 0 },
         uRayOrigin: { value: new THREE.Vector3(0, 1, 5) },
         uRayDir: { value: new THREE.Vector3(0, 0, -1) },
@@ -270,10 +233,6 @@ export class PointCloudStage {
 
   get phase(): PointCloudPreviewPhase {
     return this.state.phase;
-  }
-
-  get previewSeq(): number {
-    return this.state.previewSeq;
   }
 
   isActive(): boolean {
@@ -303,45 +262,16 @@ export class PointCloudStage {
     return this.logoLoadingPromise;
   }
 
-  /** Upload a sampled point cloud as the new morph target, preserving current visual positions as start. */
-  private transitionToCloud(cloud: SampledPointCloud, instant = false): void {
-    if (this.isDisposed) return;
+  private uploadLogoCloud(cloud: SampledPointCloud): void {
+    if (this.isDisposed || this.logoUploaded) return;
 
     const posAttr = this.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const targetAttr = this.geometry.getAttribute('aTargetPosition') as THREE.BufferAttribute;
-    const colStartAttr = this.geometry.getAttribute('aColorStart') as THREE.BufferAttribute;
-    const colTargetAttr = this.geometry.getAttribute('aColorTarget') as THREE.BufferAttribute;
-
-    const posArr = posAttr.array as Float32Array;
-    const targetArr = targetAttr.array as Float32Array;
-    const colStartArr = colStartAttr.array as Float32Array;
-    const colTargetArr = colTargetAttr.array as Float32Array;
-
-    if (instant) {
-      posArr.set(cloud.positions);
-      targetArr.set(cloud.positions);
-      colStartArr.set(cloud.colors);
-      colTargetArr.set(cloud.colors);
-      this.morphProgress = 1;
-    } else {
-      // Snapshot current interpolated state as the new morph start so updates never pop
-      const t = this.morphProgress < 0.5
-        ? 4 * this.morphProgress * this.morphProgress * this.morphProgress
-        : 1 - Math.pow(-2 * this.morphProgress + 2, 3) * 0.5;
-      for (let i = 0; i < posArr.length; i++) {
-        posArr[i] = posArr[i] + (targetArr[i] - posArr[i]) * t;
-        colStartArr[i] = colStartArr[i] + (colTargetArr[i] - colStartArr[i]) * t;
-      }
-      targetArr.set(cloud.positions);
-      colTargetArr.set(cloud.colors);
-      this.morphProgress = 0;
-    }
-
+    const colAttr = this.geometry.getAttribute('aColor') as THREE.BufferAttribute;
+    (posAttr.array as Float32Array).set(cloud.positions);
+    (colAttr.array as Float32Array).set(cloud.colors);
     posAttr.needsUpdate = true;
-    targetAttr.needsUpdate = true;
-    colStartAttr.needsUpdate = true;
-    colTargetAttr.needsUpdate = true;
-    this.material.uniforms.uMorph.value = this.morphProgress;
+    colAttr.needsUpdate = true;
+    this.logoUploaded = true;
   }
 
   startGeneration(jobId: string | null): void {
@@ -351,77 +281,23 @@ export class PointCloudStage {
     }
     this.activeJobId = jobId;
 
-    const next = reducePointCloudPreviewState(this.state, {
-      type: 'JOB_STARTED',
-      nowMs: performance.now(),
-    });
+    const next = reducePointCloudPreviewState(this.state, { type: 'JOB_STARTED' });
     if (next === this.state && prevPhase !== 'inactive') return;
 
     this.state = next;
-    this.fetchingSeq = 0;
     this.stageTime = 0;
     this.heartbeatClock = 2.0;
     this.fadeProgress = 0;
     this.points.visible = true;
-    this.material.uniforms.uMode.value = 0.0;
+    this.material.uniforms.uDissolving.value = 0.0;
     this.material.uniforms.uFade.value = 0.0;
 
-    void this.ensureLogoCloud().then((cloud) => {
-      if (this.isDisposed || this.state.phase !== 'logo_intro') return;
-      this.transitionToCloud(cloud, true);
-    });
-  }
-
-  /** Fetch and morph to real intermediate 3D coordinates emitted by the backend. */
-  async applyBackendPreview(jobId: string, previewUrl: string, previewSeq: number): Promise<void> {
-    if (this.isDisposed || !previewUrl || previewSeq <= Math.max(this.state.previewSeq, this.fetchingSeq)) {
-      return;
-    }
-    if (this.state.phase !== 'logo_intro' && this.state.phase !== 'intermediate_cloud') {
-      return;
-    }
-
-    this.fetchingSeq = previewSeq;
-    try {
-      const response = await fetch(previewUrl, { cache: 'no-store' });
-      if (!response.ok || this.isDisposed) return;
-      const buffer = await response.arrayBuffer();
-      if (this.isDisposed) return;
-      if (this.activeJobId && this.activeJobId !== jobId) return;
-
-      const cloud = parseFmpcPointCloud(buffer, this.maxParticles);
-      const next = reducePointCloudPreviewState(this.state, {
-        type: 'PREVIEW_ARRIVED',
-        previewSeq,
+    if (!this.logoUploaded) {
+      void this.ensureLogoCloud().then((cloud) => {
+        if (this.isDisposed || this.state.phase !== 'logo_intro') return;
+        this.uploadLogoCloud(cloud);
       });
-      if (next === this.state) return;
-
-      const enteringCloud = this.state.phase === 'logo_intro';
-      this.state = next;
-      if (enteringCloud) this.heartbeatClock = 3.0;
-      this.material.uniforms.uMode.value = 1.0;
-      this.transitionToCloud(cloud, false);
-    } catch {
-      // Keep current logo or previous valid intermediate cloud on transient preview fetch failures
     }
-  }
-
-  /** Transition specialist tool pages from logo intro to the real active input mesh cloud. */
-  tryTransitionToSourceMesh(object: THREE.Object3D | null): void {
-    if (this.isDisposed || !object || this.state.phase !== 'logo_intro') return;
-    const next = reducePointCloudPreviewState(this.state, {
-      type: 'SOURCE_CLOUD_READY',
-      nowMs: performance.now(),
-    });
-    if (next === this.state) return;
-
-    const cloud = samplePointCloudFromObject3D(object, this.maxParticles);
-    if (!cloud) return;
-
-    this.state = next;
-    this.heartbeatClock = 3.0;
-    this.material.uniforms.uMode.value = 1.0;
-    this.transitionToCloud(cloud, false);
   }
 
   beginCompletionTransition(reducedMotion: boolean): void {
@@ -438,7 +314,7 @@ export class PointCloudStage {
       return;
     }
 
-    this.material.uniforms.uMode.value = 2.0;
+    this.material.uniforms.uDissolving.value = 1.0;
     this.fadeProgress = 1.0;
     this.targetMouseStrength = 0;
   }
@@ -446,7 +322,6 @@ export class PointCloudStage {
   stop(): void {
     this.state = reducePointCloudPreviewState(this.state, { type: 'JOB_ENDED' });
     this.activeJobId = null;
-    this.fetchingSeq = 0;
     this.targetMouseStrength = 0;
     this.currentMouseStrength = 0;
     this.points.visible = false;
@@ -477,22 +352,21 @@ export class PointCloudStage {
     this.heartbeatClock += dt;
     this.material.uniforms.uHeartbeatClock.value = this.heartbeatClock;
 
-    // Smooth morph progress (~1.1s for Logo -> Subject Cloud)
-    if (this.morphProgress < 1) {
-      this.morphProgress = Math.min(1, this.morphProgress + dt * 0.92);
-      this.material.uniforms.uMorph.value = this.morphProgress;
+    // Smooth pointer ray & strength damping only while pointer wake is active
+    if (this.currentMouseStrength > 0.001 || this.targetMouseStrength > 0.001) {
+      const mouseAlpha = Math.min(1, dt * 10);
+      this.currentMouseStrength += (this.targetMouseStrength - this.currentMouseStrength) * mouseAlpha;
+      if (this.currentMouseStrength <= 0.001 && this.targetMouseStrength === 0) {
+        this.currentMouseStrength = 0;
+      } else {
+        const rayAlpha = Math.min(1, dt * 18);
+        this.currentRayOrigin.lerp(this.targetRayOrigin, rayAlpha);
+        this.currentRayDir.lerp(this.targetRayDir, rayAlpha).normalize();
+        this.material.uniforms.uRayOrigin.value.copy(this.currentRayOrigin);
+        this.material.uniforms.uRayDir.value.copy(this.currentRayDir);
+      }
+      this.material.uniforms.uMouseStrength.value = this.currentMouseStrength;
     }
-
-    // Smooth pointer ray & strength damping for organic spring recovery
-    const mouseAlpha = Math.min(1, dt * 10);
-    this.currentMouseStrength += (this.targetMouseStrength - this.currentMouseStrength) * mouseAlpha;
-    const rayAlpha = Math.min(1, dt * 18);
-    this.currentRayOrigin.lerp(this.targetRayOrigin, rayAlpha);
-    this.currentRayDir.lerp(this.targetRayDir, rayAlpha).normalize();
-
-    this.material.uniforms.uRayOrigin.value.copy(this.currentRayOrigin);
-    this.material.uniforms.uRayDir.value.copy(this.currentRayDir);
-    this.material.uniforms.uMouseStrength.value = this.currentMouseStrength;
 
     if (this.state.phase === 'transitioning_to_mesh') {
       const started = this.state.transitionStartedAtMs ?? performance.now();

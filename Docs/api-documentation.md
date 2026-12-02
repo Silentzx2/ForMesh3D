@@ -28,7 +28,7 @@ Canonical prefix: /api/v1/system.
 | Health/runtime | GET /health, GET /info, GET /status, GET /stats |
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
-| Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/preview (intermediate FMPC point cloud), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
+| Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
 | Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
 | Trash | GET /trash, restore, single-item delete, and empty-trash routes |

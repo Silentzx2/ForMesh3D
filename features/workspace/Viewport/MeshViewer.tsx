@@ -32,7 +32,7 @@ import {
 } from './meshOrientation';
 import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
 import { PointCloudStage } from './PointCloudStage';
-import { SPECIALIST_INTRO_MIN_MS, type PointCloudPreviewPhase } from './pointCloudStateMachine';
+import { type PointCloudPreviewPhase } from './pointCloudStateMachine';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -465,6 +465,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         alpha: true,
         preserveDrawingBuffer: true,
         failIfMajorPerformanceCaveat: false,
+        powerPreference: 'high-performance',
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown WebGL error';
@@ -481,6 +482,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     rendererRef.current = renderer;
 
     container.appendChild(renderer.domElement);
@@ -492,6 +495,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     };
     const handleContextRestored = () => {
       setWebglError(null);
+      renderer.shadowMap.needsUpdate = true;
       invalidateRenderRef.current();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
@@ -525,6 +529,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.42);
     hemiLight.position.set(0, 10, 0);
+    hemiLight.matrixAutoUpdate = false;
+    hemiLight.updateMatrix();
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(preset.keyLightColor, preset.keyLightIntensity);
@@ -540,18 +546,24 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     keyLight.shadow.camera.right = 3.5;
     keyLight.shadow.camera.top = 3.5;
     keyLight.shadow.camera.bottom = -3.5;
+    keyLight.matrixAutoUpdate = false;
+    keyLight.updateMatrix();
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(preset.fillLightColor, preset.fillLightIntensity);
     fillLight.position.set(-5, 2.5, 2);
     fillLight.castShadow = false;
+    fillLight.matrixAutoUpdate = false;
+    fillLight.updateMatrix();
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
     const rimLight = new THREE.DirectionalLight(preset.rimLightColor, preset.rimLightIntensity);
     rimLight.position.set(0, 4.5, -5.5);
     rimLight.castShadow = false;
+    rimLight.matrixAutoUpdate = false;
+    rimLight.updateMatrix();
     rimLightRef.current = rimLight;
     scene.add(rimLight);
 
@@ -562,12 +574,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = -0.002;
     shadowPlane.receiveShadow = true;
+    shadowPlane.matrixAutoUpdate = false;
+    shadowPlane.updateMatrix();
     shadowPlaneRef.current = shadowPlane;
     scene.add(shadowPlane);
 
     // Ground Grid - Soft Studio Grid with Clean Axes
     const grid = new THREE.GridHelper(10, 20, 0x8c9099, 0x383b43);
     grid.position.y = -0.001;
+    grid.matrixAutoUpdate = false;
+    grid.updateMatrix();
     gridHelperRef.current = grid;
     scene.add(grid);
 
@@ -586,28 +602,42 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     let animId: number | null = null;
     let isDisposed = false;
     const lastSyncedQuat = new THREE.Quaternion(0, 0, 0, 1);
+    const syncedQuatTuple: [number, number, number, number] = [0, 0, 0, 1];
+    const scratchSlerpQ = new THREE.Quaternion();
+    const scratchInvQ = new THREE.Quaternion();
+    const scratchDeltaQ = new THREE.Quaternion();
     let hasSyncedInitialQuat = false;
+    let lastQuatSyncTime = 0;
+    let cachedCanvasRect: DOMRect | null = null;
+    let lastWidth = width;
+    let lastHeight = height;
+
     const renderFrame = () => {
       animId = null;
       if (isDisposed) return;
 
-      const delta = clockRef.current.getDelta();
+      const delta = Math.min(clockRef.current.getDelta(), 0.1);
       controls.update();
 
-      if (!hasSyncedInitialQuat || lastSyncedQuat.angleTo(camera.quaternion) > 0.001) {
-        lastSyncedQuat.copy(camera.quaternion);
-        hasSyncedInitialQuat = true;
-        dispatchCameraQuaternionSync([
-          camera.quaternion.x,
-          camera.quaternion.y,
-          camera.quaternion.z,
-          camera.quaternion.w,
-        ]);
+      const quatChanged = !hasSyncedInitialQuat || (1 - Math.abs(lastSyncedQuat.dot(camera.quaternion))) > 1e-5;
+      if (quatChanged) {
+        const now = performance.now();
+        if (!hasSyncedInitialQuat || now - lastQuatSyncTime >= 33) {
+          lastSyncedQuat.copy(camera.quaternion);
+          hasSyncedInitialQuat = true;
+          lastQuatSyncTime = now;
+          syncedQuatTuple[0] = camera.quaternion.x;
+          syncedQuatTuple[1] = camera.quaternion.y;
+          syncedQuatTuple[2] = camera.quaternion.z;
+          syncedQuatTuple[3] = camera.quaternion.w;
+          dispatchCameraQuaternionSync(syncedQuatTuple);
+        }
       }
 
       let keepAnimating = false;
       if (mixerRef.current) {
         mixerRef.current.update(delta);
+        renderer.shadowMap.needsUpdate = true;
         keepAnimating = true;
       }
 
@@ -619,6 +649,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       if (modelGroupRef.current && isTurntableRef.current) {
         modelGroupRef.current.rotation.y += 0.008;
+        renderer.shadowMap.needsUpdate = true;
         keepAnimating = true;
       }
 
@@ -628,15 +659,14 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         const progress = Math.min(1, orientationProgressRef.current + delta * ORIENT_SPEED);
         orientationProgressRef.current = progress;
 
-        // Slerp between absolute start and target orientations.
-        const startQ = orientationStartRef.current;
-        const slerped = startQ.clone().slerp(targetOrientationRef.current, progress);
-
-        // World-space delta from the group's real orientation to the slerped one.
-        const deltaQ = slerped.clone().multiply(modelGroupRef.current.quaternion.clone().invert());
+        // Slerp between absolute start and target orientations (zero per-frame allocations).
+        scratchSlerpQ.copy(orientationStartRef.current).slerp(targetOrientationRef.current, progress);
+        scratchInvQ.copy(modelGroupRef.current.quaternion).invert();
+        scratchDeltaQ.copy(scratchSlerpQ).multiply(scratchInvQ);
 
         // Apply delta around the mesh's world center (no sinking/drifting)
-        applyQuaternionAroundCenter(modelGroupRef.current, deltaQ);
+        applyQuaternionAroundCenter(modelGroupRef.current, scratchDeltaQ);
+        renderer.shadowMap.needsUpdate = true;
 
         if (progress >= 1) {
           isOrientingRef.current = false;
@@ -737,10 +767,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     controls.addEventListener('change', scheduleRender);
     const handlePointerMove = (event: PointerEvent) => {
       if (!pointCloudStage.isActive()) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      if (!cachedCanvasRect) {
+        cachedCanvasRect = renderer.domElement.getBoundingClientRect();
+      }
+      if (cachedCanvasRect.width <= 0 || cachedCanvasRect.height <= 0) return;
+      const ndcX = ((event.clientX - cachedCanvasRect.left) / cachedCanvasRect.width) * 2 - 1;
+      const ndcY = -((event.clientY - cachedCanvasRect.top) / cachedCanvasRect.height) * 2 + 1;
       pointCloudStage.setPointerNdc(ndcX, ndcY, camera);
       scheduleRender();
     };
@@ -756,9 +788,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     // Resize observer
     const resizeObserver = new ResizeObserver((entries) => {
+      cachedCanvasRect = null;
       for (const entry of entries) {
         const { width: w, height: h } = entry.contentRect;
-        if (w > 0 && h > 0) {
+        if (w > 0 && h > 0 && (w !== lastWidth || h !== lastHeight)) {
+          lastWidth = w;
+          lastHeight = h;
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
@@ -1049,56 +1084,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     return () => window.removeEventListener('takeViewportSnapshot', handleSnapshotEvent as EventListener);
   }, [captureSnapshot]);
 
-  // 5. Preload all shading materials at model load time for butter-smooth switching
-  const preloadShadingMaterials = useCallback((meshes: THREE.Mesh[]) => {
-    meshes.forEach((mesh) => {
-      if (!mesh.userData.__originalMaterial && mesh.material) {
-        mesh.userData.__originalMaterial = mesh.material;
-      }
-      const orig = mesh.userData.__originalMaterial;
-      if (!orig) return;
-
-      // Pre-create ALL shading variants so switching is instant (no disappear/reappear)
-      mesh.userData.__normalMaterial = new THREE.MeshNormalMaterial({ wireframe: false });
-      mesh.userData.__clayMaterial = new THREE.MeshStandardMaterial({
-        color: 0xb0b3b8,
-        roughness: 0.85,
-        metalness: 0.05,
-      });
-      mesh.userData.__goldMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffd700,
-        roughness: 0.25,
-        metalness: 0.85,
-      });
-      mesh.userData.__chromeMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.05,
-        metalness: 0.98,
-      });
-      mesh.userData.__uvCheckerMaterial = new THREE.MeshStandardMaterial({
-        map: getUVCheckerTexture(),
-        roughness: 0.4,
-        metalness: 0.05,
-      });
-      mesh.userData.__wireMaterial = new THREE.MeshBasicMaterial({
-        color: 0x00ffcc,
-        wireframe: true,
-      });
-    });
-  }, [getUVCheckerTexture]);
-
-  // Call preload right after model is loaded and added to group
-  useEffect(() => {
-    if (!modelGroupRef.current) return;
-    const meshes: THREE.Mesh[] = [];
-    modelGroupRef.current.traverse((child) => {
-      if (child instanceof THREE.Mesh) meshes.push(child);
-    });
-    if (meshes.length > 0) preloadShadingMaterials(meshes);
-  }, [modelGroupRef.current, preloadShadingMaterials]);
-
   // Sync lighting & quality state with Three.js scene lights & exposure
   // Implicit state machine: IDLE | ADJUSTING — smooth intensity transitions
+  const hasMountedLightingRef = useRef(false);
   useEffect(() => {
     const qc = QUALITY_CONFIGS[qualityTier];
     const preset = LIGHTING_PRESETS[lightingMode];
@@ -1106,31 +1094,35 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // Blend preset shadow map size with quality tier shadow map size
     const shadowMapSize = Math.min(preset.shadowMapSize, qc.shadowMapSize);
 
-    // Capture current light intensities as start values for smooth transition
-    const currentAmbient = ambientLightRef.current?.intensity ?? preset.ambientIntensity;
-    const currentKey = keyLightRef.current?.intensity ?? preset.keyLightIntensity;
-    const currentFill = fillLightRef.current?.intensity ?? preset.fillLightIntensity;
-    const currentRim = rimLightRef.current?.intensity ?? preset.rimLightIntensity;
+    if (hasMountedLightingRef.current) {
+      lightingTargetRef.current = {
+        ambientIntensity: preset.ambientIntensity,
+        keyLightIntensity: preset.keyLightIntensity,
+        keyLightColor: preset.keyLightColor,
+        fillLightIntensity: preset.fillLightIntensity,
+        fillLightColor: preset.fillLightColor,
+        rimLightIntensity: preset.rimLightIntensity,
+        rimLightColor: preset.rimLightColor,
+        exposure: preset.exposure,
+      };
+      lightingProgressRef.current = 0;
+      isLightingAdjustingRef.current = true;
+    } else {
+      hasMountedLightingRef.current = true;
+    }
 
-    lightingTargetRef.current = {
-      ambientIntensity: preset.ambientIntensity,
-      keyLightIntensity: preset.keyLightIntensity,
-      keyLightColor: preset.keyLightColor,
-      fillLightIntensity: preset.fillLightIntensity,
-      fillLightColor: preset.fillLightColor,
-      rimLightIntensity: preset.rimLightIntensity,
-      rimLightColor: preset.rimLightColor,
-      exposure: preset.exposure,
-    };
-    lightingProgressRef.current = 0;
-    isLightingAdjustingRef.current = true;
-
-    // Apply shadow map size immediately (requires map recreation)
+    // Apply shadow map size only when it actually changed
     if (keyLightRef.current) {
-      keyLightRef.current.shadow.mapSize.width = shadowMapSize;
-      keyLightRef.current.shadow.mapSize.height = shadowMapSize;
-      const shadowMap = keyLightRef.current.shadow.map as THREE.Texture | null;
-      if (shadowMap) shadowMap.needsUpdate = true;
+      const shadow = keyLightRef.current.shadow;
+      if (shadow.mapSize.width !== shadowMapSize || shadow.mapSize.height !== shadowMapSize) {
+        shadow.mapSize.width = shadowMapSize;
+        shadow.mapSize.height = shadowMapSize;
+        if (shadow.map) {
+          shadow.map.dispose();
+          shadow.map = null;
+        }
+        if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
+      }
     }
     if (rendererRef.current) {
       rendererRef.current.toneMapping = qc.toneMapping as THREE.ToneMapping;
@@ -1305,7 +1297,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     });
     if (keyLightRef.current) {
-      keyLightRef.current.castShadow = wireframeMode !== 'xray';
+      const nextCastShadow = wireframeMode !== 'xray';
+      if (keyLightRef.current.castShadow !== nextCastShadow) {
+        keyLightRef.current.castShadow = nextCastShadow;
+        if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
+      }
     }
     invalidateRenderRef.current();
   }, [showWireframe, wireframeMode, effectiveShadingMode, applyShadingToMesh]);
@@ -1443,9 +1439,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           boneNames.push(child.name);
         }
         if (child instanceof THREE.Mesh) {
-          const triCount = child.geometry?.index
-            ? child.geometry.index.count / 3
-            : (child.geometry?.attributes?.position?.count || 0) / 3;
           // TODO(performance): Keep shadows enabled for dense meshes (including 3M+ triangles).
           // If this causes viewport lag on low-end GPUs, optimize the shadow pass/proxy rather than disabling shadows.
           child.castShadow = true;
@@ -1485,6 +1478,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         group.visible = true;
         if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
       }
+      if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });
     };
@@ -1688,7 +1682,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const stage = pointCloudStageRef.current;
     if (!stage) return;
 
-    let specialistTimer: ReturnType<typeof setTimeout> | null = null;
+    let completionFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
     if (isActivelyGenerating) {
       const wasInactive = !stage.isActive();
@@ -1707,30 +1701,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         shadowPlaneRef.current.visible = !stage.shouldHideSolidMesh();
       }
 
-      if (activeTask?.previewUrl && activeTask?.previewSeq && jobKey) {
-        void stage.applyBackendPreview(jobKey, activeTask.previewUrl, activeTask.previewSeq).then(() => {
-          invalidateRenderRef.current();
-        });
-      } else if (
-        activeTask?.type &&
-        activeTask.type !== 'image-to-3d' &&
-        modelGroupRef.current &&
-        modelGroupRef.current.children.length > 0
-      ) {
-        specialistTimer = setTimeout(() => {
-          if (pointCloudStageRef.current && modelGroupRef.current) {
-            pointCloudStageRef.current.tryTransitionToSourceMesh(modelGroupRef.current);
-            invalidateRenderRef.current();
-          }
-        }, SPECIALIST_INTRO_MIN_MS + 40);
-      }
-
       pointCloudPhaseRef.current = stage.phase;
       setPointCloudPhase(stage.phase);
       invalidateRenderRef.current();
-      return () => {
-        if (specialistTimer) clearTimeout(specialistTimer);
-      };
+      return;
     }
 
     const isAbortedOrFailed =
@@ -1753,14 +1727,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       return;
     }
 
-    // Job completed: keep particle cloud visible until final GLB finishes downloading/parsing
+    // Job completed: keep particle logo visible until final GLB finishes downloading/parsing
     if (stage.isActive()) {
-      const jobKey = activeTask?.id || activeTask?.backendJobId || null;
-      if (activeTask?.previewUrl && activeTask?.previewSeq && jobKey && !hasModel) {
-        void stage.applyBackendPreview(jobKey, activeTask.previewUrl, activeTask.previewSeq).then(() => {
-          invalidateRenderRef.current();
-        });
-      }
       const pendingModelLoad = modelLoadStatus === 'loading' || (activeTask?.status === 'completed' && !hasModel);
       if (!pendingModelLoad && hasModel && stage.phase !== 'transitioning_to_mesh') {
         stage.beginCompletionTransition(reducedMotionRef.current);
@@ -1777,7 +1745,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
         invalidateRenderRef.current();
       } else if (activeTask?.status === 'completed' && !hasModel && modelLoadStatus === 'empty') {
-        specialistTimer = setTimeout(() => {
+        completionFallbackTimer = setTimeout(() => {
           if (pointCloudStageRef.current?.isActive()) {
             pointCloudStageRef.current.stop();
             pointCloudPhaseRef.current = pointCloudStageRef.current.phase;
@@ -1791,7 +1759,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     }
 
     return () => {
-      if (specialistTimer) clearTimeout(specialistTimer);
+      if (completionFallbackTimer) clearTimeout(completionFallbackTimer);
     };
   }, [
     isActivelyGenerating,
@@ -1799,9 +1767,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     activeTask?.id,
     activeTask?.backendJobId,
     activeTask?.status,
-    activeTask?.type,
-    activeTask?.previewUrl,
-    activeTask?.previewSeq,
     modelLoadStatus,
     hasModel,
     loadError,

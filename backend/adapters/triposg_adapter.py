@@ -82,17 +82,8 @@ class TripoSGImageToRawMeshAdapter(BaseModel):
             "faces": int(inputs.get("faces", -1)),
         }
         inf = load_thirdparty_script("TripoSG", "scripts/inference_triposg.py")
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
-        if progress_cb:
-            progress_cb("diffusion", 0.1, "Generating hierarchical SDF shape")
         with torch.no_grad():
             mesh = inf.run_triposg(self._pipe, image_path, self._rmbg, **params)
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
-        if progress_cb:
-            progress_cb("mesh_extracted", 0.9, "Exporting 3D mesh")
 
         out = self.get_versioned_output_path(
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"

@@ -3,96 +3,46 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   INITIAL_POINT_CLOUD_PREVIEW_STATE,
-  SPECIALIST_INTRO_MIN_MS,
+  isPointCloudStageVisible,
   reducePointCloudPreviewState,
+  shouldHideSolidMeshForPreview,
 } from './pointCloudStateMachine';
 import {
-  parseFmpcPointCloud,
+  createFallbackCubeLogoParticles,
   sampleLogoParticlesFromRGBA,
-  samplePointCloudFromObject3D,
 } from './pointCloudSamplers';
-
-function buildFmpcBuffer(points: Array<[number, number, number]>, colors?: Array<[number, number, number]>): ArrayBuffer {
-  const hasRgb = Boolean(colors && colors.length === points.length);
-  const headerSize = 16;
-  const xyzBytes = points.length * 12;
-  const rgbBytes = hasRgb ? points.length * 3 : 0;
-  const buf = new ArrayBuffer(headerSize + xyzBytes + rgbBytes);
-  const view = new DataView(buf);
-  view.setUint32(0, 0x43504d46, true); // 'FMPC'
-  view.setUint16(4, 1, true);
-  view.setUint16(6, hasRgb ? 1 : 0, true);
-  view.setUint32(8, points.length, true);
-  view.setUint32(12, 0, true);
-
-  const f32 = new Float32Array(buf, headerSize, points.length * 3);
-  for (let i = 0; i < points.length; i++) {
-    f32[i * 3] = points[i][0];
-    f32[i * 3 + 1] = points[i][1];
-    f32[i * 3 + 2] = points[i][2];
-  }
-  if (hasRgb && colors) {
-    const u8 = new Uint8Array(buf, headerSize + xyzBytes, points.length * 3);
-    for (let i = 0; i < colors.length; i++) {
-      u8[i * 3] = colors[i][0];
-      u8[i * 3 + 1] = colors[i][1];
-      u8[i * 3 + 2] = colors[i][2];
-    }
-  }
-  return buf;
-}
+import { PointCloudStage } from './PointCloudStage';
 
 describe('PointCloudPreviewStateMachine', () => {
-  it('transitions inactive -> logo_intro -> intermediate_cloud -> transitioning_to_mesh -> inactive', () => {
+  it('transitions inactive -> logo_intro -> transitioning_to_mesh -> inactive', () => {
     let state = reducePointCloudPreviewState(INITIAL_POINT_CLOUD_PREVIEW_STATE, {
       type: 'JOB_STARTED',
-      nowMs: 1000,
     });
     assert.equal(state.phase, 'logo_intro');
-    assert.equal(state.previewSeq, 0);
+    assert.equal(isPointCloudStageVisible(state.phase), true);
+    assert.equal(shouldHideSolidMeshForPreview(state.phase), true);
 
-    // Rejects non-positive or stale sequence
-    const ignored = reducePointCloudPreviewState(state, { type: 'PREVIEW_ARRIVED', previewSeq: 0 });
-    assert.equal(ignored.phase, 'logo_intro');
+    const duplicate = reducePointCloudPreviewState(state, { type: 'JOB_STARTED' });
+    assert.equal(duplicate, state);
 
-    state = reducePointCloudPreviewState(state, { type: 'PREVIEW_ARRIVED', previewSeq: 1 });
-    assert.equal(state.phase, 'intermediate_cloud');
-    assert.equal(state.sourceKind, 'backend');
-    assert.equal(state.previewSeq, 1);
-
-    const stale = reducePointCloudPreviewState(state, { type: 'PREVIEW_ARRIVED', previewSeq: 1 });
-    assert.equal(stale, state);
-
-    state = reducePointCloudPreviewState(state, { type: 'MESH_LOADED', nowMs: 5000, reducedMotion: false });
+    state = reducePointCloudPreviewState(state, {
+      type: 'MESH_LOADED',
+      nowMs: 5000,
+      reducedMotion: false,
+    });
     assert.equal(state.phase, 'transitioning_to_mesh');
+    assert.equal(isPointCloudStageVisible(state.phase), true);
+    assert.equal(shouldHideSolidMeshForPreview(state.phase), false);
 
     state = reducePointCloudPreviewState(state, { type: 'TRANSITION_FINISHED' });
     assert.equal(state.phase, 'inactive');
-  });
-
-  it('guards specialist input_mesh transition until minIntroMs elapses', () => {
-    const intro = reducePointCloudPreviewState(INITIAL_POINT_CLOUD_PREVIEW_STATE, {
-      type: 'JOB_STARTED',
-      nowMs: 1000,
-    });
-    const tooEarly = reducePointCloudPreviewState(intro, {
-      type: 'SOURCE_CLOUD_READY',
-      nowMs: 1000 + SPECIALIST_INTRO_MIN_MS - 100,
-    });
-    assert.equal(tooEarly.phase, 'logo_intro');
-
-    const ready = reducePointCloudPreviewState(intro, {
-      type: 'SOURCE_CLOUD_READY',
-      nowMs: 1000 + SPECIALIST_INTRO_MIN_MS,
-    });
-    assert.equal(ready.phase, 'intermediate_cloud');
-    assert.equal(ready.sourceKind, 'input_mesh');
+    assert.equal(isPointCloudStageVisible(state.phase), false);
+    assert.equal(shouldHideSolidMeshForPreview(state.phase), false);
   });
 
   it('skips fade animation on completion when reducedMotion is true', () => {
     const intro = reducePointCloudPreviewState(INITIAL_POINT_CLOUD_PREVIEW_STATE, {
       type: 'JOB_STARTED',
-      nowMs: 100,
     });
     const done = reducePointCloudPreviewState(intro, {
       type: 'MESH_LOADED',
@@ -100,6 +50,14 @@ describe('PointCloudPreviewStateMachine', () => {
       reducedMotion: true,
     });
     assert.equal(done.phase, 'inactive');
+  });
+
+  it('resets to inactive on JOB_ENDED', () => {
+    const intro = reducePointCloudPreviewState(INITIAL_POINT_CLOUD_PREVIEW_STATE, {
+      type: 'JOB_STARTED',
+    });
+    const ended = reducePointCloudPreviewState(intro, { type: 'JOB_ENDED' });
+    assert.equal(ended.phase, 'inactive');
   });
 });
 
@@ -117,10 +75,10 @@ describe('pointCloudSamplers', () => {
         rgba[idx + 3] = 255;
       }
     }
-    const cloud = sampleLogoParticlesFromRGBA(rgba, w, h, 300);
-    assert.equal(cloud.count, 300);
-    assert.equal(cloud.positions.length, 900);
-    assert.equal(cloud.colors.length, 900);
+    const cloud = sampleLogoParticlesFromRGBA(rgba, w, h, 3600);
+    assert.equal(cloud.count, 3600);
+    assert.equal(cloud.positions.length, 3600 * 3);
+    assert.equal(cloud.colors.length, 3600 * 3);
     let minZ = Infinity;
     let maxZ = -Infinity;
     for (let i = 0; i < cloud.positions.length; i++) {
@@ -133,43 +91,46 @@ describe('pointCloudSamplers', () => {
     assert.ok(maxZ - minZ > 0.3, `expected 3D logo depth, got z-span=${maxZ - minZ}`);
   });
 
-  it('parses FMPC binary point clouds and normalizes to ground-centered viewer frame', () => {
-    const buf = buildFmpcBuffer(
-      [
-        [-10, 0, -5],
-        [10, 10, 5],
-        [0, 5, 0],
-      ],
-      [
-        [255, 0, 0],
-        [0, 255, 0],
-        [0, 0, 255],
-      ],
-    );
-    const cloud = parseFmpcPointCloud(buf, 12);
-    assert.equal(cloud.count, 12);
-    for (let i = 0; i < cloud.count; i++) {
-      const y = cloud.positions[i * 3 + 1];
-      assert.ok(y >= -0.05 && y <= 2.05, `unexpected normalized y=${y}`);
-    }
-  });
+  it('falls back to isometric cube particles for empty or invalid RGBA data', () => {
+    const fallback = createFallbackCubeLogoParticles(300);
+    assert.equal(fallback.count, 300);
+    assert.equal(fallback.positions.length, 900);
+    assert.equal(fallback.colors.length, 900);
 
-  it('rejects invalid FMPC buffers cleanly', () => {
-    assert.throws(() => parseFmpcPointCloud(new ArrayBuffer(8), 10), /shorter than 16-byte/);
-    const badMagic = new ArrayBuffer(32);
-    assert.throws(() => parseFmpcPointCloud(badMagic, 10), /Invalid FMPC magic/);
+    const emptySample = sampleLogoParticlesFromRGBA(new Uint8ClampedArray(16 * 16 * 4), 16, 16, 300);
+    assert.equal(emptySample.count, 300);
+    assert.deepEqual(emptySample.positions, fallback.positions);
   });
+});
 
-  it('samples surface points from a Three.js mesh object', () => {
-    const group = new THREE.Group();
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 2), new THREE.MeshStandardMaterial());
-    group.add(mesh);
-    const cloud = samplePointCloudFromObject3D(group, 256);
-    assert.ok(cloud !== null);
-    assert.equal(cloud.count, 256);
-    for (let i = 0; i < cloud.count; i++) {
-      const y = cloud.positions[i * 3 + 1];
-      assert.ok(y >= -0.05 && y <= 2.05);
-    }
+describe('PointCloudStage', () => {
+  it('manages logo_intro lifecycle, orbit lock, and clean disposal', () => {
+    const scene = new THREE.Scene();
+    const stage = new PointCloudStage(scene, 'medium');
+
+    assert.equal(stage.phase, 'inactive');
+    assert.equal(stage.isActive(), false);
+    assert.equal(stage.isOrbitAllowed(), true);
+    assert.equal(stage.shouldHideSolidMesh(), false);
+
+    stage.startGeneration('job-1');
+    assert.equal(stage.phase, 'logo_intro');
+    assert.equal(stage.isActive(), true);
+    assert.equal(stage.isOrbitAllowed(), false);
+    assert.equal(stage.shouldHideSolidMesh(), true);
+    assert.equal(stage.update(0.016), true);
+
+    stage.beginCompletionTransition(false);
+    assert.equal(stage.phase, 'transitioning_to_mesh');
+    assert.equal(stage.isActive(), true);
+    assert.equal(stage.isOrbitAllowed(), true);
+    assert.equal(stage.shouldHideSolidMesh(), false);
+
+    stage.stop();
+    assert.equal(stage.phase, 'inactive');
+    assert.equal(stage.isActive(), false);
+    assert.equal(stage.update(0.016), false);
+
+    stage.dispose();
   });
 });

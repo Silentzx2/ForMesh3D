@@ -117,13 +117,9 @@ class _Trellis2BaseAdapter(BaseModel):
         import trimesh
 
         seed = int(inputs["seed"])
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
         img = Image.open(image_path)
         image = img.convert("RGBA") if (img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in getattr(img, "info", {}))) else img.convert("RGB")
 
-        if progress_cb:
-            progress_cb("generating", 0.20, "Generating 3D geometry")
         mesh, used_seed = None, seed
         for attempt in range(3):
             used_seed = seed + attempt * 1337
@@ -151,11 +147,6 @@ class _Trellis2BaseAdapter(BaseModel):
         )
         if not isinstance(mesh, trimesh.Trimesh):
             mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces, process=False)
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
-        if progress_cb:
-            progress_cb("mesh_extracted", 0.92, "Exporting 3D mesh")
         mesh.export(str(out))
         reloaded = trimesh.load(str(out), force="mesh", process=False)
         validate_mesh_arrays(reloaded.vertices, reloaded.faces, stage="GLB round-trip")
@@ -193,14 +184,10 @@ class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
         import trimesh
 
         seed = int(inputs["seed"])
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
         mesh = trimesh.load(mesh_path, process=False)
         img = Image.open(image_path)
         image = img.convert("RGBA") if (img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in getattr(img, "info", {}))) else img.convert("RGB")
 
-        if progress_cb:
-            progress_cb("painting", 0.25, "Painting 3D textures")
         with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
             textured = self._pipeline(mesh=mesh, image=image, seed=seed)
         if not hasattr(textured, "export"):
@@ -210,11 +197,6 @@ class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
         )
         textured.export(str(out))
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "textured_preview", out)
-        if progress_cb:
-            progress_cb("textured", 0.95, "Finalizing textured 3D mesh")
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),
             "generation_info": {"seed": seed, "pipeline_type": "1024_cascade", "max_num_tokens": 49152},

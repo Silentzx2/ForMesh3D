@@ -181,20 +181,11 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 return {"success": False, "error": f"Mesh not found: {mesh_path}"}
             if not image_path or not Path(image_path).is_file():
                 return {"success": False, "error": f"Image not found: {image_path}"}
-            progress_cb = inputs.get("progress_callback")
-            preview_cb = inputs.get("preview_callback")
             out = self.get_versioned_output_path(
                 inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
             )
-            if progress_cb:
-                progress_cb("painting", 0.25, "Painting PBR textures onto 3D mesh")
             with torch.no_grad():
                 self._run_paint(str(mesh_path), str(image_path), out)
-            if preview_cb is not None:
-                from core.utils.point_cloud_preview import emit_mesh_preview
-                emit_mesh_preview(preview_cb, "textured_preview", out)
-            if progress_cb:
-                progress_cb("textured", 0.95, "Finalizing textured 3D mesh")
             return {
                 "success": True,
                 "output_mesh_path": str(out.resolve()),
@@ -219,34 +210,22 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 logger.warning("Could not set FlashVDM=%s: %s", flashvdm, exc)
 
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
-        steps = int(inputs.get("num_inference_steps", 50))
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
         shape_params = {
-            "num_inference_steps": steps,
+            "num_inference_steps": int(inputs.get("num_inference_steps", 50)),
             "guidance_scale": float(inputs.get("guidance_scale", 7.5)),
             "octree_resolution": int(inputs.get("octree_resolution", 512)),
             "num_chunks": int(inputs.get("num_chunks", 8000)),
         }
-        call_params: Dict[str, Any] = dict(shape_params)
-        if progress_cb is not None:
-            from core.utils.point_cloud_preview import diffusion_callback_kwargs
-            call_params.update(diffusion_callback_kwargs(self._shape_pipeline, progress_cb, steps, 0.70))
         with torch.no_grad():
-            mesh = self._shape_pipeline(image=str(image_path), generator=gen, **call_params)[0]
+            mesh = self._shape_pipeline(image=str(image_path), generator=gen, **shape_params)[0]
 
         workspace_id = inputs.get("workspace_id")
         operation_type = inputs.get("operation_type")
         out = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
         mesh.export(str(out))
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "shape_ready", mesh)
 
         textured_out: Path | None = None
         if texture_enabled and self._paint_pipeline is not None:
-            if progress_cb:
-                progress_cb("texture", 0.78, "Painting PBR textures")
             try:
                 textured_out = self.get_versioned_output_path(workspace_id, "texture", ".glb")
                 with torch.no_grad():

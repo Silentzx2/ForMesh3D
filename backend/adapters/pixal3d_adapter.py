@@ -147,13 +147,9 @@ class Pixal3DImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs["seed"])
         resolution = int(inputs.get("resolution", 1024))
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
         image = Image.open(image_path).convert("RGB")
         camera_angle_x = 2 * math.atan(image.size[0] / 32.0)
 
-        if progress_cb:
-            progress_cb("generating", 0.20, "Generating 3D cascade geometry")
         with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
             mesh_list, _ = self._pipeline.run(
                 image,
@@ -167,11 +163,6 @@ class Pixal3DImageToRawMeshAdapter(BaseModel):
             return {"success": False, "error": "Pixal3D produced no mesh"}
         if not isinstance(mesh, trimesh.Trimesh):
             mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces, process=False)
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
-        if progress_cb:
-            progress_cb("mesh_extracted", 0.92, "Exporting 3D mesh")
 
         out = self.get_versioned_output_path(
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"

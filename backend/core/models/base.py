@@ -261,12 +261,7 @@ class BaseModel(ABC):
             except Exception:
                 logger.warning("Could not clean adapter output directory %s", directory, exc_info=True)
 
-    def process(
-        self,
-        inputs: Dict[str, Any],
-        progress_callback: Optional[Callable[[str, float, str], None]] = None,
-        preview_callback: Optional[Callable[..., None]] = None,
-    ) -> Dict[str, Any]:
+    def process(self, inputs: Dict[str, Any], progress_callback: Optional[Callable[[str, float, str], None]] = None) -> Dict[str, Any]:
         """Process one request and hand successful workspace-scoped outputs to the scheduler."""
         if self.status != ModelStatus.LOADED:
             raise Exception(
@@ -284,12 +279,6 @@ class BaseModel(ABC):
             self.status = ModelStatus.PROCESSING
             if progress_callback:
                 inputs = {**inputs, "progress_callback": progress_callback}
-            if preview_callback:
-                inputs = {**inputs, "preview_callback": preview_callback}
-                mesh_src = inputs.get("mesh_path")
-                if mesh_src and Path(str(mesh_src)).is_file():
-                    from core.utils.point_cloud_preview import emit_mesh_preview
-                    emit_mesh_preview(preview_callback, "source_mesh", str(mesh_src))
             result = self._process_request(inputs)
 
             if isinstance(result, dict) and result.get("success") is False:

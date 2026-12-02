@@ -63,9 +63,6 @@ export interface ActiveTask {
   /** Asset identity captured with sourceModelUrl when this operation was submitted. */
   sourceAssetId?: string;
   sourceModelUrl?: string;
-  /** Intermediate 3D point-cloud preview URL and sequence emitted during generation. */
-  previewUrl?: string;
-  previewSeq?: number;
 }
 
 export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs';

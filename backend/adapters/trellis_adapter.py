@@ -98,51 +98,21 @@ class _TrellisBaseAdapter(BaseModel):
         tex_res = max(512, min(2048, int(inputs.get("texture_resolution", 1024) or 1024)))
         want_texture = bool(inputs.get("texture_enabled")) and self._paint_pipeline is not None
         formats = ["mesh", "gaussian"] if want_texture else ["mesh"]
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
-        ss_params = {
-            "steps": int(inputs.get("ss_sampling_steps", 12)),
-            "cfg_strength": float(inputs.get("ss_guidance_strength", 7.5)),
-        }
-        slat_params = {
-            "steps": int(inputs.get("slat_sampling_steps", 12)),
-            "cfg_strength": float(inputs.get("slat_guidance_strength", 3.0)),
-        }
 
         with torch.no_grad():
-            can_stream_stages = (
-                preview_cb is not None
-                and callable(getattr(self._pipeline, "preprocess_image", None))
-                and callable(getattr(self._pipeline, "get_cond", None))
-                and callable(getattr(self._pipeline, "sample_sparse_structure", None))
-                and callable(getattr(self._pipeline, "sample_slat", None))
-                and callable(getattr(self._pipeline, "decode_slat", None))
+            result = self._pipeline.run(
+                Image.open(image_path),
+                seed=seed,
+                formats=formats,
+                sparse_structure_sampler_params={
+                    "steps": int(inputs.get("ss_sampling_steps", 12)),
+                    "cfg_strength": float(inputs.get("ss_guidance_strength", 7.5)),
+                },
+                slat_sampler_params={
+                    "steps": int(inputs.get("slat_sampling_steps", 12)),
+                    "cfg_strength": float(inputs.get("slat_guidance_strength", 3.0)),
+                },
             )
-            if can_stream_stages:
-                if progress_cb:
-                    progress_cb("sparse_structure", 0.1, "Sampling 3D sparse structure")
-                pre_img = self._pipeline.preprocess_image(Image.open(image_path))
-                cond = self._pipeline.get_cond([pre_img])
-                torch.manual_seed(seed)
-                coords = self._pipeline.sample_sparse_structure(cond, 1, ss_params)
-                if preview_cb is not None and coords is not None and len(coords) > 0:
-                    # coords[:, 1:4] holds [x, y, z] indices on TRELLIS's 64^3 voxel grid
-                    pts = coords[:, 1:4].detach().cpu().numpy().astype(np.float32)
-                    preview_cb("sparse_structure", pts, None)
-                if progress_cb:
-                    progress_cb("slat", 0.45, "Refining structured 3D latents")
-                slat = self._pipeline.sample_slat(cond, coords, slat_params)
-                if progress_cb:
-                    progress_cb("decode", 0.72, "Extracting 3D mesh")
-                result = self._pipeline.decode_slat(slat, formats)
-            else:
-                result = self._pipeline.run(
-                    Image.open(image_path),
-                    seed=seed,
-                    formats=formats,
-                    sparse_structure_sampler_params=ss_params,
-                    slat_sampler_params=slat_params,
-                )
 
         mesh = result.get("mesh")
         if isinstance(mesh, list):
@@ -161,14 +131,9 @@ class _TrellisBaseAdapter(BaseModel):
         operation_type = inputs.get("operation_type")
         out = self.get_versioned_output_path(workspace_id, operation_type, ".glb")
         tmesh.export(str(out))
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", tmesh)
 
         textured_out: Path | None = None
         if want_texture and app_rep is not None:
-            if progress_cb:
-                progress_cb("texture", 0.85, "Baking 3D texture")
             try:
                 import utils3d.torch
                 if not hasattr(utils3d.torch, "perspective_from_fov_xy") and hasattr(utils3d.torch, "perspective_from_fov"):

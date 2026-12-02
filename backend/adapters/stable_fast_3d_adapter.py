@@ -121,10 +121,6 @@ class StableFast3DAdapter(BaseModel):
             target_verts = max(500, poly // 2) if poly > 0 else (50000 if remesh == "triangle" else -1)
 
         fg_ratio = float(inputs.get("foreground_ratio", 0.85))
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
-        if progress_cb:
-            progress_cb("reconstructing", 0.20, "Reconstructing textured 3D mesh")
         image = self._remove_background(Image.open(image_path).convert("RGBA"), self._rembg_session)
         image = self._resize_foreground(image, fg_ratio)
 
@@ -160,11 +156,6 @@ class StableFast3DAdapter(BaseModel):
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
         )
         mesh.export(str(out), include_normals=True)
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
-        if progress_cb:
-            progress_cb("mesh_extracted", 0.92, "Exporting 3D mesh")
         return {
             "success": True,
             "output_mesh_path": str(out.resolve()),

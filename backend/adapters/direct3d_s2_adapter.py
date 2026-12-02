@@ -153,10 +153,6 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
                 params[key] = inputs[key]
 
         self._set_offload(pipeline, bool(inputs.get("cpu_offload", False)))
-        progress_cb = inputs.get("progress_callback")
-        preview_cb = inputs.get("preview_callback")
-        if progress_cb:
-            progress_cb("generating", 0.20, "Generating 3D SDF geometry")
         try:
             with use_thirdparty("Direct3D-S2", chdir=True):
                 generator = torch.Generator(device=pipeline.device).manual_seed(seed)
@@ -166,12 +162,6 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
                 h.offload()
             if self._hooks:
                 torch.cuda.empty_cache()
-
-        if preview_cb is not None:
-            from core.utils.point_cloud_preview import emit_mesh_preview
-            emit_mesh_preview(preview_cb, "mesh_extracted", mesh)
-        if progress_cb:
-            progress_cb("mesh_extracted", 0.92, "Exporting 3D mesh")
 
         out = self.get_versioned_output_path(
             inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
