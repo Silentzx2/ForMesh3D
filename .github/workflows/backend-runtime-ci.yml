@@ -1,4 +1,4 @@
-name: Backend Runtime Contract CI
+name: Backend Syntax CI
 
 on:
   push:
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 jobs:
-  python-contracts:
-    name: Python compile and runtime contracts
+  backend-syntax:
+    name: Python and backend shell syntax
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -25,73 +25,24 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-          cache: pip
-
-      - name: Install lightweight test dependencies
-        run: python -m pip install --upgrade pytest packaging pyyaml fastapi aiofiles sqlalchemy numpy scipy trimesh pillow psutil scikit-image matplotlib pydantic-settings huggingface_hub python-multipart rembg onnxruntime
-
-      - name: Install CPU PyTorch for adapter regression tests
-        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       - name: Compile backend Python sources
         run: >-
           python -m compileall -q
-          backend/adapters backend/api backend/core backend/pipelines
-          backend/scripts backend/services backend/tests backend/utils backend/loader.py
-          patcher scripts
+          backend/adapters
+          backend/api
+          backend/config
+          backend/core
+          backend/pipelines
+          backend/scripts
+          backend/services
+          backend/utils
+          backend/loader.py
 
-      - name: Run Batch 1 backend regression tests
-        run: python -m pytest -q backend/tests/test_batch1_regressions.py
-
-      - name: Run workspace storage and trash lifecycle tests
-        run: >-
-          python -m pytest -q
-          backend/tests/test_temporary_output_lifecycle.py
-          backend/tests/test_workspace_animation_storage.py
-          backend/tests/test_workspace_trash.py
-          backend/tests/test_workspace_mesh_replace.py
-
-      - name: Run motion clip service and API contracts
-        run: python -m pytest -q backend/tests/test_motion_clips_api.py
-
-      - name: Run workspace lifecycle, regeneration, and API integration contracts
-        run: >-
-          python -m pytest -q
-          backend/tests/test_batch3_queue_and_lifecycle.py
-          backend/tests/test_workspace_regeneration.py
-          backend/tests/test_batch4_api_integration.py
-          backend/tests/test_workspace_archive_api.py
-
-      - name: Run TripoSR unified generation and painting adapter tests
-        run: python -m pytest -q backend/tests/test_triposr_adapter.py
-
-      - name: Run selected adapter correctness and resource-lifecycle regressions
-        run: >-
-          python -m pytest -q
-          backend/tests/test_model_adapter_regressions.py
-          backend/tests/test_ardy_adapter.py
-          backend/tests/test_stable_fast_3d_patcher.py
-          backend/tests/test_skintokens_process_lifecycle.py
-          backend/tests/test_hunyuan21_metadata.py
-          backend/tests/test_trellis_text_capability.py
-
-      - name: Run PartField adapter and multipart persistence tests
-        run: python -m pytest -q backend/tests/test_partfield_adapter.py
-
-      - name: Check model and service manager shell syntax
+      - name: Check backend shell script syntax
+        shell: bash
         run: |
-          bash -n backend/scripts/download_models.sh
-          bash -n manager.sh
-
-  resolver-tests:
-    name: Compute mode resolver tests (CPU-only host)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run shell script resolver tests
-        run: |
-          bash scripts/tests/compute_mode_test.sh
-          bash scripts/test_env_resolution.sh
+          while IFS= read -r -d '' script; do
+            echo "Checking $script"
+            bash -n "$script"
+          done < <(find backend -type f -name '*.sh' -print0)

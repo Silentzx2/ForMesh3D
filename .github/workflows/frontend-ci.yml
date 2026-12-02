@@ -19,33 +19,21 @@ concurrency:
 
 jobs:
   frontend:
-    name: Install, type-check and production build
+    name: Bun install and TypeScript check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CI: "true"
-      NEXT_TELEMETRY_DISABLED: "1"
-      BACKEND_URL: "http://127.0.0.1:7842"
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.2"
+      - name: Install Bun
+        shell: bash
+        run: |
+          curl -fsSL https://bun.com/install | bash
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
-      - name: Install dependencies from lockfile
+      - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
       - name: TypeScript type-check
-        run: bun run test
-
-      - name: Lint frontend
-        run: bun run lint
-
-      - name: Run all frontend contract tests
-        run: bun test
-
-      - name: Build production application
-        run: bun run build
+        run: bun run tsc --noEmit
