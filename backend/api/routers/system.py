@@ -1114,68 +1114,33 @@ async def get_jobs_history(
             page_status = status.lower() if status else None
 
             page_limit = limit + offset
+            # Queue/history rows must be backed by scheduler JobModel records.
+            # Workspace operation IDs are internal lineage identifiers, not job IDs.
+            job_feature_filter = {
+                "retopology": "mesh_retopology",
+                "mesh_retopology": "mesh_retopology",
+                "uv_unwrapping": "mesh_uv_unwrapping",
+                "mesh_uv_unwrapping": "mesh_uv_unwrapping",
+                "segmentation": "mesh_segmentation",
+                "mesh_segmentation": "mesh_segmentation",
+            }.get(feature or "", feature)
             page_jobs, total_jobs = await asyncio.to_thread(
                 db_manager.get_jobs_page,
                 status=page_status,
-                feature=feature,
+                feature=job_feature_filter,
                 start_date=parse_date(start_date),
                 end_date=parse_date(end_date),
                 limit=page_limit,
                 offset=0,
             )
-            operation_type_filter = {
-                "retopology": "retopology",
-                "mesh_retopology": "retopology",
-                "uv_unwrapping": "uv",
-                "mesh_uv_unwrapping": "uv",
-                "segmentation": "segmentation",
-                "mesh_segmentation": "segmentation",
-            }.get(feature or "")
-            if feature and not operation_type_filter:
-                page_operations, total_operations = [], 0
-            else:
-                page_operations, total_operations = await asyncio.to_thread(
-                    db_manager.get_operations_page,
-                    status=page_status,
-                    operation_type=operation_type_filter,
-                    limit=page_limit,
-                    offset=0,
-                )
-            if page_jobs or total_jobs or page_operations or total_operations:
+            if page_jobs or total_jobs:
                 jobs = [job.to_dict() for job in page_jobs]
                 for job_dict in jobs:
                     if job_dict.get("status") == "completed" and job_dict.get("result"):
                         _ensure_production_result_urls(job_dict.get("job_id") or job_dict.get("id"), job_dict["result"])
 
-                for operation in page_operations:
-                    op_data = operation.to_dict()
-                    logs = op_data.get("logs") or []
-                    latest = logs[-1] if logs else {}
-                    error_data = op_data.get("error")
-                    settings = {}
-                    if op_data.get("settings_snapshot"):
-                        try:
-                            settings = json.loads(op_data["settings_snapshot"])
-                        except Exception:
-                            settings = {}
-                    jobs.append({
-                        "job_id": operation.operation_id,
-                        "id": operation.operation_id,
-                        "operation_id": operation.operation_id,
-                        "workspace_id": operation.workspace_id,
-                        "operation_type": operation.operation_type,
-                        "feature": operation.operation_type,
-                        "model_preference": settings.get("model_preference", ""),
-                        "status": operation.execution_status,
-                        "progress": float(operation.progress or 0.0),
-                        "stage": latest.get("message") or operation.execution_status,
-                        "error": error_data.get("message") if isinstance(error_data, dict) else error_data,
-                        "created_at": op_data.get("created_at"),
-                        "completed_at": op_data.get("completed_at"),
-                    })
-
                 jobs.sort(key=lambda item: item.get("created_at") or "", reverse=True)
-                total = total_jobs + total_operations
+                total = total_jobs
                 page = jobs[offset:offset + limit]
                 return {
                     "jobs": page,
@@ -2451,6 +2416,7 @@ def download_workspace_archive(
         None,
         description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata",
     ),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download an entire workspace as a tar.gz archive.
@@ -2473,6 +2439,17 @@ def download_workspace_archive(
 
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", workspace_id):
         raise HTTPException(status_code=400, detail="Invalid workspace ID characters")
+
+    # SQLite is authoritative: a leftover directory is not a valid workspace.
+    from core.scheduler.database_manager import DatabaseManager
+
+    db = DatabaseManager()
+    try:
+        workspace_record = db.get_workspace(workspace_id)
+    finally:
+        db.close()
+    if not workspace_record:
+        raise HTTPException(status_code=404, detail="Workspace not found")
 
     storage_base = get_storage_base_dir().resolve()
     workspace_dir = storage_base / workspace_id

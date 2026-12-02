@@ -14,6 +14,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
 import pytest
@@ -813,3 +814,37 @@ def test_texture_painting_registers_workspace_operation(batch4_app_client):
     assert operation is not None
     assert operation.workspace_id == workspace_id
     assert operation.operation_type == "texture"
+
+
+def test_b4_t2_job_history_uses_scheduler_job_ids_not_operation_ids(batch4_app_client):
+    """Job history must show real scheduler job IDs, never operation IDs as fake jobs."""
+    client = batch4_app_client["client"]
+    db = batch4_app_client["db"]
+    scheduler = batch4_app_client["scheduler"]
+    scheduler.job_queue = SimpleNamespace(db_manager=db)
+
+    workspace_id = "ws_history_contract"
+    operation_id = "op_internal_history_contract"
+    job_id = "retopology_job_history_contract"
+
+    db.enqueue_operation(
+        operation_id=operation_id,
+        workspace_id=workspace_id,
+        operation_type="retopology",
+        settings={"model_preference": "test_model"},
+    )
+    job = JobRequest(
+        feature="mesh_retopology",
+        inputs={"workspace_id": workspace_id, "operation_id": operation_id},
+        metadata={"workspace_id": workspace_id, "operation_id": operation_id},
+    )
+    job.job_id = job_id
+    assert db.save_job(job) is True
+
+    response = client.get("/api/v1/system/jobs/history", params={"feature": "retopology"})
+    assert response.status_code == 200, response.text
+    jobs = response.json()["jobs"]
+
+    assert len(jobs) == 1
+    assert jobs[0]["job_id"] == job_id
+    assert jobs[0].get("operation_id") is None

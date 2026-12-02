@@ -76,8 +76,10 @@ The Generate panel supports image input and mesh input, upload progress, model s
 - The desktop viewer background defaults to the neutral gray-to-black radial gradient (`#5c5c5c` center fading through `#424242`/`#2b2b2b`/`#181818`/`#0b0b0b` to `#000000`); user-selected environment backgrounds remain authoritative.
 - Floating viewport tool docks use `--surface-2/95` with `border-white/[0.18]`, offering 7 shading modes (`PBR Textured`, `Clay Matte`, `Surface Normals`, `Wireframe`, `Gold MatCap`, `UV Checker`, `Hologram`), `Explode`, Perspective/Orthographic camera toggle (`O`), and hotkeys (`R`/`G`/`W`/`E`/`O`); `CameraTriad` (`72×72`, `#ff3653`/`#8adb00`/`#2c8fff`) syncs live with `MeshViewer`'s `camera.quaternion` with depth-aware opacity/scale, drag-to-orbit, and click-to-orient.
 - `MeshViewer` supports damped exponential scroll zoom, `Shift + Left Drag` pan, double-click camera focus/reset, and `visibilitychange` background pause.
+- The viewport has no mesh-version selector or version-history picker; the currently selected/active workspace mesh is displayed, and completed operations activate their persisted output.
 - Viewport Settings includes a project-native environment preview, Studio/Neutral/Warm/Cool surrounding presets, environment strength and rotation sliders, Perspective/Ortho projection toggle, and an environment auto-rotate toggle. When Hologram shading is active, the same popover exposes scan speed, glow strength, opacity, and color controls wired to the live shader.
 - During active jobs (`queued`/`running`), `MeshViewer` displays a centered 3D orbital synthesis stage when no mesh is loaded and a compact glassmorphic HUD pill when a mesh is visible; `viewportStatus === 'loading'` renders a glassmorphic orbital cube loader.
+- The header's Recent Jobs dropdown shows canonical scheduler Job IDs only (never workspace Operation IDs) and closes on outside pointer interaction or Escape.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.
 - Keep comparison tied to verified source/output asset lineage; an operation ID is not a mesh asset ID.
 

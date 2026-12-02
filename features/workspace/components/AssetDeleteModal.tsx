@@ -1,12 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { AlertTriangle, RotateCcw, Trash2, X } from 'lucide-react';
-import type { ModelAsset, WorkspaceVersionItem } from '../types';
+import type { ModelAsset } from '../types';
 
 
 function trapDialogFocus(
@@ -49,166 +45,41 @@ export interface TrashItem {
   trashed_at?: string;
 }
 
-function VersionPreviewCanvas({ url }: { url: string }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || !url) return;
-
-    const w = container.clientWidth || 260;
-    const h = container.clientHeight || 220;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, w / h, 0.01, 200);
-    camera.position.set(0, 0.8, 2.4);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    const ambient = new THREE.AmbientLight(0xffffff, 0.8);
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
-    key.position.set(2, 4, 3);
-    scene.add(ambient, key);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.1;
-
-    const loader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('/draco/');
-    loader.setDRACOLoader(draco);
-
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    loader
-      .loadAsync(url)
-      .then((gltf) => {
-        if (cancelled) return;
-        const obj = gltf.scene;
-        const box = new THREE.Box3().setFromObject(obj);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 1.4 / maxDim;
-        obj.scale.multiplyScalar(scale);
-        obj.position.sub(center.multiplyScalar(scale));
-        scene.add(obj);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError('Preview unavailable');
-          setLoading(false);
-        }
-      })
-      .finally(() => {
-        draco.dispose();
-      });
-
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    tick();
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-      controls.dispose();
-      renderer.dispose();
-    };
-  }, [url]);
-
-  return (
-    <div
-      className="relative w-full h-52 rounded-xl overflow-hidden border border-[hsl(var(--border))]"
-      style={{
-        background:
-          'radial-gradient(ellipse 75% 75% at 50% 45%, #34363c 0%, #24262b 55%, #18191d 100%)',
-      }}
-    >
-      <div ref={containerRef} className="w-full h-full" />
-      {loading && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-300 bg-black/30">
-          Loading preview...
-        </div>
-      )}
-      {error && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-400">
-          {error}
-        </div>
-      )}
-    </div>
-  );
-}
-
 interface AssetDeleteModalProps {
   asset: ModelAsset | null;
-  derivedVersions: WorkspaceVersionItem[];
   onClose: () => void;
   onDeleteWorkspace: (workspaceId: string, permanent: boolean) => Promise<boolean | void>;
-  onDeleteSpecificVersion: (workspaceId: string, assetId: string, permanent: boolean) => Promise<boolean | void>;
   onDeleteStandalone: (asset: ModelAsset) => Promise<boolean | void>;
 }
 
 export function AssetDeleteModal({
   asset,
-  derivedVersions,
   onClose,
   onDeleteWorkspace,
-  onDeleteSpecificVersion,
   onDeleteStandalone,
 }: AssetDeleteModalProps) {
-  const hasDerived = Boolean(asset?.workspace_id) && derivedVersions.length > 0;
-  const [mode, setMode] = useState<'specific' | 'workspace'>(hasDerived ? 'specific' : 'workspace');
-  const [selectedAssetId, setSelectedAssetId] = useState<string>(derivedVersions[0]?.asset_id || '');
   const [permanent, setPermanent] = useState(false);
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!asset) return;
+    setPermanent(false);
     const frame = requestAnimationFrame(() => {
       dialogRef.current?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [asset?.id]);
 
-  useEffect(() => {
-    setMode(hasDerived ? 'specific' : 'workspace');
-    setSelectedAssetId(derivedVersions[0]?.asset_id || '');
-    setPermanent(false);
-  }, [asset?.id, hasDerived, derivedVersions]);
-
   if (!asset) return null;
-
-  const selectedVersion = derivedVersions.find((v) => v.asset_id === selectedAssetId) || derivedVersions[0];
 
   const handleConfirm = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      let deleted: boolean | void;
-      if (mode === 'specific' && asset.workspace_id && selectedVersion) {
-        deleted = await onDeleteSpecificVersion(asset.workspace_id, selectedVersion.asset_id, permanent);
-      } else if (asset.workspace_id) {
-        deleted = await onDeleteWorkspace(asset.workspace_id, permanent);
-      } else {
-        deleted = await onDeleteStandalone(asset);
-      }
+      const deleted = asset.workspace_id
+        ? await onDeleteWorkspace(asset.workspace_id, permanent)
+        : await onDeleteStandalone(asset);
       if (deleted !== false) onClose();
     } finally {
       setBusy(false);
@@ -240,81 +111,29 @@ export function AssetDeleteModal({
           </button>
         </div>
 
-        {hasDerived && (
-          <div className="grid grid-cols-2 gap-1 p-2 bg-[hsl(var(--surface-0))] border-b border-[hsl(var(--border))]">
-            <button
-              type="button"
-              onClick={() => setMode('specific')}
-              className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                mode === 'specific'
-                  ? 'bg-[hsl(var(--surface-2))] text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Specific Version ({derivedVersions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('workspace')}
-              className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                mode === 'workspace'
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                  : 'text-muted-foreground hover:text-rose-300'
-              }`}
-            >
-              Entire Workspace
-            </button>
-          </div>
-        )}
-
         <div className="p-5 space-y-4">
-          {mode === 'specific' && selectedVersion ? (
-            <>
-              <VersionPreviewCanvas url={selectedVersion.url} />
-              <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                {derivedVersions.map((v) => (
-                  <button
-                    key={v.asset_id}
-                    type="button"
-                    onClick={() => setSelectedAssetId(v.asset_id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs border transition-colors ${
-                      v.asset_id === selectedVersion.asset_id
-                        ? 'border-primary bg-primary/10 text-foreground'
-                        : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-0))] text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <span className="truncate font-medium">{v.name || v.version_label}</span>
-                    <span className="text-[10px] uppercase font-mono opacity-80">
-                      {v.operation_type || 'derived'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs">
-                <p className="font-semibold text-rose-200">
-                  {asset.workspace_id
-                    ? `Delete "${asset.name}" and its entire workspace?`
-                    : `Delete "${asset.name}"?`}
-                </p>
-                <p className="text-rose-200/80 leading-relaxed">
-                  {asset.workspace_id
-                    ? 'This removes the Base Mesh and all Texture, Retopology, UV, Rigging, and Animation files & DB records from your workspace.'
-                    : 'This removes the uploaded mesh file from storage.'}
-                </p>
-              </div>
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs">
+              <p className="font-semibold text-rose-200">
+                {asset.workspace_id
+                  ? <>Delete &quot;{asset.name}&quot; and its entire workspace?</>
+                  : <>Delete &quot;{asset.name}&quot;?</>}
+              </p>
+              <p className="text-rose-200/80 leading-relaxed">
+                {asset.workspace_id
+                  ? 'This removes the mesh and all persisted operation outputs and DB records from your workspace.'
+                  : 'This removes the uploaded mesh file from storage.'}
+              </p>
             </div>
-          )}
+          </div>
 
           {asset.workspace_id && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={permanent}
-                onChange={(e) => setPermanent(e.target.checked)}
+                onChange={(event) => setPermanent(event.target.checked)}
                 className="rounded border-[hsl(var(--border))]"
               />
               <span>Delete permanently (skip temporary Trash Bin)</span>
@@ -329,19 +148,15 @@ export function AssetDeleteModal({
             disabled={busy}
             className="px-4 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-[hsl(var(--surface-2))]"
           >
-            No, Cancel
+            Cancel
           </button>
           <button
             type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-50 transition-colors"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-rose-500 text-white hover:bg-rose-600 disabled:opacity-50"
           >
-            {busy
-              ? 'Deleting...'
-              : permanent
-                ? 'Yes, Delete Forever'
-                : 'Yes, Move to Trash'}
+            {busy ? 'Deleting...' : 'Delete'}
           </button>
         </div>
       </div>

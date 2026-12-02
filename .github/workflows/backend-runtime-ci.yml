@@ -60,6 +60,7 @@ jobs:
           backend/tests/test_batch3_queue_and_lifecycle.py
           backend/tests/test_workspace_regeneration.py
           backend/tests/test_batch4_api_integration.py
+          backend/tests/test_workspace_archive_api.py
 
       - name: Run TripoSR unified generation and painting adapter tests
         run: python -m pytest -q backend/tests/test_triposr_adapter.py

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiClient } from '@/services/apiClient';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -36,6 +36,7 @@ interface RecentJob {
 
 export function RecentJobsChip() {
   const router = useRouter();
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const [jobs, setJobs] = useState<RecentJob[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -70,6 +71,23 @@ export function RecentJobsChip() {
     return () => window.removeEventListener('workspace-header-popover-open', closeOther);
   }, []);
   useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+  useEffect(() => {
     loadJobs();
     // 30s cadence keeps the recent-jobs chip current without hammering
     // /api/v1/system/jobs/history on every render cycle.
@@ -94,7 +112,7 @@ export function RecentJobsChip() {
   };
 
   return (
-    <div className="relative inline-block">
+    <div ref={dropdownRef} className="relative inline-block">
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}

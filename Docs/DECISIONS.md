@@ -12,6 +12,7 @@
 4. Keep dedicated animation clip, animated GLB, and motion-clip download controls in the Animation workflow.
 5. Preserve backend job artifact routes and internal production/source selection for pipeline compatibility. They are not additional mesh-export UI.
 6. Archive only files already persisted in the supported workspace categories. Do not claim missing assets are generated; add new categories only when the storage layout has a canonical persisted location.
+7. The archive route enforces configured bearer API-key authentication and verifies the authoritative SQLite workspace record before reading the corresponding storage directory.
 
 ## ADR-118 — Direct3D-S2 temporarily disabled as unstable (2026-11-29)
 

@@ -18,7 +18,6 @@ import {
   normalizeModelAsset,
   WorkspaceExecutionState,
   WorkspacePersistenceState,
-  WorkspaceVersionItem,
 } from '../types';
 import type { BatchQueueItem } from '@/types';
 import { apiClient } from '../lib/api';
@@ -136,8 +135,6 @@ interface WorkspaceContextType {
   setWorkspaceId: (id: string | null) => void;
   activeMeshAssetId: string | null;
   setActiveMeshAssetId: (id: string | null) => void;
-  workspaceVersions: WorkspaceVersionItem[];
-  setWorkspaceVersions: React.Dispatch<React.SetStateAction<WorkspaceVersionItem[]>>;
   regenerateGeneration: (taskId?: string) => Promise<void>;
   executionProgress: number;
   executionStep: string;
@@ -271,43 +268,6 @@ function isDerivedAsset(asset: ModelAsset): boolean {
   return false;
 }
 
-function findPreferredVersionForTool(
-  versions: WorkspaceVersionItem[],
-  tool: ToolType
-): WorkspaceVersionItem | null {
-  if (!versions || versions.length === 0) return null;
-  const matchers: Partial<Record<ToolType, (v: WorkspaceVersionItem) => boolean>> = {
-    model: (v) =>
-      Boolean(v.is_base) ||
-      ['generate'].includes(
-        String(v.operation_type || '').toLowerCase()
-      ),
-    tools: (v) =>
-      Boolean(v.is_base) ||
-      ['generate'].includes(
-        String(v.operation_type || '').toLowerCase()
-      ),
-    texture: (v) => /texture|paint|pbr/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    pbr: (v) => /texture|paint|pbr/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    edit: (v) => /texture|paint|edit/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    remesh: (v) => /retopo|remesh/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    uv: (v) => /\buv\b|unwrap/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    segment: (v) => /segment/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    rigging: (v) => /rig/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-    animation: (v) => /rig/i.test(`${v.operation_type || ''} ${v.name || ''} ${v.version_label || ''}`),
-  };
-
-  const matcher = matchers[tool];
-  if (!matcher) return null;
-  // Prefer the latest matching derived version (or base mesh for model/tools)
-  if (tool === 'model' || tool === 'tools') {
-    return versions.find(matcher) || versions[0] || null;
-  }
-  for (let i = versions.length - 1; i >= 0; i--) {
-    if (matcher(versions[i])) return versions[i];
-  }
-  return null;
-}
 
 const TOOL_TO_ROUTE: Record<ToolType, string> = {
   tools: '/workspace/generate',
@@ -755,7 +715,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeDerivedAsset, setActiveDerivedAsset] = useState<ModelAsset | null>(null);
   const [executionState, setExecutionStateInternal] = useState<WorkspaceExecutionState>('idle');
   const [persistenceState, setPersistenceStateInternal] = useState<WorkspacePersistenceState>('not_saved');
-  const [workspaceVersions, setWorkspaceVersions] = useState<WorkspaceVersionItem[]>([]);
 
   const setExecutionState = useCallback((nextState: WorkspaceExecutionState) => {
     setExecutionStateInternal(nextState);
@@ -787,8 +746,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   selectedAssetIdRef.current = selectedAssetId;
   const activeMeshAssetIdRef = useRef(activeMeshAssetId);
   activeMeshAssetIdRef.current = activeMeshAssetId;
-  const workspaceVersionsRef = useRef(workspaceVersions);
-  workspaceVersionsRef.current = workspaceVersions;
   const assetsRef = useRef(assets);
   assetsRef.current = assets;
   const mainNavRef = useRef(mainNav);
@@ -803,7 +760,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSelectedAssetId(null);
       setActiveMeshAssetId(null);
       setActiveDerivedAsset(null);
-      setWorkspaceVersions([]);
       useViewerStore.getState().requestAssetSelection(null);
       useViewerStore.getState().setLoadedModel(null, null, null);
     }
@@ -1285,27 +1241,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         addAsset(outputAsset);
         void refreshAssets();
       }
-      // The Mesh Version selector is for retained workspace assets only; never publish local operation IDs.
-      if (resolvedWorkspaceId && isRetainedResult && retainedAssetId && (isBaseMesh || isDerivedOperation)) {
-        const versionAssetId = retainedAssetId;
-        const versionLabel = isBaseMesh
-          ? 'Base'
-          : operationType.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-        const newVersion: WorkspaceVersionItem = {
-          asset_id: versionAssetId,
-          name: outputAsset.name,
-          version_label: versionLabel,
-          operation_type: operationType,
-          url: modelUrl,
-          thumbnail_url: outputAsset.thumbnail || null,
-          created_at: new Date().toISOString(),
-          is_base: isBaseMesh,
-        };
-        setWorkspaceVersions((prev) => {
-          const deduped = prev.filter((v) => v.asset_id !== newVersion.asset_id && v.url !== newVersion.url);
-          return [...deduped, newVersion];
-        });
-      }
       if (shouldActivateResult) {
         if (!isBaseMesh) {
           setActiveDerivedAsset(outputAsset);
@@ -1368,36 +1303,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const resolvedWorkspaceId = (raw as any)?.workspace_id || workspaceRouteId || undefined;
           const activeMesh = (raw as any)?.active_mesh_asset;
           const activeMeshAssetId = (raw as any)?.active_mesh_asset_id || activeMesh?.asset_id;
-          const retainedOrientationVersions = Array.isArray((raw as any)?.assets)
-            ? (raw as any).assets
-                .filter((asset: any) => asset?.file_type === 'mesh'
-                  && asset?.operation_type === 'orientation'
-                  && asset?.is_retained !== false
-                  && asset?.asset_id)
-                .map((asset: any) => ({
-                  asset_id: asset.asset_id,
-                  name: String(asset.original_filename || 'Oriented Mesh').replace(/\.[^/.]+$/, ''),
-                  version_label: (() => {
-                    const filename = String(asset.relative_path || '').split('/').pop() || '';
-                    const match = filename.match(/_v(\d{3})\.glb$/i);
-                    return `Orientation v${match?.[1] || '001'}`;
-                  })(),
-                  operation_type: 'orientation',
-                  url: `/api/v1/system/jobs/${encodeURIComponent(asset.asset_id)}/download`,
-                  thumbnail_url: asset.thumbnail_path
-                    ? `/api/v1/system/jobs/${encodeURIComponent(asset.asset_id)}/thumbnail`
-                    : null,
-                  created_at: asset.created_at,
-                  is_base: false,
-                }))
-            : [];
-          if (retainedOrientationVersions.length) {
-            setWorkspaceVersions((previous) => {
-              const merged = new Map(previous.map((version) => [version.asset_id, version]));
-              retainedOrientationVersions.forEach((version: WorkspaceVersionItem) => merged.set(version.asset_id, version));
-              return Array.from(merged.values());
-            });
-          }
           if (resolvedWorkspaceId && activeMeshAssetId) {
             const activeMeshUrl = `/api/v1/system/jobs/${encodeURIComponent(activeMeshAssetId)}/download`;
             const activeMeshName = activeMesh?.original_filename || activeMesh?.name || `Workspace_${resolvedWorkspaceId}`;
@@ -2314,7 +2219,6 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setWorkspaceId(newWorkspaceId);
     setSelectedAssetId(null);
     setActiveMeshAssetId(null);
-    setWorkspaceVersions([]);
     useViewerStore.getState().setLoadedModel(null, null, null);
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', `/workspace/generate/${newWorkspaceId}`);
@@ -2428,7 +2332,6 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setWorkspaceId(newWorkspaceId);
     setSelectedAssetId(null);
     setActiveMeshAssetId(null);
-    setWorkspaceVersions([]);
     useViewerStore.getState().setLoadedModel(null, null, null);
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', `/workspace/generate/${newWorkspaceId}`);
@@ -3348,35 +3251,6 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
       // Re-entering the active tool returns it to its empty/default workspace view.
       setCurrentAsset(null);
       setWorkspaceId(null);
-    } else if (nextWorkspaceId) {
-      const preferred = findPreferredVersionForTool(workspaceVersionsRef.current, tool);
-      if (preferred && preferred.asset_id !== activeMeshAssetIdRef.current) {
-        const existingBase = assetsRef.current.find((a) => a.id === preferred.asset_id);
-        if (existingBase) {
-          selectAsset(existingBase.id);
-        } else {
-          const urlExt = preferred.url.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() || 'glb';
-          setCurrentAsset(
-            normalizeModelAsset({
-              id: preferred.asset_id,
-              workspace_id: nextWorkspaceId,
-              is_base_mesh: Boolean(preferred.is_base),
-              operation_type: preferred.operation_type || tool,
-              name: preferred.name || preferred.version_label || 'Mesh',
-              format: urlExt.toUpperCase() as ModelAsset['format'],
-              category: 'generation',
-              thumbnail: preferred.thumbnail_url || '',
-              source: {
-                filename: `${preferred.asset_id}.${urlExt}`,
-                subfolder: 'generated',
-                type: 'output',
-                viewUrl: preferred.url,
-                fileId: preferred.asset_id,
-              },
-            })
-          );
-        }
-      }
     }
 
     const route = nextWorkspaceId ? `${baseRoute}/${nextWorkspaceId}` : baseRoute;
@@ -3456,7 +3330,6 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     assetFilter, setAssetFilter, duplicateAsset,
     workspaceId, setWorkspaceId,
     activeMeshAssetId, setActiveMeshAssetId,
-    workspaceVersions, setWorkspaceVersions,
   }), [assets, isAssetsLoading, selectedAssetId, currentAsset,
     refreshAssets,
     selectAsset, updateAssetProperties, updateMaterialConfig,
@@ -3464,7 +3337,7 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
     assetFilter, setAssetFilter, duplicateAsset,
     workspaceId, setWorkspaceId,
     activeMeshAssetId, setActiveMeshAssetId,
-    workspaceVersions, setWorkspaceVersions]);
+  ]);
 
   const systemValue = useMemo(() => ({
     systemStats, isSettingsOpen, setIsSettingsOpen,

@@ -72,8 +72,6 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     setShadingMode,
     isRightPanelOpen: contextRightPanelOpen,
     workspaceId,
-    activeMeshAssetId,
-    workspaceVersions,
     updateAssetProperties,
     selectAsset,
     assets,
@@ -101,65 +99,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     }
   }, [orientationState, loadedModelUrl, viewerLoadState, viewerSelectedAsset?.id, currentAsset?.id]);
 
-  const workspaceMeshVersions = React.useMemo(() => {
-    if (!workspaceId) return [];
 
-    const byKey = new Map<string, { id: string; label: string; url: string; asset?: (typeof assets)[number] }>();
-
-    // 1. Authoritative workspaceVersions (includes post-operation derived meshes not in Assets)
-    for (let i = 0; i < (workspaceVersions?.length ?? 0); i++) {
-      const v = workspaceVersions[i];
-      if (!v?.asset_id || !v?.url) continue;
-      const canonicalKey = v.asset_id;
-      if (byKey.has(canonicalKey)) continue;
-      const matchingAsset = assets.find((a) => a.id === v.asset_id);
-      const label = v.version_label
-        ? `${v.name || 'Mesh'} (${v.version_label})`
-        : v.name || `Version ${String(i + 1).padStart(3, '0')}`;
-      byKey.set(canonicalKey, {
-        id: v.asset_id,
-        label,
-        url: v.url,
-        asset: matchingAsset,
-      });
-    }
-
-    // 2. Fallback: base/workspace meshes from assets not already listed
-    const wsAssets = assets.filter(
-      (a) =>
-        a.category !== 'texture' &&
-        a.format !== 'IMAGE' &&
-        a.format !== 'FILE' &&
-        (a.workspace_id === workspaceId ||
-          a.id === `local_${workspaceId}` ||
-          a.id === workspaceId ||
-          (a.source?.fileId && a.source.fileId.includes(workspaceId)) ||
-          (a.id === currentAsset?.id && (currentAsset.workspace_id === workspaceId || currentAsset.id.includes(workspaceId)))),
-    );
-
-    wsAssets.forEach((asset, index) => {
-      const url = asset.source?.viewUrl || asset.source?.localUrl || asset.artifacts?.gameReady || asset.artifacts?.source || '';
-      if (!url || byKey.has(asset.id)) return;
-      // Also deduplicate by URL so the same mesh never appears twice under different IDs
-      for (const existing of byKey.values()) {
-        if (existing.url === url) return;
-      }
-      const isBase = Boolean(asset.is_base_mesh) || (index === 0 && asset.category === 'generation');
-      const versionNumber = String(byKey.size + 1).padStart(3, '0');
-      const label = isBase
-        ? 'Base Mesh (v001)'
-        : (asset.name || `${asset.category ? asset.category.charAt(0).toUpperCase() + asset.category.slice(1) : 'Mesh'} (v${versionNumber})`);
-      byKey.set(asset.id, {
-        id: asset.id,
-        label,
-        url,
-        asset,
-      });
-    });
-
-    const list = Array.from(byKey.values());
-    return list.length > 1 ? list : [];
-  }, [workspaceId, workspaceVersions, assets, currentAsset]);
 
   const isRightPanelOpen = propRightPanelOpen ?? contextRightPanelOpen ?? false;
   const modelStats = useViewerStore((s) => s.modelStats);

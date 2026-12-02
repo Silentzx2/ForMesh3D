@@ -4,7 +4,7 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from '../Panels/MeshUploadStatus';
 import { AssetDeleteModal, TrashBinModal, type TrashItem } from '../components/AssetDeleteModal';
-import { normalizeModelAsset, type ModelAsset, type WorkspaceVersionItem } from '../types';
+import type { ModelAsset } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
@@ -39,15 +39,12 @@ export const RightAssetsPanel: React.FC = () => {
     deleteAsset,
     updateAssetProperties,
     workspaceId,
-    workspaceVersions,
-    setWorkspaceVersions,
     activeTool,
     navigateToTool,
   } = useWorkspace();
   const queryClient = useQueryClient();
 
   const [deleteTarget, setDeleteTarget] = useState<ModelAsset | null>(null);
-  const [deleteDerivedVersions, setDeleteDerivedVersions] = useState<WorkspaceVersionItem[]>([]);
   const [trashOpen, setTrashOpen] = useState(false);
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
@@ -71,20 +68,6 @@ export const RightAssetsPanel: React.FC = () => {
       await deleteAsset(asset.id);
       return;
     }
-    let derived: WorkspaceVersionItem[] = [];
-    if (asset.workspace_id) {
-      try {
-        const res = await fetch(`/api/v1/system/workspace/generate/${encodeURIComponent(asset.workspace_id)}`);
-        if (res.ok) {
-          const data = await res.json();
-          const versions = (data?.versions || data?.data?.versions || []) as WorkspaceVersionItem[];
-          derived = versions.filter((v) => !v.is_base);
-        }
-      } catch {
-        // Fallback to empty derived list if offline
-      }
-    }
-    setDeleteDerivedVersions(derived);
     setDeleteTarget(asset);
   }, [deleteAsset]);
 
@@ -672,7 +655,6 @@ export const RightAssetsPanel: React.FC = () => {
 
     <AssetDeleteModal
       asset={deleteTarget}
-      derivedVersions={deleteDerivedVersions}
       onClose={() => setDeleteTarget(null)}
       onDeleteWorkspace={async (wsId, permanent) => {
         const res = await fetch(
@@ -687,58 +669,12 @@ export const RightAssetsPanel: React.FC = () => {
         if (workspaceId === wsId) {
           navigateToTool(activeTool);
         }
-        setWorkspaceVersions((prev) => prev.filter((v) => !v.url.includes(wsId)));
         queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
         queryClient.invalidateQueries({ queryKey: ['history-assets'] });
         toast.success(permanent ? 'Workspace permanently deleted.' : 'Workspace moved to Trash.');
         return true;
       }}
-      onDeleteSpecificVersion={async (wsId, assetId, permanent) => {
-        const res = await fetch(
-          `/api/v1/system/workspace/${encodeURIComponent(wsId)}/assets/${encodeURIComponent(assetId)}?permanent=${permanent ? 'true' : 'false'}`,
-          { method: 'DELETE' }
-        );
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          toast.error(err?.detail || 'Failed to delete version');
-          return false;
-        }
-        setWorkspaceVersions((prev) => prev.filter((v) => v.asset_id !== assetId));
-        if (currentAsset?.id === assetId) {
-          const base = workspaceVersions.find((version) => version.is_base);
-          if (base) {
-            const existingBase = assets.find((item) => item.id === base.asset_id || item.asset_id === base.asset_id);
-            if (existingBase) {
-              setCurrentAsset(existingBase);
-            } else {
-              const extension = base.url.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() || 'glb';
-              setCurrentAsset(normalizeModelAsset({
-                id: base.asset_id,
-                asset_id: base.asset_id,
-                workspace_id: wsId,
-                is_base_mesh: true,
-                operation_type: base.operation_type || 'generate',
-                name: base.name || base.version_label || 'Base Mesh',
-                format: extension.toUpperCase() as ModelAsset['format'],
-                category: 'generation',
-                thumbnail: base.thumbnail_url || '',
-                source: {
-                  filename: `${base.asset_id}.${extension}`,
-                  subfolder: 'generated',
-                  type: 'output',
-                  viewUrl: base.url,
-                  fileId: base.asset_id,
-                },
-              }));
-            }
-          } else {
-            setCurrentAsset(null);
-          }
-        }
-        queryClient.invalidateQueries({ queryKey: ['history-assets'] });
-        toast.success(permanent ? 'Version permanently deleted.' : 'Version moved to Trash.');
-        return true;
-      }}
+
       onDeleteStandalone={async (asset) => {
         await deleteAsset(asset.id);
         return true;

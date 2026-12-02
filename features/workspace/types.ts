@@ -6,17 +6,6 @@ import { requireUploadFileId } from './lib/uploadResponse';
 export type WorkspaceExecutionState = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
 export type WorkspacePersistenceState = 'not_saved' | 'saving' | 'saved' | 'save_failed';
 
-export interface WorkspaceVersionItem {
-  asset_id: string;
-  name: string;
-  version_label: string;
-  operation_type?: string;
-  url: string;
-  thumbnail_url?: string | null;
-  created_at?: string;
-  is_base?: boolean;
-}
-
 export type ToolType =
   | 'tools'
   | 'model'

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useReducer, useState } from 'react';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, DownloadIcon, LoaderCircle } from '@hugeicons/core-free-icons';
 import { toast } from 'sonner';
-import { downloadArtifact } from '../lib/artifactDownload';
+import { getApiClient } from '@/services/apiClient';
 import { exportUiReducer, initialExportUiState, type ExportAction } from '../lib/exportUiState';
 import { downloadBlob, exportThreeObject } from '../utils/clientExporters';
 
@@ -45,6 +45,7 @@ export const ExportModal: React.FC = () => {
   const viewerLoadState = useViewerStore((state) => state.assetSelectionState);
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
+  const exportLockRef = useRef(false);
   const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
     () => ARCHIVE_CATEGORIES.map((category) => category.id),
   );
@@ -71,7 +72,8 @@ export const ExportModal: React.FC = () => {
     action: ExportAction,
     operation: () => Promise<void>,
   ) => {
-    if (exportState.status === 'exporting') return;
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
     dispatchExport({ type: 'start', action });
     try {
       await operation();
@@ -81,6 +83,8 @@ export const ExportModal: React.FC = () => {
       const message = error instanceof Error ? error.message : 'Export failed.';
       dispatchExport({ type: 'failure', action, message });
       toast.error('Export failed', { description: message });
+    } finally {
+      exportLockRef.current = false;
     }
   };
 
@@ -99,7 +103,12 @@ export const ExportModal: React.FC = () => {
     }
     const include = encodeURIComponent(selectedArchiveCategories.join(','));
     const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}`;
-    await downloadArtifact(url, `${archiveWorkspaceId}_archive.tar.gz`, 'tar.gz');
+    const blob = await getApiClient().get<Blob>(url, { responseType: 'blob' });
+    if (!blob.size) throw new Error('The server returned an empty workspace archive.');
+    if (!['application/gzip', 'application/x-gzip'].includes(blob.type.toLowerCase())) {
+      throw new Error('The server did not return a valid gzip workspace archive.');
+    }
+    downloadBlob(blob, `${archiveWorkspaceId}_archive.tar.gz`);
   });
 
   const updateArchiveCategory = (category: ArchiveCategory, checked: boolean) => {
@@ -230,7 +239,7 @@ export const ExportModal: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="w-full h-9 rounded-full border-white/[0.14] text-zinc-100"
+              className="w-full h-11 rounded-full border-white/[0.14] text-zinc-100"
               onClick={() => void handleWorkspaceArchive()}
               disabled={!archiveWorkspaceId || selectedArchiveCategories.length === 0 || isExporting}
               aria-busy={isArchiveExporting}
