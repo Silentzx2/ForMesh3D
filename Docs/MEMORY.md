@@ -1,7 +1,7 @@
 # Project Memory
 
 > **Audited:** 2026-12-02  
-> **Branch:** dev  
+> **Branch:** feature/outputs-panel-phase-1 (PR #105; base dev)  
 > **Purpose:** Compact, current implementation reference. Source code and live API contracts take precedence.
 
 ## Stack
@@ -67,8 +67,8 @@ Quaternion-based slerp interpolation for mesh orientation (no Euler angles, no g
 
 - Main shell: features/workspace/WorkspaceShell.tsx.
 - Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
-- Right panel: assets and properties.
-- Viewport: features/workspace/Viewport/MeshViewer.tsx (Three.js demand-driven rendering, `visibilitychange` pause, damped wheel zoom, Persp/Ortho toggle, double-click focus, shared Hologram ShaderMaterial, throttled CameraTriad sync).
+- Right panel: primary/source assets and properties; derived operation outputs live in the viewport Outputs flyout.
+- Viewport: features/workspace/Viewport/MeshViewer.tsx (Three.js demand-driven rendering, `visibilitychange` pause, damped wheel zoom, Persp/Ortho toggle, double-click focus, shared Hologram ShaderMaterial, throttled CameraTriad sync); source-aware Outputs flyout is in ViewportToolOverlay.tsx and uses the typed client plus the system workspace-output route.
 - Thumbnails: backend/core/utils/thumbnail_utils.py (MeshViewer radial backdrop, front-3/4 zoom).
 - Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout (Generate, Texture, Rigging, Segmentation, UV, Remesh, Animation panels).
 - Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.

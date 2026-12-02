@@ -5,6 +5,8 @@ import { useWorkspace } from '../store/WorkspaceContext';
 import { normalizeModelAsset } from '../types';
 import { toast } from 'sonner';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { Skeleton } from '@/components/ui/skeleton';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   CameraIcon,
@@ -14,9 +16,9 @@ import {
   SettingsIcon,
 } from '@hugeicons/core-free-icons';
 import { Download, RotateCcw } from '@/components/icons/hugeicons-components';
-import type { LightTone, ShadingMode } from '../types';
+import type { LightTone, ModelAsset, ShadingMode } from '../types';
 import { useViewerStore, loadModelInViewer } from '@/stores/useViewerStore';
-import { getApiClient } from '@/services/apiClient';
+import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
 import { requestMeshOrientation } from '../components/MeshOrientationModal';
 import { CameraTriad } from './CameraTriad';
 import { AnimationPlayerBar } from './AnimationPlayerBar';
@@ -26,6 +28,7 @@ import {
   dispatchViewportSnapshot,
   type CameraPresetKey,
 } from './viewportEvents';
+import { shouldCloseFlyout } from '../utils/flyoutDismiss';
 
 interface ViewportToolOverlayProps {
   isRightPanelOpen?: boolean;
@@ -53,6 +56,20 @@ const SURROUNDING_PRESETS: readonly { id: LightTone; label: string }[] = [
   { id: 'overcast', label: 'Daylight Overcast' },
 ];
 
+
+const OUTPUT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
+  { id: 'retopology', label: 'Retopology' },
+  { id: 'rigging', label: 'Rigging' },
+  { id: 'segment', label: 'Segment' },
+  { id: 'texture', label: 'Texture' },
+];
+
+const formatOutputSize = (bytes: number) => (
+  bytes < 1024 ? `${bytes} B` :
+  bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` :
+  `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+);
+
 export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   isRightPanelOpen: propRightPanelOpen,
 }) => {
@@ -78,6 +95,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     resetCamera,
     setIsExportModalOpen,
     isExecuting,
+    persistenceState,
   } = useWorkspace();
 
   type OrientationState = 'idle' | 'downloading' | 'editing' | 'saving';
@@ -118,6 +136,24 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSurroundingOpen, setIsSurroundingOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isOutputsOpen, setIsOutputsOpen] = useState(false);
+  const outputSourceAssetId = workspaceId && currentAsset && currentAsset.workspace_id === workspaceId ? currentAsset.asset_id || null : null;
+  const outputContextKey = workspaceId && outputSourceAssetId ? `${workspaceId}:${outputSourceAssetId}` : '';
+  const [expandedOutputCategories, setExpandedOutputCategories] = useState<Set<WorkspaceOutputCategory>>(() => new Set());
+  const [outputContextKeyState, setOutputContextKeyState] = useState(outputContextKey);
+  const isOutputContextReady = outputContextKeyState === outputContextKey;
+  const queryClient = useQueryClient();
+  const previousOutputOperationStateRef = useRef({ isExecuting, persistenceState });
+  const outputCategoryQueries = useQueries({
+    queries: OUTPUT_CATEGORIES.map(({ id }) => ({
+      queryKey: ['workspace-operation-outputs', workspaceId, outputSourceAssetId, id],
+      queryFn: ({ signal }) => getApiClient().getWorkspaceOperationOutputs(workspaceId!, outputSourceAssetId!, id, signal),
+      enabled: Boolean(isOutputContextReady && isOutputsOpen && workspaceId && outputSourceAssetId && expandedOutputCategories.has(id)),
+      staleTime: 20_000,
+      gcTime: 5 * 60 * 1000,
+      retry: false,
+    })),
+  });
   // Lighting presets are owned by the viewer store and applied by MeshViewer.
   const lightingTone = useViewerStore((state) => state.lightingMode);
   const hologramSpeed = useViewerStore((state) => state.hologramSpeed);
@@ -136,49 +172,78 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const helpPopoverRef = useRef<HTMLDivElement>(null);
   const helpTriggerRef = useRef<HTMLButtonElement>(null);
+  const outputsPopoverRef = useRef<HTMLDivElement>(null);
+  const outputsTriggerRef = useRef<HTMLButtonElement>(null);
+  const previousWorkspaceIdRef = useRef(workspaceId);
 
-  // Close settings or help popover on outside click or Escape
+  // Dismiss viewport popovers on outside click or Escape.
   useEffect(() => {
-    if (!isSettingsOpen && !isHelpOpen) return;
+    if (!isSettingsOpen && !isHelpOpen && !isOutputsOpen) return;
 
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as Node;
-      if (
-        isSettingsOpen &&
-        settingsPopoverRef.current &&
-        !settingsPopoverRef.current.contains(target) &&
-        settingsTriggerRef.current &&
-        !settingsTriggerRef.current.contains(target)
-      ) {
-        setIsSettingsOpen(false);
-      }
-      if (
-        isHelpOpen &&
-        helpPopoverRef.current &&
-        !helpPopoverRef.current.contains(target) &&
-        helpTriggerRef.current &&
-        !helpTriggerRef.current.contains(target)
-      ) {
-        setIsHelpOpen(false);
-      }
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (isSettingsOpen && shouldCloseFlyout(target, settingsPopoverRef.current, settingsTriggerRef.current)) setIsSettingsOpen(false);
+      if (isHelpOpen && shouldCloseFlyout(target, helpPopoverRef.current, helpTriggerRef.current)) setIsHelpOpen(false);
+      if (isOutputsOpen && shouldCloseFlyout(target, outputsPopoverRef.current, outputsTriggerRef.current)) setIsOutputsOpen(false);
     };
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsSettingsOpen(false);
-        setIsHelpOpen(false);
-      }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (isOutputsOpen) outputsTriggerRef.current?.focus();
+      else if (isSettingsOpen) settingsTriggerRef.current?.focus();
+      else if (isHelpOpen) helpTriggerRef.current?.focus();
+      setIsSettingsOpen(false);
+      setIsHelpOpen(false);
+      setIsOutputsOpen(false);
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isSettingsOpen, isHelpOpen]);
+  }, [isSettingsOpen, isHelpOpen, isOutputsOpen]);
+
+  // Keep the outputs flyout mutually exclusive with workspace panels and scoped to one workspace.
+  useEffect(() => {
+    if (isRightPanelOpen) setIsOutputsOpen(false);
+  }, [isRightPanelOpen]);
+
+  useEffect(() => {
+    if (previousWorkspaceIdRef.current !== workspaceId) {
+      previousWorkspaceIdRef.current = workspaceId;
+      setIsOutputsOpen(false);
+    }
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (outputContextKeyState === outputContextKey) return;
+    const activeElement = document.activeElement;
+    if (activeElement && outputsPopoverRef.current?.contains(activeElement)) outputsTriggerRef.current?.focus();
+    setOutputContextKeyState(outputContextKey);
+    setExpandedOutputCategories(new Set());
+    setIsOutputsOpen(false);
+  }, [outputContextKey, outputContextKeyState]);
+
+  useEffect(() => {
+    const previous = previousOutputOperationStateRef.current;
+    previousOutputOperationStateRef.current = { isExecuting, persistenceState };
+    const operationSettled = previous.isExecuting && !isExecuting;
+    const persistenceCompleted = previous.persistenceState !== 'saved' && persistenceState === 'saved';
+    if (operationSettled || persistenceCompleted) {
+      void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+    }
+  }, [isExecuting, persistenceState, queryClient]);
+
+  const toggleOutputCategory = (category: WorkspaceOutputCategory) => {
+    setExpandedOutputCategories((previous) => {
+      const next = new Set(previous);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -962,6 +1027,208 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             <span className="hidden md:inline">Explode</span>
           </button>
         </SimpleTooltip>
+
+        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
+
+        {/* Source-aware operation outputs; category data is fetched only when expanded. */}
+        <div className="relative flex items-center">
+          <SimpleTooltip label="Operation Outputs" side="top">
+            <button
+              ref={outputsTriggerRef}
+              type="button"
+              onClick={() => setIsOutputsOpen((open) => !open)}
+              aria-label="Operation outputs"
+              disabled={isRightPanelOpen}
+              aria-haspopup="dialog"
+              aria-expanded={isOutputsOpen}
+              aria-controls="viewport-operation-outputs"
+              className={`h-7 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+                isOutputsOpen
+                  ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(249,207,0,0.28)]'
+                  : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+              } disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:transform-none`}
+            >
+              <HugeiconsIcon icon={LayersIcon} size={14} />
+              <span>Outputs</span>
+              <HugeiconsIcon
+                icon={ChevronDownIcon}
+                size={12}
+                className={`transition-transform duration-200 motion-reduce:transition-none ${isOutputsOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </SimpleTooltip>
+
+          <div
+            ref={outputsPopoverRef}
+            id="viewport-operation-outputs"
+            role="dialog"
+            aria-label="Operation outputs"
+            aria-hidden={!isOutputsOpen}
+            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(420px,calc(100vw-24px))] max-h-[min(480px,68vh)] flex-col gap-3 overflow-y-auto rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))]/98 p-3.5 text-zinc-100 shadow-2xl backdrop-blur-xl transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+              isOutputsOpen
+                ? 'visible translate-y-0 scale-100 opacity-100'
+                : 'invisible pointer-events-none translate-y-1 scale-[0.98] opacity-0'
+            }`}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-2">
+              <div className="min-w-0">
+                <h2 className="text-xs font-semibold text-zinc-100">Operation Outputs</h2>
+                <p className="mt-0.5 truncate text-[10px] text-zinc-400">
+                  {currentAsset ? `Source · ${currentAsset.name}` : 'Select a source mesh in Assets'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOutputsOpen(false);
+                  outputsTriggerRef.current?.focus();
+                }}
+                aria-label="Close operation outputs"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors motion-reduce:transition-none hover:bg-[hsl(var(--surface-3))] hover:text-white motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span aria-hidden="true" className="text-base leading-none">×</span>
+              </button>
+            </div>
+
+            {(!workspaceId || !currentAsset || !outputSourceAssetId || currentAsset.category === 'texture' || currentAsset.format === 'IMAGE' || currentAsset.format === 'FILE') ? (
+              <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-7 text-center text-[11px] leading-relaxed text-zinc-400">
+                Select a source mesh from the Assets panel to view its Retopology, Rigging, Segment, and Texture operations.
+              </div>
+            ) : (
+              <div className="space-y-2" aria-live="polite">
+                {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
+                  const categoryQuery = outputCategoryQueries[categoryIndex];
+                  const expanded = isOutputContextReady && expandedOutputCategories.has(category.id);
+                  const count = categoryQuery.data?.operations.reduce((total, operation) => total + operation.outputs.length, 0);
+                  return (
+                    <section key={category.id} className="overflow-hidden rounded-xl border border-white/[0.09] bg-[hsl(var(--surface-2))]/45">
+                      <button
+                        type="button"
+                        onClick={() => toggleOutputCategory(category.id)}
+                        aria-expanded={expanded}
+                        aria-controls={`outputs-category-${category.id}`}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-white/[0.035] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <HugeiconsIcon icon={LayersIcon} size={14} className="shrink-0 text-zinc-400" />
+                          <span className="truncate text-[11px] font-semibold text-zinc-200">{category.label}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {typeof count === 'number' && (
+                            <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">{count}</span>
+                          )}
+                          <HugeiconsIcon icon={ChevronDownIcon} size={13} className={`text-zinc-500 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
+                        </span>
+                      </button>
+
+                      {expanded && (
+                        <div id={`outputs-category-${category.id}`} className="space-y-3 border-t border-white/[0.07] p-2.5">
+                          {categoryQuery.isLoading && (
+                            <div className="grid grid-cols-2 gap-2" role="status" aria-label={`Loading ${category.label} outputs`}>
+                              {[0, 1].map((item) => (
+                                <div key={item} className="rounded-lg border border-white/[0.07] bg-black/20 p-2">
+                                  <Skeleton className="aspect-[16/10] w-full rounded-md bg-white/[0.07] motion-reduce:animate-none" />
+                                  <Skeleton className="mt-2 h-2 w-3/4 rounded-full bg-white/[0.08] motion-reduce:animate-none" />
+                                  <Skeleton className="mt-1.5 h-1.5 w-1/2 rounded-full bg-white/[0.06] motion-reduce:animate-none" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {categoryQuery.isError && (
+                            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2.5">
+                              <p className="min-w-0 text-[10px] leading-relaxed text-red-200">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
+                              <button
+                                type="button"
+                                onClick={() => { void categoryQuery.refetch(); }}
+                                className="min-h-11 shrink-0 rounded-md border border-white/[0.12] px-3 py-1 text-[10px] font-medium text-zinc-200 hover:bg-white/[0.06] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              >
+                                Retry
+                              </button>
+                            </div>
+                          )}
+
+                          {!categoryQuery.isError && categoryQuery.data?.operations.length === 0 && (
+                            <p className="px-2 py-4 text-center text-[10px] text-zinc-400">No retained {category.label.toLowerCase()} outputs for this source mesh.</p>
+                          )}
+
+                          {categoryQuery.data?.operations.map((operation) => (
+                            <div key={operation.operation_id} className="space-y-2">
+                              <div className="flex items-center justify-between gap-2 px-1">
+                                <span className="text-[10px] font-semibold text-zinc-300">{category.label}</span>
+                                <span className="truncate text-[10px] text-zinc-400">
+                                  {operation.created_at && Number.isFinite(Date.parse(operation.created_at))
+                                    ? new Date(operation.created_at).toLocaleString()
+                                    : 'Completed'}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                {operation.outputs.map((output) => (
+                                  <div key={output.asset_id} className="min-w-0 rounded-lg border border-white/[0.08] bg-black/20 p-2">
+                                    <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-[hsl(var(--surface-3))]">
+                                      <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
+                                        <HugeiconsIcon icon={LayersIcon} size={20} />
+                                      </div>
+                                      {output.thumbnail_url && (
+                                        <img
+                                          src={output.thumbnail_url}
+                                          alt={`Preview of ${output.filename}`}
+                                          loading="lazy"
+                                          decoding="async"
+                                          className="absolute inset-0 h-full w-full object-cover"
+                                          onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                                        />
+                                      )}
+                                    </div>
+                                    <p className="mt-2 truncate text-[10px] font-medium text-zinc-200" title={output.filename}>{output.filename}</p>
+                                    <p className="mt-1 truncate text-[10px] text-zinc-400">
+                                      {output.format}{output.size_bytes > 0 ? ` · ${formatOutputSize(output.size_bytes)}` : ''}
+                                    </p>
+                                    {output.can_load_in_viewer && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const viewerAsset = normalizeModelAsset({
+                                            id: output.asset_id,
+                                            asset_id: output.asset_id,
+                                            workspace_id: workspaceId || undefined,
+                                            operation_id: operation.operation_id,
+                                            operation_type: operation.operation_type,
+                                            asset_type: output.asset_type || undefined,
+                                            is_base_mesh: false,
+                                            name: output.filename,
+                                            category: 'mesh',
+                                            thumbnail: output.thumbnail_url || '',
+                                            format: output.format.toUpperCase() as ModelAsset['format'],
+                                            source: {
+                                              filename: output.filename,
+                                              subfolder: '',
+                                              type: 'workspace',
+                                              viewUrl: output.download_url,
+                                            },
+                                            tags: ['Operation Output'],
+                                          });
+                                          setCurrentAsset(viewerAsset);
+                                        }}
+                                        className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md bg-primary/10 px-2 text-[10px] font-semibold text-primary transition-colors motion-reduce:transition-none hover:bg-primary/20 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                      >
+                                        Load in Viewer
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
 
         <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
 

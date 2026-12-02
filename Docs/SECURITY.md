@@ -16,6 +16,8 @@ ForMesh3D is primarily a personal, self-hosted application. Its default configur
 - Never join a client-controlled filename or path directly to a storage root.
 - Do not expose absolute filesystem paths in API responses, logs, or error messages.
 - The workspace archive endpoint validates `workspace_id` against a strict allowlist (alphanumeric, underscore, hyphen only), rejects path traversal, allowlists archive categories, and never returns or constructs client-controlled filesystem paths.
+- The source-scoped operation-output route verifies workspace/source ownership, allowlists categories, follows SQLite operation lineage, and returns only retained files resolved inside that workspace; it never exposes filesystem paths.
+- Derived mesh thumbnails resolve beside the individual asset or use a placeholder; never reuse a workspace-level primary-mesh thumbnail for a derived output.
 - Do not commit credentials, access tokens, private URLs, model checkpoints, or generated secrets.
 
 ## Motion archive handling

@@ -1,6 +1,6 @@
 # Product Requirements
 
-> **Last reviewed:** 2026-11-30  
+> **Last reviewed:** 2026-12-02  
 > **Runtime authority:** current dev code and backend/config/models.yaml.
 
 ## 1. Product
@@ -17,7 +17,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 4. Submit generation or a specialist operation.
 5. Track job/operation state and progress.
 6. Inspect the result in the Three.js viewport.
-7. Use the automatically retained output, select a workspace version, or use it as input for another tool.
+7. Inspect source-scoped operation outputs, explicitly load a retained derived mesh into the viewport, or use it as input for another tool.
 8. Reopen the workspace route and recover its persisted state.
 
 ## 3. Current product surfaces
@@ -31,7 +31,8 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 | Segmentation | PartField semantic mesh segmentation, including optional individual part persistence. |
 | Rigging | SkinTokens and UniRig auto-rigging. |
 | Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
-| Assets | Workspace/global asset discovery, selection, upload, deletion/trash, and retained asset version handling. |
+| Assets | Workspace/global primary/source mesh discovery, selection, upload, deletion/trash, and retained asset handling. |
+| Outputs | Source-scoped Retopology, Rigging, Segment, and Texture results; categories load on demand and derived meshes are explicitly loaded in the viewport. |
 | Export | One Mesh Viewer Export entry with separate Single Mesh GLB and selected-category Workspace Archive (`.tar.gz`) actions; animation clips retain their dedicated export workflow. |
 | Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |
 | Viewport | Local mesh rendering, inspection, orientation, material controls, and supported comparison behavior. |

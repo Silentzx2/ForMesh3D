@@ -1,6 +1,7 @@
 """System management and health check endpoints"""
 
 import asyncio
+from contextlib import closing
 import hashlib
 import json
 import logging
@@ -1643,6 +1644,158 @@ async def get_workspace_route_lookup(workspace_id: str, request: Request):
     }
 
 
+@router.get(
+    "/workspace/{workspace_id}/assets/{source_asset_id}/outputs",
+    summary="List persisted operation outputs for a selected workspace source mesh",
+)
+def get_source_operation_outputs(
+    workspace_id: str,
+    source_asset_id: str,
+    category: str = Query(..., min_length=1, max_length=32),
+    _: bool = Depends(verify_api_key),
+):
+    """Return only retained, on-disk outputs descended from one source mesh."""
+    from core.scheduler.database_manager import DatabaseManager
+
+    category_types = {
+        "retopology": {"retopology", "mesh_retopology", "remesh"},
+        "rigging": {"rigging", "rig", "auto_rig"},
+        "segment": {"segmentation", "mesh_segmentation", "segment"},
+        "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
+    }
+    operation_types = category_types.get(category.strip().lower())
+    if operation_types is None:
+        raise HTTPException(status_code=422, detail="Unsupported output category")
+
+    with closing(DatabaseManager()) as db:
+        workspace = db.get_workspace(workspace_id)
+        if not workspace:
+            raise HTTPException(status_code=404, detail="Workspace not found")
+
+        assets = db.list_workspace_assets(workspace_id)
+        assets_by_id = {asset.asset_id: asset for asset in assets}
+        source_asset = assets_by_id.get(source_asset_id)
+        if (
+            not source_asset
+            or source_asset.workspace_id != workspace_id
+            or source_asset.file_type != "mesh"
+            or not source_asset.is_retained
+            or source_asset.status not in (None, "available")
+        ):
+            raise HTTPException(status_code=404, detail="Source mesh is not available in this workspace")
+
+        try:
+            workspace_root = get_workspace_storage_manager().get_workspace_dir(workspace_id).resolve()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid workspace storage identity") from exc
+
+        def resolve_workspace_file(relative_path: Optional[str]) -> Optional[Path]:
+            if not isinstance(relative_path, str) or not relative_path.strip():
+                return None
+            try:
+                candidate = (workspace_root / relative_path).resolve()
+                if candidate.is_file() and candidate.is_relative_to(workspace_root):
+                    return candidate
+            except (OSError, RuntimeError, ValueError):
+                return None
+            return None
+
+        if not resolve_workspace_file(source_asset.relative_path):
+            raise HTTPException(status_code=404, detail="Source mesh file is missing")
+
+        operations = db.list_workspace_operations(workspace_id)
+        operations_by_id = {operation.operation_id: operation for operation in operations}
+        assets_by_operation: Dict[str, List[Any]] = {}
+        for asset in assets:
+            if asset.operation_id:
+                assets_by_operation.setdefault(asset.operation_id, []).append(asset)
+
+        def descends_from_source(operation: Any, visited: Optional[set] = None) -> bool:
+            if not operation:
+                return False
+            seen = set(visited or ())
+            if operation.operation_id in seen:
+                return False
+            seen.add(operation.operation_id)
+
+            if operation.input_asset_id == source_asset_id:
+                return True
+
+            parent = operations_by_id.get(operation.parent_operation_id) if operation.parent_operation_id else None
+            if parent:
+                parent_asset_ids = {
+                    item.asset_id for item in assets_by_operation.get(parent.operation_id, ())
+                }
+                if not parent_asset_ids or operation.input_asset_id in parent_asset_ids:
+                    if descends_from_source(parent, seen):
+                        return True
+
+            input_asset = assets_by_id.get(operation.input_asset_id)
+            if input_asset and input_asset.operation_id:
+                input_operation = operations_by_id.get(input_asset.operation_id)
+                if input_operation and descends_from_source(input_operation, seen):
+                    return True
+            return False
+
+        mesh_formats = {"glb", "gltf", "obj", "fbx", "ply", "stl"}
+        output_operations = []
+        for operation in reversed(operations):
+            if str(operation.operation_type or "").lower() not in operation_types:
+                continue
+            if operation.execution_status != "completed" or operation.persistence_status != "saved":
+                continue
+            if not descends_from_source(operation):
+                continue
+
+            output_items = []
+            for asset in reversed(assets_by_operation.get(operation.operation_id, ())):
+                if asset.asset_id == source_asset_id or not asset.is_retained or asset.status not in (None, "available"):
+                    continue
+                output_path = resolve_workspace_file(asset.relative_path)
+                if not output_path:
+                    continue
+
+                extension = output_path.suffix.lower().lstrip(".")
+                can_load = asset.file_type == "mesh" and extension in mesh_formats
+                download_url = f"/api/v1/system/jobs/{asset.asset_id}/download"
+                if extension == "gltf":
+                    # A standalone GLB embeds glTF sidecar buffers and textures.
+                    download_url += "?artifact_format=glb"
+                thumbnail_url = None
+                if asset.file_type == "mesh" or (asset.thumbnail_path and resolve_workspace_file(asset.thumbnail_path)):
+                    thumbnail_url = f"/api/v1/system/jobs/{asset.asset_id}/thumbnail"
+                elif asset.file_type in {"image", "texture"} and extension in {"png", "jpg", "jpeg", "webp"}:
+                    thumbnail_url = download_url
+
+                output_items.append({
+                    "asset_id": asset.asset_id,
+                    "filename": asset.original_filename or output_path.name,
+                    "file_type": asset.file_type,
+                    "asset_type": asset.asset_type,
+                    "format": extension.upper() if extension else str(asset.file_type).upper(),
+                    "size_bytes": int(asset.byte_size or 0),
+                    "created_at": asset.created_at.isoformat() if asset.created_at else None,
+                    "thumbnail_url": thumbnail_url,
+                    "download_url": download_url,
+                    "can_load_in_viewer": can_load,
+                })
+
+            if output_items:
+                output_operations.append({
+                    "operation_id": operation.operation_id,
+                    "operation_type": operation.operation_type,
+                    "created_at": operation.created_at.isoformat() if operation.created_at else None,
+                    "outputs": output_items,
+                })
+
+        return {
+            "workspace_id": workspace_id,
+            "source_asset_id": source_asset_id,
+            "category": category.strip().lower(),
+            "operations": output_operations,
+        }
+
+
 @router.get("/adapters", summary="List registered adapters")
 async def list_adapters(request: Request):
     """List all registered model adapters"""
@@ -1829,6 +1982,7 @@ async def download_job_result(
                 storage_base = get_storage_base_dir().resolve()
                 if requested_artifact_format == "zip":
                     archive_path = _saved_parts_archive(asset)
+                    db.close()
                     if archive_path:
                         return FileResponse(
                             path=str(archive_path),
@@ -1836,8 +1990,13 @@ async def download_job_result(
                             media_type="application/zip",
                         )
                     raise HTTPException(status_code=404, detail="No saved individual segmentation parts are available for this asset")
-                served = await _serve_asset_file(storage_base, asset, requested_artifact_format, filename)
+                try:
+                    served = await _serve_asset_file(storage_base, asset, requested_artifact_format, filename)
+                except Exception:
+                    db.close()
+                    raise
                 if served is not None:
+                    db.close()
                     return served
             op = db.get_operation(job_id)
             if op:
@@ -2583,49 +2742,82 @@ async def download_job_thumbnail(
 
         if job_status is None:
             from core.scheduler.database_manager import DatabaseManager
-            db = DatabaseManager()
-            storage_base = get_storage_base_dir().resolve()
-            asset = None
-            ws = db.get_workspace(job_id)
-            if not ws:
-                op = db.get_operation(job_id)
-                if op and op.workspace_id:
-                    ws = db.get_workspace(op.workspace_id)
-            if not asset and ws:
-                if ws.active_mesh_asset_id:
-                    asset = db.get_asset(ws.active_mesh_asset_id)
-                elif ws.source_asset_id:
-                    asset = db.get_asset(ws.source_asset_id)
-            if not asset:
-                asset = db.get_asset(job_id)
-            if asset:
-                candidates = []
-                if asset.thumbnail_path:
-                    candidates.append(storage_base / asset.workspace_id / asset.thumbnail_path)
-                candidates.extend([
-                    storage_base / asset.workspace_id / "mesh" / "mesh_thumb.png",
-                    storage_base / asset.workspace_id / "mesh" / "thumbnail.png",
-                ])
-                for cand in candidates:
-                    thumb_path = cand.resolve()
-                    if thumb_path.is_file() and thumb_path.is_relative_to(storage_base):
-                        return FileResponse(
-                            path=str(thumb_path),
-                            filename=filename or f"{job_id}_thumb.png",
-                            media_type="image/png",
+            with closing(DatabaseManager()) as db:
+                storage_base = get_storage_base_dir().resolve()
+                asset = None
+                ws = db.get_workspace(job_id)
+                if not ws:
+                    op = db.get_operation(job_id)
+                    if op and op.workspace_id:
+                        ws = db.get_workspace(op.workspace_id)
+                if not asset and ws:
+                    if ws.active_mesh_asset_id:
+                        asset = db.get_asset(ws.active_mesh_asset_id)
+                    elif ws.source_asset_id:
+                        asset = db.get_asset(ws.source_asset_id)
+                if not asset:
+                    asset = db.get_asset(job_id)
+                if asset:
+                    asset_workspace = db.get_workspace(asset.workspace_id)
+                    workspace_root = (storage_base / asset.workspace_id).resolve()
+                    if not workspace_root.is_relative_to(storage_base):
+                        raise HTTPException(status_code=404, detail="Asset workspace not found")
+                    if not asset_workspace:
+                        raise HTTPException(status_code=404, detail="Asset workspace not found")
+                    candidates = []
+                    if asset.thumbnail_path:
+                        candidates.append(workspace_root / asset.thumbnail_path)
+
+                    try:
+                        asset_path = (workspace_root / asset.relative_path).resolve()
+                        if asset_path.is_file() and asset_path.is_relative_to(workspace_root):
+                            candidates.extend([
+                                asset_path.with_name(f"{asset_path.stem}_thumb.png"),
+                                asset_path.with_name(f"{asset_path.stem}_preview.png"),
+                                asset_path.parent / "previews" / "thumbnail.png",
+                                asset_path.parent / "previews" / "preview.png",
+                            ])
+                    except (OSError, RuntimeError, ValueError):
+                        pass
+
+                    # Workspace-level thumbnails describe the primary mesh only.
+                    operation_type = str(asset.operation_type or "").lower()
+                    is_primary_mesh = (
+                        asset.asset_id == asset_workspace.source_asset_id
+                        or (
+                            asset.asset_id == asset_workspace.active_mesh_asset_id
+                            and operation_type in {"", "generate", "image_to_3d"}
                         )
-                # Fallback to default SVG placeholder
-                svg_bytes = DEFAULT_MESH_THUMBNAIL_SVG.encode("utf-8")
-                return Response(
-                    content=svg_bytes,
-                    media_type="image/svg+xml",
-                    headers={
-                        "X-Job-ID": job_id,
-                        "X-Thumbnail-Generated": "placeholder",
-                        "Cache-Control": "public, max-age=3600",
-                    },
-                )
-            raise HTTPException(status_code=404, detail="Job not found")
+                    )
+                    if is_primary_mesh:
+                        candidates.extend([
+                            workspace_root / "mesh" / "mesh_thumb.png",
+                            workspace_root / "mesh" / "thumbnail.png",
+                        ])
+
+                    for candidate in candidates:
+                        try:
+                            thumb_path = Path(candidate).resolve()
+                            if thumb_path.is_file() and thumb_path.is_relative_to(workspace_root):
+                                return FileResponse(
+                                    path=str(thumb_path),
+                                    filename=filename or f"{job_id}_thumb.png",
+                                    media_type=mimetypes.guess_type(str(thumb_path))[0] or "image/png",
+                                )
+                        except (OSError, RuntimeError, ValueError):
+                            continue
+                    # Never reuse the primary mesh thumbnail for a derived operation output.
+                    svg_bytes = DEFAULT_MESH_THUMBNAIL_SVG.encode("utf-8")
+                    return Response(
+                        content=svg_bytes,
+                        media_type="image/svg+xml",
+                        headers={
+                            "X-Job-ID": job_id,
+                            "X-Thumbnail-Generated": "placeholder",
+                            "Cache-Control": "public, max-age=3600",
+                        },
+                    )
+                raise HTTPException(status_code=404, detail="Job not found")
 
         if job_status.get("status") != "completed":
             raise HTTPException(

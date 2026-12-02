@@ -14,6 +14,18 @@
 6. Archive only files already persisted in the supported workspace categories. Do not claim missing assets are generated; add new categories only when the storage layout has a canonical persisted location.
 7. The archive route enforces configured bearer API-key authentication and verifies the authoritative SQLite workspace record before reading the corresponding storage directory.
 
+## ADR-120 — Source-scoped operation outputs use existing workspace records (2026-12-02)
+
+**Context:** The viewport needs to show derived operation results for one selected source mesh without mixing workspace assets, creating a second asset registry, or loading mesh binaries before the user asks to view them.
+
+**Decision:**
+
+1. Scope every output query by workspace ID, source asset ID, and one allowlisted category (Retopology, Rigging, Segment, or Texture).
+2. Resolve ancestry from the operation input asset and parent-operation links; do not infer lineage from filenames or job IDs.
+3. Return only completed, saved operations and retained asset records whose files resolve inside the owning workspace.
+4. Fetch category metadata on expansion, lazy-load per-asset thumbnails, and switch the active derived asset only through the existing WorkspaceContext selection lifecycle.
+5. Keep the primary/source mesh in Assets and derived operation outputs in Outputs. Do not add a table, storage root, or parallel viewer.
+
 ## ADR-118 — Direct3D-S2 temporarily disabled as unstable (2026-11-29)
 
 **Context:** Direct3D-S2 output reliability is not established. Partial/intermediate geometry is not sufficient evidence that the full generation path is healthy; the refiner, VAE decode, and final mesh extraction must all execute successfully.
