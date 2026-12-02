@@ -81,11 +81,7 @@ export type ShadingMode =
   | 'normals'
   | 'matcap'
   | 'uv-checker'
-  | 'hologram'
-  | 'unlit'
-  | 'toon'
-  | 'sketch'
-  | 'sweep-wire';
+  | 'hologram';
 
 export type LightTone = 'studio' | 'sunset' | 'arctic' | 'noir' | 'cyberpunk' | 'overcast';
 

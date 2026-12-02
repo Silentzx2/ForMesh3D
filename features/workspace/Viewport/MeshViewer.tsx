@@ -245,8 +245,6 @@ const disposeObject3D = (obj: THREE.Object3D) => {
         child.userData?.__chromeMaterial,
         child.userData?.__wireMaterial,
         child.userData?.__uvCheckerMaterial,
-        child.userData?.__unlitMaterial,
-        child.userData?.__toonMaterial,
       ];
       helperMats.forEach((m) => {
         disposeMaterialTextures(m);
@@ -255,11 +253,11 @@ const disposeObject3D = (obj: THREE.Object3D) => {
       if (child.material && child.material !== orig && !helperMats.includes(child.material)) {
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => {
-            if (m?.userData?.__isSharedHologram || m?.userData?.__isSharedShadingMat) return;
+            if (m?.userData?.__isSharedHologram) return;
             disposeMaterialTextures(m);
             m?.dispose?.();
           });
-        } else if (!child.material.userData?.__isSharedHologram && !child.material.userData?.__isSharedShadingMat) {
+        } else if (!child.material.userData?.__isSharedHologram) {
           disposeMaterialTextures(child.material);
           child.material?.dispose?.();
         }
@@ -362,16 +360,17 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
   // Three.js instances stored in refs to avoid React re-render overhead
   const sceneRef = useRef<THREE.Scene | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | THREE.OrthographicCamera | null>(null);
+  const perspCameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const orthoCameraRef = useRef<THREE.OrthographicCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
-  const sketchMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
-  const sweepWireMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
-  const toonGradientRef = useRef<THREE.DataTexture | null>(null);
   const isExploded = useViewerStore((state) => state.isExploded);
+  const cameraProjection = useViewerStore((state) => state.cameraProjection);
   const environmentAutoRotateRef = useRef(environmentSettings.autoRotate);
   const invalidateRenderRef = useRef<() => void>(() => {});
+  const fitCameraToModelRef = useRef<(object: THREE.Object3D) => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
   isTurntableRef.current = isTurntable;
   const modelGroupRef = useRef<THREE.Group | null>(null);
@@ -436,9 +435,27 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    // Camera
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 1.2, 3.2);
+    // Cameras (Perspective + Orthographic share OrbitControls cleanly)
+    const perspCamera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    perspCamera.position.set(0, 1.2, 3.2);
+    perspCameraRef.current = perspCamera;
+
+    const aspect = width / height || 1;
+    const orthoHalfH = 1.4;
+    const orthoCamera = new THREE.OrthographicCamera(
+      -orthoHalfH * aspect,
+      orthoHalfH * aspect,
+      orthoHalfH,
+      -orthoHalfH,
+      0.1,
+      100,
+    );
+    orthoCamera.position.copy(perspCamera.position);
+    orthoCameraRef.current = orthoCamera;
+
+    const initialProj = useViewerStore.getState().cameraProjection;
+    const camera: THREE.PerspectiveCamera | THREE.OrthographicCamera =
+      initialProj === 'orthographic' ? orthoCamera : perspCamera;
     cameraRef.current = camera;
 
     // Renderer with preserveDrawingBuffer enabled for high-res snapshot capture.
@@ -501,13 +518,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    // OrbitControls: snappy damping orbit around target (mesh center)
+    // OrbitControls: Tripo-matched snappy damping, zoom & orbit speeds
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.12;
+    controls.dampingFactor = 0.07;
+    controls.rotateSpeed = 0.9;
+    controls.panSpeed = 1.35;
+    controls.zoomSpeed = 1.15;
     controls.target.set(0, 0, 0);
-    controls.maxDistance = 20;
-    controls.minDistance = 0.5;
+    controls.maxDistance = 10;
+    controls.minDistance = 0.3;
     controlsRef.current = controls;
 
     // Lights & Studio Environment — 3-key rig with a baked RoomEnvironment
@@ -577,6 +597,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const scratchSlerpQ = new THREE.Quaternion();
     const scratchInvQ = new THREE.Quaternion();
     const scratchDeltaQ = new THREE.Quaternion();
+    const scratchZoomOffset = new THREE.Vector3();
+    let pendingZoomFactor = 1;
     let hasSyncedInitialQuat = false;
     let lastWidth = width;
     let lastHeight = height;
@@ -586,20 +608,45 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       if (isDisposed) return;
 
       const delta = Math.min(clockRef.current.getDelta(), 0.1);
+      const activeCam = cameraRef.current ?? camera;
+      let keepAnimating = false;
+
+      // Smooth damped wheel zoom (Tripo-style exponential glide, frame-rate independent)
+      if (Math.abs(pendingZoomFactor - 1) > 1e-4) {
+        const lerpAlpha = 1 - Math.exp(-Math.max(delta, 1 / 120) * 18);
+        const step = Math.pow(pendingZoomFactor, lerpAlpha);
+        pendingZoomFactor /= step;
+        if (Math.abs(pendingZoomFactor - 1) <= 1e-4) pendingZoomFactor = 1;
+
+        if (activeCam instanceof THREE.OrthographicCamera) {
+          activeCam.zoom = THREE.MathUtils.clamp(activeCam.zoom / step, 0.25, 12);
+          activeCam.updateProjectionMatrix();
+        } else {
+          scratchZoomOffset.copy(activeCam.position).sub(controls.target);
+          const nextDist = THREE.MathUtils.clamp(
+            scratchZoomOffset.length() * step,
+            controls.minDistance,
+            controls.maxDistance,
+          );
+          scratchZoomOffset.setLength(nextDist);
+          activeCam.position.copy(controls.target).add(scratchZoomOffset);
+        }
+        keepAnimating = true;
+      }
+
       controls.update();
 
-      const quatChanged = !hasSyncedInitialQuat || (1 - Math.abs(lastSyncedQuat.dot(camera.quaternion))) > 1e-5;
+      const quatChanged = !hasSyncedInitialQuat || (1 - Math.abs(lastSyncedQuat.dot(activeCam.quaternion))) > 1e-5;
       if (quatChanged) {
-        lastSyncedQuat.copy(camera.quaternion);
+        lastSyncedQuat.copy(activeCam.quaternion);
         hasSyncedInitialQuat = true;
-        syncedQuatTuple[0] = camera.quaternion.x;
-        syncedQuatTuple[1] = camera.quaternion.y;
-        syncedQuatTuple[2] = camera.quaternion.z;
-        syncedQuatTuple[3] = camera.quaternion.w;
+        syncedQuatTuple[0] = activeCam.quaternion.x;
+        syncedQuatTuple[1] = activeCam.quaternion.y;
+        syncedQuatTuple[2] = activeCam.quaternion.z;
+        syncedQuatTuple[3] = activeCam.quaternion.w;
         dispatchCameraQuaternionSync(syncedQuatTuple);
       }
 
-      let keepAnimating = false;
       if (mixerRef.current) {
         mixerRef.current.update(delta);
         keepAnimating = true;
@@ -708,30 +755,81 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           hologramMaterialRef.current.uniforms.uTime.value += Math.min(delta, 0.05);
           keepAnimating = true;
         }
-      } else if (
-        shadingModeRef.current === 'sweep-wire' &&
-        sweepWireMaterialRef.current &&
-        modelGroup.visible &&
-        modelGroup.children.length > 0
-      ) {
-        if (!reducedMotionRef.current) {
-          sweepWireMaterialRef.current.uniforms.uTime.value += Math.min(delta, 0.05);
-          keepAnimating = true;
-        }
       }
       renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
+      renderer.render(scene, cameraRef.current ?? camera);
 
       if (keepAnimating) scheduleRender();
     };
     const scheduleRender = () => {
-      if (isDisposed || animId !== null) return;
+      if (isDisposed || animId !== null || document.hidden) return;
       animId = requestAnimationFrame(renderFrame);
     };
     invalidateRenderRef.current = scheduleRender;
     controls.addEventListener('change', scheduleRender);
     const handleViewportInvalidation = () => scheduleRender();
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId !== null) {
+          cancelAnimationFrame(animId);
+          animId = null;
+        }
+      } else {
+        clockRef.current.getDelta();
+        scheduleRender();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const handleWheel = (event: WheelEvent) => {
+      if (!controls.enabled || !controls.enableZoom) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+      const clampedDelta = THREE.MathUtils.clamp(event.deltaY * modeScale, -160, 160);
+      if (clampedDelta === 0) return;
+      // Exponential dolly scale matching Tripo CameraControls (0.95 ** (-delta * speed))
+      const factor = Math.pow(0.95, (-clampedDelta / 100) * 1.25);
+      pendingZoomFactor = THREE.MathUtils.clamp(pendingZoomFactor * factor, 0.2, 5);
+      scheduleRender();
+    };
+    const handleShiftKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Shift') {
+        controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      }
+    };
+    const handleShiftKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Shift') {
+        controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      }
+    };
+    const handleWindowBlur = () => {
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    };
+    renderer.domElement.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    window.addEventListener('keydown', handleShiftKeyDown);
+    window.addEventListener('keyup', handleShiftKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+
+    const handleDoubleClick = () => {
+      pendingZoomFactor = 1;
+      const grp = modelGroupRef.current;
+      if (grp && grp.children.length > 0) {
+        fitCameraToModelRef.current(grp);
+        return;
+      }
+      const activeCam = cameraRef.current ?? perspCamera;
+      activeCam.position.set(0, 1.2, 3.2);
+      activeCam.lookAt(0, 0, 0);
+      if (activeCam instanceof THREE.OrthographicCamera) {
+        activeCam.zoom = 1;
+        activeCam.updateProjectionMatrix();
+      }
+      controls.target.set(0, 0, 0);
+      controls.update();
+      scheduleRender();
+    };
+    renderer.domElement.addEventListener('dblclick', handleDoubleClick);
     scheduleRender();
 
     // Resize observer
@@ -741,8 +839,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         if (w > 0 && h > 0 && (w !== lastWidth || h !== lastHeight)) {
           lastWidth = w;
           lastHeight = h;
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
+          const nextAspect = w / h;
+          perspCamera.aspect = nextAspect;
+          perspCamera.updateProjectionMatrix();
+          const halfH = orthoCamera.top || 1.4;
+          orthoCamera.left = -halfH * nextAspect;
+          orthoCamera.right = halfH * nextAspect;
+          orthoCamera.updateProjectionMatrix();
           renderer.setSize(w, h);
           invalidateRenderRef.current();
         }
@@ -757,6 +860,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       invalidateRenderRef.current = () => {};
       controls.removeEventListener('change', scheduleRender);
       window.removeEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      renderer.domElement.removeEventListener('wheel', handleWheel, { capture: true });
+      window.removeEventListener('keydown', handleShiftKeyDown);
+      window.removeEventListener('keyup', handleShiftKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      renderer.domElement.removeEventListener('dblclick', handleDoubleClick);
       resizeObserver.disconnect();
       disposeMixer(true);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
@@ -769,22 +878,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         hologramMaterialRef.current.dispose();
         hologramMaterialRef.current = null;
       }
-      if (sketchMaterialRef.current) {
-        sketchMaterialRef.current.dispose();
-        sketchMaterialRef.current = null;
-      }
-      if (sweepWireMaterialRef.current) {
-        sweepWireMaterialRef.current.dispose();
-        sweepWireMaterialRef.current = null;
-      }
-      if (toonGradientRef.current) {
-        toonGradientRef.current.dispose();
-        toonGradientRef.current = null;
-      }
       envRenderTarget.dispose();
       renderer.dispose();
       sceneRef.current = null;
       cameraRef.current = null;
+      perspCameraRef.current = null;
+      orthoCameraRef.current = null;
       rendererRef.current = null;
       controlsRef.current = null;
       modelGroupRef.current = null;
@@ -1333,114 +1432,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         hologramMaterialRef.current = holoMat;
       }
       mesh.material = hologramMaterialRef.current;
-    } else if (mode === 'unlit') {
-      if (!mesh.userData.__unlitMaterial) {
-        const srcMat = Array.isArray(orig) ? orig[0] : orig;
-        mesh.userData.__unlitMaterial = new THREE.MeshBasicMaterial({
-          map: srcMat?.map ?? null,
-          color: srcMat?.map ? 0xffffff : (srcMat?.color ? srcMat.color.clone() : 0xd4d8e0),
-          vertexColors: Boolean(srcMat?.vertexColors),
-        });
-      }
-      mesh.material = mesh.userData.__unlitMaterial;
-    } else if (mode === 'toon') {
-      if (!toonGradientRef.current) {
-        const grad = new THREE.DataTexture(new Uint8Array([85, 175, 255]), 3, 1, THREE.RedFormat);
-        grad.minFilter = THREE.NearestFilter;
-        grad.magFilter = THREE.NearestFilter;
-        grad.needsUpdate = true;
-        toonGradientRef.current = grad;
-      }
-      if (!mesh.userData.__toonMaterial) {
-        const srcMat = Array.isArray(orig) ? orig[0] : orig;
-        mesh.userData.__toonMaterial = new THREE.MeshToonMaterial({
-          map: srcMat?.map ?? null,
-          color: srcMat?.map ? 0xffffff : (srcMat?.color ? srcMat.color.clone() : 0xd8dce4),
-          vertexColors: Boolean(srcMat?.vertexColors),
-          gradientMap: toonGradientRef.current,
-        });
-      }
-      mesh.material = mesh.userData.__toonMaterial;
-    } else if (mode === 'sketch') {
-      if (!sketchMaterialRef.current) {
-        const sketchMat = new THREE.ShaderMaterial({
-          vertexShader: /* glsl */ `
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
-            varying vec2 vScreenUv;
-            void main() {
-              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-              vNormal = normalize(normalMatrix * normal);
-              vViewDir = normalize(-mvPosition.xyz);
-              vec4 clip = projectionMatrix * mvPosition;
-              vScreenUv = (clip.xy / max(clip.w, 0.0001)) * 0.5 + 0.5;
-              gl_Position = clip;
-            }
-          `,
-          fragmentShader: /* glsl */ `
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
-            varying vec2 vScreenUv;
-            void main() {
-              vec3 n = normalize(vNormal);
-              vec3 v = normalize(vViewDir);
-              float ndotl = dot(n, normalize(vec3(0.45, 0.78, 0.42)));
-              float ndotv = abs(dot(n, v));
-              float contour = smoothstep(0.28, 0.08, ndotv);
-
-              vec2 coord = gl_FragCoord.xy;
-              float hatch1 = step(0.84, fract((coord.x + coord.y) * 0.14));
-              float hatch2 = step(0.84, fract((coord.x - coord.y) * 0.14));
-              float shadow = ndotl < 0.25 ? hatch1 * 0.42 : 0.0;
-              float deepShadow = ndotl < -0.1 ? hatch2 * 0.45 : 0.0;
-
-              vec3 paper = vec3(0.91, 0.89, 0.85);
-              vec3 ink = vec3(0.11, 0.12, 0.14);
-              float inkMask = clamp(contour + shadow + deepShadow, 0.0, 1.0);
-              vec3 color = mix(paper, ink, inkMask);
-              gl_FragColor = vec4(color, 1.0);
-            }
-          `,
-        });
-        sketchMat.userData = { __isSharedShadingMat: true };
-        sketchMaterialRef.current = sketchMat;
-      }
-      mesh.material = sketchMaterialRef.current;
-    } else if (mode === 'sweep-wire') {
-      if (!sweepWireMaterialRef.current) {
-        const sweepMat = new THREE.ShaderMaterial({
-          uniforms: {
-            uTime: { value: 0 },
-          },
-          vertexShader: /* glsl */ `
-            varying float vModelY;
-            void main() {
-              vModelY = clamp(position.y * 0.5, 0.0, 1.0);
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            }
-          `,
-          fragmentShader: /* glsl */ `
-            uniform float uTime;
-            varying float vModelY;
-            void main() {
-              float sweepPos = fract(uTime * 0.28);
-              float dist = abs(fract(vModelY - sweepPos + 0.5) - 0.5);
-              float band = exp(-dist * dist * 180.0);
-              vec3 baseWire = vec3(0.08, 0.58, 0.52);
-              vec3 glowWire = vec3(0.42, 0.96, 1.00);
-              vec3 color = mix(baseWire, glowWire, band);
-              float alpha = 0.28 + band * 0.72;
-              gl_FragColor = vec4(color, alpha);
-            }
-          `,
-          wireframe: true,
-          transparent: true,
-          depthWrite: false,
-        });
-        sweepMat.userData = { __isSharedShadingMat: true };
-        sweepWireMaterialRef.current = sweepMat;
-      }
-      mesh.material = sweepWireMaterialRef.current;
     } else {
       // 'textured' or default
       mesh.material = orig;
@@ -1534,16 +1525,58 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z);
-    const fov = cameraRef.current.fov * (Math.PI / 180);
+    const fov = (perspCameraRef.current?.fov ?? 45) * (Math.PI / 180);
     let cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.5;
     cameraZ = Math.max(cameraZ, 2.0);
 
     cameraRef.current.position.set(center.x, center.y + maxDim * 0.35, center.z + cameraZ);
     cameraRef.current.lookAt(center);
+    if (cameraRef.current instanceof THREE.OrthographicCamera) {
+      const el = rendererRef.current?.domElement;
+      const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 1;
+      const halfH = Math.max(maxDim * 0.85, 1.0);
+      cameraRef.current.left = -halfH * aspect;
+      cameraRef.current.right = halfH * aspect;
+      cameraRef.current.top = halfH;
+      cameraRef.current.bottom = -halfH;
+      cameraRef.current.zoom = 1;
+      cameraRef.current.updateProjectionMatrix();
+    }
     controlsRef.current.target.copy(center);
     controlsRef.current.update();
     invalidateRenderRef.current();
   }, []);
+  fitCameraToModelRef.current = fitCameraToModel;
+
+  useEffect(() => {
+    const persp = perspCameraRef.current;
+    const ortho = orthoCameraRef.current;
+    const controls = controlsRef.current;
+    const current = cameraRef.current;
+    if (!persp || !ortho || !controls || !current) return;
+
+    const targetCam = cameraProjection === 'orthographic' ? ortho : persp;
+    if (targetCam === current) return;
+
+    targetCam.position.copy(current.position);
+    targetCam.quaternion.copy(current.quaternion);
+    if (targetCam instanceof THREE.OrthographicCamera) {
+      const dist = Math.max(targetCam.position.distanceTo(controls.target), 0.5);
+      const halfH = dist * Math.tan(THREE.MathUtils.degToRad(persp.fov) * 0.5);
+      const el = rendererRef.current?.domElement;
+      const aspect = el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : persp.aspect || 1;
+      targetCam.left = -halfH * aspect;
+      targetCam.right = halfH * aspect;
+      targetCam.top = halfH;
+      targetCam.bottom = -halfH;
+      targetCam.zoom = 1;
+      targetCam.updateProjectionMatrix();
+    }
+    cameraRef.current = targetCam;
+    controls.object = targetCam;
+    controls.update();
+    invalidateRenderRef.current();
+  }, [cameraProjection]);
 
 
   useEffect(() => {
@@ -1938,43 +1971,95 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {viewportStatus === 'loading' && (
         <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-          <div className="w-full max-w-xs mx-auto rounded-lg border border-white/10 bg-black/60 p-4 shadow-[0_0_24px_rgba(0,0,0,0.6)]">
-            <div className="flex flex-col items-center gap-4 mb-3">
-              <HugeiconsIcon icon={SparklesIcon} size={26} className="text-primary" />
-              <span className={`text-xs font-mono text-zinc-200 ${reducedMotion ? '' : 'animate-pulse'}`}>Loading 3D model…</span>
+          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/75 backdrop-blur-md shadow-[0_12px_40px_rgba(0,0,0,0.65)]">
+            <div className="relative w-12 h-12 flex items-center justify-center">
+              <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" />
+                <circle cx="24" cy="24" r="20" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="34 92" />
+              </svg>
+              <svg viewBox="0 0 24 24" className="w-5 h-5 absolute text-primary" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z" />
+                <path d="M12 21.5V12m0 0 8.5-4.8M12 12 3.5 7.2" opacity="0.65" />
+              </svg>
             </div>
-            <div className="flex flex-col gap-2">
-              <div className={`h-2 w-2/3 rounded-full bg-white/10 ${reducedMotion ? '' : 'animate-pulse'}`} />
-              <div className={`h-1.5 w-1/2 rounded-full bg-white/10 ${reducedMotion ? '' : 'animate-pulse'}`} />
-              <div className={`h-2 w-3/4 rounded-full bg-white/10 ${reducedMotion ? '' : 'animate-pulse'}`} />
+            <div className="flex flex-col items-center gap-1.5">
+              <span className="text-xs font-medium tracking-wide text-zinc-100">Loading 3D model…</span>
+              <div className="w-36 h-1 rounded-full bg-white/10 overflow-hidden">
+                <div className={`h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-[hsl(var(--primary))] to-transparent ${reducedMotion ? '' : 'animate-pulse'}`} />
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Generation Status Caption & Progress */}
-      {isActivelyGenerating && (
+      {/* Generation / 3D Operation Status — Rich center synthesis stage when no mesh is shown, compact HUD when mesh is visible */}
+      {isActivelyGenerating && !hasModel && (
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1.5"
+          className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
         >
-          <span className="text-[11px] font-medium tracking-wide text-zinc-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
-            {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
-              ? 'Loading 3D mesh…'
-              : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Generating…'))}
-          </span>
-          <div className="w-56 h-1 rounded-full bg-white/10 border border-white/5 overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-300 bg-[hsl(var(--primary))]"
-              style={{
-                width: `${Math.max(0, Math.min(100, Math.round(executionProgress)))}%`,
-              }}
-            />
+          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/75 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.7)] max-w-xs w-full">
+            <div className="relative w-20 h-20 flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full bg-[hsl(var(--primary))]/15 blur-xl" />
+              <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
+                <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1.5" strokeDasharray="4 6" />
+                <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
+              </svg>
+              <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
+                <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(56,189,248,0.45)" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
+              </svg>
+              <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />
+                <path d="M16 29V16m0 0 11-6.7M16 16 5 9.3" opacity="0.7" />
+              </svg>
+            </div>
+            <div className="w-full flex flex-col items-center gap-2 text-center">
+              <span className="text-xs font-semibold tracking-wide text-zinc-100">
+                {executionStep || (executionStatus === 'queued' ? 'Queued for synthesis…' : 'Synthesizing 3D mesh…')}
+              </span>
+              <div className="w-full h-1.5 rounded-full bg-white/10 border border-white/5 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
+                  style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
+                />
+              </div>
+              <span className="text-[11px] text-zinc-300 font-mono tabular-nums">
+                {Math.round(executionProgress)}%
+              </span>
+            </div>
           </div>
-          <span className="text-[10px] text-zinc-300/80 font-mono">
-            {Math.round(executionProgress)}%
-          </span>
+        </div>
+      )}
+
+      {isActivelyGenerating && hasModel && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/80 backdrop-blur-md shadow-[0_10px_32px_rgba(0,0,0,0.65)]"
+        >
+          <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
+            <circle cx="12" cy="12" r="9" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="18 39" />
+          </svg>
+          <div className="flex flex-col gap-1 min-w-[180px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] font-medium tracking-wide text-zinc-100 truncate max-w-[160px]">
+                {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
+                  ? 'Loading 3D mesh…'
+                  : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Processing…'))}
+              </span>
+              <span className="text-[10px] text-zinc-300 font-mono tabular-nums">
+                {Math.round(executionProgress)}%
+              </span>
+            </div>
+            <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
+                style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
+              />
+            </div>
+          </div>
         </div>
       )}
 

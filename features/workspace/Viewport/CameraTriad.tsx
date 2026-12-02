@@ -21,25 +21,25 @@ interface AxisPole {
 }
 
 const AXIS_POLES: readonly AxisPole[] = [
-  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: '#ef4444', isPositive: true },
-  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: '#ef4444', isPositive: false },
-  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: '#84cc16', isPositive: true },
-  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: '#84cc16', isPositive: false },
-  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: '#3b82f6', isPositive: true },
-  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: '#3b82f6', isPositive: false },
+  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: '#ff3653', isPositive: true },
+  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: '#ff3653', isPositive: false },
+  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: '#8adb00', isPositive: true },
+  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: '#8adb00', isPositive: false },
+  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: '#2c8fff', isPositive: true },
+  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: '#2c8fff', isPositive: false },
 ];
 
-const SIZE = 64;
+const SIZE = 72;
 const CENTER = SIZE / 2;
-const RADIUS = 20;
+const RADIUS = 23;
 
 const INITIAL_POSITIONS: Record<string, { x: number; y: number; z: number }> = {
-  px: { x: 48, y: 38, z: 0.2 },
-  nx: { x: 16, y: 26, z: -0.2 },
-  py: { x: 32, y: 12, z: 0.3 },
-  ny: { x: 32, y: 52, z: -0.3 },
-  pz: { x: 16, y: 38, z: 0.5 },
-  nz: { x: 48, y: 26, z: -0.5 },
+  px: { x: 54, y: 43, z: 0.2 },
+  nx: { x: 18, y: 29, z: -0.2 },
+  py: { x: 36, y: 13, z: 0.3 },
+  ny: { x: 36, y: 59, z: -0.3 },
+  pz: { x: 18, y: 43, z: 0.5 },
+  nz: { x: 54, y: 29, z: -0.5 },
 };
 
 /**
@@ -69,16 +69,23 @@ export const CameraTriad: React.FC = () => {
         const y = CENTER - tmpVec.y * RADIUS;
         const z = tmpVec.z;
 
+        const depthRatio = (z + 1) * 0.5;
+        const depthOpacity = 0.48 + 0.52 * depthRatio;
+        const depthScale = 0.9 + 0.14 * depthRatio;
+
         const line = lineRefs.current[pole.id];
         if (line) {
           line.setAttribute('x2', x.toFixed(2));
           line.setAttribute('y2', y.toFixed(2));
+          line.style.opacity = depthOpacity.toFixed(2);
         }
         const btn = buttonRefs.current[pole.id];
         if (btn) {
           btn.style.left = `${x.toFixed(2)}px`;
           btn.style.top = `${y.toFixed(2)}px`;
           btn.style.zIndex = String(Math.round((z + 1) * 10));
+          btn.style.opacity = depthOpacity.toFixed(2);
+          btn.style.transform = `translate(-50%, -50%) scale(${depthScale.toFixed(3)})`;
         }
       }
     };
@@ -163,7 +170,7 @@ export const CameraTriad: React.FC = () => {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="relative w-16 h-16 shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+      className="relative w-[72px] h-[72px] shrink-0 rounded-full select-none touch-none cursor-grab active:cursor-grabbing transition-colors duration-150 hover:bg-white/[0.08]"
     >
       <svg
         width={SIZE}
@@ -210,19 +217,19 @@ export const CameraTriad: React.FC = () => {
             aria-label={pole.ariaLabel}
             style={{
               backgroundColor: isActive ? '#ffffff' : pole.color,
-              width: pole.isPositive ? 16 : 10,
-              height: pole.isPositive ? 16 : 10,
+              width: pole.isPositive ? 17 : 10,
+              height: pole.isPositive ? 17 : 10,
               left: init.x,
               top: init.y,
               zIndex: Math.round((init.z + 1) * 10),
               transform: 'translate(-50%, -50%)',
             }}
-            className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-shadow hover:ring-2 hover:ring-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-[box-shadow,filter] duration-150 hover:brightness-110 hover:ring-2 hover:ring-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isActive
-                ? 'text-zinc-950 shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
+                ? 'text-[#222222] shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
                 : pole.isPositive
-                ? 'text-[9px] font-bold leading-none text-zinc-950 shadow-sm'
-                : 'border border-black/30'
+                ? 'text-[9px] font-black leading-none text-[#222222] shadow-sm'
+                : 'border border-black/35'
             }`}
           >
             {isActive ? '●' : pole.isPositive ? pole.label : null}

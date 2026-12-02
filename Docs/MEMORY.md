@@ -1,6 +1,6 @@
 # Project Memory
 
-> **Audited:** 2026-11-30  
+> **Audited:** 2026-12-02  
 > **Branch:** dev  
 > **Purpose:** Compact, current implementation reference. Source code and live API contracts take precedence.
 
@@ -68,7 +68,7 @@ Quaternion-based slerp interpolation for mesh orientation (no Euler angles, no g
 - Main shell: features/workspace/WorkspaceShell.tsx.
 - Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
 - Right panel: assets and properties.
-- Viewport: features/workspace/Viewport/MeshViewer.tsx (Three.js mesh rendering and job progress overlay; shadowMap.autoUpdate=false, throttled CameraTriad sync, shared Hologram ShaderMaterial).
+- Viewport: features/workspace/Viewport/MeshViewer.tsx (Three.js demand-driven rendering, `visibilitychange` pause, damped wheel zoom, Persp/Ortho toggle, double-click focus, shared Hologram ShaderMaterial, throttled CameraTriad sync).
 - Thumbnails: backend/core/utils/thumbnail_utils.py (MeshViewer radial backdrop, front-3/4 zoom).
 - Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout (Generate, Texture, Rigging, Segmentation, UV, Remesh, Animation panels).
 - Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.

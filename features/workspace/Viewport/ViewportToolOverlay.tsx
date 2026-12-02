@@ -35,8 +35,10 @@ const SHORTCUTS = [
   { keys: 'Left Drag', action: 'Orbit camera' },
   { keys: 'Right Drag', action: 'Pan view' },
   { keys: 'Scroll', action: 'Zoom in / out' },
+  { keys: 'Double Click', action: 'Focus & fit model' },
   { keys: 'XYZ Triad', action: 'Orient mesh to selected axis' },
   { keys: 'R', action: 'Fit & reset camera' },
+  { keys: 'O', action: 'Toggle Perspective / Ortho' },
   { keys: 'G', action: 'Toggle ground grid' },
   { keys: 'W', action: 'Cycle wireframe mode' },
   { keys: 'E', action: 'Toggle explode parts' },
@@ -188,6 +190,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const setHologramColor = useViewerStore((state) => state.setHologramColor);
   const isExploded = useViewerStore((state) => state.isExploded);
   const setIsExploded = useViewerStore((state) => state.setIsExploded);
+  const cameraProjection = useViewerStore((state) => state.cameraProjection);
+  const setCameraProjection = useViewerStore((state) => state.setCameraProjection);
   const settingsPopoverRef = useRef<HTMLDivElement>(null);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const helpPopoverRef = useRef<HTMLDivElement>(null);
@@ -258,11 +262,13 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         setWireframeMode(wireframeMode === 'off' ? 'overlay' : wireframeMode === 'overlay' ? 'xray' : 'off');
       } else if (key === 'e' && hasRenderableMesh) {
         setIsExploded(!isExploded);
+      } else if (key === 'o') {
+        setCameraProjection(cameraProjection === 'perspective' ? 'orthographic' : 'perspective');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [resetCamera, showGrid, setShowGrid, wireframeMode, setWireframeMode, hasRenderableMesh, isExploded, setIsExploded]);
+  }, [resetCamera, showGrid, setShowGrid, wireframeMode, setWireframeMode, hasRenderableMesh, isExploded, setIsExploded, cameraProjection, setCameraProjection]);
 
   const handleAdjustMeshOrientation = async () => {
     const selectedAsset = currentAsset;
@@ -562,6 +568,32 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 >
                   ✕
                 </button>
+              </div>
+
+              {/* Camera Projection */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-zinc-400 block">
+                  Projection
+                </span>
+                <div className="grid grid-cols-2 gap-1">
+                  {([
+                    { id: 'perspective', label: 'Perspective' },
+                    { id: 'orthographic', label: 'Ortho' },
+                  ] as const).map((proj) => (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() => setCameraProjection(proj.id)}
+                      className={`py-1 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        cameraProjection === proj.id
+                          ? 'bg-accent text-accent-foreground'
+                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                      }`}
+                    >
+                      {proj.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Camera Angle Snap */}
@@ -948,22 +980,6 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           </button>
         </SimpleTooltip>
 
-        <SimpleTooltip label="Chrome MatCap" side="top">
-          <button
-            type="button"
-            onClick={() => handleShadingChange('matcap-chrome')}
-            aria-label="Chrome MatCap Metallic"
-            aria-pressed={shadingMode === 'matcap-chrome'}
-            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
-              shadingMode === 'matcap-chrome'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                : 'opacity-80 hover:opacity-100 hover:scale-110'
-            }`}
-          >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#3f3f46] via-[#d4d4d8] to-[#ffffff] border border-white/40" />
-          </button>
-        </SimpleTooltip>
-
         <SimpleTooltip label="UV Checker" side="top">
           <button
             type="button"
@@ -1002,78 +1018,6 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             }`}
           >
             <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#083344] via-[#06b6d4] to-[#a5f3fc] border border-cyan-300/60 shadow-[inset_0_0_6px_rgba(165,243,252,0.75)]" />
-          </button>
-        </SimpleTooltip>
-
-        <SimpleTooltip label="Unlit Albedo" side="top">
-          <button
-            type="button"
-            onClick={() => handleShadingChange('unlit')}
-            aria-label="Unlit Albedo Shader"
-            aria-pressed={shadingMode === 'unlit'}
-            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
-              shadingMode === 'unlit'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                : 'opacity-80 hover:opacity-100 hover:scale-110'
-            }`}
-          >
-            <div className="w-full h-full rounded-full bg-[#e2e8f0] border border-white/40" />
-          </button>
-        </SimpleTooltip>
-
-        <SimpleTooltip label="Toon Cel" side="top">
-          <button
-            type="button"
-            onClick={() => handleShadingChange('toon')}
-            aria-label="Toon Cel Shader"
-            aria-pressed={shadingMode === 'toon'}
-            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
-              shadingMode === 'toon'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                : 'opacity-80 hover:opacity-100 hover:scale-110'
-            }`}
-          >
-            <div
-              className="w-full h-full rounded-full border border-white/25"
-              style={{ background: 'linear-gradient(135deg, #f8fafc 0%, #f8fafc 45%, #94a3b8 45%, #94a3b8 75%, #334155 75%, #334155 100%)' }}
-            />
-          </button>
-        </SimpleTooltip>
-
-        <SimpleTooltip label="Sketch Ink" side="top">
-          <button
-            type="button"
-            onClick={() => handleShadingChange('sketch')}
-            aria-label="Sketch Ink Shader"
-            aria-pressed={shadingMode === 'sketch'}
-            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
-              shadingMode === 'sketch'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                : 'opacity-80 hover:opacity-100 hover:scale-110'
-            }`}
-          >
-            <div
-              className="w-full h-full rounded-full border border-zinc-400/50"
-              style={{ background: 'repeating-linear-gradient(-45deg, #e8e3da, #e8e3da 3px, #27272a 3px, #27272a 4px)' }}
-            />
-          </button>
-        </SimpleTooltip>
-
-        <SimpleTooltip label="Sweep Wire" side="top">
-          <button
-            type="button"
-            onClick={() => handleShadingChange('sweep-wire')}
-            aria-label="Sweep Wireframe Shader"
-            aria-pressed={shadingMode === 'sweep-wire'}
-            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
-              shadingMode === 'sweep-wire'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(34,211,238,0.45)]'
-                : 'opacity-80 hover:opacity-100 hover:scale-110'
-            }`}
-          >
-            <div className="w-full h-full rounded-full bg-[#07191a] border border-cyan-400/60 flex items-center justify-center">
-              <span className="text-[10px] text-cyan-300 font-mono leading-none">≋</span>
-            </div>
           </button>
         </SimpleTooltip>
 

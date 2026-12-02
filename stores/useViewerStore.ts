@@ -135,6 +135,8 @@ interface ViewerState {
   setHologramColor: (color: string) => void;
   isExploded: boolean;
   setIsExploded: (exploded: boolean) => void;
+  cameraProjection: 'perspective' | 'orthographic';
+  setCameraProjection: (projection: 'perspective' | 'orthographic') => void;
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
@@ -181,6 +183,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setHologramColor: (hologramColor) => set({ hologramColor }),
   isExploded: false,
   setIsExploded: (isExploded) => set({ isExploded }),
+  cameraProjection: 'perspective',
+  setCameraProjection: (cameraProjection) => set({ cameraProjection }),
   setWorkspaceId: (workspaceId) => set({ workspaceId }),
   setActiveMeshAssetId: (activeMeshAssetId) => set({ activeMeshAssetId }),
   setExecutionState: (executionState) => set({ executionState }),
