@@ -259,7 +259,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       } else if (key === 'g') {
         setShowGrid(showGrid === false ? true : false);
       } else if (key === 'w') {
-        setWireframeMode(wireframeMode === 'off' ? 'overlay' : wireframeMode === 'overlay' ? 'xray' : 'off');
+        setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off');
       } else if (key === 'e' && hasRenderableMesh) {
         setIsExploded(!isExploded);
       } else if (key === 'o') {
@@ -516,32 +516,20 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
           <div className="w-4 h-px bg-white/[0.12]" />
 
-          {/* 3. Wireframe / Topology Overlay */}
+          {/* 3. External Wireframe Overlay */}
           <SimpleTooltip
-            label={
-              wireframeMode === 'overlay'
-                ? 'Wireframe: Overlay (Click for X-Ray)'
-                : wireframeMode === 'xray'
-                  ? 'Wireframe: X-Ray (Click to Turn Off)'
-                  : 'Wireframe: Off (Click for Overlay)'
-            }
+            label={wireframeMode !== 'off' ? 'Wireframe: External (W)' : 'Wireframe: Off (W)'}
             side="left"
           >
             <button
               type="button"
-              onClick={() =>
-                setWireframeMode(
-                  wireframeMode === 'off' ? 'overlay' : wireframeMode === 'overlay' ? 'xray' : 'off',
-                )
-              }
+              onClick={() => setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off')}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
-                wireframeMode === 'overlay'
+                wireframeMode !== 'off'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_rgba(249,207,0,0.35)]'
-                  : wireframeMode === 'xray'
-                    ? 'bg-accent/25 text-accent-foreground ring-1 ring-[#8c7cff] shadow-[0_0_10px_rgba(140,124,255,0.35)]'
-                    : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
-              aria-label="Toggle Wireframe Mode"
+              aria-label="Toggle External Wireframe"
               aria-pressed={showWireframe}
             >
               <HugeiconsIcon icon={LayersIcon} size={16} />
@@ -734,6 +722,36 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 >
                   <span className={`absolute top-0.5 size-3.5 rounded-full bg-white transition-transform ${environmentSettings.autoRotate ? 'translate-x-[17px]' : 'translate-x-0.5'}`} />
                 </button>
+              </div>
+
+              {/* Studio Lighting Tone */}
+              <div className="space-y-1.5 border-t border-white/[0.08] pt-2">
+                <span className="text-[11px] font-medium text-zinc-400 block">
+                  Lighting Tone
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'studio', label: 'Studio' },
+                    { id: 'sunset', label: 'Sunset' },
+                    { id: 'arctic', label: 'Arctic' },
+                    { id: 'noir', label: 'Noir' },
+                    { id: 'cyberpunk', label: 'Cyber' },
+                    { id: 'overcast', label: 'Overcast' },
+                  ] as const).map((tone) => (
+                    <button
+                      key={tone.id}
+                      type="button"
+                      onClick={() => handleLightingChange(tone.id)}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-medium transition-colors cursor-pointer ${
+                        lightingTone === tone.id
+                          ? 'bg-accent text-accent-foreground'
+                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                      }`}
+                    >
+                      {tone.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {shadingMode === 'hologram' && (

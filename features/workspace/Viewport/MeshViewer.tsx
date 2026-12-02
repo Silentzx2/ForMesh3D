@@ -1186,50 +1186,44 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const orig = mesh.userData.__originalMaterial;
     if (!orig) return;
 
-    const activeWireMode = wireframe ? (wireframeModeRef.current === 'xray' ? 'xray' : 'overlay') : 'off';
+    const showExternalWireframe = wireframe || mode === 'wireframe';
 
-    // Manage surface wireframe overlay child (solid mesh stays visible underneath; internal faces hidden)
+    // External triangle wireframe overlay (solid mesh underneath hides internal/back faces)
     let overlayChild = mesh.children.find((c) => c.userData?.__isWireframeOverlay) as THREE.Object3D | undefined;
-    if (activeWireMode === 'overlay' && mode !== 'wireframe') {
+    if (showExternalWireframe) {
       if (!overlayChild) {
-        const quadEdges = mesh.userData.__quadEdgesGeometry as THREE.BufferGeometry | undefined;
-        if (quadEdges) {
-          const lineMat = new THREE.LineBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 0.7,
-          });
-          overlayChild = new THREE.LineSegments(quadEdges, lineMat);
-        } else {
-          const overlayMat = new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            wireframe: true,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits: -2,
-            transparent: true,
-            opacity: 0.65,
-          });
-          overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
-        }
+        const overlayMat = new THREE.MeshBasicMaterial({
+          color: mode === 'wireframe' ? 0x00ffcc : 0x0f172a,
+          wireframe: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -2,
+          transparent: true,
+          opacity: mode === 'wireframe' ? 0.65 : 0.28,
+        });
+        overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
         overlayChild.userData.__isWireframeOverlay = true;
         overlayChild.raycast = () => {};
         mesh.add(overlayChild);
+      } else if (overlayChild instanceof THREE.Mesh && overlayChild.material instanceof THREE.MeshBasicMaterial) {
+        overlayChild.material.color.setHex(mode === 'wireframe' ? 0x00ffcc : 0x0f172a);
+        overlayChild.material.opacity = mode === 'wireframe' ? 0.65 : 0.28;
       }
       overlayChild.visible = true;
     } else if (overlayChild) {
       overlayChild.visible = false;
     }
 
-    // Full internal X-ray wireframe mode
-    if (activeWireMode === 'xray' || mode === 'wireframe') {
-      if (!mesh.userData.__wireMaterial) {
-        mesh.userData.__wireMaterial = new THREE.MeshBasicMaterial({
-          color: 0x00ffcc,
-          wireframe: true,
+    // Wireframe shading mode: dark solid base occludes internal faces so only external wireframe shows
+    if (mode === 'wireframe') {
+      if (!mesh.userData.__wireBaseMaterial) {
+        mesh.userData.__wireBaseMaterial = new THREE.MeshStandardMaterial({
+          color: 0x18181b,
+          roughness: 0.9,
+          metalness: 0.05,
         });
       }
-      mesh.material = mesh.userData.__wireMaterial;
+      mesh.material = mesh.userData.__wireBaseMaterial;
       return;
     }
 
