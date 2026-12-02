@@ -977,6 +977,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     gridVisible: true,
     gridColor: 'hsl(var(--surface-2))',
     backgroundColor: 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
+    environmentPreset: 'studio',
+    environmentStrength: 1.72,
+    environmentRotation: 0,
     autoRotate: false,
     showAxes: false,
     showStats: true,
@@ -1326,7 +1329,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const routeIdentity = parseWorkspaceRouteIdentity(window.location.pathname);
-    const routeId = routeIdentity.routeId;
+    const routeId = routeIdentity.workspaceId;
     if (!routeId) return;
 
     const workspaceRouteId = routeIdentity.workspaceId;
@@ -1355,14 +1358,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             : data.status === 'queued' ? 'queued'
             : 'running';
           const currentMessage = data.message || (data.status === 'processing' ? 'Processing...' : data.status === 'failed' ? 'Process failed' : 'Queued on backend');
-          const diagnostic = (data.status === 'failed' || data.status === 'cancelled') ? diagnoseJobError({
-            id: routeId,
+          const diagnostic = data.status === 'failed' ? diagnoseJobError({
             status: data.status,
             error: data.error_message,
             error_message: data.error_message,
-            model_id: (raw as any)?.model_id || (raw as any)?.model_preference,
             provider: (raw as any)?.model_id || (raw as any)?.model_preference,
-          } as any) : undefined;
+          }) : undefined;
 
           const resolvedWorkspaceId = (raw as any)?.workspace_id || workspaceRouteId || undefined;
           const activeMesh = (raw as any)?.active_mesh_asset;

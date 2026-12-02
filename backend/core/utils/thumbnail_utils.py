@@ -317,14 +317,14 @@ class MeshThumbnailGenerator:
             light_dir = np.array([0.35, 0.82, 0.45], dtype=np.float64)
             light_dir /= np.linalg.norm(light_dir)
             rim_dir = np.array([-0.45, 0.25, 0.86])
-            default_base = np.array([212.0, 215.0, 222.0])
+            default_base = np.array([196.0, 200.0, 208.0])
             for face_index in np.argsort(render_depth):
                 face = render_faces[face_index]
                 polygon = [(int(screen[i, 0]), int(screen[i, 1])) for i in face]
                 normal = render_normals[face_index]
                 diffuse = max(0.0, float(np.dot(normal, light_dir)))
                 rim = max(0.0, float(np.dot(normal, rim_dir)))
-                intensity = min(1.05, 0.34 + diffuse * 0.62 + rim * 0.14)
+                intensity = min(0.95, 0.26 + diffuse * 0.56 + rim * 0.12)
                 base_rgb = face_colors[face_index] if face_colors is not None else default_base
                 rgb = tuple(np.clip(base_rgb * intensity, 28, 245).astype(int).tolist())
                 draw.polygon(polygon, fill=(rgb[0], rgb[1], rgb[2], 255))

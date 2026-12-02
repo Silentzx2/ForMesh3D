@@ -2555,22 +2555,22 @@ html.reduced-animations *::after {
   animation: header-control-shine 2.2s ease-in-out infinite;
 }
 
-/* Range slider thumb glow on hover/active */
+/* Range slider thumb hover/active */
 input[type='range']::-webkit-slider-thumb {
   transition: box-shadow 0.2s ease-out, transform 0.15s ease-out;
 }
 input[type='range']:hover::-webkit-slider-thumb,
 input[type='range']:active::-webkit-slider-thumb {
-  box-shadow: 0 0 10px rgba(249, 207, 0, 0.6);
-  transform: scale(1.1);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+  transform: scale(1.08);
 }
 input[type='range']::-moz-range-thumb {
   transition: box-shadow 0.2s ease-out, transform 0.15s ease-out;
 }
 input[type='range']:hover::-moz-range-thumb,
 input[type='range']:active::-moz-range-thumb {
-  box-shadow: 0 0 10px rgba(249, 207, 0, 0.6);
-  transform: scale(1.1);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+  transform: scale(1.08);
 }
 
 /* 10% rich white atmospheric top-of-page studio veil */

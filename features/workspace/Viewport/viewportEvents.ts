@@ -15,8 +15,6 @@ export const VIEWPORT_EVENTS = {
   TAKE_SNAPSHOT: 'takeViewportSnapshot',
   /** Update MeshViewer studio lighting tone (key/fill/rim 3-point rig). */
   SET_LIGHTING: 'setViewportLighting',
-  /** Update MeshViewer tone-mapping exposure. */
-  SET_EXPOSURE: 'setViewportExposure',
   /** Broadcast live camera quaternion [x, y, z, w] for CameraTriad sync. */
   CAMERA_QUATERNION_SYNC: 'viewportCameraQuaternionSync',
   /** Orbit MeshViewer camera from interactive CameraTriad drag. */
@@ -97,16 +95,6 @@ export const dispatchOrbitCameraDelta = (deltaX: number, deltaY: number): void =
     window.dispatchEvent(
       new CustomEvent<{ deltaX: number; deltaY: number }>(VIEWPORT_EVENTS.ORBIT_CAMERA_DELTA, {
         detail: { deltaX, deltaY },
-      }),
-    );
-  }
-};
-
-export const dispatchViewportExposure = (exposure: number): void => {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent<number>(VIEWPORT_EVENTS.SET_EXPOSURE, {
-        detail: exposure,
       }),
     );
   }

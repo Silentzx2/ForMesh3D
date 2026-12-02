@@ -83,7 +83,7 @@ export function orientMeshAxisToView(
 // Lighting Presets — 3 lighting modes for crisp, detailed mesh viewing
 // ══════════════════════════════════════════════════════════════════════════════
 
-export type LightingMode = 'studio' | 'warm' | 'cool' | 'neutral';
+export type LightingMode = 'studio' | 'sunset' | 'arctic' | 'noir' | 'cyberpunk' | 'overcast';
 
 export interface LightingPreset {
   mode: LightingMode;
@@ -96,10 +96,6 @@ export interface LightingPreset {
   rimLightColor: number;
   exposure: number;
   toneMapping: number; // THREE.ToneMapping value
-  shadowMapSize: number; // 512, 1024, 1080
-  shadowBias: number;
-  shadowNormalBias: number;
-  shadowDarkness: number;
 }
 
 /**
@@ -117,82 +113,98 @@ export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   rimLightColor: 0xffffff,
   exposure: 0.9,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 1080,
-  shadowBias: -0.0002,
-  shadowNormalBias: 0.015,
-  shadowDarkness: 0.6,
 };
 
 /**
- * Warm lighting — cinematic, golden hour feel. Good for architectural/vase renders.
- * Slightly warmer key light, softer shadows.
+ * Golden Sunset — warm amber key with cool twilight fill for cinematic warmth.
  */
-export const LIGHTING_PRESET_WARM: LightingPreset = {
-  mode: 'warm',
+export const LIGHTING_PRESET_SUNSET: LightingPreset = {
+  mode: 'sunset',
   ambientIntensity: 0.2,
-  keyLightIntensity: 1.45,
-  keyLightColor: 0xffefc6,
-  fillLightIntensity: 0.35,
-  fillLightColor: 0xffd8a8,
-  rimLightIntensity: 0.65,
-  rimLightColor: 0xffd54f,
+  keyLightIntensity: 1.48,
+  keyLightColor: 0xffcf87,
+  fillLightIntensity: 0.34,
+  fillLightColor: 0x7aa2f7,
+  rimLightIntensity: 0.95,
+  rimLightColor: 0xff9e64,
   exposure: 0.92,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 1080,
-  shadowBias: -0.00025,
-  shadowNormalBias: 0.018,
-  shadowDarkness: 0.55,
 };
 
 /**
- * Cool lighting — clean, clinical, high contrast. Good for mechanical/technical meshes.
- * Crisp shadows, neutral whites, better edge definition.
+ * Arctic Rim — crisp daylight-blue key with sharp cyan rim for edge definition.
  */
-export const LIGHTING_PRESET_COOL: LightingPreset = {
-  mode: 'cool',
+export const LIGHTING_PRESET_ARCTIC: LightingPreset = {
+  mode: 'arctic',
   ambientIntensity: 0.18,
   keyLightIntensity: 1.4,
-  keyLightColor: 0xe1f5fe,
-  fillLightIntensity: 0.38,
-  fillLightColor: 0xb3e5fc,
-  rimLightIntensity: 0.68,
-  rimLightColor: 0x81d4fa,
-  exposure: 0.9,
+  keyLightColor: 0xe8f6ff,
+  fillLightIntensity: 0.32,
+  fillLightColor: 0x9ad8ff,
+  rimLightIntensity: 0.95,
+  rimLightColor: 0x38bdf8,
+  exposure: 0.89,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 1080,
-  shadowBias: -0.0002,
-  shadowNormalBias: 0.015,
-  shadowDarkness: 0.65,
 };
 
 /**
- * Neutral lighting — balanced between studio and cool. Safe default.
+ * Rim Noir — high-contrast sculpted silhouette lighting with low ambient fill.
  */
-export const LIGHTING_PRESET_NEUTRAL: LightingPreset = {
-  mode: 'neutral',
-  ambientIntensity: 0.2,
-  keyLightIntensity: 1.35,
-  keyLightColor: 0xffffff,
-  fillLightIntensity: 0.35,
-  fillLightColor: 0xffffff,
-  rimLightIntensity: 0.65,
+export const LIGHTING_PRESET_NOIR: LightingPreset = {
+  mode: 'noir',
+  ambientIntensity: 0.12,
+  keyLightIntensity: 1.45,
+  keyLightColor: 0xf8fafc,
+  fillLightIntensity: 0.18,
+  fillLightColor: 0x94a3b8,
+  rimLightIntensity: 1.15,
   rimLightColor: 0xffffff,
-  exposure: 0.9,
+  exposure: 0.88,
   toneMapping: THREE.ACESFilmicToneMapping,
-  shadowMapSize: 1080,
-  shadowBias: -0.0002,
-  shadowNormalBias: 0.015,
-  shadowDarkness: 0.6,
 };
 
 /**
- * Lookup table for all lighting presets.
+ * Neon Dual-Tone — stylized cyan key and magenta rim for sci-fi/character showcase.
+ */
+export const LIGHTING_PRESET_CYBERPUNK: LightingPreset = {
+  mode: 'cyberpunk',
+  ambientIntensity: 0.16,
+  keyLightIntensity: 1.25,
+  keyLightColor: 0x67e8f9,
+  fillLightIntensity: 0.42,
+  fillLightColor: 0xc084fc,
+  rimLightIntensity: 1.1,
+  rimLightColor: 0xf472b6,
+  exposure: 0.9,
+  toneMapping: THREE.ACESFilmicToneMapping,
+};
+
+/**
+ * Daylight Overcast — soft diffused outdoor illumination for even PBR inspection.
+ */
+export const LIGHTING_PRESET_OVERCAST: LightingPreset = {
+  mode: 'overcast',
+  ambientIntensity: 0.26,
+  keyLightIntensity: 1.22,
+  keyLightColor: 0xf8fafc,
+  fillLightIntensity: 0.48,
+  fillLightColor: 0xdbeafe,
+  rimLightIntensity: 0.55,
+  rimLightColor: 0xe2e8f0,
+  exposure: 0.91,
+  toneMapping: THREE.ACESFilmicToneMapping,
+};
+
+/**
+ * Lookup table for all 6 studio lighting presets.
  */
 export const LIGHTING_PRESETS: Record<LightingMode, LightingPreset> = {
   studio: LIGHTING_PRESET_STUDIO,
-  warm: LIGHTING_PRESET_WARM,
-  cool: LIGHTING_PRESET_COOL,
-  neutral: LIGHTING_PRESET_NEUTRAL,
+  sunset: LIGHTING_PRESET_SUNSET,
+  arctic: LIGHTING_PRESET_ARCTIC,
+  noir: LIGHTING_PRESET_NOIR,
+  cyberpunk: LIGHTING_PRESET_CYBERPUNK,
+  overcast: LIGHTING_PRESET_OVERCAST,
 };
 
 /**
@@ -204,7 +216,6 @@ export type QualityTier = 'low' | 'medium' | 'high';
 export interface QualityConfig {
   tier: QualityTier;
   pixelRatio: number;
-  shadowMapSize: number;
   antialias: boolean;
   toneMapping: number;
 }
@@ -213,21 +224,18 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
   low: {
     tier: 'low',
     pixelRatio: 1,
-    shadowMapSize: 512,
     antialias: false,
     toneMapping: THREE.LinearToneMapping,
   },
   medium: {
     tier: 'medium',
     pixelRatio: 1.5,
-    shadowMapSize: 1024,
     antialias: true,
     toneMapping: THREE.ACESFilmicToneMapping,
   },
   high: {
     tier: 'high',
     pixelRatio: 2,
-    shadowMapSize: 1080,
     antialias: true,
     toneMapping: THREE.ACESFilmicToneMapping,
   },
@@ -258,58 +266,4 @@ export function detectQualityTier(): QualityTier {
     return 'high';
   }
   return 'medium';
-}
-
-/**
- * Apply a lighting preset to Three.js lights and renderer.
- * Updates intensities, colors, shadow settings, and tone mapping.
- */
-export function applyLightingPreset(
-  preset: LightingPreset,
-  ambientLight: THREE.AmbientLight | null,
-  keyLight: THREE.DirectionalLight | null,
-  fillLight: THREE.DirectionalLight | null,
-  rimLight: THREE.DirectionalLight | null,
-  renderer: THREE.WebGLRenderer | null,
-): void {
-  if (ambientLight) ambientLight.intensity = preset.ambientIntensity;
-
-  if (keyLight) {
-    keyLight.intensity = preset.keyLightIntensity;
-    keyLight.color.setHex(preset.keyLightColor);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = preset.shadowMapSize;
-    keyLight.shadow.mapSize.height = preset.shadowMapSize;
-    keyLight.shadow.bias = preset.shadowBias;
-    keyLight.shadow.normalBias = preset.shadowNormalBias;
-    keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 50;
-    keyLight.shadow.camera.left = -10;
-    keyLight.shadow.camera.right = 10;
-    keyLight.shadow.camera.top = 10;
-    keyLight.shadow.camera.bottom = -10;
-    keyLight.shadow.mapSize.width = preset.shadowMapSize;
-    keyLight.shadow.mapSize.height = preset.shadowMapSize;
-    const shadowMap = keyLight.shadow.map as THREE.Texture | null;
-    if (shadowMap) shadowMap.needsUpdate = true;
-  }
-
-  if (fillLight) {
-    fillLight.intensity = preset.fillLightIntensity;
-    fillLight.color.setHex(preset.fillLightColor);
-    fillLight.castShadow = false;
-  }
-
-  if (rimLight) {
-    rimLight.intensity = preset.rimLightIntensity;
-    rimLight.color.setHex(preset.rimLightColor);
-    rimLight.castShadow = false;
-  }
-
-  if (renderer) {
-    renderer.toneMapping = preset.toneMapping as THREE.ToneMapping;
-    renderer.toneMappingExposure = preset.exposure;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  }
 }

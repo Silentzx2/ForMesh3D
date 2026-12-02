@@ -22,7 +22,6 @@ import { CameraTriad } from './CameraTriad';
 import { AnimationPlayerBar } from './AnimationPlayerBar';
 import {
   dispatchCameraPreset,
-  dispatchViewportExposure,
   dispatchViewportLighting,
   dispatchViewportSnapshot,
   type CameraPresetKey,
@@ -37,8 +36,20 @@ const SHORTCUTS = [
   { keys: 'Right Drag', action: 'Pan view' },
   { keys: 'Scroll', action: 'Zoom in / out' },
   { keys: 'XYZ Triad', action: 'Orient mesh to selected axis' },
-  { keys: 'Reset Button', action: 'Fit & reset camera' },
+  { keys: 'R', action: 'Fit & reset camera' },
+  { keys: 'G', action: 'Toggle ground grid' },
+  { keys: 'W', action: 'Cycle wireframe mode' },
+  { keys: 'E', action: 'Toggle explode parts' },
 ] as const;
+
+const SURROUNDING_PRESETS: readonly { id: LightTone; label: string }[] = [
+  { id: 'studio', label: 'Studio Softbox' },
+  { id: 'sunset', label: 'Golden Sunset' },
+  { id: 'arctic', label: 'Arctic Rim' },
+  { id: 'noir', label: 'Rim Noir' },
+  { id: 'cyberpunk', label: 'Neon Dual-Tone' },
+  { id: 'overcast', label: 'Daylight Overcast' },
+];
 
 export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   isRightPanelOpen: propRightPanelOpen,
@@ -51,6 +62,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     setCurrentAsset,
     showGrid,
     setShowGrid,
+    environmentSettings,
+    setEnvironmentSettings,
     isTurntable,
     setIsTurntable,
     shadingMode,
@@ -161,12 +174,20 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
   const [activePreset, setActivePreset] = useState<'Front' | 'Top' | 'Side' | 'Iso'>('Iso');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSurroundingOpen, setIsSurroundingOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  // Lighting presets are owned by the viewer store so the mesh viewer can apply
-  // the full preset (intensities, colours, exposure, tone mapping, shadows).
+  // Lighting presets are owned by the viewer store and applied by MeshViewer.
   const lightingTone = useViewerStore((state) => state.lightingMode);
-  const [exposure, setExposure] = useState<number>(1.15);
-
+  const hologramSpeed = useViewerStore((state) => state.hologramSpeed);
+  const setHologramSpeed = useViewerStore((state) => state.setHologramSpeed);
+  const hologramStrength = useViewerStore((state) => state.hologramStrength);
+  const setHologramStrength = useViewerStore((state) => state.setHologramStrength);
+  const hologramOpacity = useViewerStore((state) => state.hologramOpacity);
+  const setHologramOpacity = useViewerStore((state) => state.setHologramOpacity);
+  const hologramColor = useViewerStore((state) => state.hologramColor);
+  const setHologramColor = useViewerStore((state) => state.setHologramColor);
+  const isExploded = useViewerStore((state) => state.isExploded);
+  const setIsExploded = useViewerStore((state) => state.setIsExploded);
   const settingsPopoverRef = useRef<HTMLDivElement>(null);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const helpPopoverRef = useRef<HTMLDivElement>(null);
@@ -214,6 +235,34 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isSettingsOpen, isHelpOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'r') {
+        resetCamera();
+      } else if (key === 'g') {
+        setShowGrid(showGrid === false ? true : false);
+      } else if (key === 'w') {
+        setWireframeMode(wireframeMode === 'off' ? 'overlay' : wireframeMode === 'overlay' ? 'xray' : 'off');
+      } else if (key === 'e' && hasRenderableMesh) {
+        setIsExploded(!isExploded);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [resetCamera, showGrid, setShowGrid, wireframeMode, setWireframeMode, hasRenderableMesh, isExploded, setIsExploded]);
 
   const handleAdjustMeshOrientation = async () => {
     const selectedAsset = currentAsset;
@@ -331,15 +380,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   };
 
   const handleLightingChange = (tone: LightTone) => {
-    // Instant 3-point key/fill/rim colour shift, then the viewer store applies
-    // the full preset (intensities, exposure, tone mapping, shadows).
+    // Apply the shared three-point environment preset.
     dispatchViewportLighting(tone);
     useViewerStore.getState().setLightingMode(tone);
-  };
-
-  const handleExposureChange = (val: number) => {
-    setExposure(val);
-    dispatchViewportExposure(val);
+    setEnvironmentSettings((previous) => ({ ...previous, environmentPreset: tone }));
   };
 
   const handleShadingChange = (mode: ShadingMode) => {
@@ -504,11 +548,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-64 p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-3 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-72 h-[446px] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
-                  Viewport Settings
+                  Environment Settings
                 </span>
                 <button
                   type="button"
@@ -543,55 +587,162 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 </div>
               </div>
 
-              {/* Lighting Tone */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-zinc-400 block">
-                  Lighting
-                </span>
-                <div className="grid grid-cols-2 gap-1">
-                  {([
-                    { id: 'studio', label: 'Studio' },
-                    { id: 'neutral', label: 'Neutral' },
-                    { id: 'warm', label: 'Warm' },
-                    { id: 'cool', label: 'Cool' },
-                  ] as const).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => handleLightingChange(t.id)}
-                      className={`py-1 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
-                        lightingTone === t.id
-                          ? 'bg-accent text-accent-foreground'
-                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+              {/* Surrounding Preset */}
+              <div className="space-y-1 relative">
+                <label htmlFor="surrounding-preset" className="text-[11px] font-medium text-zinc-400 block">Surrounding</label>
+                <button
+                  id="surrounding-preset"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={isSurroundingOpen}
+                  aria-label="Surrounding preset"
+                  onClick={() => setIsSurroundingOpen((prev) => !prev)}
+                  className="w-full h-9 px-3 rounded-xl border border-white/[0.10] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.18] text-[11px] text-zinc-200 shadow-sm cursor-pointer outline-none transition-colors flex items-center justify-between"
+                >
+                  <span className="font-medium">
+                    {SURROUNDING_PRESETS.find((p) => p.id === lightingTone)?.label ?? 'Studio Softbox'}
+                  </span>
+                  <HugeiconsIcon
+                    icon={ChevronDownIcon}
+                    size={14}
+                    className={`text-zinc-400 transition-transform ${isSurroundingOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {isSurroundingOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Surrounding presets"
+                    className="absolute top-full mt-1 left-0 right-0 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.12] shadow-2xl p-1 z-50 space-y-0.5"
+                  >
+                    {SURROUNDING_PRESETS.map((presetItem) => {
+                      const active = lightingTone === presetItem.id;
+                      return (
+                        <button
+                          key={presetItem.id}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            handleLightingChange(presetItem.id);
+                            setIsSurroundingOpen(false);
+                          }}
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-accent text-accent-foreground font-semibold'
+                              : 'text-zinc-300 hover:bg-[hsl(var(--surface-3))] hover:text-white'
+                          }`}
+                        >
+                          <span>{presetItem.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Exposure Slider */}
+              {/* Environment Strength */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-zinc-400">
-                    Exposure
-                  </span>
+                  <label htmlFor="environment-strength" className="text-[11px] font-medium text-zinc-400">Strength</label>
                   <span className="text-[11px] font-mono text-zinc-200 tabular-nums">
-                    {exposure.toFixed(2)}x
+                    {environmentSettings.environmentStrength.toFixed(2)}x
                   </span>
                 </div>
                 <input
+                  id="environment-strength"
                   type="range"
-                  min="0.5"
-                  max="2.5"
-                  step="0.05"
-                  value={exposure}
-                  onChange={(e) => handleExposureChange(parseFloat(e.target.value))}
-                  aria-label="Viewport Exposure"
-                  className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[hsl(var(--accent))]"
+                  min="0"
+                  max="2"
+                  step="0.02"
+                  value={environmentSettings.environmentStrength}
+                  onChange={(e) => setEnvironmentSettings((previous) => ({
+                    ...previous,
+                    environmentStrength: Number(e.target.value),
+                  }))}
+                  aria-label="Environment strength"
+                  className="w-full h-1.5 bg-white/15 rounded-lg appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
                 />
               </div>
+
+              {/* Environment Rotation */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="environment-rotation" className="text-[11px] font-medium text-zinc-400">Rotation</label>
+                  <span className="text-[11px] font-mono text-zinc-200 tabular-nums">{Math.round(environmentSettings.environmentRotation)}°</span>
+                </div>
+                <input
+                  id="environment-rotation"
+                  type="range"
+                  min="0"
+                  max="360"
+                  step="1"
+                  value={environmentSettings.environmentRotation}
+                  onChange={(e) => setEnvironmentSettings((previous) => ({
+                    ...previous,
+                    environmentRotation: Number(e.target.value),
+                  }))}
+                  aria-label="Environment rotation"
+                  className="w-full h-1.5 bg-white/15 rounded-lg appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <label htmlFor="environment-auto-rotate" className="text-[11px] font-medium text-zinc-300">Auto Rotate</label>
+                <button
+                  id="environment-auto-rotate"
+                  type="button"
+                  role="switch"
+                  aria-checked={environmentSettings.autoRotate}
+                  onClick={() => setEnvironmentSettings((previous) => {
+                    const autoRotate = !previous.autoRotate;
+                    setIsTurntable(autoRotate);
+                    return { ...previous, autoRotate };
+                  })}
+                  className={`relative h-5 w-9 rounded-full border transition-colors cursor-pointer ${environmentSettings.autoRotate ? 'border-primary bg-primary/80' : 'border-white/15 bg-white/10'}`}
+                >
+                  <span className={`absolute top-0.5 size-3.5 rounded-full bg-white transition-transform ${environmentSettings.autoRotate ? 'translate-x-[17px]' : 'translate-x-0.5'}`} />
+                </button>
+              </div>
+
+              {shadingMode === 'hologram' && (
+                <div className="space-y-2 border-t border-white/[0.08] pt-2">
+                  <span className="text-[11px] font-semibold text-zinc-200 block">Hologram</span>
+                  {([
+                    { id: 'hologram-speed', label: 'Scan speed', value: hologramSpeed, min: 0.2, max: 2.5, step: 0.1, set: setHologramSpeed, format: (v: number) => `${v.toFixed(1)}x` },
+                    { id: 'hologram-strength', label: 'Glow strength', value: hologramStrength, min: 0.2, max: 1.5, step: 0.05, set: setHologramStrength, format: (v: number) => `${v.toFixed(2)}x` },
+                    { id: 'hologram-opacity', label: 'Opacity', value: hologramOpacity, min: 0.2, max: 1, step: 0.05, set: setHologramOpacity, format: (v: number) => `${Math.round(v * 100)}%` },
+                  ] as const).map((control) => (
+                    <div key={control.id} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor={control.id} className="text-[10px] text-zinc-400">{control.label}</label>
+                        <span className="font-mono text-[10px] text-zinc-200 tabular-nums">{control.format(control.value)}</span>
+                      </div>
+                      <input
+                        id={control.id}
+                        type="range"
+                        min={control.min}
+                        max={control.max}
+                        step={control.step}
+                        value={control.value}
+                        onChange={(event) => control.set(Number(event.target.value))}
+                        aria-label={control.label}
+                        className="w-full h-1.5 bg-white/15 rounded-lg appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
+                      />
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="hologram-color" className="text-[10px] text-zinc-400">Hologram color</label>
+                    <input
+                      id="hologram-color"
+                      type="color"
+                      value={hologramColor}
+                      onChange={(event) => setHologramColor(event.target.value)}
+                      aria-label="Hologram color"
+                      className="size-7 rounded border border-white/20 bg-transparent p-0.5 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Ground Grid & Turntable Toggles */}
               <div className="pt-1 border-t border-white/[0.08] flex items-center justify-between gap-2">
@@ -797,6 +948,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           </button>
         </SimpleTooltip>
 
+        <SimpleTooltip label="Chrome MatCap" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('matcap-chrome')}
+            aria-label="Chrome MatCap Metallic"
+            aria-pressed={shadingMode === 'matcap-chrome'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'matcap-chrome'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#3f3f46] via-[#d4d4d8] to-[#ffffff] border border-white/40" />
+          </button>
+        </SimpleTooltip>
+
         <SimpleTooltip label="UV Checker" side="top">
           <button
             type="button"
@@ -835,6 +1002,98 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             }`}
           >
             <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#083344] via-[#06b6d4] to-[#a5f3fc] border border-cyan-300/60 shadow-[inset_0_0_6px_rgba(165,243,252,0.75)]" />
+          </button>
+        </SimpleTooltip>
+
+        <SimpleTooltip label="Unlit Albedo" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('unlit')}
+            aria-label="Unlit Albedo Shader"
+            aria-pressed={shadingMode === 'unlit'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'unlit'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div className="w-full h-full rounded-full bg-[#e2e8f0] border border-white/40" />
+          </button>
+        </SimpleTooltip>
+
+        <SimpleTooltip label="Toon Cel" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('toon')}
+            aria-label="Toon Cel Shader"
+            aria-pressed={shadingMode === 'toon'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'toon'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div
+              className="w-full h-full rounded-full border border-white/25"
+              style={{ background: 'linear-gradient(135deg, #f8fafc 0%, #f8fafc 45%, #94a3b8 45%, #94a3b8 75%, #334155 75%, #334155 100%)' }}
+            />
+          </button>
+        </SimpleTooltip>
+
+        <SimpleTooltip label="Sketch Ink" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('sketch')}
+            aria-label="Sketch Ink Shader"
+            aria-pressed={shadingMode === 'sketch'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'sketch'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div
+              className="w-full h-full rounded-full border border-zinc-400/50"
+              style={{ background: 'repeating-linear-gradient(-45deg, #e8e3da, #e8e3da 3px, #27272a 3px, #27272a 4px)' }}
+            />
+          </button>
+        </SimpleTooltip>
+
+        <SimpleTooltip label="Sweep Wire" side="top">
+          <button
+            type="button"
+            onClick={() => handleShadingChange('sweep-wire')}
+            aria-label="Sweep Wireframe Shader"
+            aria-pressed={shadingMode === 'sweep-wire'}
+            className={`w-6 h-6 rounded-full transition-all duration-200 cursor-pointer ${
+              shadingMode === 'sweep-wire'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(34,211,238,0.45)]'
+                : 'opacity-80 hover:opacity-100 hover:scale-110'
+            }`}
+          >
+            <div className="w-full h-full rounded-full bg-[#07191a] border border-cyan-400/60 flex items-center justify-center">
+              <span className="text-[10px] text-cyan-300 font-mono leading-none">≋</span>
+            </div>
+          </button>
+        </SimpleTooltip>
+
+        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
+
+        <SimpleTooltip label="Explode Parts" side="top">
+          <button
+            type="button"
+            onClick={() => setIsExploded(!isExploded)}
+            disabled={!hasRenderableMesh}
+            aria-label="Explode mesh parts"
+            aria-pressed={isExploded}
+            className={`h-7 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+              isExploded
+                ? 'bg-accent text-accent-foreground font-semibold'
+                : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+            }`}
+          >
+            <HugeiconsIcon icon={LayersIcon} size={13} />
+            <span className="hidden md:inline">Explode</span>
           </button>
         </SimpleTooltip>
 

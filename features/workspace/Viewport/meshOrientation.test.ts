@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   LIGHTING_PRESET_STUDIO,
-  QUALITY_CONFIGS,
   orientMeshAxisToView,
 } from './meshOrientation';
 import type { MeshOrientationAxis } from './viewportEvents';
@@ -26,7 +25,6 @@ describe('studio lighting preset', () => {
 
     assert.ok(directLightTotal < 2.5);
     assert.equal(LIGHTING_PRESET_STUDIO.exposure, 0.9);
-    assert.equal(QUALITY_CONFIGS.high.shadowMapSize, 1080);
   });
 });
 

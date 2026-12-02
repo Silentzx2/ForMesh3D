@@ -72,11 +72,13 @@ The Generate panel supports image input and mesh input, upload progress, model s
 ## 5. Viewport behavior
 
 - The viewport uses Three.js and local browser-side mesh loading; GLB/GLTF use GLTFLoader.
+- Live viewport shadow maps and ground shadow catchers are disabled; three-point lighting and the grid remain for mesh form/readability.
 - The desktop viewer background defaults to the neutral gray-to-black radial gradient (`#5c5c5c` center fading through `#424242`/`#2b2b2b`/`#181818`/`#0b0b0b` to `#000000`); user-selected environment backgrounds remain authoritative.
 - Floating viewport tool docks use `--surface-2/95` with `border-white/[0.18]`; `CameraTriad` syncs live with `MeshViewer`'s `camera.quaternion` via `requestAnimationFrame` slerp and supports dragging to orbit or clicking axis poles to orient.
+- Viewport Settings includes a project-native environment preview, Studio/Neutral/Warm/Cool surrounding presets, environment strength and rotation sliders, and an environment auto-rotate toggle. When Hologram shading is active, the same popover exposes scan speed, glow strength, opacity, and color controls wired to the live shader.
 - Supported mesh formats and validation rules are owned by the current upload/viewer implementation.
 - Camera interaction, material display, orientation tools, mesh statistics, and before/after comparison belong to existing viewport components.
-- During active jobs (`queued`/`running`), `PointCloudStage` renders ForMesh3D's interactive particle logo intro (`logo_intro` with cursor stardust wake, 10s heartbeat, and orbit lock), then crossfades cleanly into the completed GLB.
+- During active jobs (`queued`/`running`), the viewport shows a compact status/progress overlay; the Generate panel identifies the expected textured or untextured 3D model above its job progress bar.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.
 - Keep comparison tied to verified source/output asset lineage; an operation ID is not a mesh asset ID.
 

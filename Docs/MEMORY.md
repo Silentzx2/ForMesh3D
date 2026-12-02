@@ -57,7 +57,7 @@ Execution terminal states: completed, failed, interrupted, cancelled. Persistenc
 
 ## Lighting system
 
-Four lighting presets (studio, warm, cool, neutral) with per-light intensity/color controls. Quality tier auto-detected (low/medium/high) based on GPU texture size and CPU cores; controls pixel ratio, shadow map size, tone mapping. Smooth intensity transitions via state machine interpolation. Shadows use PCFSoftShadowMap with configurable bias/darkness. No gimbal lock — quaternion-only math for orientation.
+Four lighting presets (studio, warm, cool, neutral) with per-light intensity/color controls. Quality tier auto-detected (low/medium/high) based on GPU texture size and CPU cores; controls pixel ratio and tone mapping. Smooth intensity transitions via state machine interpolation. Live viewport shadows are disabled; server-generated thumbnails retain their own contact shadows. No gimbal lock — quaternion-only math for orientation.
 
 ## Orientation system
 
@@ -68,7 +68,7 @@ Quaternion-based slerp interpolation for mesh orientation (no Euler angles, no g
 - Main shell: features/workspace/WorkspaceShell.tsx.
 - Panels: Generate, Texture, Remesh/Retopology, UV, Segmentation, Rigging, Animation.
 - Right panel: assets and properties.
-- Viewport: features/workspace/Viewport/MeshViewer.tsx + PointCloudStage.ts (logo-only particle intro during generation -> smooth crossfade into loaded GLB; shadowMap.autoUpdate=false, throttled CameraTriad sync, shared Hologram ShaderMaterial).
+- Viewport: features/workspace/Viewport/MeshViewer.tsx (Three.js mesh rendering and job progress overlay; shadowMap.autoUpdate=false, throttled CameraTriad sync, shared Hologram ShaderMaterial).
 - Thumbnails: backend/core/utils/thumbnail_utils.py (MeshViewer radial backdrop, front-3/4 zoom).
 - Advanced model controls: ModelAdvancedParams.tsx in the existing floating flyout (Generate, Texture, Rigging, Segmentation, UV, Remesh, Animation panels).
 - Routes include /workspace/generate, /workspace/texture, /workspace/retopology, /workspace/smart-uv, /workspace/segmentation, /workspace/rigging, /workspace/animate, /workspace/assets, /workspace/jobs, and /workspace/logs.

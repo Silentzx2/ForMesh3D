@@ -125,6 +125,16 @@ interface ViewerState {
   // Derived: current lighting preset (computed from mode + tier)
   lightingPreset: import('../features/workspace/Viewport/meshOrientation').LightingPreset;
   setLightingPreset: (preset: import('../features/workspace/Viewport/meshOrientation').LightingPreset) => void;
+  hologramSpeed: number;
+  setHologramSpeed: (speed: number) => void;
+  hologramStrength: number;
+  setHologramStrength: (strength: number) => void;
+  hologramOpacity: number;
+  setHologramOpacity: (opacity: number) => void;
+  hologramColor: string;
+  setHologramColor: (color: string) => void;
+  isExploded: boolean;
+  setIsExploded: (exploded: boolean) => void;
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
@@ -161,6 +171,16 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setQualityTier: (tier) => set({ qualityTier: tier }),
   lightingPreset: LIGHTING_PRESETS.studio,
   setLightingPreset: (preset) => set({ lightingPreset: preset }),
+  hologramSpeed: 1.0,
+  setHologramSpeed: (hologramSpeed) => set({ hologramSpeed }),
+  hologramStrength: 0.72,
+  setHologramStrength: (hologramStrength) => set({ hologramStrength }),
+  hologramOpacity: 0.82,
+  setHologramOpacity: (hologramOpacity) => set({ hologramOpacity }),
+  hologramColor: '#78e7ff',
+  setHologramColor: (hologramColor) => set({ hologramColor }),
+  isExploded: false,
+  setIsExploded: (isExploded) => set({ isExploded }),
   setWorkspaceId: (workspaceId) => set({ workspaceId }),
   setActiveMeshAssetId: (activeMeshAssetId) => set({ activeMeshAssetId }),
   setExecutionState: (executionState) => set({ executionState }),

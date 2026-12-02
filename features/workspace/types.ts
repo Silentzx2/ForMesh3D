@@ -81,9 +81,13 @@ export type ShadingMode =
   | 'normals'
   | 'matcap'
   | 'uv-checker'
-  | 'hologram';
+  | 'hologram'
+  | 'unlit'
+  | 'toon'
+  | 'sketch'
+  | 'sweep-wire';
 
-export type LightTone = 'studio' | 'warm' | 'cool' | 'neutral';
+export type LightTone = 'studio' | 'sunset' | 'arctic' | 'noir' | 'cyberpunk' | 'overcast';
 
 export type CameraViewPreset = 'perspective' | 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right' | 'ortho';
 
@@ -134,7 +138,7 @@ export interface ModelAsset {
   componentCount?: number;
   materialCount?: number;
   postprocessStatus?: string;
-  productionStatus?: 'ready' | 'degraded' | 'failed' | string;
+  productionStatus?: 'ready' | 'degraded' | 'failed' | 'string';
   degradedReasons?: string[];
   meshDetails?: Record<string, unknown>;
   dateCreated: string;
@@ -433,6 +437,9 @@ export interface EnvironmentSettings {
   gridVisible: boolean;
   gridColor: string;
   backgroundColor: string;
+  environmentPreset: LightTone;
+  environmentStrength: number;
+  environmentRotation: number;
   autoRotate: boolean;
   showAxes: boolean;
   showStats: boolean;

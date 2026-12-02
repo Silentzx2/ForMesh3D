@@ -24,15 +24,12 @@ import {
   resetMeshOrientation,
   applyQuaternionAroundCenter,
   detectQualityTier,
-  applyLightingPreset,
   LIGHTING_PRESETS,
   QUALITY_CONFIGS,
   type QualityTier,
   type LightingMode,
 } from './meshOrientation';
 import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
-import { PointCloudStage } from './PointCloudStage';
-import { type PointCloudPreviewPhase } from './pointCloudStateMachine';
 
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -102,7 +99,7 @@ function extractObjQuadEdgesGeometry(objText: string): THREE.BufferGeometry | nu
   return geom;
 }
 
-export type LightTone = 'studio' | 'warm' | 'cool' | 'neutral';
+export type LightTone = 'studio' | 'sunset' | 'arctic' | 'noir' | 'cyberpunk' | 'overcast';
 
 export interface EnvironmentPreset {
   id: string;
@@ -123,10 +120,12 @@ export interface EnvironmentPreset {
 }
 
 export const LIGHT_TONES: Record<LightTone, { label: string; key: number; fill: number; rim: number }> = {
-  studio: { label: 'Studio', key: 0xffffff, fill: 0xd4d4d4, rim: 0xfff1d4 },
-  warm: { label: 'Warm Gold', key: 0xffe8cc, fill: 0xfff5ea, rim: 0xffcc00 },
-  cool: { label: 'Cyber Cool', key: 0xffffff, fill: 0xd8e6ff, rim: 0xd0e0ff },
-  neutral: { label: 'Neutral', key: 0xffffff, fill: 0xe6e6e6, rim: 0xffffff },
+  studio: { label: 'Studio Softbox', key: 0xffffff, fill: 0xd4d4d4, rim: 0xfff1d4 },
+  sunset: { label: 'Golden Sunset', key: 0xffcf87, fill: 0x7aa2f7, rim: 0xff9e64 },
+  arctic: { label: 'Arctic Rim', key: 0xe8f6ff, fill: 0x9ad8ff, rim: 0x38bdf8 },
+  noir: { label: 'Rim Noir', key: 0xf8fafc, fill: 0x94a3b8, rim: 0xffffff },
+  cyberpunk: { label: 'Neon Dual-Tone', key: 0x67e8f9, fill: 0xc084fc, rim: 0xf472b6 },
+  overcast: { label: 'Daylight Overcast', key: 0xf8fafc, fill: 0xdbeafe, rim: 0xe2e8f0 },
 };
 
 const DEFAULT_VIEWPORT_BACKGROUND =
@@ -246,6 +245,8 @@ const disposeObject3D = (obj: THREE.Object3D) => {
         child.userData?.__chromeMaterial,
         child.userData?.__wireMaterial,
         child.userData?.__uvCheckerMaterial,
+        child.userData?.__unlitMaterial,
+        child.userData?.__toonMaterial,
       ];
       helperMats.forEach((m) => {
         disposeMaterialTextures(m);
@@ -254,11 +255,11 @@ const disposeObject3D = (obj: THREE.Object3D) => {
       if (child.material && child.material !== orig && !helperMats.includes(child.material)) {
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => {
-            if (m?.userData?.__isSharedHologram) return;
+            if (m?.userData?.__isSharedHologram || m?.userData?.__isSharedShadingMat) return;
             disposeMaterialTextures(m);
             m?.dispose?.();
           });
-        } else if (!child.material.userData?.__isSharedHologram) {
+        } else if (!child.material.userData?.__isSharedHologram && !child.material.userData?.__isSharedShadingMat) {
           disposeMaterialTextures(child.material);
           child.material?.dispose?.();
         }
@@ -312,6 +313,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const selectionRequestId = useViewerStore((state) => state.selectionRequestId);
+  const hologramSpeed = useViewerStore((state) => state.hologramSpeed);
+  const hologramStrength = useViewerStore((state) => state.hologramStrength);
+  const hologramOpacity = useViewerStore((state) => state.hologramOpacity);
+  const hologramColor = useViewerStore((state) => state.hologramColor);
   // Subscribed (not snapshot) so lighting/quality changes re-run the sync effect.
   const lightingMode = useViewerStore((state) => state.lightingMode);
   const qualityTier = useViewerStore((state) => state.qualityTier);
@@ -328,8 +333,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const [retryKey, setRetryKey] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const reducedMotionRef = useRef(false);
-  const [pointCloudPhase, setPointCloudPhase] = useState<PointCloudPreviewPhase>('inactive');
-  const pointCloudPhaseRef = useRef<PointCloudPreviewPhase>('inactive');
   const [webglError, setWebglError] = useState<string | null>(null);
   const [webglInitKey, setWebglInitKey] = useState(0);
 
@@ -354,7 +357,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     showWireframeRef.current = showWireframe;
     wireframeModeRef.current = wireframeMode;
     reducedMotionRef.current = reducedMotion;
-    pointCloudStageRef.current?.setReducedMotion(reducedMotion);
     invalidateRenderRef.current();
   }, [shadingMode, showWireframe, wireframeMode, reducedMotion]);
 
@@ -363,9 +365,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const pointCloudStageRef = useRef<PointCloudStage | null>(null);
   const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
-  const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
+  const sketchMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const sweepWireMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const toonGradientRef = useRef<THREE.DataTexture | null>(null);
+  const isExploded = useViewerStore((state) => state.isExploded);
+  const environmentAutoRotateRef = useRef(environmentSettings.autoRotate);
   const invalidateRenderRef = useRef<() => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
   isTurntableRef.current = isTurntable;
@@ -480,10 +485,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = qc.toneMapping as THREE.ToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
     rendererRef.current = renderer;
 
     container.appendChild(renderer.domElement);
@@ -495,7 +496,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     };
     const handleContextRestored = () => {
       setWebglError(null);
-      renderer.shadowMap.needsUpdate = true;
       invalidateRenderRef.current();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
@@ -510,18 +510,19 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     controls.minDistance = 0.5;
     controlsRef.current = controls;
 
-    // Lights & Studio Environment — Crisp 3-key sun rig + baked RoomEnvironment + ground shadow catcher
+    // Lights & Studio Environment — 3-key rig with a baked RoomEnvironment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     pmremGenerator.compileEquirectangularShader();
     const roomEnv = new RoomEnvironment();
     const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
-    scene.environmentIntensity = 0.35;
+    scene.environmentIntensity = environmentSettings.environmentStrength;
+    scene.environmentRotation.set(0, THREE.MathUtils.degToRad(environmentSettings.environmentRotation), 0);
     roomEnv.dispose();
     pmremGenerator.dispose();
 
     const storeLightingMode = useViewerStore.getState().lightingMode;
-    const preset = LIGHTING_PRESETS[storeLightingMode];
+    const preset = LIGHTING_PRESETS[storeLightingMode] ?? LIGHTING_PRESETS.studio;
 
     const ambientLight = new THREE.AmbientLight(0xffffff, preset.ambientIntensity);
     ambientLightRef.current = ambientLight;
@@ -535,17 +536,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     const keyLight = new THREE.DirectionalLight(preset.keyLightColor, preset.keyLightIntensity);
     keyLight.position.set(4, 7, 5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = preset.shadowMapSize;
-    keyLight.shadow.mapSize.height = preset.shadowMapSize;
-    keyLight.shadow.bias = preset.shadowBias;
-    keyLight.shadow.normalBias = preset.shadowNormalBias;
-    keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 25;
-    keyLight.shadow.camera.left = -3.5;
-    keyLight.shadow.camera.right = 3.5;
-    keyLight.shadow.camera.top = 3.5;
-    keyLight.shadow.camera.bottom = -3.5;
     keyLight.matrixAutoUpdate = false;
     keyLight.updateMatrix();
     keyLightRef.current = keyLight;
@@ -553,7 +543,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     const fillLight = new THREE.DirectionalLight(preset.fillLightColor, preset.fillLightIntensity);
     fillLight.position.set(-5, 2.5, 2);
-    fillLight.castShadow = false;
     fillLight.matrixAutoUpdate = false;
     fillLight.updateMatrix();
     fillLightRef.current = fillLight;
@@ -561,23 +550,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     const rimLight = new THREE.DirectionalLight(preset.rimLightColor, preset.rimLightIntensity);
     rimLight.position.set(0, 4.5, -5.5);
-    rimLight.castShadow = false;
     rimLight.matrixAutoUpdate = false;
     rimLight.updateMatrix();
     rimLightRef.current = rimLight;
     scene.add(rimLight);
-
-    // Lightweight 2-triangle ground shadow catcher below grid
-    const shadowPlaneGeo = new THREE.PlaneGeometry(14, 14);
-    const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.48 });
-    const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -0.002;
-    shadowPlane.receiveShadow = true;
-    shadowPlane.matrixAutoUpdate = false;
-    shadowPlane.updateMatrix();
-    shadowPlaneRef.current = shadowPlane;
-    scene.add(shadowPlane);
 
     // Ground Grid - Soft Studio Grid with Clean Axes
     const grid = new THREE.GridHelper(10, 20, 0x8c9099, 0x383b43);
@@ -592,11 +568,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     modelGroupRef.current = modelGroup;
     scene.add(modelGroup);
 
-    // Interactive GPU particle intro & live 3D point-cloud preview stage
-    const pointCloudStage = new PointCloudStage(scene, qualityTier);
-    pointCloudStage.setReducedMotion(reducedMotionRef.current);
-    pointCloudStageRef.current = pointCloudStage;
-
     // Render on demand. OrbitControls emits "change" while damping settles;
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
@@ -607,7 +578,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const scratchInvQ = new THREE.Quaternion();
     const scratchDeltaQ = new THREE.Quaternion();
     let hasSyncedInitialQuat = false;
-    let cachedCanvasRect: DOMRect | null = null;
     let lastWidth = width;
     let lastHeight = height;
 
@@ -632,7 +602,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       let keepAnimating = false;
       if (mixerRef.current) {
         mixerRef.current.update(delta);
-        renderer.shadowMap.needsUpdate = true;
         keepAnimating = true;
       }
 
@@ -644,7 +613,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       if (modelGroupRef.current && isTurntableRef.current) {
         modelGroupRef.current.rotation.y += 0.008;
-        renderer.shadowMap.needsUpdate = true;
+        keepAnimating = true;
+      }
+
+      if (environmentAutoRotateRef.current && scene.environment) {
+        scene.environmentRotation.y = (scene.environmentRotation.y + delta * 0.16) % (Math.PI * 2);
         keepAnimating = true;
       }
 
@@ -661,7 +634,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
         // Apply delta around the mesh's world center (no sinking/drifting)
         applyQuaternionAroundCenter(modelGroupRef.current, scratchDeltaQ);
-        renderer.shadowMap.needsUpdate = true;
 
         if (progress >= 1) {
           isOrientingRef.current = false;
@@ -726,9 +698,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         }
       }
 
-      if (pointCloudStage.update(delta)) {
-        keepAnimating = true;
-      }
       if (
         shadingModeRef.current === 'hologram' &&
         hologramMaterialRef.current &&
@@ -739,16 +708,17 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           hologramMaterialRef.current.uniforms.uTime.value += Math.min(delta, 0.05);
           keepAnimating = true;
         }
+      } else if (
+        shadingModeRef.current === 'sweep-wire' &&
+        sweepWireMaterialRef.current &&
+        modelGroup.visible &&
+        modelGroup.children.length > 0
+      ) {
+        if (!reducedMotionRef.current) {
+          sweepWireMaterialRef.current.uniforms.uTime.value += Math.min(delta, 0.05);
+          keepAnimating = true;
+        }
       }
-      if (pointCloudStage.phase !== pointCloudPhaseRef.current) {
-        pointCloudPhaseRef.current = pointCloudStage.phase;
-        setPointCloudPhase(pointCloudStage.phase);
-      }
-      const hideSolid = pointCloudStage.shouldHideSolidMesh();
-      modelGroup.visible = !hideSolid;
-      shadowPlane.visible = !hideSolid;
-      controls.enabled = pointCloudStage.isOrbitAllowed();
-
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
 
@@ -760,30 +730,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     };
     invalidateRenderRef.current = scheduleRender;
     controls.addEventListener('change', scheduleRender);
-    const handlePointerMove = (event: PointerEvent) => {
-      if (!pointCloudStage.isActive()) return;
-      if (!cachedCanvasRect) {
-        cachedCanvasRect = renderer.domElement.getBoundingClientRect();
-      }
-      if (cachedCanvasRect.width <= 0 || cachedCanvasRect.height <= 0) return;
-      const ndcX = ((event.clientX - cachedCanvasRect.left) / cachedCanvasRect.width) * 2 - 1;
-      const ndcY = -((event.clientY - cachedCanvasRect.top) / cachedCanvasRect.height) * 2 + 1;
-      pointCloudStage.setPointerNdc(ndcX, ndcY, camera);
-      scheduleRender();
-    };
-    const handlePointerLeave = () => {
-      pointCloudStage.clearPointer();
-      if (pointCloudStage.isActive()) scheduleRender();
-    };
-    renderer.domElement.addEventListener('pointermove', handlePointerMove, { passive: true });
-    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
     const handleViewportInvalidation = () => scheduleRender();
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
     scheduleRender();
 
     // Resize observer
     const resizeObserver = new ResizeObserver((entries) => {
-      cachedCanvasRect = null;
       for (const entry of entries) {
         const { width: w, height: h } = entry.contentRect;
         if (w > 0 && h > 0 && (w !== lastWidth || h !== lastHeight)) {
@@ -807,13 +759,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       window.removeEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
       resizeObserver.disconnect();
       disposeMixer(true);
-      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
-      renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
-      pointCloudStage.dispose();
-      pointCloudStageRef.current = null;
-      shadowPlaneRef.current = null;
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
@@ -821,6 +768,18 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       if (hologramMaterialRef.current) {
         hologramMaterialRef.current.dispose();
         hologramMaterialRef.current = null;
+      }
+      if (sketchMaterialRef.current) {
+        sketchMaterialRef.current.dispose();
+        sketchMaterialRef.current = null;
+      }
+      if (sweepWireMaterialRef.current) {
+        sweepWireMaterialRef.current.dispose();
+        sweepWireMaterialRef.current = null;
+      }
+      if (toonGradientRef.current) {
+        toonGradientRef.current.dispose();
+        toonGradientRef.current = null;
       }
       envRenderTarget.dispose();
       renderer.dispose();
@@ -1084,10 +1043,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const hasMountedLightingRef = useRef(false);
   useEffect(() => {
     const qc = QUALITY_CONFIGS[qualityTier];
-    const preset = LIGHTING_PRESETS[lightingMode];
-
-    // Blend preset shadow map size with quality tier shadow map size
-    const shadowMapSize = Math.min(preset.shadowMapSize, qc.shadowMapSize);
+    const preset = LIGHTING_PRESETS[lightingMode] ?? LIGHTING_PRESETS.studio;
 
     if (hasMountedLightingRef.current) {
       lightingTargetRef.current = {
@@ -1106,19 +1062,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       hasMountedLightingRef.current = true;
     }
 
-    // Apply shadow map size only when it actually changed
-    if (keyLightRef.current) {
-      const shadow = keyLightRef.current.shadow;
-      if (shadow.mapSize.width !== shadowMapSize || shadow.mapSize.height !== shadowMapSize) {
-        shadow.mapSize.width = shadowMapSize;
-        shadow.mapSize.height = shadowMapSize;
-        if (shadow.map) {
-          shadow.map.dispose();
-          shadow.map = null;
-        }
-        if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
-      }
-    }
     if (rendererRef.current) {
       rendererRef.current.toneMapping = qc.toneMapping as THREE.ToneMapping;
       rendererRef.current.setPixelRatio(Math.min(window.devicePixelRatio, qc.pixelRatio));
@@ -1219,7 +1162,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         mesh.userData.__chromeMaterial = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           roughness: 0.05,
-          metalness: 0.98,
         });
       }
       mesh.material = mesh.userData.__chromeMaterial;
@@ -1234,55 +1176,271 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       mesh.material = mesh.userData.__uvCheckerMaterial;
     } else if (mode === 'hologram') {
       if (!hologramMaterialRef.current) {
+        const hologramState = useViewerStore.getState();
         const holoMat = new THREE.ShaderMaterial({
           uniforms: {
             uTime: { value: 0 },
+            uSpeed: { value: hologramState.hologramSpeed },
+            uStrength: { value: hologramState.hologramStrength },
+            uOpacity: { value: hologramState.hologramOpacity },
+            uColor: { value: new THREE.Color(hologramState.hologramColor) },
+            uBaseColor: { value: new THREE.Color(0x9cb8c4) },
+            uScanlineColor: { value: new THREE.Color(0xbdf8ff) },
           },
           vertexShader: /* glsl */ `
-            varying vec3 vWorldPos;
-            varying vec3 vWorldNormal;
+            varying vec3 vNormal;
+            varying vec3 vViewPosition;
+            varying vec3 vModelNormal;
+            varying vec3 vModelPosition;
             void main() {
-              vec4 worldPos = modelMatrix * vec4(position, 1.0);
-              vWorldPos = worldPos.xyz;
-              vWorldNormal = normalize(mat3(modelMatrix) * normal);
-              gl_Position = projectionMatrix * viewMatrix * worldPos;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              vViewPosition = -mvPosition.xyz;
+              vNormal = normalize(normalMatrix * normal);
+              vModelNormal = normalize(normal);
+              vModelPosition = position;
+              gl_Position = projectionMatrix * mvPosition;
             }
           `,
           fragmentShader: /* glsl */ `
             uniform float uTime;
-            varying vec3 vWorldPos;
-            varying vec3 vWorldNormal;
+            uniform float uSpeed;
+            uniform float uStrength;
+            uniform float uOpacity;
+            uniform vec3 uColor;
+            uniform vec3 uBaseColor;
+            uniform vec3 uScanlineColor;
+            varying vec3 vNormal;
+            varying vec3 vViewPosition;
+            varying vec3 vModelNormal;
+            varying vec3 vModelPosition;
+
+            float fresnelTerm(vec3 viewDir, vec3 n, float power) {
+              float facing = clamp(dot(viewDir, n), 0.0, 1.0);
+              return pow(max(1.0 - facing, 0.001), power);
+            }
+
+            float gridAxis(float coordinate, float width) {
+              float cell = abs(fract(coordinate - 0.5) - 0.5);
+              float derivative = max(fwidth(coordinate), 0.00001);
+              float halfWidth = width * 0.5;
+              float band = max(halfWidth, derivative);
+              float line = 1.0 - smoothstep(band - derivative, band + derivative, cell);
+              return line * min(1.0, halfWidth / band);
+            }
+
+            float gridPlane(vec2 coordinate, float width) {
+              return max(gridAxis(coordinate.x, width), gridAxis(coordinate.y, width));
+            }
+
+            float modelGrid(vec3 modelPos, vec3 modelN, float scale, float width) {
+              vec3 coordinate = modelPos * scale;
+              vec3 weight = modelN * modelN;
+              weight /= max(weight.x + weight.y + weight.z, 0.0001);
+              return gridPlane(coordinate.yz, width) * weight.x
+                + gridPlane(coordinate.xz, width) * weight.y
+                + gridPlane(coordinate.xy, width) * weight.z;
+            }
+
+            vec3 compressHighlightEnergy(vec3 color) {
+              vec3 positiveColor = max(color, vec3(0.0));
+              float luminance = dot(positiveColor, vec3(0.2126, 0.7152, 0.0722));
+              float knee = 0.72;
+              float ceiling = 1.05;
+              float shoulderRange = ceiling - knee;
+              float compressed = luminance <= knee
+                ? luminance
+                : knee + shoulderRange * (1.0 - exp(-(luminance - knee) / shoulderRange));
+              return positiveColor * (compressed / max(luminance, 0.0001));
+            }
+
             void main() {
-              vec3 viewDir = normalize(cameraPosition - vWorldPos);
-              float ndotv = abs(dot(viewDir, normalize(vWorldNormal)));
-              float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.15);
+              vec3 viewDir = normalize(vViewPosition);
+              vec3 viewDeriv = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+              float derivLen = dot(viewDeriv, viewDeriv);
+              vec3 fallbackNormal = viewDeriv * inversesqrt(max(derivLen, 0.00000001));
+              float vNormLen = dot(vNormal, vNormal);
+              vec3 normal = vNormLen > 0.00000001 ? vNormal * inversesqrt(vNormLen) : fallbackNormal;
+              if (!gl_FrontFacing) {
+                normal *= -1.0;
+                fallbackNormal *= -1.0;
+              }
+              if (vNormLen > 0.00000001 && derivLen > 0.00000001 && dot(normal, fallbackNormal) < 0.0) {
+                normal = fallbackNormal;
+              }
 
-              float scanPhase = vWorldPos.y * 68.0 - uTime * 8.0;
-              float scanlines = 0.86 + 0.14 * pow(0.5 + 0.5 * sin(scanPhase), 8.0);
-              float sweepPhase = fract(uTime * 0.16);
-              float sweepDistance = abs(fract(vWorldPos.y * 0.32 - sweepPhase + 0.5) - 0.5);
-              float scanSweep = exp(-sweepDistance * sweepDistance * 720.0);
-              float pulse = 0.94 + 0.06 * sin(uTime * 2.1);
-              float edge = smoothstep(0.18, 0.9, fresnel);
+              float yPercent = clamp(vModelPosition.y * 0.5, 0.0, 1.0);
+              vec3 lightDir = normalize(vec3(-0.35, 0.72, 0.58));
+              float diffuse = max(dot(normal, lightDir), 0.0);
+              float backLight = pow(max(dot(-normal, lightDir), 0.0), 2.0);
 
-              vec3 coreColor = vec3(0.04, 0.36, 0.62);
-              vec3 rimColor = vec3(0.45, 0.88, 1.00);
-              vec3 color = mix(coreColor, rimColor, edge);
-              color = mix(color, vec3(0.85, 0.98, 1.00), clamp(scanSweep * 0.8 + fresnel * 0.12, 0.0, 1.0));
-              color *= scanlines * pulse;
-              float alpha = clamp(0.12 + edge * 0.52 + scanSweep * 0.22, 0.10, 0.86);
-              gl_FragColor = vec4(color, alpha);
+              float fresnelPower = 1.7;
+              float rim = fresnelTerm(viewDir, normal, fresnelPower);
+              float sharpRim = fresnelTerm(viewDir, normal, fresnelPower * 2.8 + 0.5);
+
+              // Technical tri-planar edge grid on grazing silhouette
+              float grazing = 1.0 - abs(dot(normal, viewDir));
+              float edgeMask = pow(smoothstep(0.0, 1.0, grazing), 1.4);
+              vec3 modelN = normalize(vModelNormal);
+              float grid = modelGrid(vModelPosition, modelN, 17.5, 0.07) * edgeMask * 0.45;
+
+              float scanSpeed = 0.85 * uSpeed;
+              float scanWidth = 0.82;
+              float sweepPos = fract(uTime * scanSpeed * 0.12);
+              float sweepDist = abs(fract(yPercent - sweepPos + 0.5) - 0.5);
+              float scanBeam = exp(-sweepDist * (75.0 / scanWidth));
+              float scanHalo = exp(-sweepDist * 14.0);
+              float scanTailDist = fract(sweepPos - yPercent + 1.0);
+              float scanTail = (1.0 - smoothstep(0.0, 0.28, scanTailDist)) * step(0.002, scanTailDist);
+
+              float microScan = 0.5 + 0.5 * sin((yPercent * 44.0 - uTime * scanSpeed * 2.0) * 6.2831853);
+              microScan = pow(microScan, 15.0);
+
+              float scanGain = 0.22 * inversesqrt(scanWidth);
+              float breathing = 0.72 + 0.28 * sin(uTime * 1.35 + vModelPosition.x * 2.5 + vModelPosition.z * 1.5);
+              float pulse = mix(1.0, breathing, 0.22);
+
+              float glowIntensity = 0.35 * uStrength;
+              vec3 shadedBase = uBaseColor * (0.055 + diffuse * 0.28 + backLight * 0.08);
+              vec3 cyanEnergy = uColor * (
+                rim * glowIntensity * 1.25
+                + sharpRim * glowIntensity * 0.95
+                + microScan * 0.22 * scanGain
+                + grid * 1.15
+              );
+              vec3 scanEnergy = uScanlineColor * (
+                scanBeam * 2.05 * scanGain
+                + scanHalo * 0.32 * scanGain
+                + scanTail * 0.18 * scanGain
+              );
+
+              vec3 effectColor = shadedBase + (cyanEnergy + scanEnergy) * pulse;
+              effectColor += uColor * (0.025 + scanTail * 0.06 * scanGain);
+              effectColor = compressHighlightEnergy(effectColor);
+
+              float baseAlpha = (0.95 * uOpacity) * (0.28 + diffuse * 0.16 + rim * 0.42);
+              float detailAlpha = microScan * 0.08 + grid * 0.3;
+              float alpha = clamp(baseAlpha + detailAlpha, 0.0, 1.0);
+              gl_FragColor = vec4(effectColor, alpha);
             }
           `,
           transparent: true,
+          depthTest: true,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.NormalBlending,
           side: THREE.DoubleSide,
         });
         holoMat.userData = { __isSharedHologram: true };
         hologramMaterialRef.current = holoMat;
       }
       mesh.material = hologramMaterialRef.current;
+    } else if (mode === 'unlit') {
+      if (!mesh.userData.__unlitMaterial) {
+        const srcMat = Array.isArray(orig) ? orig[0] : orig;
+        mesh.userData.__unlitMaterial = new THREE.MeshBasicMaterial({
+          map: srcMat?.map ?? null,
+          color: srcMat?.map ? 0xffffff : (srcMat?.color ? srcMat.color.clone() : 0xd4d8e0),
+          vertexColors: Boolean(srcMat?.vertexColors),
+        });
+      }
+      mesh.material = mesh.userData.__unlitMaterial;
+    } else if (mode === 'toon') {
+      if (!toonGradientRef.current) {
+        const grad = new THREE.DataTexture(new Uint8Array([85, 175, 255]), 3, 1, THREE.RedFormat);
+        grad.minFilter = THREE.NearestFilter;
+        grad.magFilter = THREE.NearestFilter;
+        grad.needsUpdate = true;
+        toonGradientRef.current = grad;
+      }
+      if (!mesh.userData.__toonMaterial) {
+        const srcMat = Array.isArray(orig) ? orig[0] : orig;
+        mesh.userData.__toonMaterial = new THREE.MeshToonMaterial({
+          map: srcMat?.map ?? null,
+          color: srcMat?.map ? 0xffffff : (srcMat?.color ? srcMat.color.clone() : 0xd8dce4),
+          vertexColors: Boolean(srcMat?.vertexColors),
+          gradientMap: toonGradientRef.current,
+        });
+      }
+      mesh.material = mesh.userData.__toonMaterial;
+    } else if (mode === 'sketch') {
+      if (!sketchMaterialRef.current) {
+        const sketchMat = new THREE.ShaderMaterial({
+          vertexShader: /* glsl */ `
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+            varying vec2 vScreenUv;
+            void main() {
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              vNormal = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPosition.xyz);
+              vec4 clip = projectionMatrix * mvPosition;
+              vScreenUv = (clip.xy / max(clip.w, 0.0001)) * 0.5 + 0.5;
+              gl_Position = clip;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+            varying vec2 vScreenUv;
+            void main() {
+              vec3 n = normalize(vNormal);
+              vec3 v = normalize(vViewDir);
+              float ndotl = dot(n, normalize(vec3(0.45, 0.78, 0.42)));
+              float ndotv = abs(dot(n, v));
+              float contour = smoothstep(0.28, 0.08, ndotv);
+
+              vec2 coord = gl_FragCoord.xy;
+              float hatch1 = step(0.84, fract((coord.x + coord.y) * 0.14));
+              float hatch2 = step(0.84, fract((coord.x - coord.y) * 0.14));
+              float shadow = ndotl < 0.25 ? hatch1 * 0.42 : 0.0;
+              float deepShadow = ndotl < -0.1 ? hatch2 * 0.45 : 0.0;
+
+              vec3 paper = vec3(0.91, 0.89, 0.85);
+              vec3 ink = vec3(0.11, 0.12, 0.14);
+              float inkMask = clamp(contour + shadow + deepShadow, 0.0, 1.0);
+              vec3 color = mix(paper, ink, inkMask);
+              gl_FragColor = vec4(color, 1.0);
+            }
+          `,
+        });
+        sketchMat.userData = { __isSharedShadingMat: true };
+        sketchMaterialRef.current = sketchMat;
+      }
+      mesh.material = sketchMaterialRef.current;
+    } else if (mode === 'sweep-wire') {
+      if (!sweepWireMaterialRef.current) {
+        const sweepMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+          },
+          vertexShader: /* glsl */ `
+            varying float vModelY;
+            void main() {
+              vModelY = clamp(position.y * 0.5, 0.0, 1.0);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            uniform float uTime;
+            varying float vModelY;
+            void main() {
+              float sweepPos = fract(uTime * 0.28);
+              float dist = abs(fract(vModelY - sweepPos + 0.5) - 0.5);
+              float band = exp(-dist * dist * 180.0);
+              vec3 baseWire = vec3(0.08, 0.58, 0.52);
+              vec3 glowWire = vec3(0.42, 0.96, 1.00);
+              vec3 color = mix(baseWire, glowWire, band);
+              float alpha = 0.28 + band * 0.72;
+              gl_FragColor = vec4(color, alpha);
+            }
+          `,
+          wireframe: true,
+          transparent: true,
+          depthWrite: false,
+        });
+        sweepMat.userData = { __isSharedShadingMat: true };
+        sweepWireMaterialRef.current = sweepMat;
+      }
+      mesh.material = sweepWireMaterialRef.current;
     } else {
       // 'textured' or default
       mesh.material = orig;
@@ -1292,18 +1450,77 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const effectiveShadingMode: ShadingMode = shadingMode || 'textured';
 
   useEffect(() => {
+    const group = modelGroupRef.current;
+    if (!group || group.children.length === 0) return;
+
+    const meshes: THREE.Mesh[] = [];
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh && !child.userData?.__isWireframeOverlay) {
+        meshes.push(child);
+      }
+    });
+    if (meshes.length === 0) return;
+
+    const groupCenter = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    const childBox = new THREE.Box3();
+    const childCenter = new THREE.Vector3();
+    const offset = new THREE.Vector3();
+
+    meshes.forEach((mesh, idx) => {
+      if (!mesh.userData.__explodeOrigPos) {
+        mesh.userData.__explodeOrigPos = mesh.position.clone();
+      }
+      const origPos = mesh.userData.__explodeOrigPos as THREE.Vector3;
+      if (!isExploded || meshes.length <= 1) {
+        mesh.position.copy(origPos);
+      } else {
+        mesh.position.copy(origPos);
+        mesh.updateWorldMatrix(true, false);
+        childBox.setFromObject(mesh);
+        childBox.getCenter(childCenter);
+        offset.subVectors(childCenter, groupCenter);
+        if (offset.lengthSq() < 1e-5) {
+          const angle = (idx / meshes.length) * Math.PI * 2;
+          offset.set(Math.cos(angle), 0.2, Math.sin(angle));
+        }
+        offset.normalize().multiplyScalar(0.55);
+        mesh.position.copy(origPos).add(offset);
+      }
+      mesh.updateMatrix();
+    });
+    invalidateRenderRef.current();
+  }, [isExploded, hasModel]);
+
+  useEffect(() => {
+    const material = hologramMaterialRef.current;
+    if (!material) return;
+    material.uniforms.uSpeed.value = hologramSpeed;
+    material.uniforms.uStrength.value = hologramStrength;
+    material.uniforms.uOpacity.value = hologramOpacity;
+    (material.uniforms.uColor.value as THREE.Color).set(hologramColor);
+    invalidateRenderRef.current();
+  }, [hologramSpeed, hologramStrength, hologramOpacity, hologramColor]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    environmentAutoRotateRef.current = environmentSettings.autoRotate;
+    if (scene?.environment) {
+      scene.environmentIntensity = environmentSettings.environmentStrength;
+      scene.environmentRotation.y = THREE.MathUtils.degToRad(environmentSettings.environmentRotation);
+    }
+    invalidateRenderRef.current();
+  }, [
+    environmentSettings.environmentStrength,
+    environmentSettings.environmentRotation,
+    environmentSettings.autoRotate,
+  ]);
+
+  useEffect(() => {
     modelGroupRef.current?.traverse((child) => {
       if (child instanceof THREE.Mesh && !child.userData?.__isWireframeOverlay) {
         applyShadingToMesh(child, effectiveShadingMode, Boolean(showWireframe));
       }
     });
-    if (keyLightRef.current) {
-      const nextCastShadow = wireframeMode !== 'xray';
-      if (keyLightRef.current.castShadow !== nextCastShadow) {
-        keyLightRef.current.castShadow = nextCastShadow;
-        if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
-      }
-    }
     invalidateRenderRef.current();
   }, [showWireframe, wireframeMode, effectiveShadingMode, applyShadingToMesh]);
 
@@ -1440,10 +1657,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           boneNames.push(child.name);
         }
         if (child instanceof THREE.Mesh) {
-          // TODO(performance): Keep shadows enabled for dense meshes (including 3M+ triangles).
-          // If this causes viewport lag on low-end GPUs, optimize the shadow pass/proxy rather than disabling shadows.
-          child.castShadow = true;
-          child.receiveShadow = true;
           child.frustumCulled = true;
           if (!hasAnimations) {
             child.matrixAutoUpdate = false;
@@ -1472,14 +1685,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       useAnimationStore.getState().setLoadedSkeletonBoneNames(boneNames.length > 0 ? boneNames : null);
       useViewerStore.getState().setActiveModelObject(object);
       fitCameraToModel(object);
-      if (pointCloudStageRef.current?.isActive()) {
-        pointCloudStageRef.current.beginCompletionTransition(reducedMotionRef.current);
-        pointCloudPhaseRef.current = pointCloudStageRef.current.phase;
-        setPointCloudPhase(pointCloudStageRef.current.phase);
-        group.visible = true;
-        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-      }
-      if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });
     };
@@ -1672,99 +1877,20 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     return unsub;
   }, [disposeMixer]);
 
-  // Drive PointCloudStage across all tool pages from genuine backend job & model load state
+  // Keep the viewport progress state aligned with the actual job lifecycle.
   const isActivelyGenerating =
     executionStatus === 'queued' ||
     executionStatus === 'running' ||
     activeTask?.status === 'queued' ||
     activeTask?.status === 'running';
 
-  useEffect(() => {
-    const stage = pointCloudStageRef.current;
-    if (!stage) return;
-
-    if (isActivelyGenerating) {
-      const wasInactive = !stage.isActive();
-      const jobKey = activeTask?.id || activeTask?.backendJobId || null;
-      stage.startGeneration(jobKey);
-
-      if (wasInactive && !hasModel && cameraRef.current && controlsRef.current) {
-        controlsRef.current.target.set(0, 1.0, 0);
-        cameraRef.current.position.set(0, 1.12, 3.05);
-        controlsRef.current.update();
-      }
-      if (modelGroupRef.current) {
-        modelGroupRef.current.visible = !stage.shouldHideSolidMesh();
-      }
-      if (shadowPlaneRef.current) {
-        shadowPlaneRef.current.visible = !stage.shouldHideSolidMesh();
-      }
-
-      pointCloudPhaseRef.current = stage.phase;
-      setPointCloudPhase(stage.phase);
-      invalidateRenderRef.current();
-      return;
-    }
-
-    const isAbortedOrFailed =
-      executionStatus === 'failed' ||
-      executionStatus === 'interrupted' ||
-      executionStatus === 'cancelled' ||
-      activeTask?.status === 'failed' ||
-      activeTask?.status === 'interrupted' ||
-      activeTask?.status === 'cancelled' ||
-      modelLoadStatus === 'error' ||
-      Boolean(loadError);
-
-    if (isAbortedOrFailed) {
-      stage.stop();
-      pointCloudPhaseRef.current = stage.phase;
-      setPointCloudPhase(stage.phase);
-      if (modelGroupRef.current) modelGroupRef.current.visible = true;
-      if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-      invalidateRenderRef.current();
-      return;
-    }
-
-    // Job completed: immediately fade out particle logo so mesh loading/reveal takes over cleanly
-    if (stage.isActive()) {
-      if (activeTask?.status === 'completed' || hasModel) {
-        if (stage.phase !== 'transitioning_to_mesh') {
-          stage.beginCompletionTransition(reducedMotionRef.current);
-          pointCloudPhaseRef.current = stage.phase;
-          setPointCloudPhase(stage.phase);
-          if (modelGroupRef.current) modelGroupRef.current.visible = true;
-          if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-          invalidateRenderRef.current();
-        }
-      } else if (executionStatus === 'idle' && modelLoadStatus !== 'loading') {
-        stage.stop();
-        pointCloudPhaseRef.current = stage.phase;
-        setPointCloudPhase(stage.phase);
-        if (modelGroupRef.current) modelGroupRef.current.visible = true;
-        if (shadowPlaneRef.current) shadowPlaneRef.current.visible = true;
-        invalidateRenderRef.current();
-      }
-    }
-  }, [
-    isActivelyGenerating,
-    executionStatus,
-    activeTask?.id,
-    activeTask?.backendJobId,
-    activeTask?.status,
-    modelLoadStatus,
-    hasModel,
-    loadError,
-  ]);
-
   // Single source of truth for the viewport UI shell: one mutually exclusive
   // status replaces the previously overlapping JSX conditions (empty, loading,
   // executing, or error).
   type ViewportUIStatus = 'idle' | 'empty' | 'loading' | 'executing' | 'error';
-  const isParticleStageActive = pointCloudPhase !== 'inactive';
   const viewportStatus: ViewportUIStatus = loadError
     ? 'error'
-    : (isExecuting || isActivelyGenerating || isParticleStageActive)
+    : (isExecuting || isActivelyGenerating)
       ? 'executing'
       : modelLoadStatus === 'loading'
         ? 'loading'
@@ -1826,8 +1952,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         </div>
       )}
 
-      {/* Generation Status Caption & Progress — subtle Tripo-style overlay below particle cloud */}
-      {(isActivelyGenerating || (isParticleStageActive && pointCloudPhase !== 'transitioning_to_mesh')) && (
+      {/* Generation Status Caption & Progress */}
+      {isActivelyGenerating && (
         <div
           role="status"
           aria-live="polite"

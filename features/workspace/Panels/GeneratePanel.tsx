@@ -1089,6 +1089,9 @@ export const GeneratePanel: React.FC = () => {
         {/* Execution progress — single source of truth from useWorkspace; no duplicated state here. */}
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
+            <p className="text-[11px] font-semibold text-zinc-100">
+              Output: {enableTexture ? 'Textured 3D model' : '3D model'}
+            </p>
             <JobProgressStage
               label={executionStatus === 'queued'
                 ? (typeof activeTask?.queuePosition === 'number' ? `Queued · #${activeTask.queuePosition}` : 'Queued')
