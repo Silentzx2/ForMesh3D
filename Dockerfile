@@ -4,7 +4,7 @@
 #           Embedded Redis Queue, Multi-Worker FastAPI Backend (Port 7842),
 #           and Next.js Web Frontend (Port 3000) under Supervisor.
 
-FROM nvidia/cuda:12.4.1-devel-ubuntu22.04 AS base
+FROM nvidia/cuda:12.4.0-devel-ubuntu22.04 AS base
 
 # Set non-interactive debian frontend
 ENV DEBIAN_FRONTEND=noninteractive
