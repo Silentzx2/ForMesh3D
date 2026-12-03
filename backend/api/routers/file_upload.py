@@ -91,6 +91,7 @@ class FileMetadataResponse(BaseModel):
     expires_at: Optional[datetime] = Field(None, description="File expiration time")
     is_available: bool = Field(..., description="Whether the file is still available")
     thumbnail_url: Optional[str] = Field(None, description="Thumbnail URL for the file")
+    workspace_id: Optional[str] = Field(None, description="Owning workspace ID when available")
 
 
 def validate_file_type(filename: str, allowed_types: List[str]) -> bool:
@@ -1596,6 +1597,7 @@ async def list_files(
             expires_at=expires_at,
             is_available=is_available,
             thumbnail_url=thumb_url,
+            workspace_id=metadata.get("workspace_id"),
         ))
     
     return result

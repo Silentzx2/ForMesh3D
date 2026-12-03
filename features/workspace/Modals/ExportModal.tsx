@@ -18,12 +18,29 @@ import {
 } from '@/components/ui/dialog';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
+const ARCHIVE_CATEGORY_OPTIONS = [
+  { id: 'mesh', label: 'Mesh' },
+  { id: 'texture', label: 'Texture' },
+  { id: 'retopology', label: 'Retopo' },
+  { id: 'uv', label: 'UV' },
+  { id: 'segmentation', label: 'Segment' },
+  { id: 'rigging', label: 'Rigging' },
+  { id: 'animation', label: 'Animation' },
+  { id: 'thumbnails', label: 'Thumbnails' },
+  { id: 'metadata', label: 'Metadata' },
+] as const;
+
 export const ExportModal: React.FC = () => {
-  const { isExportModalOpen, setIsExportModalOpen, currentAsset } = useWorkspace();
+  const { isExportModalOpen, setIsExportModalOpen, currentAsset, workspaceVersions, workspaceId, activeMeshAssetId } = useWorkspace();
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
   const exportLockRef = useRef(false);
   const isExporting = exportState.status === 'exporting';
   const error = exportState.status === 'failed' ? exportState.message : null;
+
+  // Explicit 2-section tab, individual mesh selector, and archive categories
+  const [exportTab, setExportTab] = useState<'individual' | 'archive'>('individual');
+  const [selectedMeshId, setSelectedMeshId] = useState<string>('');
+  const [archiveCategories, setArchiveCategories] = useState<string[]>(['mesh', 'texture']);
 
   // Quick Profiles
   const [profiles, setProfiles] = useState<ExportQuickProfile[]>(() => settingsPersistence.getExportProfiles());
@@ -35,14 +52,32 @@ export const ExportModal: React.FC = () => {
   const [variant, setVariant] = useState<'source' | 'game_ready' | 'lod_package'>('game_ready');
   const [exportFormat, setExportFormat] = useState<'glb' | 'gltf' | 'fbx' | 'obj' | 'stl' | 'ply'>('glb');
 
-  // Packaging toggles & Engine Options
-  const [packageZip, setPackageZip] = useState(false);
+  // Engine Options
   const [lodSelection, setLodSelection] = useState<string>('lod0');
 
-  // Load profiles on mount
+  const meshOptions = React.useMemo(() => {
+    const items: Array<{ id: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const v of workspaceVersions || []) {
+      if (v?.asset_id && !seen.has(v.asset_id)) {
+        seen.add(v.asset_id);
+        items.push({ id: v.asset_id, label: v.version_label ? `${v.name || 'Mesh'} (${v.version_label})` : (v.name || v.asset_id) });
+      }
+    }
+    if (currentAsset?.id && !seen.has(currentAsset.id)) {
+      items.unshift({ id: currentAsset.id, label: currentAsset.name || 'Current Mesh' });
+    }
+    return items;
+  }, [workspaceVersions, currentAsset]);
+
+  // Load profiles and reset explicit selection when modal opens
   useEffect(() => {
     setProfiles(settingsPersistence.getExportProfiles());
-  }, [isExportModalOpen]);
+    if (isExportModalOpen) {
+      setSelectedMeshId(activeMeshAssetId || currentAsset?.id || meshOptions[0]?.id || '');
+      dispatchExport({ type: 'reset' });
+    }
+  }, [isExportModalOpen, activeMeshAssetId, currentAsset?.id, meshOptions]);
 
   const handleApplyProfile = (profileId: string) => {
     setSelectedProfileId(profileId);
@@ -50,7 +85,7 @@ export const ExportModal: React.FC = () => {
     if (!profile) return;
     setVariant(profile.variant);
     setExportFormat(profile.exportFormat);
-    setPackageZip(profile.packageZip);
+    setExportTab(profile.packageZip ? 'archive' : 'individual');
     if (profile.lodSelection) setLodSelection(profile.lodSelection);
   };
 
@@ -61,7 +96,7 @@ export const ExportModal: React.FC = () => {
       name: trimmed,
       variant,
       exportFormat,
-      packageZip,
+      packageZip: exportTab === 'archive',
       lodSelection,
     });
     const refreshed = settingsPersistence.getExportProfiles();
@@ -92,17 +127,10 @@ export const ExportModal: React.FC = () => {
     dispatchExport({ type: 'start' });
     try {
     const artifacts = currentAsset?.artifacts;
-    // A saved parts ZIP wins when present; otherwise package the whole workspace as tar.gz.
-    const partsZipUrl = artifacts?.zipUrl || null;
-    const workspaceArchiveUrl = currentAsset?.workspace_id
-      ? `/api/v1/system/workspaces/${encodeURIComponent(currentAsset.workspace_id)}/archive?include=mesh,texture,segmentation,retopology,uv,rigging,animation,thumbnails,metadata`
+    const resolvedWsId = currentAsset?.workspace_id || workspaceId;
+    const workspaceArchiveUrl = resolvedWsId && archiveCategories.length > 0
+      ? `/api/v1/system/workspaces/${encodeURIComponent(resolvedWsId)}/archive?include=${encodeURIComponent(archiveCategories.join(','))}`
       : null;
-    // Older generated assets without a workspace can only use the job ZIP endpoint.
-    const legacyZipUrl = !partsZipUrl && !workspaceArchiveUrl && currentAsset?.category === 'generation' && currentAsset.id
-      ? `/api/v1/system/jobs/${encodeURIComponent(currentAsset.id)}/download?artifact_format=zip`
-      : null;
-    const packageUrl = partsZipUrl || workspaceArchiveUrl || legacyZipUrl;
-    const packageExtension = partsZipUrl || legacyZipUrl ? 'zip' : 'tar.gz';
     const sourceArtifact = artifacts?.source || currentAsset?.source?.viewUrl || currentAsset?.source?.localUrl;
 
     const sourceFilenameExtension = currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toLowerCase();
@@ -113,9 +141,20 @@ export const ExportModal: React.FC = () => {
     let selectedUrl: string | null = null;
     let downloadExtension: string = variant === 'lod_package' ? 'glb' : exportFormat;
 
-    if (packageZip) {
-      selectedUrl = packageUrl;
-      downloadExtension = packageExtension;
+    if (exportTab === 'archive') {
+      if (!resolvedWsId) {
+        dispatchExport({ type: 'failure', message: 'This asset has no workspace to archive yet.' });
+        return;
+      }
+      if (archiveCategories.length === 0) {
+        dispatchExport({ type: 'failure', message: 'Select at least one archive category.' });
+        return;
+      }
+      selectedUrl = workspaceArchiveUrl;
+      downloadExtension = 'tar.gz';
+    } else if (selectedMeshId && selectedMeshId !== currentAsset?.id) {
+      selectedUrl = `/api/v1/system/jobs/${encodeURIComponent(selectedMeshId)}/download?artifact_format=${exportFormat}`;
+      downloadExtension = exportFormat;
     } else if (variant === 'lod_package') {
       if (lodSelection === 'all') {
         selectedUrl = packageUrl;
@@ -164,7 +203,7 @@ export const ExportModal: React.FC = () => {
     }
 
     if (!selectedUrl) {
-      if (packageZip) {
+      if (exportTab === 'archive') {
         dispatchExport({ type: 'failure', message: 'This asset has no workspace to archive yet. Export it into a workspace first.' });
         return;
       }
@@ -329,6 +368,63 @@ export const ExportModal: React.FC = () => {
         </DialogHeader>
 
         <div className="space-y-4 p-4 sm:p-5 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700">
+          {/* 2-Section Mode Switcher */}
+          <div role="tablist" aria-label="Export mode" className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={exportTab === 'individual'}
+              onClick={() => { setExportTab('individual'); dispatchExport({ type: 'reset' }); }}
+              disabled={isExporting}
+              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                exportTab === 'individual'
+                  ? 'bg-primary text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <HugeiconsIcon icon={FileBoxIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Individual Mesh</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={exportTab === 'archive'}
+              onClick={() => { setExportTab('archive'); dispatchExport({ type: 'reset' }); }}
+              disabled={isExporting}
+              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                exportTab === 'archive'
+                  ? 'bg-primary text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <HugeiconsIcon icon={Archive} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Workspace Archive</span>
+            </button>
+          </div>
+
+          {exportTab === 'individual' && meshOptions.length > 0 && (
+            <div className="space-y-1.5 p-3 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
+              <label htmlFor="export-mesh-select" className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                Select Mesh Version
+              </label>
+              <select
+                id="export-mesh-select"
+                value={selectedMeshId}
+                onChange={(e) => { setSelectedMeshId(e.target.value); dispatchExport({ type: 'reset' }); }}
+                disabled={isExporting}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs text-zinc-200 outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                {meshOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[hsl(var(--surface-1))] text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {exportTab === 'individual' ? (
+          <>
           {/* QA Quality Score Banner */}
           {qaScore !== undefined && (
             <div className={`p-3 rounded-xl border flex items-center justify-between ${
@@ -531,7 +627,7 @@ export const ExportModal: React.FC = () => {
               </div>
 
               <div className="rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.1] px-2.5 py-2 text-[10px] text-zinc-400 leading-relaxed">
-                {packageZip || (variant === 'lod_package' && lodSelection === 'all')
+                {(exportTab === 'archive') || (variant === 'lod_package' && lodSelection === 'all')
                   ? 'The workspace archive includes files already present; this export does not generate new textures or collision meshes.'
                   : variant === 'source'
                   ? 'The source master is downloaded unchanged in its original format.'
@@ -547,30 +643,53 @@ export const ExportModal: React.FC = () => {
               Collision meshes are included in the workspace archive only when a collision artifact already exists. This export panel does not generate collision geometry.
             </p>
           </div>
-
-          {/* Section 4: Packaging Options */}
-          <div className="space-y-2 p-3.5 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
+          </>
+          ) : (
+          /* Section 2: Workspace Archive (.tar.gz) */
+          <div className="space-y-3 p-3.5 rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))]">
             <div className="flex items-center gap-2">
-              <HugeiconsIcon icon={Archive} size={16} className="w-4 h-4 text-primary" />
+              <HugeiconsIcon icon={Archive} size={16} className="w-4 h-4 text-primary shrink-0" />
               <div>
-                <span className="text-zinc-200 font-bold block text-xs">Complete Workspace Archive</span>
+                <span className="text-zinc-200 font-bold block text-xs">Workspace Archive (.tar.gz)</span>
                 <span className="text-[10px] text-zinc-400">
-                  Compressed .tar.gz of the workspace: mesh, textures, segmentation, retopology, UV, rigging,
-                  animation, thumbnails, and metadata. Master, game-ready, and source files are excluded.
+                  Select categories to package. Master, game-ready, and source files are excluded.
                 </span>
               </div>
             </div>
-            <label className="flex items-center justify-between text-zinc-300 cursor-pointer">
-              <span>Package complete workspace</span>
-              <input
-                type="checkbox"
-                checked={packageZip}
-                onChange={e => { setPackageZip(e.target.checked); dispatchExport({ type: 'reset' }); }}
-                disabled={isExporting}
-                className="rounded accent-primary"
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {ARCHIVE_CATEGORY_OPTIONS.map((cat) => {
+                const checked = archiveCategories.includes(cat.id);
+                return (
+                  <label
+                    key={cat.id}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors duration-150 ${
+                      checked
+                        ? 'border-primary/50 bg-[hsl(var(--surface-3))] text-white'
+                        : 'border-white/[0.06] bg-[hsl(var(--surface-1))] text-zinc-400 hover:border-white/[0.15] hover:text-zinc-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={isExporting}
+                      onChange={() => {
+                        setArchiveCategories((prev) =>
+                          prev.includes(cat.id) ? prev.filter((c) => c !== cat.id) : [...prev, cat.id],
+                        );
+                        dispatchExport({ type: 'reset' });
+                      }}
+                      className="rounded accent-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                    <span>{cat.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="text-[10px] text-zinc-400 font-mono">
+              Selected: {archiveCategories.length} {archiveCategories.length === 1 ? 'category' : 'categories'}
+            </div>
           </div>
+          )}
 
           {error && (
             <div role="alert" aria-live="polite" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 flex items-center gap-2">
@@ -583,7 +702,7 @@ export const ExportModal: React.FC = () => {
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] px-4 sm:px-5 py-3.5 flex-shrink-0">
           <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline">
-            {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Game-Ready`}
+            {exportTab === 'archive' ? `Workspace Archive (.tar.gz) · ${archiveCategories.length} selected` : variant === 'source' ? `Source · ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} · GLB` : `${exportFormat.toUpperCase()} · Individual Mesh`}
           </span>
           <div className="flex items-center justify-end gap-2.5">
           <button
@@ -597,8 +716,8 @@ export const ExportModal: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleExport()}
-            disabled={isExporting}
-            className="flex-1 sm:flex-initial px-5 sm:px-6 h-8 text-xs font-semibold rounded-xl bg-primary text-black hover:brightness-105 shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+            disabled={isExporting || (exportTab === 'archive' && archiveCategories.length === 0)}
+            className="flex-1 sm:flex-initial px-5 sm:px-6 h-8 text-xs font-semibold rounded-xl bg-primary text-black hover:brightness-105 shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {isExporting ? (
               <>
@@ -608,7 +727,7 @@ export const ExportModal: React.FC = () => {
             ) : (
               <>
                 <HugeiconsIcon icon={DownloadIcon} size={16} className="h-4 w-4 stroke-[2.5]" />
-                <span>Export {packageZip || (variant === 'lod_package' && lodSelection === 'all') ? 'Workspace Archive' : variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}</span>
+                <span>{exportTab === 'archive' ? 'Download .tar.gz' : `Export ${variant === 'source' ? `Source ${currentAsset?.source?.filename?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() || (currentAsset?.format && currentAsset.format !== 'FILE' ? currentAsset.format : 'Original')}` : variant === 'lod_package' ? `${lodSelection.toUpperCase()} GLB` : exportFormat.toUpperCase()}`}</span>
               </>
             )}
           </button>

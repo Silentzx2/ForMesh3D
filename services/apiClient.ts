@@ -100,7 +100,9 @@ class ApiClient {
       },
       (error: AxiosError) => {
         const apiError = this.handleError(error);
-        console.error('[API] Response error:', apiError);
+        if (!axios.isCancel(error) && error.code !== 'ERR_CANCELED') {
+          console.error('[API] Response error:', apiError);
+        }
         return Promise.reject(apiError);
       }
     );
@@ -475,6 +477,15 @@ class ApiClient {
 
   async clearLogs(): Promise<void> {
     await this.client.delete('/api/v1/system/logs/files/master.log');
+  }
+
+  /** Fire-and-forget client activity log to backend master.log. */
+  logActivity(type: string, detail: string): void {
+    fetch('/api/v1/system/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, detail }),
+    }).catch(() => {});
   }
 
   // Utility methods

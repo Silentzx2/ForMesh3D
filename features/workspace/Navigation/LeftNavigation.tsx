@@ -8,6 +8,7 @@ import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
   Box,
+  FolderOpen,
   Scissors,
   RefreshCw,
   Grid3X3,
@@ -35,7 +36,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
   onToolSelect,
   firstToolButtonRef,
 }) => {
-  const { activeTool, mainNav, navigateToTool, navigateToMain, isExecuting, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspace();
+  const { activeTool, mainNav, navigateToTool, navigateToMain, runningTools, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspace();
 
   const tools: ToolConfig[] = [
     {
@@ -105,7 +106,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       <div className="flex-1 w-full flex flex-col items-center gap-1 overflow-y-auto overflow-x-hidden scrollbar-none px-0.5">
         {tools.map((t, idx) => {
           const active = isCurrentActive(t);
-          const executing = isExecuting && active;
+          const executing = runningTools.includes(t.id);
           const IconComp = t.icon;
 
           return (
@@ -139,7 +140,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                   {executing && (
                     <span
                       aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-primary animate-pulse"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary))] animate-pulse"
                     />
                   )}
                 </div>
@@ -159,6 +160,29 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
 
       {/* Workspace destinations and settings */}
       <div className="w-full mt-auto flex flex-col items-center gap-1 px-0.5 pb-0.5 pt-1 border-t border-white/[0.08]">
+        <SimpleTooltip label="Outputs & Asset History" side="right">
+          <button
+            type="button"
+            onClick={() => {
+              navigateToMain('assets');
+              onToolSelect?.();
+            }}
+            aria-current={mainNav === 'assets' ? 'page' : undefined}
+            className={`relative group w-full py-1.5 flex flex-col items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              mainNav === 'assets'
+                ? 'text-primary bg-white/[0.08]'
+                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+            }`}
+          >
+            {mainNav === 'assets' && (
+              <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
+            )}
+            <FolderOpen strokeWidth={1.75} className={`w-[18px] h-[18px] mb-0.5 ${mainNav === 'assets' ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-100'}`} />
+            <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'assets' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
+              Assets
+            </span>
+          </button>
+        </SimpleTooltip>
         <SimpleTooltip label="View live backend logs" side="right">
           <button
             type="button"

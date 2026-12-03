@@ -127,6 +127,7 @@ interface WorkspaceContextType {
   jobsById: Record<string, ActiveTask>;
   dismissActiveTask: () => void;
   isExecuting: boolean;
+  runningTools: ToolType[];
   executionStatus?: WorkspaceExecutionStatus;
   executionState: WorkspaceExecutionState;
   setExecutionState: (state: WorkspaceExecutionState) => void;
@@ -589,7 +590,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const thumbUrl = m.thumbnail_url || (m.file_id ? `/api/v1/file-upload/thumbnail/${m.file_id}` : '');
         return normalizeModelAsset({
           id: m.file_id || m.filename,
+          asset_id: m.file_id,
           fileId: m.file_id,
+          workspace_id: m.workspace_id || undefined,
           name: formattedName,
           category: 'mesh',
           meshType: 'custom',
@@ -666,6 +669,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return a;
       });
       const seenIds = new Set<string>();
+      const seenCanonicalIds = new Set<string>();
       const seenFilenames = new Set<string>();
       const seenUrls = new Set<string>();
       const seenJobUuids = new Set<string>();
@@ -677,6 +681,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (isDerivedAsset(a)) return false;
         if (deletedAssetIds.has(a.id)) return false;
         if (seenIds.has(a.id)) return false;
+
+        const canonicalId = (a.asset_id || a.fileId || a.source?.fileId || a.id)
+          .replace(/^(?:hist_|local_|upload_|job-)/, '')
+          .toLowerCase();
+        if (!a.isLocalDuplicate && canonicalId && seenCanonicalIds.has(canonicalId)) return false;
 
         const rawUrl = a.source?.viewUrl || a.source?.localUrl;
         const normUrl = rawUrl?.replace(/^\/+/, '')?.toLowerCase();
@@ -692,6 +701,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!a.isLocalDuplicate && filenameKey && seenFilenames.has(filenameKey)) return false;
         if (!a.isLocalDuplicate && normUrl && seenUrls.has(normUrl)) return false;
         seenIds.add(a.id);
+        if (!a.isLocalDuplicate && canonicalId) seenCanonicalIds.add(canonicalId);
         if (!a.isLocalDuplicate && filenameKey) seenFilenames.add(filenameKey);
         if (!a.isLocalDuplicate && normUrl) seenUrls.add(normUrl);
         return true;
@@ -838,7 +848,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [executionStatus, setExecutionStatus] = useState<WorkspaceExecutionStatus>('idle');
-  const isExecuting = executionStatus === 'running';
   const setIsExecuting = useCallback((executing: boolean) => {
     setExecutionStatus(executing ? 'running' : 'idle');
   }, []);
@@ -846,6 +855,32 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [executionStep, setExecutionStep] = useState('');
   const [activeTask, setActiveTask] = useState<ActiveTask | null>(null);
   const [jobsById, setJobsById] = useState<Record<string, ActiveTask>>({});
+
+  const runningTools = useMemo<ToolType[]>(() => {
+    const mapType = (type?: string): ToolType => {
+      switch (type) {
+        case 'texture': return 'texture';
+        case 'remesh': return 'remesh';
+        case 'uv': return 'uv';
+        case 'segment': return 'segment';
+        case 'rigging': return 'rigging';
+        case 'animation': return 'animation';
+        default: return 'model';
+      }
+    };
+    const tools = new Set<ToolType>();
+    for (const task of Object.values(jobsById)) {
+      if (task.status === 'running' || task.status === 'queued') {
+        tools.add(mapType(task.type));
+      }
+    }
+    if (activeTask && (activeTask.status === 'running' || activeTask.status === 'queued')) {
+      tools.add(mapType(activeTask.type));
+    }
+    return Array.from(tools);
+  }, [jobsById, activeTask]);
+
+  const isExecuting = executionStatus === 'running' && (runningTools.length === 0 || runningTools.includes(activeTool));
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
   const [activeComparisonGroup, setActiveComparisonGroup] = useState<string | null>(null);
   const jobsByIdRef = useRef(jobsById);
@@ -3426,14 +3461,14 @@ async function resolveMeshReference(asset?: ModelAsset | null, signal?: AbortSig
   const executionValue = useMemo(() => ({
     activeTask, jobsById, dismissActiveTask,
     hoveredPartId, setHoveredPartId,
-    isExecuting, executionStatus,
+    isExecuting, runningTools, executionStatus,
     executionState, setExecutionState,
     persistenceState, setPersistenceState,
     executionProgress, executionStep, cancelExecution,
     dismissJob, selectJobToView, queueGenerationJob,
   }), [activeTask, jobsById, dismissActiveTask,
     hoveredPartId, setHoveredPartId,
-    isExecuting, executionStatus,
+    isExecuting, runningTools, executionStatus,
     executionState, setExecutionState,
     persistenceState, setPersistenceState,
     executionProgress, executionStep, cancelExecution,

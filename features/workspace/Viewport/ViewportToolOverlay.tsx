@@ -89,7 +89,28 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const workspaceMeshVersions = React.useMemo(() => {
     if (!workspaceId) return [];
 
-    const byKey = new Map<string, { id: string; label: string; url: string; asset?: (typeof assets)[number] }>();
+    const byKey = new Map<string, {
+      id: string;
+      label: string;
+      url: string;
+      asset?: (typeof assets)[number];
+      isBase: boolean;
+      category: string;
+      format: string;
+      thumbnail?: string | null;
+      versionTag: string;
+    }>();
+
+    const mapCategory = (raw?: string): string => {
+      const op = String(raw || '').toLowerCase();
+      if (op.includes('retopo') || op.includes('remesh')) return 'Retopo';
+      if (op.includes('uv') || op.includes('unwrap')) return 'UV';
+      if (op.includes('texture') || op.includes('paint') || op === 'pbr') return 'Texture';
+      if (op.includes('rig')) return 'Rigging';
+      if (op.includes('anim') || op.includes('motion')) return 'Animation';
+      if (op.includes('orient')) return 'Orientation';
+      return 'Other';
+    };
 
     // 1. Authoritative workspaceVersions (includes post-operation derived meshes not in Assets)
     for (let i = 0; i < (workspaceVersions?.length ?? 0); i++) {
@@ -101,11 +122,18 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       const label = v.version_label
         ? `${v.name || 'Mesh'} (${v.version_label})`
         : v.name || `Version ${String(i + 1).padStart(3, '0')}`;
+      const ext = v.url.split('?')[0].split('.').pop()?.toUpperCase();
+      const format = ext && ext.length <= 5 ? ext : (matchingAsset?.format || 'GLB');
       byKey.set(canonicalKey, {
         id: v.asset_id,
         label,
         url: v.url,
         asset: matchingAsset,
+        isBase: Boolean(v.is_base),
+        category: mapCategory(v.operation_type || matchingAsset?.operation_type),
+        format,
+        thumbnail: v.thumbnail_url || matchingAsset?.thumbnail || null,
+        versionTag: v.version_label || `v${String(i + 1).padStart(3, '0')}`,
       });
     }
 
@@ -139,6 +167,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         label,
         url,
         asset,
+        isBase,
+        category: mapCategory(asset.operation_type || asset.category),
+        format: asset.format || 'GLB',
+        thumbnail: asset.thumbnail || null,
+        versionTag: `v${versionNumber}`,
       });
     });
 
@@ -337,6 +370,65 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     useViewerStore.getState().setLightingMode(tone);
   };
 
+  const [toolOutputsOpen, setToolOutputsOpen] = useState(false);
+  const [activeToolCategory, setActiveToolCategory] = useState<string | null>(null);
+  const [deletedVersionIds, setDeletedVersionIds] = useState<Set<string>>(() => new Set());
+  const toolOutputsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setToolOutputsOpen(false);
+    setActiveToolCategory(null);
+    setDeletedVersionIds(new Set());
+  }, [workspaceId]);
+
+  const derivedToolOutputs = React.useMemo(
+    () => workspaceMeshVersions.filter((v) => !v.isBase && !deletedVersionIds.has(v.id)),
+    [workspaceMeshVersions, deletedVersionIds],
+  );
+
+  const groupedToolOutputs = React.useMemo(() => {
+    const order = ['Retopo', 'UV', 'Texture', 'Rigging', 'Animation', 'Orientation', 'Other'];
+    const map = new Map<string, typeof derivedToolOutputs>();
+    for (const item of derivedToolOutputs) {
+      const list = map.get(item.category) || [];
+      list.push(item);
+      map.set(item.category, list);
+    }
+    return order
+      .filter((cat) => (map.get(cat)?.length ?? 0) > 0)
+      .map((cat) => ({ category: cat, items: map.get(cat)! }));
+  }, [derivedToolOutputs]);
+
+  useEffect(() => {
+    if (!toolOutputsOpen) return;
+    const activeItem = derivedToolOutputs.find((v) => v.id === (activeMeshAssetId || currentAsset?.id));
+    if (activeItem && groupedToolOutputs.some((g) => g.category === activeItem.category)) {
+      setActiveToolCategory(activeItem.category);
+    } else if (!activeToolCategory || !groupedToolOutputs.some((g) => g.category === activeToolCategory)) {
+      setActiveToolCategory(groupedToolOutputs[0]?.category || null);
+    }
+  }, [toolOutputsOpen, derivedToolOutputs, groupedToolOutputs, activeMeshAssetId, currentAsset?.id, activeToolCategory]);
+
+  useEffect(() => {
+    if (!toolOutputsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolOutputsOpen(false);
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (toolOutputsRef.current && !toolOutputsRef.current.contains(e.target as Node)) {
+        setToolOutputsOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [toolOutputsOpen]);
+
+  const activeCategoryItems = groupedToolOutputs.find((g) => g.category === activeToolCategory)?.items || [];
+
   const handleExposureChange = (val: number) => {
     setExposure(val);
     dispatchViewportExposure(val);
@@ -351,40 +443,135 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       id="viewport-tool-overlay"
       className="absolute inset-0 pointer-events-none z-10 overflow-hidden select-none"
     >
-      {/* Dynamic Mesh Versions Selector (Hidden if only base raw mesh exists) */}
-      {workspaceMeshVersions.length > 1 && (
-        <div className="pointer-events-auto absolute top-4 left-4 md:left-6 flex items-center gap-2 z-20">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/90 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg">
-            <span className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap uppercase tracking-tighter">
-              Mesh Version
-            </span>
-            <select
-              value={activeMeshAssetId || currentAsset?.id || ''}
-              onChange={(e) => {
-                const selectedId = e.target.value;
-                const version = workspaceMeshVersions.find((v) => v.id === selectedId);
-                if (version) {
-                  if (version.asset) {
-                    selectAsset(version.asset.id);
-                    loadModelInViewer(version.url, version.asset.name, version.asset as any);
-                  } else {
-                    loadModelInViewer(version.url, version.label);
-                  }
-                } else {
-                  toast.error('Selected mesh version is unavailable');
-                }
-              }}
-              className="bg-transparent rounded-lg px-2.5 py-0.5 text-xs text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer border border-transparent hover:border-[hsl(var(--border))]/50 appearance-none"
-              aria-label="Select Mesh Version"
+      {/* Tool Outputs Mini Split-Rail (derived tool outputs; Base stays in RightAssetsPanel) */}
+      {derivedToolOutputs.length > 0 && (
+        <div ref={toolOutputsRef} className="pointer-events-auto absolute top-4 left-4 md:left-6 z-20">
+          {!toolOutputsOpen ? (
+            <button
+              type="button"
+              onClick={() => setToolOutputsOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/85 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg text-xs font-medium text-foreground hover:border-primary/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-expanded={false}
+              aria-label={`Open Tool Outputs (${derivedToolOutputs.length})`}
             >
-              {workspaceMeshVersions.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[hsl(var(--surface-1))] text-zinc-100 py-1.5">
-                  {v.label}
-                </option>
-              ))}
-            </select>
-            <HugeiconsIcon icon={ChevronDownIcon} size={12} className="text-muted-foreground pointer-events-none shrink-0" />
-          </div>
+              <HugeiconsIcon icon={LayersIcon} size={14} className="text-primary shrink-0" />
+              <span className="whitespace-nowrap">Tool Outputs ({derivedToolOutputs.length})</span>
+              <HugeiconsIcon icon={ChevronDownIcon} size={12} className="text-muted-foreground shrink-0" />
+            </button>
+          ) : (
+            <div
+              role="dialog"
+              aria-label="Tool Outputs"
+              className="w-[340px] max-w-[calc(100vw-2rem)] flex rounded-xl bg-[hsl(var(--surface-1))]/85 backdrop-blur-md border border-[hsl(var(--border))] shadow-2xl overflow-hidden"
+            >
+              {/* Fixed Left Category Rail */}
+              <div className="w-[108px] shrink-0 border-r border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]/60 flex flex-col justify-between p-1.5 gap-1">
+                <div className="flex flex-col gap-0.5">
+                  {groupedToolOutputs.map(({ category, items }) => {
+                    const isActiveCat = activeToolCategory === category;
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setActiveToolCategory(category)}
+                        className={`relative w-full min-h-[36px] px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          isActiveCat
+                            ? 'bg-white/[0.08] text-primary font-semibold'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        {isActiveCat && (
+                          <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-full bg-primary" />
+                        )}
+                        <span className="min-w-0 truncate">{category}</span>
+                        <span className="shrink-0 text-[10px] opacity-75">({items.length})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToolOutputsOpen(false)}
+                  className="w-full min-h-[32px] px-2 py-1 rounded-lg text-[10px] font-medium text-muted-foreground hover:text-foreground hover:bg-white/[0.05] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring text-left"
+                >
+                  Close ▴
+                </button>
+              </div>
+
+              {/* Independently Scrollable Right 2-Col Grid */}
+              <div className="flex-1 min-w-0 max-h-[280px] overflow-y-auto p-2 grid grid-cols-2 gap-2 content-start">
+                {activeCategoryItems.map((version) => {
+                  const isActive = (activeMeshAssetId || currentAsset?.id) === version.id;
+                  return (
+                    <div
+                      key={version.id}
+                      className={`group relative aspect-[3/4] rounded-lg overflow-hidden border transition-all bg-[hsl(var(--surface-0))] ${
+                        isActive
+                          ? 'ring-2 ring-primary border-primary'
+                          : 'border-[hsl(var(--border))] hover:border-foreground/30'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (version.asset) {
+                            selectAsset(version.asset.id);
+                            loadModelInViewer(version.url, version.asset.name, version.asset as any);
+                          } else {
+                            loadModelInViewer(version.url, version.label);
+                          }
+                        }}
+                        className="w-full h-full relative text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-label={`Load ${version.label}`}
+                      >
+                        {version.thumbnail ? (
+                          <img
+                            src={version.thumbnail}
+                            alt={version.label}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            crossOrigin="anonymous"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-muted-foreground text-[10px] font-mono">
+                            {version.format}
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+                        <span className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono font-semibold text-primary">
+                          {version.format}
+                        </span>
+                        <span className="pointer-events-none absolute bottom-1.5 left-1.5 right-9 truncate text-[9px] text-zinc-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                          {version.label}
+                        </span>
+                        <span className="pointer-events-none absolute bottom-1.5 right-1.5 text-[9px] font-mono text-zinc-300">
+                          {version.versionTag}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${version.label}`}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          setDeletedVersionIds((prev) => new Set(prev).add(version.id));
+                          if (workspaceId) {
+                            try {
+                              await fetch(`/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(version.id)}?permanent=false`, { method: 'DELETE' });
+                            } catch {
+                              // Optimistic removal already applied
+                            }
+                          }
+                          toast.success(`Removed ${version.label}`);
+                        }}
+                        className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-black/75 text-zinc-300 hover:text-white hover:bg-destructive flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

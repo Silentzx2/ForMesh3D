@@ -2,6 +2,14 @@
 
 Recent implementation notes for the dev branch. This is a concise project log, not a full commit history.
 
+## 2026-12-03
+
+- **Duplicate uploaded-mesh fix:** `uploadMeshAsset` and `GET /api/v1/file-upload/list` now preserve `workspace_id`, and `WorkspaceContext` deduplicates merged assets by canonical `asset_id`/`fileId`.
+- **Tool-scoped execution & floating background job pill:** `isExecuting` is scoped to `activeTool`; `LeftNavigation` shows a glowing pill per running tool, and `WorkspaceShell` renders a dismissible floating status pill when a job runs in another tool.
+- **Tool Outputs Mini Split-Rail (`ViewportToolOverlay.tsx`):** Replaced the `<select>` dropdown with a `340px` translucent split-rail (fixed `108px` category rail + scrollable 2-column `aspect-[3/4]` card grid, click-to-load, hover/focus `[×]` delete persisted to SQLite).
+- **2-Tab Export Modal (`ExportModal.tsx`):** Split into **Individual Mesh** (with workspace version selector) and **Workspace Archive** (`.tar.gz` category checkboxes).
+- **MeshViewer & logging:** Increased `OrbitControls` rotate/zoom speed, added GLB magic-header validation, silenced `ERR_CANCELED` console errors, and added `master.log` client activity logging via `POST /api/v1/system/logs`.
+
 ## 2026-12-01
 
 - **Eliminated `.operations/` staging:** mesh and tool outputs now write directly to workspace subdirs (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`, `<workspace_id>/rigging/`) via `BaseModel.get_versioned_output_path()`. No `.operations/` directory, no hardcoded per-model filenames, no scheduler publish step. Applies to all adapters: generation, texture painting, retopology, UV, segmentation, rigging, animation, motion.
@@ -25,13 +33,6 @@ Recent implementation notes for the dev branch. This is a concise project log, n
 - **Asset panel polish:** asset cards increased in height, top-right zoom/delete buttons grouped into a single non-overlapping hover-activated row, clean dark-surface look.
 - **Unified image-to-3D generation** under the image_to_3d feature and generate operation. Raw/textured output is selected through texture_enabled and model capability metadata; model adapters and the separate mesh-painting endpoint remain intact.
 
-
-## 2026-11-29
-
-- **Direct3D-S2 marked unstable:** the adapter and upstream source are retained, but the model is disabled in models.yaml and excluded from normal model selection until the complete refiner → VAE decode → mesh extraction path is reliable.
-- **Scheduler offload behavior:** removed the scheduler's forced CPU-only override for cpu_offload; resource planning remains responsible for selecting a valid placement. Commit: 1edc0bb833c96a536ca3c7dca0cfdd4554902cc1.
-- **Model-owned advanced parameters:** the system models endpoint exposes manifest defaults and capabilities; the floating flyout renders model-specific controls from metadata.
-- **Workspace flyout positioning:** the advanced flyout accounts for the left workspace panel's open/collapsed width.
 
 ## Documentation policy
 

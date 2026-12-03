@@ -105,12 +105,15 @@ function saveArtifact(blob: Blob, filename: string): void {
   }
 }
 
+import { getApiClient } from '@/services/apiClient';
+
 export async function downloadArtifact(
   url: string,
   filename: string,
   format: ArtifactFormat,
   { fetcher = fetch, save = saveArtifact }: DownloadOptions = {},
 ): Promise<void> {
+  getApiClient().logActivity('export_download', `${filename} (${format.toUpperCase()})`);
   let response: Response;
   try {
     response = await fetcher(url, { credentials: 'same-origin' });
