@@ -272,8 +272,10 @@ export const RightAssetsPanel: React.FC = () => {
       <div id="panel-assets-library" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none">
       {/* Hidden file input for uploading custom 3D files */}
       <input
+        id="assets-panel-mesh-upload"
         ref={fileInputRef}
         type="file"
+        aria-label="Upload 3D model file"
         accept=".glb,.gltf,.obj,.fbx,.stl,.ply"
         className="hidden"
         disabled={uploadActive}

@@ -464,8 +464,8 @@ export const OutputsPage: React.FC = () => {
                     key={asset.id}
                     asset={asset}
                     onSelect={(selected) => {
-                      setCurrentAsset(selected);
                       setMainNav('workspace');
+                      setCurrentAsset(selected);
                     }}
                   />
                 ))}

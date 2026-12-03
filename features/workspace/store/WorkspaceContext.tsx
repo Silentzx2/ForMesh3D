@@ -455,8 +455,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const stats = await apiClient.getSystemStats();
       return stats as unknown as SystemStats;
     },
-    refetchInterval: 30000, // Refresh resource telemetry every 30s
-    staleTime: 10000,
+    refetchInterval: 5000, // Refresh resource telemetry every 5s (deduped, pauses when hidden)
+    refetchOnWindowFocus: false,
+    staleTime: 4000,
   });
 
   const refreshSystemStats = useCallback(async () => {
@@ -531,8 +532,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       }) as ModelAsset[];
     },
-    refetchInterval: 60000,
-    staleTime: 30000,
+    refetchInterval: 90000,
+    refetchOnWindowFocus: false,
+    staleTime: 45000,
   });
 
   // React Query for Uploaded Assets
@@ -554,6 +556,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return normalizeModelAsset({
           id: m.file_id || m.filename,
           fileId: m.file_id,
+          workspace_id: m.workspace_id,
+          asset_id: m.asset_id,
           name: formattedName,
           category: 'mesh',
           meshType: 'custom',
@@ -572,8 +576,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       }) as ModelAsset[];
     },
-    refetchInterval: 30000,
-    staleTime: 30000,
+    refetchInterval: 120000,
+    refetchOnWindowFocus: false,
+    staleTime: 60000,
   });
 
   const [assets, setAssets] = useState<ModelAsset[]>([]);
@@ -1383,10 +1388,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [activeTool]);
 
   const setActiveTool = useCallback((tool: ToolType) => {
+    activeToolRef.current = tool;
     setActiveToolState(tool);
   }, []);
 
   const setMainNav = useCallback((nav: MainNavRoute) => {
+    mainNavRef.current = nav;
     setMainNavState(nav);
   }, []);
 
@@ -1912,18 +1919,18 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     }
 
     const targetWsId = asset.workspace_id || null;
-    if (targetWsId) {
-      setWorkspaceId(targetWsId);
-    }
-    // Switching active mesh inside a downstream tool must keep the current tool and route intact.
+    setWorkspaceId(targetWsId);
+    // Switching active mesh inside a tool preserves the active tool while syncing the workspace ID route.
     if (typeof window !== 'undefined') {
       if (!pathname.startsWith('/workspace')) {
         const targetRoute = targetWsId ? `/workspace/generate/${targetWsId}` : '/workspace/generate';
         setActiveTool('model');
         setMainNav('workspace');
+        mainNavRef.current = 'workspace';
         router.push(targetRoute);
-      } else if (activeToolRef.current === 'model' && targetWsId) {
-        const targetRoute = `/workspace/generate/${targetWsId}`;
+      } else if (mainNavRef.current === 'workspace') {
+        const baseRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
+        const targetRoute = targetWsId ? `${baseRoute}/${targetWsId}` : baseRoute;
         if (window.location.pathname !== targetRoute) {
           window.history.replaceState(null, '', targetRoute);
         }

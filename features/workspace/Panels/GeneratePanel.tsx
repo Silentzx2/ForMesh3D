@@ -462,15 +462,19 @@ export const GeneratePanel: React.FC = () => {
       <div className="flex-1 overflow-hidden p-2 flex flex-col min-h-0 workspace-tool-body">
         {/* 2. Studio Input Card (Matching Tripo Reference Design, Layout & Colors) */}
       <input
+          id="generate-image-upload"
           ref={fileInputRef}
           type="file"
+          aria-label="Upload reference image"
           accept="image/png,image/jpeg,image/webp,image/*,.glb,.gltf,.obj,.fbx,.stl,.ply"
           onChange={handleImageUpload}
           className="hidden"
         />
         <input
+          id="generate-mesh-upload"
           ref={meshInputRef}
           type="file"
+          aria-label="Upload 3D mesh"
           accept=".glb,.gltf,.obj,.fbx,.stl,.ply,image/png,image/jpeg,image/webp,image/*"
           onChange={handleMeshUpload}
           className="hidden"
@@ -937,7 +941,10 @@ export const GeneratePanel: React.FC = () => {
           <div className="relative flex-1 flex items-center min-w-0">
             <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
             <input
+              id="generate-seed-input"
+              name="seed"
               type="number"
+              aria-label="Generation seed"
               placeholder="Random (or 123456)"
               value={seed}
               onChange={(e) => {
@@ -1118,30 +1125,30 @@ export const GeneratePanel: React.FC = () => {
             </SimpleTooltip>
           </button>
         ) : (
-          <button
-            type="button"
-            disabled={!generationSettings.image && !imagePreview}
-            onClick={handleGenerate}
-            className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              hasFailedAttempt
-                ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
-                : 'studio-cta-primary active:scale-[0.98]'
-            } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
-          >
-            <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'}>
+          <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'} side="top">
+            <button
+              type="button"
+              disabled={!generationSettings.image && !imagePreview}
+              onClick={handleGenerate}
+              className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                hasFailedAttempt
+                  ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
+                  : 'studio-cta-primary active:scale-[0.98]'
+              } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
+            >
               {hasFailedAttempt ? (
                 <>
                   <RotateCw className="w-4 h-4 text-black" />
                   <span>Retry Generation</span>
                 </>
               ) : (
-              <>
-                <Sparkles className="w-4 h-4 fill-current text-black" />
-                <span>Generate 3D Model</span>
+                <>
+                  <Sparkles className="w-4 h-4 fill-current text-black" />
+                  <span>Generate 3D Model</span>
                 </>
-                )}
-                </SimpleTooltip>
-                </button>
+              )}
+            </button>
+          </SimpleTooltip>
         )}
       </div>
     </div>

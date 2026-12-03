@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { exportUiReducer, initialExportUiState } from './exportUiState';
+import {
+  ensureGlbArtifactUrl,
+  exportUiReducer,
+  formatExportFileSize,
+  initialExportUiState,
+  sanitizeExportBaseName,
+} from './exportUiState';
 
 describe('export UI state machine', () => {
   it('tracks the selected export action through success', () => {
@@ -73,6 +79,30 @@ describe('export UI state machine', () => {
         message: 'stale',
       }),
       initialExportUiState,
+    );
+  });
+});
+
+describe('export filename and URL helpers', () => {
+  it('sanitizes filenames and strips extensions', () => {
+    assert.equal(sanitizeExportBaseName('hero/mesh:v2.obj'), 'hero_mesh_v2');
+    assert.equal(sanitizeExportBaseName('   '), 'mesh');
+  });
+
+  it('formats file sizes cleanly', () => {
+    assert.equal(formatExportFileSize(0), '');
+    assert.equal(formatExportFileSize(2048), '2 KB');
+    assert.equal(formatExportFileSize(2.5 * 1024 * 1024), '2.5 MB');
+  });
+
+  it('ensures artifact_format=glb on job download URLs', () => {
+    assert.equal(
+      ensureGlbArtifactUrl('/api/v1/system/jobs/asset_1/download'),
+      '/api/v1/system/jobs/asset_1/download?artifact_format=glb',
+    );
+    assert.equal(
+      ensureGlbArtifactUrl('/api/v1/system/jobs/asset_1/download?v=1'),
+      '/api/v1/system/jobs/asset_1/download?v=1&artifact_format=glb',
     );
   });
 });

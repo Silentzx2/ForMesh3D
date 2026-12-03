@@ -89,9 +89,10 @@ export function RecentJobsChip() {
   }, [open]);
   useEffect(() => {
     loadJobs();
-    // 30s cadence keeps the recent-jobs chip current without hammering
-    // /api/v1/system/jobs/history on every render cycle.
-    const iv = setInterval(loadJobs, 30000);
+    const iv = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadJobs();
+    }, 45000);
     return () => clearInterval(iv);
   }, [loadJobs]);
 

@@ -47,7 +47,6 @@ import { RefreshCw, SparklesIcon, AlertCircle } from '@hugeicons/core-free-icons
 // Setup shared loaders with Draco (WASM preloaded) and Meshopt decompression
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
-dracoLoader.setDecoderConfig({ type: 'wasm' });
 if (typeof window !== 'undefined') {
   dracoLoader.preload();
 }
@@ -387,7 +386,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const gridHelperRef = useRef<THREE.GridHelper | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const boundExternalClipRef = useRef<THREE.AnimationClip | null>(null);
-  const clockRef = useRef<THREE.Clock>(new THREE.Clock());
+  const lastDeltaTimestampRef = useRef<number>(0);
 
   // ── Orientation state machine (implicit, ref-based) ──
   // States: IDLE | ORIENTING | RESETTING
@@ -650,7 +649,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
       previousFrameTimestamp = timestamp;
 
-      const delta = Math.min(clockRef.current.getDelta(), 0.1);
+      const nowMs = performance.now();
+      const delta = lastDeltaTimestampRef.current > 0
+        ? Math.min((nowMs - lastDeltaTimestampRef.current) / 1000, 0.1)
+        : 1 / 60;
+      lastDeltaTimestampRef.current = nowMs;
       const activeCam = cameraRef.current ?? camera;
       let keepAnimating = false;
 
@@ -823,7 +826,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           animId = null;
         }
       } else {
-        clockRef.current.getDelta();
+        lastDeltaTimestampRef.current = performance.now();
         scheduleRender();
       }
     };

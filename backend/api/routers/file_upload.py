@@ -91,6 +91,8 @@ class FileMetadataResponse(BaseModel):
     expires_at: Optional[datetime] = Field(None, description="File expiration time")
     is_available: bool = Field(..., description="Whether the file is still available")
     thumbnail_url: Optional[str] = Field(None, description="Thumbnail URL for the file")
+    workspace_id: Optional[str] = Field(None, description="Workspace ID")
+    asset_id: Optional[str] = Field(None, description="Asset ID")
 
 
 def validate_file_type(filename: str, allowed_types: List[str]) -> bool:
@@ -1193,7 +1195,7 @@ async def upload_mesh(
     Upload a mesh file.
 
     Standalone upload creates independent workspace,
-    saves to backend/storage/<workspace_id>/mesh/source_mesh.<ext> (and input/source_mesh.<ext>),
+    saves to backend/storage/<workspace_id>/mesh/source_mesh.<ext>,
     sets active_mesh_asset_id, generates thumbnail, and returns workspace_id, asset_id, thumbnail_url.
     """
     if not file.filename:
@@ -1310,12 +1312,9 @@ async def upload_mesh(
 
     ws_dir = ws_manager.create_workspace_tree(workspace_id)
     mesh_dir = ws_dir / "mesh"
-    input_dir = ws_dir / "input"
     mesh_dir.mkdir(parents=True, exist_ok=True)
-    input_dir.mkdir(parents=True, exist_ok=True)
 
     mesh_target_path = mesh_dir / f"source_mesh{file_ext}"
-    input_target_path = input_dir / f"source_mesh{file_ext}"
 
     max_size_bytes = MAX_MESH_UPLOAD_SIZE_MB * 1024 * 1024
     total_bytes = 0
@@ -1346,9 +1345,8 @@ async def upload_mesh(
                 validation_info.get("error", "Invalid mesh file"),
             )
 
-        # Atomic move to mesh target path and copy to input target path
+        # Atomic move to mesh target path
         staging_path.replace(mesh_target_path)
-        shutil.copy2(str(mesh_target_path), str(input_target_path))
 
         file_size_mb = total_bytes / (1024 * 1024)
         sha256 = digest.hexdigest()
@@ -1596,6 +1594,8 @@ async def list_files(
             expires_at=expires_at,
             is_available=is_available,
             thumbnail_url=thumb_url,
+            workspace_id=metadata.get("workspace_id"),
+            asset_id=metadata.get("asset_id"),
         ))
     
     return result

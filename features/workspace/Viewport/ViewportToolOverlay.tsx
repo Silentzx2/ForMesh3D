@@ -138,7 +138,12 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const [isSurroundingOpen, setIsSurroundingOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isOutputsOpen, setIsOutputsOpen] = useState(false);
-  const outputSourceAssetId = workspaceId && currentAsset && currentAsset.workspace_id === workspaceId ? currentAsset.asset_id || null : null;
+  const outputSourceAssetId =
+    workspaceId && currentAsset && currentAsset.workspace_id === workspaceId && hasRenderableMesh
+      ? currentAsset.sourceAssetId ||
+        currentAsset.asset_id ||
+        (!currentAsset.id.startsWith('local_') ? currentAsset.id : null)
+      : null;
   const outputContextKey = workspaceId && outputSourceAssetId ? `${workspaceId}:${outputSourceAssetId}` : '';
   const [expandedOutputCategories, setExpandedOutputCategories] = useState<Set<WorkspaceOutputCategory>>(() => new Set());
   const [outputContextKeyState, setOutputContextKeyState] = useState(outputContextKey);
@@ -149,12 +154,18 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     queries: OUTPUT_CATEGORIES.map(({ id }) => ({
       queryKey: ['workspace-operation-outputs', workspaceId, outputSourceAssetId, id],
       queryFn: ({ signal }) => getApiClient().getWorkspaceOperationOutputs(workspaceId!, outputSourceAssetId!, id, signal),
-      enabled: Boolean(isOutputContextReady && isOutputsOpen && workspaceId && outputSourceAssetId && expandedOutputCategories.has(id)),
+      enabled: Boolean(isOutputContextReady && workspaceId && outputSourceAssetId),
       staleTime: 20_000,
       gcTime: 5 * 60 * 1000,
       retry: false,
     })),
   });
+  const totalOperationOutputs = outputCategoryQueries.reduce((sum, query) => {
+    const data = query.data;
+    if (!data || data.workspace_id !== workspaceId || data.source_asset_id !== outputSourceAssetId) return sum;
+    return sum + data.operations.reduce((opSum, op) => opSum + op.outputs.length, 0);
+  }, 0);
+  const hasOperationOutputs = totalOperationOutputs > 0;
   // Lighting presets are owned by the viewer store and applied by MeshViewer.
   const lightingTone = useViewerStore((state) => state.lightingMode);
   const assetSelectionState = useViewerStore((state) => state.assetSelectionState);
@@ -207,10 +218,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     };
   }, [isSettingsOpen, isHelpOpen, isOutputsOpen]);
 
-  // Keep the outputs flyout mutually exclusive with workspace panels and scoped to one workspace.
+  // Keep the tool-results flyout scoped to one workspace/source and auto-close when empty.
   useEffect(() => {
-    if (isRightPanelOpen) setIsOutputsOpen(false);
-  }, [isRightPanelOpen]);
+    if (!hasOperationOutputs && isOutputsOpen) setIsOutputsOpen(false);
+  }, [hasOperationOutputs, isOutputsOpen]);
 
   useEffect(() => {
     if (previousWorkspaceIdRef.current !== workspaceId) {
@@ -1043,13 +1054,23 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
         {/* Source-aware operation outputs; category data is fetched only when expanded. */}
         <div className="relative flex items-center">
-          <SimpleTooltip label="Operation Outputs" side="top">
+          <SimpleTooltip
+            label={
+              hasOperationOutputs
+                ? `Tool Results (${totalOperationOutputs})`
+                : 'No tool results yet — run Retopology, Rigging, Segmentation, or Texture'
+            }
+            side="top"
+          >
             <button
               ref={outputsTriggerRef}
               type="button"
-              onClick={() => setIsOutputsOpen((open) => !open)}
-              aria-label="Operation outputs"
-              disabled={isRightPanelOpen}
+              onClick={() => {
+                if (!hasOperationOutputs) return;
+                setIsOutputsOpen((open) => !open);
+              }}
+              aria-label="Tool results"
+              disabled={!hasOperationOutputs}
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
@@ -1060,7 +1081,14 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               } disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:transform-none`}
             >
               <HugeiconsIcon icon={LayersIcon} size={14} />
-              <span>Outputs</span>
+              <span>Tool Results</span>
+              {hasOperationOutputs && (
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
+                  isOutputsOpen ? 'bg-black/20 text-primary-foreground' : 'bg-white/[0.1] text-zinc-300'
+                }`}>
+                  {totalOperationOutputs}
+                </span>
+              )}
               <HugeiconsIcon
                 icon={ChevronDownIcon}
                 size={12}
@@ -1073,7 +1101,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             ref={outputsPopoverRef}
             id="viewport-operation-outputs"
             role="dialog"
-            aria-label="Operation outputs"
+            aria-label="Tool results"
             aria-hidden={!isOutputsOpen}
             className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(420px,calc(100vw-24px))] max-h-[min(480px,68vh)] flex-col gap-3 overflow-y-auto rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))]/98 p-3.5 text-zinc-100 shadow-2xl backdrop-blur-xl transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
               isOutputsOpen
@@ -1083,7 +1111,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           >
             <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-2">
               <div className="min-w-0">
-                <h2 className="text-xs font-semibold text-zinc-100">Operation Outputs</h2>
+                <h2 className="text-xs font-semibold text-zinc-100">Tool Results</h2>
                 <p className="mt-0.5 truncate text-[10px] text-zinc-400">
                   {currentAsset ? `Source · ${currentAsset.name}` : 'Select a source mesh in Assets'}
                 </p>
@@ -1226,6 +1254,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                               id: output.asset_id,
                                               asset_id: output.asset_id,
                                               fileId: output.asset_id,
+                                              sourceAssetId: outputSourceAssetId || undefined,
                                               workspace_id: workspaceId || undefined,
                                               operation_id: operation.operation_id,
                                               operation_type: operation.operation_type,

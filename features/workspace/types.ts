@@ -351,6 +351,8 @@ export async function uploadMeshAsset(file: File, callbacks: MeshUploadCallbacks
   return normalizeModelAsset({
     id: fileId,
     fileId,
+    workspace_id: result.workspace_id,
+    asset_id: result.asset_id,
     name: file.name.replace(/\.[^/.]+$/, ''),
     category: 'mesh',
     meshType: 'custom',

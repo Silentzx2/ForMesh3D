@@ -241,12 +241,30 @@ class ApiClient {
       return response.data;
     }
 
+  private inFlightModels = new Map<string, Promise<AvailableModels>>();
+  private modelsCache = new Map<string, { data: AvailableModels; expiresAt: number }>();
+
   async getAvailableModels(feature?: string): Promise<AvailableModels> {
+    const cacheKey = feature || '';
+    const cached = this.modelsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    const existing = this.inFlightModels.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
     const params = feature ? { feature } : {};
-    const response = await this.retry(() => 
+    const request = this.retry(() =>
       this.client.get<AvailableModels>('/api/v1/system/models', { params })
-    );
-    return response.data;
+    ).then((response) => {
+      this.modelsCache.set(cacheKey, { data: response.data, expiresAt: Date.now() + 10_000 });
+      return response.data;
+    }).finally(() => {
+      this.inFlightModels.delete(cacheKey);
+    });
+    this.inFlightModels.set(cacheKey, request);
+    return request;
   }
 
   async getAvailableFeatures(): Promise<FeaturesResponse> {

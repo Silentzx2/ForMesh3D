@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
   Dialog,
   DialogContent,
@@ -13,12 +15,36 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Archive, DownloadIcon, LoaderCircle } from '@hugeicons/core-free-icons';
+import { Archive, DownloadIcon, LayersIcon, LoaderCircle } from '@hugeicons/core-free-icons';
 import { toast } from 'sonner';
-import { getApiClient } from '@/services/apiClient';
-import { exportUiReducer, initialExportUiState, type ExportAction } from '../lib/exportUiState';
+import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
+import {
+  ensureGlbArtifactUrl,
+  exportUiReducer,
+  formatExportFileSize,
+  initialExportUiState,
+  sanitizeExportBaseName,
+  type ExportAction,
+} from '../lib/exportUiState';
 import { resolveCanonicalSingleGlbExportUrl } from '../lib/meshReference';
 import { downloadBlob } from '../utils/clientExporters';
+
+const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
+  { id: 'retopology', label: 'Retopology' },
+  { id: 'rigging', label: 'Rigging' },
+  { id: 'segment', label: 'Segment' },
+  { id: 'texture', label: 'Texture' },
+];
+
+interface SingleGlbExportCandidate {
+  id: string;
+  name: string;
+  categoryLabel: string;
+  format: string;
+  sizeBytes: number;
+  thumbnailUrl: string | null;
+  resolveUrl: () => string;
+}
 
 const ARCHIVE_CATEGORIES = [
   { id: 'mesh', label: 'Meshes' },
@@ -53,6 +79,10 @@ export const ExportModal: React.FC = () => {
 
   const isExporting = exportState.status === 'exporting';
   const archiveWorkspaceId = currentAsset?.workspace_id || activeWorkspaceId || null;
+  const sourceAssetId =
+    currentAsset?.workspace_id === archiveWorkspaceId
+      ? currentAsset?.sourceAssetId || currentAsset?.asset_id || null
+      : null;
   const viewerMatchesCurrentAsset = Boolean(
     currentAsset &&
     viewerSelectedAsset?.id === currentAsset.id &&
@@ -60,14 +90,110 @@ export const ExportModal: React.FC = () => {
     loadedModelUrl,
   );
   const canExportSingleMesh = Boolean(activeModelObject && viewerMatchesCurrentAsset);
-  const assetBaseName = (currentAsset?.name || 'mesh')
-    .replace(/\.[^.]+$/, '')
-    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_')
-    .trim() || 'mesh';
+
+  const outputQueries = useQueries({
+    queries: OUTPUT_EXPORT_CATEGORIES.map(({ id }) => ({
+      queryKey: ['workspace-operation-outputs', archiveWorkspaceId, sourceAssetId, id],
+      queryFn: ({ signal }) => getApiClient().getWorkspaceOperationOutputs(archiveWorkspaceId!, sourceAssetId!, id, signal),
+      enabled: Boolean(isExportModalOpen && archiveWorkspaceId && sourceAssetId),
+      staleTime: 20_000,
+      gcTime: 5 * 60 * 1000,
+      retry: false,
+    })),
+  });
+
+  const exportCandidates = useMemo<SingleGlbExportCandidate[]>(() => {
+    if (!currentAsset) return [];
+    const primaryId = currentAsset.asset_id || currentAsset.id;
+    const primary: SingleGlbExportCandidate = {
+      id: primaryId,
+      name: currentAsset.name || 'mesh',
+      categoryLabel: 'Active',
+      format: (currentAsset.format || 'GLB').toUpperCase(),
+      sizeBytes: 0,
+      thumbnailUrl: currentAsset.thumbnail || null,
+      resolveUrl: () => resolveCanonicalSingleGlbExportUrl(currentAsset),
+    };
+    const seen = new Set<string>([primaryId]);
+    const derived: SingleGlbExportCandidate[] = [];
+
+    outputQueries.forEach((query, index) => {
+      const data = query.data;
+      if (!data || data.workspace_id !== archiveWorkspaceId || data.source_asset_id !== sourceAssetId) return;
+      const categoryLabel = OUTPUT_EXPORT_CATEGORIES[index].label;
+      for (const operation of data.operations) {
+        for (const output of operation.outputs) {
+          if (!output.can_load_in_viewer || seen.has(output.asset_id)) continue;
+          seen.add(output.asset_id);
+          derived.push({
+            id: output.asset_id,
+            name: output.filename,
+            categoryLabel,
+            format: output.format.toUpperCase(),
+            sizeBytes: output.size_bytes,
+            thumbnailUrl: output.thumbnail_url || null,
+            resolveUrl: () => ensureGlbArtifactUrl(output.download_url),
+          });
+        }
+      }
+    });
+
+    return [primary, ...derived];
+  }, [currentAsset, outputQueries, archiveWorkspaceId, sourceAssetId]);
+
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
+  const selectedCandidate = useMemo(
+    () => exportCandidates.find((item) => item.id === selectedCandidateId) ?? exportCandidates[0] ?? null,
+    [exportCandidates, selectedCandidateId],
+  );
+  const [exportFilename, setExportFilename] = useState('mesh');
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
+  const isFetchingOutputs = outputQueries.some((q) => q.isFetching);
+
+  const disabledArchiveCategories = useMemo(() => {
+    const disabled = new Set<ArchiveCategory>();
+    if (!archiveWorkspaceId || !sourceAssetId || currentAsset?.is_base_mesh === false) return disabled;
+    const categoryQueryIndex: Partial<Record<ArchiveCategory, number>> = {
+      retopology: 0,
+      rigging: 1,
+      segmentation: 2,
+      texture: 3,
+    };
+    (Object.entries(categoryQueryIndex) as [ArchiveCategory, number][]).forEach(([archiveCat, queryIdx]) => {
+      const query = outputQueries[queryIdx];
+      if (
+        query &&
+        !query.isLoading &&
+        !query.isError &&
+        query.data &&
+        query.data.workspace_id === archiveWorkspaceId &&
+        query.data.source_asset_id === sourceAssetId &&
+        query.data.operations.length === 0
+      ) {
+        disabled.add(archiveCat);
+      }
+    });
+    return disabled;
+  }, [archiveWorkspaceId, sourceAssetId, currentAsset?.is_base_mesh, outputQueries]);
+
+  const effectiveArchiveCategories = useMemo(
+    () => selectedArchiveCategories.filter((cat) => !disabledArchiveCategories.has(cat)),
+    [selectedArchiveCategories, disabledArchiveCategories],
+  );
 
   useEffect(() => {
-    if (!isExportModalOpen) dispatchExport({ type: 'reset' });
+    if (!isExportModalOpen) {
+      dispatchExport({ type: 'reset' });
+      setSelectedCandidateId(null);
+      setBrokenThumbs({});
+    }
   }, [isExportModalOpen]);
+
+  useEffect(() => {
+    if (selectedCandidate) {
+      setExportFilename(sanitizeExportBaseName(selectedCandidate.name));
+    }
+  }, [selectedCandidate?.id, selectedCandidate?.name]);
 
   const runExport = async (
     action: ExportAction,
@@ -90,23 +216,24 @@ export const ExportModal: React.FC = () => {
   };
 
   const handleSingleMeshExport = () => runExport('single-glb', async () => {
-    if (!currentAsset || !viewerMatchesCurrentAsset) {
+    if (!currentAsset || !viewerMatchesCurrentAsset || !selectedCandidate) {
       throw new Error('Load the selected mesh in the viewport before exporting it.');
     }
-    const exportUrl = resolveCanonicalSingleGlbExportUrl(currentAsset);
+    const exportUrl = selectedCandidate.resolveUrl();
     const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob' });
     if (!blob || !blob.size) {
       throw new Error('The server returned an empty GLB file.');
     }
-    downloadBlob(blob, `${assetBaseName}.glb`);
+    const safeName = sanitizeExportBaseName(exportFilename, sanitizeExportBaseName(selectedCandidate.name));
+    downloadBlob(blob, `${safeName}.glb`);
   });
 
   const handleWorkspaceArchive = () => runExport('workspace-archive', async () => {
     if (!archiveWorkspaceId) throw new Error('Select a workspace asset before creating an archive.');
-    if (selectedArchiveCategories.length === 0) {
+    if (effectiveArchiveCategories.length === 0) {
       throw new Error('Select at least one workspace category to archive.');
     }
-    const include = encodeURIComponent(selectedArchiveCategories.join(','));
+    const include = encodeURIComponent(effectiveArchiveCategories.join(','));
     const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}`;
     const blob = await getApiClient().get<Blob>(url, { responseType: 'blob' });
     if (!blob.size) throw new Error('The server returned an empty workspace archive.');
@@ -133,10 +260,10 @@ export const ExportModal: React.FC = () => {
         if (!isExporting) setIsExportModalOpen(open);
       }}
     >
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs">
         <DialogHeader className="border-b border-white/[0.08] px-4 py-3 pr-10 text-left">
           <DialogTitle className="text-sm font-semibold text-white">Export</DialogTitle>
-          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[320px]">
+          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[420px]">
             Choose a single mesh download or a workspace archive. These actions are independent.
           </DialogDescription>
         </DialogHeader>
@@ -155,10 +282,121 @@ export const ExportModal: React.FC = () => {
                   Single Mesh GLB
                 </h3>
                 <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
-                  Export only the currently loaded viewport mesh as one binary GLB. Animation clips use their dedicated export controls.
+                  Export the active mesh or any saved operation mesh as one binary GLB. Animation clips use their dedicated export controls.
                 </p>
               </div>
             </div>
+
+            {canExportSingleMesh && selectedCandidate && (
+              <div className="space-y-2.5">
+                {/* Preview + Rename */}
+                <div className="flex items-center gap-3 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-[hsl(var(--surface-3))] flex items-center justify-center text-zinc-500">
+                    <HugeiconsIcon icon={LayersIcon} size={18} />
+                    {selectedCandidate.thumbnailUrl && !brokenThumbs[selectedCandidate.id] && (
+                      <img
+                        src={selectedCandidate.thumbnailUrl}
+                        alt={`Preview of ${selectedCandidate.name}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={() => setBrokenThumbs((prev) => ({ ...prev, [selectedCandidate.id]: true }))}
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="export-glb-filename" className="text-[10px] font-medium text-zinc-400">
+                        File name
+                      </label>
+                      <span className="truncate text-[10px] text-zinc-500 tabular-nums">
+                        {selectedCandidate.categoryLabel} · {selectedCandidate.format}
+                        {selectedCandidate.sizeBytes > 0 ? ` · ${formatExportFileSize(selectedCandidate.sizeBytes)}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex h-8 items-center rounded-md border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
+                      <input
+                        id="export-glb-filename"
+                        type="text"
+                        value={exportFilename}
+                        onChange={(e) => setExportFilename(e.target.value)}
+                        disabled={isExporting}
+                        placeholder="mesh"
+                        className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
+                      />
+                      <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.glb</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mesh selector when generated + operation outputs exist */}
+                {exportCandidates.length > 1 && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between px-0.5">
+                      <span className="text-[10px] font-medium text-zinc-400">Select mesh</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums">{exportCandidates.length} available</span>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Mesh to export"
+                      className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] divide-y divide-white/[0.06]"
+                    >
+                      {exportCandidates.map((candidate) => {
+                        const isSelected = candidate.id === selectedCandidate.id;
+                        return (
+                          <button
+                            key={candidate.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            disabled={isExporting}
+                            onClick={() => setSelectedCandidateId(candidate.id)}
+                            className={`flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-50 ${
+                              isSelected ? 'bg-primary/10' : 'hover:bg-white/[0.03]'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected ? 'border-primary' : 'border-zinc-600'
+                              }`}
+                            >
+                              {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+                            </span>
+                            <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded bg-[hsl(var(--surface-3))] flex items-center justify-center text-zinc-500">
+                              <HugeiconsIcon icon={LayersIcon} size={13} />
+                              {candidate.thumbnailUrl && !brokenThumbs[candidate.id] && (
+                                <img
+                                  src={candidate.thumbnailUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="absolute inset-0 h-full w-full object-cover"
+                                  onError={() => setBrokenThumbs((prev) => ({ ...prev, [candidate.id]: true }))}
+                                />
+                              )}
+                            </div>
+                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-zinc-100">
+                              {candidate.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-zinc-400 tabular-nums">
+                              {candidate.categoryLabel} · {candidate.format}
+                              {candidate.sizeBytes > 0 ? ` · ${formatExportFileSize(candidate.sizeBytes)}` : ''}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {isFetchingOutputs && exportCandidates.length <= 1 && (
+                  <p className="text-[10px] text-zinc-500" role="status">
+                    Checking saved operation outputs…
+                  </p>
+                )}
+              </div>
+            )}
             <Button
               type="button"
               size="sm"
@@ -215,27 +453,40 @@ export const ExportModal: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              {ARCHIVE_CATEGORIES.map((category) => (
-                <label
-                  key={category.id}
-                  htmlFor={`archive-category-${category.id}`}
-                  className="flex min-w-0 min-h-11 items-center gap-2 py-1 text-[10px] text-zinc-300 cursor-pointer"
-                >
-                  <Checkbox
-                    id={`archive-category-${category.id}`}
-                    checked={selectedArchiveCategories.includes(category.id)}
-                    onCheckedChange={(checked) => updateArchiveCategory(category.id, checked === true)}
-                    disabled={isExporting}
-                    className="h-4 w-4"
-                  />
-                  <span>{category.label}</span>
-                </label>
-              ))}
+              {ARCHIVE_CATEGORIES.map((category) => {
+                const isUnavailable = disabledArchiveCategories.has(category.id);
+                const row = (
+                  <label
+                    key={category.id}
+                    htmlFor={`archive-category-${category.id}`}
+                    tabIndex={isUnavailable ? 0 : undefined}
+                    className={`flex min-w-0 min-h-11 items-center gap-2 py-1 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded ${
+                      isUnavailable
+                        ? 'text-zinc-500 opacity-45 cursor-not-allowed'
+                        : 'text-zinc-300 cursor-pointer'
+                    }`}
+                  >
+                    <Checkbox
+                      id={`archive-category-${category.id}`}
+                      checked={!isUnavailable && selectedArchiveCategories.includes(category.id)}
+                      onCheckedChange={(checked) => updateArchiveCategory(category.id, checked === true)}
+                      disabled={isExporting || isUnavailable}
+                      className="h-4 w-4"
+                    />
+                    <span>{category.label}</span>
+                  </label>
+                );
+                return isUnavailable ? (
+                  <SimpleTooltip key={category.id} label="Operation not performed for this mesh" side="top">
+                    {row}
+                  </SimpleTooltip>
+                ) : row;
+              })}
             </div>
 
             <div className="flex items-center justify-between border-t border-white/[0.08] pt-2">
               <span className="text-[10px] text-zinc-500 tabular-nums">
-                {selectedArchiveCategories.length} / {ARCHIVE_CATEGORIES.length} categories selected
+                {effectiveArchiveCategories.length} / {ARCHIVE_CATEGORIES.length - disabledArchiveCategories.size} categories selected
               </span>
               <span className="text-[10px] font-mono text-zinc-500">.tar.gz</span>
             </div>
@@ -246,7 +497,7 @@ export const ExportModal: React.FC = () => {
               variant="outline"
               className="w-full h-11 rounded-full border-white/[0.14] text-zinc-100"
               onClick={() => void handleWorkspaceArchive()}
-              disabled={!archiveWorkspaceId || selectedArchiveCategories.length === 0 || isExporting}
+              disabled={!archiveWorkspaceId || effectiveArchiveCategories.length === 0 || isExporting}
               aria-busy={isArchiveExporting}
             >
               {isArchiveExporting ? (
@@ -277,19 +528,6 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
           </section>
-        </div>
-
-        <div className="flex justify-end border-t border-white/[0.08] px-4 py-3">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-11 min-w-20"
-            onClick={() => setIsExportModalOpen(false)}
-            disabled={isExporting}
-          >
-            Close
-          </Button>
         </div>
       </DialogContent>
     </Dialog>

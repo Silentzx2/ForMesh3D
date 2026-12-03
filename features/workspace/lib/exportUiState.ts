@@ -32,3 +32,28 @@ export function exportUiReducer(state: ExportUiState, event: ExportUiEvent): Exp
       return state;
   }
 }
+
+export function sanitizeExportBaseName(rawName?: string | null, fallback = 'mesh'): string {
+  const cleaned = (rawName || '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_')
+    .trim();
+  return cleaned || fallback;
+}
+
+export function formatExportFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function ensureGlbArtifactUrl(downloadUrl: string): string {
+  if (!downloadUrl) return downloadUrl;
+  if (/\/api\/v1\/system\/jobs\/[^/?#]+\/download/i.test(downloadUrl)) {
+    const [base, query = ''] = downloadUrl.split('?');
+    const params = new URLSearchParams(query);
+    params.set('artifact_format', 'glb');
+    return `${base}?${params.toString()}`;
+  }
+  return downloadUrl;
+}

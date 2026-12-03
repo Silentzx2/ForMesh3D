@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { GaugeIcon, RamMemoryIcon, CpuIcon, GpuIcon, SparklesIcon, ChevronDown, ChevronUp } from '@hugeicons/core-free-icons';
@@ -38,8 +38,12 @@ export const ResourceMonitor: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
   const fetchStats = useCallback(async () => {
+    if (inFlightRef.current) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    inFlightRef.current = true;
     try {
       setIsLoading(true);
       const response = await fetch('/api/v1/system/stats', {
@@ -57,13 +61,14 @@ export const ResourceMonitor: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch');
     } finally {
+      inFlightRef.current = false;
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchStats();
-    const interval = setInterval(fetchStats, 30000);
+    const interval = setInterval(fetchStats, 5000);
     return () => clearInterval(interval);
   }, [fetchStats]);
 

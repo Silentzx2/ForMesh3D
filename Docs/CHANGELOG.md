@@ -4,9 +4,9 @@ Recent implementation notes for the current branch. This is a concise project lo
 
 ## 2026-12-03
 
-- **Draco viewer preview & canonical export:** added `features/workspace/lib/dracoPreview.ts` (`@gltf-transform/*` + browser `DracoEncoderModule` with `CacheStorage` + L1 LRU, deduplication, and invalidation), wired `MeshViewer` load/fallback, GLB upload background caching, and orientation/deletion invalidation; switched `ExportModal` Single Mesh GLB to fetch canonical backend GLB via `resolveCanonicalSingleGlbExportUrl`.
-- **MeshViewer FPS & snapshot tuning:** stopped 60fps loops when the viewport is empty (turntable/env auto-rotate) or animation is paused, capped `high` tier pixel ratio at `1.5`, and lowered snapshots to `1280×720`.
-- **Outputs FSM hardening:** guarded category toggles on `isOutputContextReady`, verified response workspace/source ownership, disabled Retry during refetch, and preserved `fileId` + idempotent loading state on **Load in Viewer**.
+- **Draco viewer preview & canonical export:** added `features/workspace/lib/dracoPreview.ts` (`@gltf-transform/*` + browser `DracoEncoderModule` with `CacheStorage` + L1 LRU, deduplication, and invalidation), wired `MeshViewer` load/fallback, GLB upload background caching, and orientation/deletion invalidation; switched `ExportModal` Single Mesh GLB to fetch canonical backend GLB via `resolveCanonicalSingleGlbExportUrl` and added thumbnail preview, filename renamer, operation-output selector, and unavailable-category archive tooltips (removed duplicate footer Close button).
+- **MeshViewer FPS, load & snapshot tuning:** stopped 60fps loops when the viewport is empty (turntable/env auto-rotate) or animation is paused, capped `high` tier pixel ratio at `1.5`, lowered snapshots to `1280×720`, replaced `app/icon.svg` (480 KB embedded PNG → <1 KB vector SVG), and deduplicated `/api/v1/system/models` in `apiClient.ts`.
+- **Upload, routing & Tool Results:** stopped `upload_mesh` from writing a duplicate copy into `<workspace_id>/input/`, propagated `workspace_id`/`asset_id` across `/file-upload/list` and `uploadMeshAsset` so switching/uploading meshes updates the workspace URL, and renamed `Outputs` → **Tool Results** (enabled only when operation outputs exist for the active/source mesh, preserving `sourceAssetId` on load).
 
 ## 2026-12-02
 

@@ -262,6 +262,8 @@ export interface FeaturesResponse {
 // File Upload Types - NEW
 export interface FileUploadResponse {
   file_id: string;
+  workspace_id?: string;
+  asset_id?: string;
   filename: string;
   file_type: 'image' | 'mesh';
   file_size_mb: number;

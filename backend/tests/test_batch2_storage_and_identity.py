@@ -296,11 +296,12 @@ def test_upload_mesh_handler(sample_mesh_obj_bytes):
     assert data["file_type"] == "mesh"
     assert "thumbnail_url" in data
 
-    # Verify storage layout in mesh/ and input/
+    # Verify storage layout in mesh/ (and no duplicate in input/)
     storage_root = get_storage_base_dir()
     saved_mesh = storage_root / data["workspace_id"] / "mesh" / "source_mesh.obj"
     assert saved_mesh.exists()
     assert saved_mesh.read_bytes() == sample_mesh_obj_bytes
+    assert not (storage_root / data["workspace_id"] / "input" / "source_mesh.obj").exists()
 
     # Verify active_mesh_asset_id is set in Database
     db = DatabaseManager()
