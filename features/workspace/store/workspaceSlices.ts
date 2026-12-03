@@ -186,6 +186,7 @@ export interface WorkspaceExecutionContextValue {
   hoveredPartId: string | null;
   setHoveredPartId: (id: string | null) => void;
   isExecuting: boolean;
+  runningTools: ToolType[];
   executionStatus?: WorkspaceExecutionStatus;
   executionState: WorkspaceExecutionState;
   setExecutionState: (state: WorkspaceExecutionState) => void;

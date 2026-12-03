@@ -542,10 +542,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // OrbitControls: Tripo-matched snappy damping, zoom & orbit speeds
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.rotateSpeed = 0.9;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 1.6;
     controls.panSpeed = 1.35;
-    controls.zoomSpeed = 1.15;
+    controls.zoomSpeed = 1.8;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 10;
     controls.minDistance = 0.3;
@@ -1865,11 +1865,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     };
 
+<<<<<<< HEAD
     const loadCanonicalModel = () => {
       if (isCancelled || abortController.signal.aborted) return;
+      getApiClient().logActivity('viewer_load_start', `${format.toUpperCase()} ${currentAsset?.name || modelUrl}`);
       if (format === 'glb' || format === 'gltf') {
         void loadGLBWithProgress(modelUrl, undefined, abortController.signal).then((buffer) => {
           if (isCancelled || abortController.signal.aborted) return;
+          if (format === 'glb' && (buffer.byteLength < 12 || new DataView(buffer).getUint32(0, true) !== 0x46546C67)) {
+            throw new Error('Invalid GLB data (expected glTF binary header)');
+          }
           const basePath = modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')
             ? ''
             : new URL('.', new URL(modelUrl, window.location.href)).href;
@@ -1878,18 +1883,23 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             basePath,
             (gltf) => {
               if (isCancelled || abortController.signal.aborted) return;
+              getApiClient().logActivity('viewer_load_ok', `${format.toUpperCase()} ${currentAsset?.name || modelUrl} (${buffer.byteLength} bytes)`);
               handleObjectLoaded(gltf.scene, gltf.animations, {
                 rawGlbBuffer: format === 'glb' ? buffer : null,
               });
             },
             (err) => {
               if (isCancelled || abortController.signal.aborted) return;
-              handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Invalid model file'}`);
+              const msg = err instanceof Error ? err.message : 'Invalid model file';
+              getApiClient().logActivity('viewer_load_error', `${format.toUpperCase()} ${currentAsset?.name || modelUrl}: ${msg}`);
+              handleLoadFailure(`Failed to load 3D model: ${msg}`);
             }
           );
         }).catch((err: unknown) => {
           if (isCancelled || abortController.signal.aborted) return;
-          handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Network error'}`);
+          const msg = err instanceof Error ? err.message : 'Network error';
+          getApiClient().logActivity('viewer_load_error', `${format.toUpperCase()} ${currentAsset?.name || modelUrl}: ${msg}`);
+          handleLoadFailure(`Failed to load 3D model: ${msg}`);
         });
       } else if (format === 'obj') {
         void fetch(modelUrl, { signal: abortController.signal })
@@ -1908,11 +1918,14 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
                 }
               });
             }
+            getApiClient().logActivity('viewer_load_ok', `OBJ ${currentAsset?.name || modelUrl} (${objText.length} chars)`);
             handleObjectLoaded(obj);
           })
           .catch((err: unknown) => {
             if (isCancelled || abortController.signal.aborted) return;
-            handleLoadFailure(`Failed to load OBJ: ${(err as any)?.message || 'Error'}`);
+            const msg = (err as any)?.message || 'Error';
+            getApiClient().logActivity('viewer_load_error', `OBJ ${currentAsset?.name || modelUrl}: ${msg}`);
+            handleLoadFailure(`Failed to load OBJ: ${msg}`);
           });
       } else if (format === 'fbx') {
         sharedFBXLoader.load(

@@ -12,6 +12,7 @@ import {
   getDracoPreviewOwnerId,
   getDracoPreviewRevision,
 } from '@/features/workspace/lib/dracoPreview';
+import { getApiClient } from '@/services/apiClient';
 
 export interface MeshAssetUploadState {
   status: 'idle' | MeshUploadStage | 'saved' | 'cancelled' | 'error';
@@ -169,6 +170,7 @@ export function useMeshAssetUpload() {
     setCurrentAsset(localAsset);
 
     setState({ status: 'uploading', fileName: file.name, loadedBytes: 0, totalBytes: file.size, percent: 0, error: null });
+    getApiClient().logActivity('upload_start', `${file.name} (${file.size} bytes)`);
 
     try {
       const serverAsset = await uploadMeshAsset(file, {
@@ -227,6 +229,10 @@ export function useMeshAssetUpload() {
             .catch(() => {});
         }
       }
+      getApiClient().logActivity(
+        'upload_saved',
+        `${file.name} -> workspace/${serverAsset.workspace_id || 'unknown'}/mesh/source_mesh.${extension} (asset_id=${serverAsset.asset_id || serverAsset.fileId || 'unknown'})`
+      );
       setState({ status: 'saved', fileName: file.name, loadedBytes: file.size, totalBytes: file.size, percent: 100, error: null });
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       timeoutRef.current = setTimeout(() => {

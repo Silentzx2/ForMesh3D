@@ -138,6 +138,7 @@ function createStubSlices() {
     hoveredPartId: null,
     setHoveredPartId: noop,
     isExecuting: false,
+    runningTools: [],
     executionStatus: 'idle',
     executionState: 'idle',
     setExecutionState: noop,

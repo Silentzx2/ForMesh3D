@@ -39,6 +39,32 @@ interface SortableAssetCardProps {
 }
 
 const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }) => {
+  const [opsOpen, setOpsOpen] = useState(false);
+  const [opsLoading, setOpsLoading] = useState(false);
+  const [ops, setOps] = useState<Array<{ asset_id: string; name: string; operation_type?: string; url: string; thumbnail_url?: string | null }>>([]);
+  const [opsLoaded, setOpsLoaded] = useState(false);
+
+  const toggleOps = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !opsOpen;
+    setOpsOpen(next);
+    if (next && !opsLoaded && asset.workspace_id) {
+      setOpsLoading(true);
+      try {
+        const res = await fetch(`/api/v1/system/workspace/generate/${encodeURIComponent(asset.workspace_id)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const versions = (data?.versions || data?.data?.versions || []) as any[];
+          setOps(versions.filter((v) => !v.is_base && v.asset_id));
+        }
+      } catch {
+        // ignore offline
+      } finally {
+        setOpsLoading(false);
+        setOpsLoaded(true);
+      }
+    }
+  };
   const {
     attributes,
     listeners,
@@ -165,6 +191,56 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
           </div>
         </div>
       </button>
+      {asset.workspace_id && (
+        <div className="border-t border-white/[0.06] px-3 py-1.5 bg-[hsl(var(--surface-0))]/60">
+          <button
+            type="button"
+            onClick={toggleOps}
+            className="w-full flex items-center justify-between text-[10px] font-medium text-zinc-400 hover:text-primary transition-colors cursor-pointer"
+          >
+            <span>{opsOpen ? '▾ Operations' : '▸ Operations'}{opsLoaded ? ` (${ops.length})` : ''}</span>
+            {opsLoading && <span className="text-[9px] text-zinc-500">Loading...</span>}
+          </button>
+          {opsOpen && opsLoaded && (
+            <div className="mt-1.5 space-y-1">
+              {ops.length === 0 ? (
+                <div className="text-[9px] text-zinc-500">No derived operations</div>
+              ) : (
+                ops.map((op) => (
+                  <div key={op.asset_id} className="flex items-center justify-between gap-1 text-[10px] text-zinc-300">
+                    <span className="truncate">{op.operation_type || op.name}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelect({
+                          ...asset,
+                          id: op.asset_id,
+                          asset_id: op.asset_id,
+                          name: op.name || `${asset.name} (${op.operation_type || 'op'})`,
+                          operation_type: op.operation_type,
+                          is_base_mesh: false,
+                          thumbnail: op.thumbnail_url || asset.thumbnail,
+                          source: {
+                            filename: `${op.asset_id}.glb`,
+                            subfolder: 'generated',
+                            type: 'output',
+                            viewUrl: op.url,
+                            fileId: op.asset_id,
+                          },
+                        });
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-[hsl(var(--surface-2))] hover:bg-primary hover:text-black text-[9px] font-medium transition-colors cursor-pointer flex-shrink-0"
+                    >
+                      Preview
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
