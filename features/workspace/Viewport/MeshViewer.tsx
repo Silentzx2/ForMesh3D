@@ -605,10 +605,14 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // Render on demand. OrbitControls emits "change" while damping settles;
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
+    let resizeRafId: number | null = null;
     let isDisposed = false;
+    let wasKeepAnimating = false;
     let previousFrameTimestamp: number | null = null;
     let averageFrameIntervalMs = 16.67;
     let frameSamples = 0;
+    let consecutiveSlowSamples = 0;
+    let lastPixelRatioChangeMs = -Infinity;
     const lastSyncedQuat = new THREE.Quaternion(0, 0, 0, 1);
     const syncedQuatTuple: [number, number, number, number] = [0, 0, 0, 1];
     const scratchSlerpQ = new THREE.Quaternion();
@@ -624,28 +628,38 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       animId = null;
       if (isDisposed) return;
 
-      if (previousFrameTimestamp !== null) {
+      // Only pace DPR across continuous animated frames; idle/event-driven gaps must not count as slow frames.
+      if (!wasKeepAnimating || previousFrameTimestamp === null) {
+        averageFrameIntervalMs = 16.67;
+        frameSamples = 0;
+        consecutiveSlowSamples = 0;
+      } else {
         const frameInterval = timestamp - previousFrameTimestamp;
-        if (frameInterval > 0 && frameInterval <= 1000) {
+        if (frameInterval > 0 && frameInterval <= 50) {
           averageFrameIntervalMs = frameSamples === 0
             ? frameInterval
             : averageFrameIntervalMs + (frameInterval - averageFrameIntervalMs) * 0.15;
           frameSamples += 1;
+          consecutiveSlowSamples = averageFrameIntervalMs > 21 ? consecutiveSlowSamples + 1 : 0;
 
-          if (frameSamples >= 3) {
+          if (timestamp - lastPixelRatioChangeMs >= 500) {
             const currentPixelRatio = renderer.getPixelRatio();
             const nextPixelRatio = adaptPixelRatioForFrameTime(
               currentPixelRatio,
               targetPixelRatioRef.current,
               averageFrameIntervalMs,
             );
-            if (Math.abs(nextPixelRatio - currentPixelRatio) >= 0.0625) {
+            const isLowering = nextPixelRatio < currentPixelRatio;
+            const hasEnoughSamples = isLowering ? consecutiveSlowSamples >= 15 : frameSamples >= 15;
+            if (hasEnoughSamples && Math.abs(nextPixelRatio - currentPixelRatio) >= 0.0625) {
               renderer.setPixelRatio(nextPixelRatio);
+              lastPixelRatioChangeMs = timestamp;
+              frameSamples = 0;
+              consecutiveSlowSamples = 0;
             }
           }
-        } else {
-          averageFrameIntervalMs = 16.67;
-          frameSamples = 0;
+        } else if (frameInterval > 50) {
+          consecutiveSlowSamples = 0;
         }
       }
       previousFrameTimestamp = timestamp;
@@ -807,6 +821,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       renderer.setRenderTarget(null);
       renderer.render(scene, cameraRef.current ?? camera);
 
+      wasKeepAnimating = keepAnimating;
       if (keepAnimating) scheduleRender();
     };
     const scheduleRender = () => {
@@ -819,9 +834,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        wasKeepAnimating = false;
         previousFrameTimestamp = null;
         averageFrameIntervalMs = 16.67;
         frameSamples = 0;
+        consecutiveSlowSamples = 0;
         if (animId !== null) {
           cancelAnimationFrame(animId);
           animId = null;
@@ -883,24 +900,39 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     renderer.domElement.addEventListener('dblclick', handleDoubleClick);
     scheduleRender();
 
-    // Resize observer
+    // Resize observer (coalesced to one rAF per frame; ignores <1px jitter)
+    let pendingResizeWidth = width;
+    let pendingResizeHeight = height;
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width: w, height: h } = entry.contentRect;
-        if (w > 0 && h > 0 && (w !== lastWidth || h !== lastHeight)) {
-          lastWidth = w;
-          lastHeight = h;
-          const nextAspect = w / h;
-          perspCamera.aspect = nextAspect;
-          perspCamera.updateProjectionMatrix();
-          const halfH = orthoCamera.top || 1.4;
-          orthoCamera.left = -halfH * nextAspect;
-          orthoCamera.right = halfH * nextAspect;
-          orthoCamera.updateProjectionMatrix();
-          renderer.setSize(w, h);
-          invalidateRenderRef.current();
+        if (w > 0 && h > 0) {
+          pendingResizeWidth = w;
+          pendingResizeHeight = h;
         }
       }
+      if (Math.abs(pendingResizeWidth - lastWidth) < 1 && Math.abs(pendingResizeHeight - lastHeight) < 1) {
+        return;
+      }
+      if (resizeRafId !== null || isDisposed) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        if (isDisposed) return;
+        const w = pendingResizeWidth;
+        const h = pendingResizeHeight;
+        if (w <= 0 || h <= 0 || (Math.abs(w - lastWidth) < 1 && Math.abs(h - lastHeight) < 1)) return;
+        lastWidth = w;
+        lastHeight = h;
+        const nextAspect = w / h;
+        perspCamera.aspect = nextAspect;
+        perspCamera.updateProjectionMatrix();
+        const halfH = orthoCamera.top || 1.4;
+        orthoCamera.left = -halfH * nextAspect;
+        orthoCamera.right = halfH * nextAspect;
+        orthoCamera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        invalidateRenderRef.current();
+      });
     });
     resizeObserver.observe(container);
 
@@ -908,6 +940,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     return () => {
       isDisposed = true;
       if (animId !== null) cancelAnimationFrame(animId);
+      if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       invalidateRenderRef.current = () => {};
       controls.removeEventListener('change', scheduleRender);
       window.removeEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);

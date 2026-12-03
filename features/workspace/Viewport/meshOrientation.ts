@@ -270,10 +270,10 @@ export function adaptPixelRatioForFrameTime(
 
   const minimumPixelRatio = Math.min(targetPixelRatio, 0.75);
   if (averageFrameTimeMs > 21) {
-    return Math.max(minimumPixelRatio, currentPixelRatio - 0.125);
+    return Math.max(minimumPixelRatio, currentPixelRatio - 0.25);
   }
   if (averageFrameTimeMs < 17.5) {
-    return Math.min(targetPixelRatio, currentPixelRatio + 0.0625);
+    return Math.min(targetPixelRatio, currentPixelRatio + 0.25);
   }
   return currentPixelRatio;
 }

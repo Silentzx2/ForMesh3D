@@ -94,13 +94,14 @@ describe('adaptive viewport rendering quality', () => {
     assert.equal(getTargetPixelRatio(0, 'high'), 1);
   });
 
-  it('reduces pixel ratio on sustained slow frames without crossing its floor', () => {
-    assert.equal(adaptPixelRatioForFrameTime(1.5, 2, 24), 1.375);
+  it('reduces pixel ratio in 0.25 steps on sustained slow frames without crossing its floor', () => {
+    assert.equal(adaptPixelRatioForFrameTime(1.5, 2, 24), 1.25);
     assert.equal(adaptPixelRatioForFrameTime(0.8, 2, 24), 0.75);
   });
 
-  it('restores pixel ratio gradually when frame pacing recovers', () => {
-    assert.equal(adaptPixelRatioForFrameTime(1, 2, 16), 1.0625);
+  it('restores pixel ratio in 0.25 steps when frame pacing recovers', () => {
+    assert.equal(adaptPixelRatioForFrameTime(1, 2, 16), 1.25);
+    assert.equal(adaptPixelRatioForFrameTime(1.85, 2, 16), 2);
     assert.equal(adaptPixelRatioForFrameTime(2, 2, 16), 2);
   });
 
