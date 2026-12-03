@@ -4,6 +4,7 @@ import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import {
   __resetDracoPreviewCacheForTests,
+  ENABLE_BROWSER_DRACO_PREVIEW,
   encodeGlbToDracoPreview,
   ensureDracoPreview,
   getCachedDracoPreview,
@@ -140,5 +141,40 @@ describe('dracoPreview', () => {
         source: { fileId: 'file-99', viewUrl: 'blob:http://localhost:3000/123' },
       }),
     ).toBe('file-99');
+  });
+
+  it('skips browser CDN encoder loading while browser Draco preview is disabled', async () => {
+    expect(ENABLE_BROWSER_DRACO_PREVIEW).toBe(false);
+
+    const rawGlb = await createSampleGlb(10);
+    let appendedScript = false;
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    const prevDocument = (globalThis as Record<string, unknown>).document;
+    (globalThis as Record<string, unknown>).window = {};
+    (globalThis as Record<string, unknown>).document = {
+      createElement: () => ({}),
+      head: {
+        appendChild: () => {
+          appendedScript = true;
+        },
+      },
+    };
+
+    try {
+      expect(await encodeGlbToDracoPreview(rawGlb)).toBeNull();
+      expect(
+        await ensureDracoPreview({
+          assetId: 'asset-disabled',
+          revision: 'rev-1',
+          glbBuffer: rawGlb,
+        }),
+      ).toBeNull();
+      expect(appendedScript).toBe(false);
+    } finally {
+      if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = prevWindow;
+      if (prevDocument === undefined) delete (globalThis as Record<string, unknown>).document;
+      else (globalThis as Record<string, unknown>).document = prevDocument;
+    }
   });
 });

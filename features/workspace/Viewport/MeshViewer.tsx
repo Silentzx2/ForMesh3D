@@ -20,6 +20,7 @@ import { getApiClient } from '@/services/apiClient';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
+  ENABLE_BROWSER_DRACO_PREVIEW,
   ensureDracoPreview,
   getCachedDracoPreview,
   getDracoPreviewOwnerId,
@@ -46,7 +47,7 @@ import { RefreshCw, SparklesIcon, AlertCircle } from '@hugeicons/core-free-icons
 
 // Setup shared loaders with Draco (WASM preloaded) and Meshopt decompression
 const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+dracoLoader.setDecoderPath('/draco/gltf/');
 if (typeof window !== 'undefined') {
   dracoLoader.preload();
 }
@@ -1747,6 +1748,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
 
       if (
+        ENABLE_BROWSER_DRACO_PREVIEW &&
         !previewSource?.fromPreview &&
         previewOwnerId &&
         previewRevision &&
@@ -1920,7 +1922,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     };
 
-    if (previewOwnerId && previewRevision) {
+    if (ENABLE_BROWSER_DRACO_PREVIEW && previewOwnerId && previewRevision) {
       void getCachedDracoPreview(previewOwnerId, previewRevision, abortController.signal)
         .then((previewBuffer) => {
           if (isCancelled || abortController.signal.aborted) return;

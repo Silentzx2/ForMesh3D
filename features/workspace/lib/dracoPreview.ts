@@ -2,6 +2,10 @@ import { WebIO } from '@gltf-transform/core';
 import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
 import { draco } from '@gltf-transform/functions';
 
+// Disabled in browser: main-thread Draco edgebreaker compression stalls the UI and fetches
+// an unpinned CDN script, while canonical GLBs load directly without client re-encoding.
+export const ENABLE_BROWSER_DRACO_PREVIEW = false;
+
 const PREVIEW_CACHE_NAME = 'formesh-3d-draco-preview-v1';
 const PREVIEW_KEY_PREFIX = '/__draco-preview__/';
 const DRACO_ENCODER_URL = 'https://cdn.jsdelivr.net/gh/google/draco@1.5.6/javascript/draco_encoder.js';
@@ -183,7 +187,9 @@ export async function invalidateDracoPreview(assetId?: string | null): Promise<v
 }
 
 async function loadBrowserDracoEncoder(): Promise<unknown | null> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  if (!ENABLE_BROWSER_DRACO_PREVIEW || typeof window === 'undefined' || typeof document === 'undefined') {
+    return null;
+  }
   if (browserEncoderPromise) return browserEncoderPromise;
 
   browserEncoderPromise = new Promise<unknown | null>((resolve) => {
@@ -263,7 +269,9 @@ export async function encodeGlbToDracoPreview(
  */
 export function ensureDracoPreview(options: EnsureDracoPreviewOptions): Promise<ArrayBuffer | null> {
   const { assetId, revision, glbBuffer, signal, encoderFactory } = options;
-  if (!assetId || !revision || !glbBuffer || signal?.aborted) return Promise.resolve(null);
+  if ((!ENABLE_BROWSER_DRACO_PREVIEW && !encoderFactory) || !assetId || !revision || !glbBuffer || signal?.aborted) {
+    return Promise.resolve(null);
+  }
 
   const key = buildPreviewCacheKey(assetId, revision);
   const existing = inFlightPreviews.get(key);
