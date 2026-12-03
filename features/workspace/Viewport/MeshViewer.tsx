@@ -1244,19 +1244,18 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         const overlayMat = new THREE.MeshBasicMaterial({
           color: mode === 'wireframe' ? 0x00ffcc : 0x0f172a,
           wireframe: true,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -2,
+          depthWrite: false,
           transparent: true,
-          opacity: mode === 'wireframe' ? 0.65 : 0.28,
+          opacity: mode === 'wireframe' ? 0.85 : 0.45,
         });
         overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
         overlayChild.userData.__isWireframeOverlay = true;
+        overlayChild.renderOrder = 1;
         overlayChild.raycast = () => {};
         mesh.add(overlayChild);
       } else if (overlayChild instanceof THREE.Mesh && overlayChild.material instanceof THREE.MeshBasicMaterial) {
         overlayChild.material.color.setHex(mode === 'wireframe' ? 0x00ffcc : 0x0f172a);
-        overlayChild.material.opacity = mode === 'wireframe' ? 0.65 : 0.28;
+        overlayChild.material.opacity = mode === 'wireframe' ? 0.85 : 0.45;
       }
       overlayChild.visible = true;
     } else if (overlayChild) {
@@ -1273,10 +1272,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         });
       }
       mesh.material = mesh.userData.__wireBaseMaterial;
-      return;
-    }
-
-    if (mode === 'normals' || mode === 'matcap-normal') {
+    } else if (mode === 'normals' || mode === 'matcap-normal') {
       if (!mesh.userData.__normalMaterial) {
         mesh.userData.__normalMaterial = new THREE.MeshNormalMaterial({ wireframe: false });
       }
@@ -1478,6 +1474,37 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else {
       // 'textured' or default
       mesh.material = orig;
+    }
+
+    // Offset the solid base triangles (WebGL ignores polygonOffset on GL_LINES wireframe).
+    const baseMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of baseMaterials) {
+      if (!mat) continue;
+      if (!mat.userData.__origPolygonOffset) {
+        mat.userData.__origPolygonOffset = {
+          polygonOffset: mat.polygonOffset,
+          polygonOffsetFactor: mat.polygonOffsetFactor,
+          polygonOffsetUnits: mat.polygonOffsetUnits,
+        };
+      }
+      const origOffset = mat.userData.__origPolygonOffset as {
+        polygonOffset: boolean;
+        polygonOffsetFactor: number;
+        polygonOffsetUnits: number;
+      };
+      const nextOffset = showExternalWireframe ? true : origOffset.polygonOffset;
+      const nextFactor = showExternalWireframe ? 1 : origOffset.polygonOffsetFactor;
+      const nextUnits = showExternalWireframe ? 1 : origOffset.polygonOffsetUnits;
+      if (
+        mat.polygonOffset !== nextOffset ||
+        mat.polygonOffsetFactor !== nextFactor ||
+        mat.polygonOffsetUnits !== nextUnits
+      ) {
+        mat.polygonOffset = nextOffset;
+        mat.polygonOffsetFactor = nextFactor;
+        mat.polygonOffsetUnits = nextUnits;
+        mat.needsUpdate = true;
+      }
     }
   }, [getUVCheckerTexture]);
 
