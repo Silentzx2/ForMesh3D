@@ -2,6 +2,12 @@
 
 Recent implementation notes for the current branch. This is a concise project log, not a full commit history.
 
+## 2026-12-03
+
+- **Draco viewer preview & canonical export:** added `features/workspace/lib/dracoPreview.ts` (`@gltf-transform/*` + browser `DracoEncoderModule` with `CacheStorage` + L1 LRU, deduplication, and invalidation), wired `MeshViewer` load/fallback, GLB upload background caching, and orientation/deletion invalidation; switched `ExportModal` Single Mesh GLB to fetch canonical backend GLB via `resolveCanonicalSingleGlbExportUrl`.
+- **MeshViewer FPS & snapshot tuning:** stopped 60fps loops when the viewport is empty (turntable/env auto-rotate) or animation is paused, capped `high` tier pixel ratio at `1.5`, and lowered snapshots to `1280×720`.
+- **Outputs FSM hardening:** guarded category toggles on `isOutputContextReady`, verified response workspace/source ownership, disabled Retry during refetch, and preserved `fileId` + idempotent loading state on **Load in Viewer**.
+
 ## 2026-12-02
 
 - **MeshViewer frame pacing:** reuses the existing Three.js demand-render loop and quality tiers, reuses the WebGL capability probe, adapts renderer pixel ratio under sustained slow frames with gradual recovery, and reuses native model bounds for statistics and normalization. The source mesh, generation, workspace persistence, downloads, and exports remain unchanged; no synthetic geometry LODs or dependencies were added.

@@ -20,6 +20,13 @@ import { getApiClient } from '@/services/apiClient';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
+  ensureDracoPreview,
+  getCachedDracoPreview,
+  getDracoPreviewOwnerId,
+  getDracoPreviewRevision,
+  invalidateDracoPreview,
+} from '../lib/dracoPreview';
+import {
   computeTargetQuaternion,
   resetMeshOrientation,
   applyQuaternionAroundCenter,
@@ -683,23 +690,24 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         dispatchCameraQuaternionSync(syncedQuatTuple);
       }
 
-      if (mixerRef.current) {
+      const animState = useAnimationStore.getState();
+      if (mixerRef.current && animState.isPlaying) {
         mixerRef.current.update(delta);
         keepAnimating = true;
       }
 
-      const animState = useAnimationStore.getState();
       if (animState.isPlaying && animState.duration > 0) {
         animState.tickPlayback(performance.now());
         keepAnimating = true;
       }
 
-      if (modelGroupRef.current && isTurntableRef.current) {
+      const hasRenderedModel = Boolean(modelGroupRef.current && modelGroupRef.current.children.length > 0);
+      if (hasRenderedModel && modelGroupRef.current && isTurntableRef.current) {
         modelGroupRef.current.rotation.y += 0.008;
         keepAnimating = true;
       }
 
-      if (environmentAutoRotateRef.current && scene.environment) {
+      if (hasRenderedModel && environmentAutoRotateRef.current && scene.environment) {
         scene.environmentRotation.y = (scene.environmentRotation.y + delta * 0.16) % (Math.PI * 2);
         keepAnimating = true;
       }
@@ -1111,7 +1119,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         const origWidth = dom.width;
         const origHeight = dom.height;
         const origPixelRatio = currentRenderer.getPixelRatio();
-        currentRenderer.setSize(1920, 1080, false);
+        currentRenderer.setSize(1280, 720, false);
         currentRenderer.setPixelRatio(1);
 
         const helpersToHide: THREE.Object3D[] = [];
@@ -1688,6 +1696,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     disposeMixer(true);
     invalidateRenderRef.current();
 
+    const previewOwnerId = getDracoPreviewOwnerId(currentAsset);
+    const previewRevision = getDracoPreviewRevision(currentAsset);
+
     const detectedExt = modelUrl.split('?')[0].split('#')[0].split('.').pop()?.toLowerCase();
     const knownFormats = ['glb', 'gltf', 'obj', 'fbx', 'stl', 'ply'];
     const format = (assetFormat && knownFormats.includes(assetFormat))
@@ -1695,10 +1706,28 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       : (detectedExt && knownFormats.includes(detectedExt))
         ? detectedExt
         : 'glb';
-    const handleObjectLoaded = (object: THREE.Object3D, animations?: THREE.AnimationClip[]) => {
+    const handleObjectLoaded = (
+      object: THREE.Object3D,
+      animations?: THREE.AnimationClip[],
+      previewSource?: { fromPreview?: boolean; rawGlbBuffer?: ArrayBuffer | null },
+    ) => {
       if (isCancelled || !modelGroupRef.current) {
         disposeObject3D(object);
         return;
+      }
+
+      if (
+        !previewSource?.fromPreview &&
+        previewOwnerId &&
+        previewRevision &&
+        previewSource?.rawGlbBuffer
+      ) {
+        void ensureDracoPreview({
+          assetId: previewOwnerId,
+          revision: previewRevision,
+          glbBuffer: previewSource.rawGlbBuffer,
+          signal: abortController.signal,
+        });
       }
 
       // Capture native geometry bounds once, before viewport normalization.
@@ -1764,97 +1793,131 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     };
 
-    // Load by format
-    if (format === 'glb' || format === 'gltf') {
-      void loadGLBWithProgress(modelUrl, undefined, abortController.signal).then((buffer) => {
-        if (isCancelled || abortController.signal.aborted) return;
-        const basePath = modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')
-          ? ''
-          : new URL('.', new URL(modelUrl, window.location.href)).href;
-        sharedGLTFLoader.parse(
-          buffer,
-          basePath,
-          (gltf) => {
+    const loadCanonicalModel = () => {
+      if (isCancelled || abortController.signal.aborted) return;
+      if (format === 'glb' || format === 'gltf') {
+        void loadGLBWithProgress(modelUrl, undefined, abortController.signal).then((buffer) => {
+          if (isCancelled || abortController.signal.aborted) return;
+          const basePath = modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')
+            ? ''
+            : new URL('.', new URL(modelUrl, window.location.href)).href;
+          sharedGLTFLoader.parse(
+            buffer,
+            basePath,
+            (gltf) => {
+              if (isCancelled || abortController.signal.aborted) return;
+              handleObjectLoaded(gltf.scene, gltf.animations, {
+                rawGlbBuffer: format === 'glb' ? buffer : null,
+              });
+            },
+            (err) => {
+              if (isCancelled || abortController.signal.aborted) return;
+              handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Invalid model file'}`);
+            }
+          );
+        }).catch((err: unknown) => {
+          if (isCancelled || abortController.signal.aborted) return;
+          handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Network error'}`);
+        });
+      } else if (format === 'obj') {
+        void fetch(modelUrl, { signal: abortController.signal })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.text();
+          })
+          .then((objText) => {
             if (isCancelled || abortController.signal.aborted) return;
-            handleObjectLoaded(gltf.scene, gltf.animations);
+            const obj = sharedOBJLoader.parse(objText);
+            const quadEdgesGeo = extractObjQuadEdgesGeometry(objText);
+            if (quadEdgesGeo) {
+              obj.traverse((child) => {
+                if ((child as THREE.Mesh).isMesh) {
+                  child.userData.__quadEdgesGeometry = quadEdgesGeo;
+                }
+              });
+            }
+            handleObjectLoaded(obj);
+          })
+          .catch((err: unknown) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            handleLoadFailure(`Failed to load OBJ: ${(err as any)?.message || 'Error'}`);
+          });
+      } else if (format === 'fbx') {
+        sharedFBXLoader.load(
+          modelUrl,
+          (fbx) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            handleObjectLoaded(fbx, fbx.animations);
           },
-          (err) => {
+          undefined,
+          (err: unknown) => {
             if (isCancelled || abortController.signal.aborted) return;
-            handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Invalid model file'}`);
+            handleLoadFailure(`Failed to load FBX: ${(err as any)?.message || 'Error'}`);
           }
         );
-      }).catch((err: unknown) => {
-        if (isCancelled || abortController.signal.aborted) return;
-        handleLoadFailure(`Failed to load 3D model: ${err instanceof Error ? err.message : 'Network error'}`);
-      });
-    } else if (format === 'obj') {
-      void fetch(modelUrl, { signal: abortController.signal })
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.text();
-        })
-        .then((objText) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          const obj = sharedOBJLoader.parse(objText);
-          const quadEdgesGeo = extractObjQuadEdgesGeometry(objText);
-          if (quadEdgesGeo) {
-            obj.traverse((child) => {
-              if ((child as THREE.Mesh).isMesh) {
-                child.userData.__quadEdgesGeometry = quadEdgesGeo;
-              }
-            });
+      } else if (format === 'stl') {
+        sharedSTLLoader.load(
+          modelUrl,
+          (geom) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            geom.computeVertexNormals();
+            const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
+            const mesh = new THREE.Mesh(geom, mat);
+            handleObjectLoaded(mesh);
+          },
+          undefined,
+          (err: unknown) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            handleLoadFailure(`Failed to load STL: ${(err as any)?.message || 'Error'}`);
           }
-          handleObjectLoaded(obj);
+        );
+      } else if (format === 'ply') {
+        sharedPLYLoader.load(
+          modelUrl,
+          (geom) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            geom.computeVertexNormals();
+            const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
+            const mesh = new THREE.Mesh(geom, mat);
+            handleObjectLoaded(mesh);
+          },
+          undefined,
+          (err: unknown) => {
+            if (isCancelled || abortController.signal.aborted) return;
+            handleLoadFailure(`Failed to load PLY: ${(err as any)?.message || 'Error'}`);
+          }
+        );
+      }
+    };
+
+    if (previewOwnerId && previewRevision) {
+      void getCachedDracoPreview(previewOwnerId, previewRevision, abortController.signal)
+        .then((previewBuffer) => {
+          if (isCancelled || abortController.signal.aborted) return;
+          if (!previewBuffer) {
+            loadCanonicalModel();
+            return;
+          }
+          sharedGLTFLoader.parse(
+            previewBuffer,
+            '',
+            (gltf) => {
+              if (isCancelled || abortController.signal.aborted) return;
+              handleObjectLoaded(gltf.scene, gltf.animations, { fromPreview: true });
+            },
+            () => {
+              if (isCancelled || abortController.signal.aborted) return;
+              // Corrupt/unsupported cached preview: evict once and fall back to canonical original.
+              void invalidateDracoPreview(previewOwnerId);
+              loadCanonicalModel();
+            },
+          );
         })
-        .catch((err: unknown) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          handleLoadFailure(`Failed to load OBJ: ${(err as any)?.message || 'Error'}`);
+        .catch(() => {
+          loadCanonicalModel();
         });
-    } else if (format === 'fbx') {
-      sharedFBXLoader.load(
-        modelUrl,
-        (fbx) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          handleObjectLoaded(fbx, fbx.animations);
-        },
-        undefined,
-        (err: unknown) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          handleLoadFailure(`Failed to load FBX: ${(err as any)?.message || 'Error'}`);
-        }
-      );
-    } else if (format === 'stl') {
-      sharedSTLLoader.load(
-        modelUrl,
-        (geom) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          geom.computeVertexNormals();
-          const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
-          const mesh = new THREE.Mesh(geom, mat);
-          handleObjectLoaded(mesh);
-        },
-        undefined,
-        (err: unknown) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          handleLoadFailure(`Failed to load STL: ${(err as any)?.message || 'Error'}`);
-        }
-      );
-    } else if (format === 'ply') {
-      sharedPLYLoader.load(
-        modelUrl,
-        (geom) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          geom.computeVertexNormals();
-          const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
-          const mesh = new THREE.Mesh(geom, mat);
-          handleObjectLoaded(mesh);
-        },
-        undefined,
-        (err: unknown) => {
-          if (isCancelled || abortController.signal.aborted) return;
-          handleLoadFailure(`Failed to load PLY: ${(err as any)?.message || 'Error'}`);
-        }
-      );
+    } else {
+      loadCanonicalModel();
     }
 
     return () => {
@@ -1939,6 +2002,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
 
       if (mixerRef.current && (state.isPlaying || state.currentTime >= 0)) {
+        if (!state.isPlaying) {
+          mixerRef.current.setTime(state.currentTime);
+        }
         invalidateRenderRef.current();
       }
     });

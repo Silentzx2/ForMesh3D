@@ -90,7 +90,7 @@ describe('adaptive viewport rendering quality', () => {
   it('caps device pixel ratio at the detected quality tier', () => {
     assert.equal(getTargetPixelRatio(2.5, 'low'), 1);
     assert.equal(getTargetPixelRatio(2.5, 'medium'), 1.5);
-    assert.equal(getTargetPixelRatio(2.5, 'high'), 2);
+    assert.equal(getTargetPixelRatio(2.5, 'high'), 1.5);
     assert.equal(getTargetPixelRatio(0, 'high'), 1);
   });
 

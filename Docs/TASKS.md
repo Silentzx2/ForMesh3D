@@ -1,8 +1,8 @@
 # Active Task Tracker
 
-> **Updated:** 2026-12-02
-> **Branch:** `feature/meshviewer-performance` (PR #106; base `dev`)
-> **Status:** Draco-preview architecture and acceptance plan recorded. Implementation and runtime verification remain open.
+> **Updated:** 2026-12-03
+> **Branch:** `dev`
+> **Status:** Draco-preview cache/encoder, Single Mesh GLB canonical download, viewport idle/FPS fixes, and Outputs FSM hardening implemented and unit-tested; live browser + backend runtime verification remains open.
 
 ## 1. Goal and non-negotiable ownership
 
@@ -94,13 +94,13 @@
 
 ## 5. Implementation order
 
-- [ ] Re-read `AGENTS.md` and `Docs/MISTAKES.md`; establish the exact feature-branch baseline and record the in-scope file list.
-- [ ] Trace upload, generation-result normalization, output-card normalization, every mesh operation payload, viewer selection, orientation replacement, Single Mesh GLB and Workspace Archive.
-- [ ] Implement one shared browser preview encoder/cache helper and test it on real GLB fixtures before viewer integration.
-- [ ] Keep preview ownership separate; wire the existing upload, generation, and output selection paths to the same helper.
-- [ ] Bind every operation/output to canonical backend file IDs and make missing-original handling fail closed.
-- [ ] Change Single Mesh GLB to fetch the backend raw asset and use existing server conversion, retaining the current two-action export UI.
-- [ ] Add focused tests for upload identity, asset/output identity, operation payload source, cache key/invalidation, preview fallback, stale selection, cancellation, and raw download.
+- [x] Re-read `AGENTS.md` and `Docs/MISTAKES.md`; establish the exact feature-branch baseline and record the in-scope file list.
+- [x] Trace upload, generation-result normalization, output-card normalization, every mesh operation payload, viewer selection, orientation replacement, Single Mesh GLB and Workspace Archive.
+- [x] Implement one shared browser preview encoder/cache helper and test it on real GLB fixtures before viewer integration.
+- [x] Keep preview ownership separate; wire the existing upload, generation, and output selection paths to the same helper.
+- [x] Bind every operation/output to canonical backend file IDs and make missing-original handling fail closed.
+- [x] Change Single Mesh GLB to fetch the backend raw asset and use existing server conversion, retaining the current two-action export UI.
+- [x] Add focused tests for upload identity, asset/output identity, operation payload source, cache key/invalidation, preview fallback, stale selection, cancellation, and raw download.
 - [ ] Update Architecture/API docs only where behavior changes. Keep this tracker active-work-only and under the AGENTS.md line limit.
 
 ## 6. Acceptance and final verification checklist

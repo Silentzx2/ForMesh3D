@@ -11,7 +11,7 @@ export const VIEWPORT_EVENTS = {
   SET_CAMERA_PRESET: 'setCameraPreset',
   /** Request the active mesh to orient one of its local axes toward the current view. */
   SET_MESH_ORIENTATION: 'setMeshOrientation',
-  /** Request MeshViewer to capture a 1080p PNG snapshot of the mesh. */
+  /** Request MeshViewer to capture a 720p PNG snapshot of the mesh. */
   TAKE_SNAPSHOT: 'takeViewportSnapshot',
   /** Update MeshViewer studio lighting tone (key/fill/rim 3-point rig). */
   SET_LIGHTING: 'setViewportLighting',

@@ -29,6 +29,7 @@ import {
   type CameraPresetKey,
 } from './viewportEvents';
 import { shouldCloseFlyout } from '../utils/flyoutDismiss';
+import { invalidateDracoPreview } from '../lib/dracoPreview';
 
 interface ViewportToolOverlayProps {
   isRightPanelOpen?: boolean;
@@ -156,6 +157,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   });
   // Lighting presets are owned by the viewer store and applied by MeshViewer.
   const lightingTone = useViewerStore((state) => state.lightingMode);
+  const assetSelectionState = useViewerStore((state) => state.assetSelectionState);
   const hologramSpeed = useViewerStore((state) => state.hologramSpeed);
   const setHologramSpeed = useViewerStore((state) => state.setHologramSpeed);
   const hologramStrength = useViewerStore((state) => state.hologramStrength);
@@ -237,6 +239,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   }, [isExecuting, persistenceState, queryClient]);
 
   const toggleOutputCategory = (category: WorkspaceOutputCategory) => {
+    if (!isOutputContextReady) return;
     setExpandedOutputCategories((previous) => {
       const next = new Set(previous);
       if (next.has(category)) next.delete(category);
@@ -332,6 +335,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       const saved = await getApiClient().replaceWorkspaceMeshFile(workspaceId, selectedAssetId, orientedFile);
       if (!saved.file_id?.trim()) {
         throw new Error('The backend did not return the replacement mesh file ID.');
+      }
+      void invalidateDracoPreview(selectedAssetId);
+      if (selectedAsset.id !== selectedAssetId) {
+        void invalidateDracoPreview(selectedAsset.id);
       }
       const cacheToken = Date.now();
       const baseUrl = saved.url || `/api/v1/system/jobs/${encodeURIComponent(selectedAssetId)}/download`;
@@ -1103,7 +1110,14 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
                   const categoryQuery = outputCategoryQueries[categoryIndex];
                   const expanded = isOutputContextReady && expandedOutputCategories.has(category.id);
-                  const count = categoryQuery.data?.operations.reduce((total, operation) => total + operation.outputs.length, 0);
+                  const matchingData =
+                    categoryQuery.data &&
+                    categoryQuery.data.workspace_id === workspaceId &&
+                    categoryQuery.data.source_asset_id === outputSourceAssetId
+                      ? categoryQuery.data
+                      : undefined;
+                  const count = matchingData?.operations.reduce((total, operation) => total + operation.outputs.length, 0);
+                  const isCategoryLoading = categoryQuery.isLoading || (categoryQuery.isFetching && !matchingData);
                   return (
                     <section key={category.id} className="overflow-hidden rounded-xl border border-white/[0.09] bg-[hsl(var(--surface-2))]/45">
                       <button
@@ -1127,7 +1141,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
                       {expanded && (
                         <div id={`outputs-category-${category.id}`} className="space-y-3 border-t border-white/[0.07] p-2.5">
-                          {categoryQuery.isLoading && (
+                          {isCategoryLoading && (
                             <div className="grid grid-cols-2 gap-2" role="status" aria-label={`Loading ${category.label} outputs`}>
                               {[0, 1].map((item) => (
                                 <div key={item} className="rounded-lg border border-white/[0.07] bg-black/20 p-2">
@@ -1139,24 +1153,26 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                             </div>
                           )}
 
-                          {categoryQuery.isError && (
+                          {categoryQuery.isError && !categoryQuery.isFetching && (
                             <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2.5">
                               <p className="min-w-0 text-[10px] leading-relaxed text-red-200">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
                               <button
                                 type="button"
+                                disabled={categoryQuery.isFetching}
+                                aria-busy={categoryQuery.isFetching}
                                 onClick={() => { void categoryQuery.refetch(); }}
-                                className="min-h-11 shrink-0 rounded-md border border-white/[0.12] px-3 py-1 text-[10px] font-medium text-zinc-200 hover:bg-white/[0.06] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                className="min-h-11 shrink-0 rounded-md border border-white/[0.12] px-3 py-1 text-[10px] font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                               >
                                 Retry
                               </button>
                             </div>
                           )}
 
-                          {!categoryQuery.isError && categoryQuery.data?.operations.length === 0 && (
+                          {!categoryQuery.isError && !isCategoryLoading && matchingData?.operations.length === 0 && (
                             <p className="px-2 py-4 text-center text-[10px] text-zinc-400">No retained {category.label.toLowerCase()} outputs for this source mesh.</p>
                           )}
 
-                          {categoryQuery.data?.operations.map((operation) => (
+                          {matchingData?.operations.map((operation) => (
                             <div key={operation.operation_id} className="space-y-2">
                               <div className="flex items-center justify-between gap-2 px-1">
                                 <span className="text-[10px] font-semibold text-zinc-300">{category.label}</span>
@@ -1188,37 +1204,54 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                     <p className="mt-1 truncate text-[10px] text-zinc-400">
                                       {output.format}{output.size_bytes > 0 ? ` · ${formatOutputSize(output.size_bytes)}` : ''}
                                     </p>
-                                    {output.can_load_in_viewer && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const viewerAsset = normalizeModelAsset({
-                                            id: output.asset_id,
-                                            asset_id: output.asset_id,
-                                            workspace_id: workspaceId || undefined,
-                                            operation_id: operation.operation_id,
-                                            operation_type: operation.operation_type,
-                                            asset_type: output.asset_type || undefined,
-                                            is_base_mesh: false,
-                                            name: output.filename,
-                                            category: 'mesh',
-                                            thumbnail: output.thumbnail_url || '',
-                                            format: output.format.toUpperCase() as ModelAsset['format'],
-                                            source: {
-                                              filename: output.filename,
-                                              subfolder: '',
-                                              type: 'workspace',
-                                              viewUrl: output.download_url,
-                                            },
-                                            tags: ['Operation Output'],
-                                          });
-                                          setCurrentAsset(viewerAsset);
-                                        }}
-                                        className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md bg-primary/10 px-2 text-[10px] font-semibold text-primary transition-colors motion-reduce:transition-none hover:bg-primary/20 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                      >
-                                        Load in Viewer
-                                      </button>
-                                    )}
+                                    {output.can_load_in_viewer && (() => {
+                                      const isOutputActive = Boolean(
+                                        currentAsset &&
+                                        assetSelectionState !== 'error' &&
+                                        (currentAsset.asset_id === output.asset_id || currentAsset.id === output.asset_id),
+                                      );
+                                      const isOutputLoading =
+                                        isOutputActive &&
+                                        (assetSelectionState === 'selecting' ||
+                                          assetSelectionState === 'verifying' ||
+                                          assetSelectionState === 'loading');
+                                      return (
+                                        <button
+                                          type="button"
+                                          disabled={isOutputActive || isOutputLoading}
+                                          aria-busy={isOutputLoading}
+                                          onClick={() => {
+                                            if (isOutputActive || isOutputLoading) return;
+                                            const viewerAsset = normalizeModelAsset({
+                                              id: output.asset_id,
+                                              asset_id: output.asset_id,
+                                              fileId: output.asset_id,
+                                              workspace_id: workspaceId || undefined,
+                                              operation_id: operation.operation_id,
+                                              operation_type: operation.operation_type,
+                                              asset_type: output.asset_type || undefined,
+                                              is_base_mesh: false,
+                                              name: output.filename,
+                                              category: 'mesh',
+                                              thumbnail: output.thumbnail_url || '',
+                                              format: output.format.toUpperCase() as ModelAsset['format'],
+                                              source: {
+                                                filename: output.filename,
+                                                subfolder: '',
+                                                type: 'workspace',
+                                                viewUrl: output.download_url,
+                                                fileId: output.asset_id,
+                                              },
+                                              tags: ['Operation Output'],
+                                            });
+                                            setCurrentAsset(viewerAsset);
+                                          }}
+                                          className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md bg-primary/10 px-2 text-[10px] font-semibold text-primary transition-colors motion-reduce:transition-none hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                        >
+                                          {isOutputLoading ? 'Loading…' : isOutputActive ? 'In Viewer' : 'Load in Viewer'}
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                 ))}
                               </div>

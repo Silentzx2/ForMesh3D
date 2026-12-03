@@ -25,6 +25,7 @@ import { parseWorkspaceRouteIdentity, transitionWorkspaceToolRoute, mintWorkspac
 import { createWorkspaceRegenerationRequest } from '../lib/workspaceRegeneration';
 import { resolveAssetDeletionTarget } from '../lib/assetDeletion';
 import { getCanonicalMeshReference } from '../lib/meshReference';
+import { invalidateDracoPreview } from '../lib/dracoPreview';
 import { getApiClient, normalizeBackendAssetUrl } from '@/services/apiClient';
 import { useAppStore } from '@/stores/useAppStore';
 import { useViewerStore, loadModelInViewer } from '@/stores/useViewerStore';
@@ -2001,6 +2002,10 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       return false;
     }
     const wasActive = id === selectedAssetIdRef.current || id === activeMeshAssetIdRef.current;
+    void invalidateDracoPreview(asset.asset_id || id);
+    if (asset.asset_id && asset.asset_id !== id) {
+      void invalidateDracoPreview(id);
+    }
     setDeletedAssetIds(prev => new Set(prev).add(id));
     setLocalAssets(prev => prev.filter(a => a.id !== id));
     setAssets(prev => prev.filter(a => a.id !== id));

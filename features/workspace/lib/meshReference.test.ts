@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCanonicalMeshReference } from './meshReference';
+import { getCanonicalMeshReference, resolveCanonicalSingleGlbExportUrl } from './meshReference';
 
 describe('canonical mesh operation references', () => {
   it('rejects client-generated IDs for a local-only Blob asset', () => {
@@ -81,6 +81,69 @@ describe('canonical mesh operation references', () => {
     assert.throws(
       () => getCanonicalMeshReference({
         source: { localUrl: 'blob:https://app.example/preview' },
+      }),
+      /upload to finish/,
+    );
+  });
+});
+
+describe('resolveCanonicalSingleGlbExportUrl', () => {
+  it('forces artifact_format=glb on system job download URLs', () => {
+    assert.equal(
+      resolveCanonicalSingleGlbExportUrl({
+        asset_id: 'asset_123',
+        source: { viewUrl: '/api/v1/system/jobs/asset_123/download?v=42' },
+      }),
+      '/api/v1/system/jobs/asset_123/download?v=42&artifact_format=glb',
+    );
+  });
+
+  it('uses the canonical job download route when asset_id is present', () => {
+    assert.equal(
+      resolveCanonicalSingleGlbExportUrl({
+        asset_id: 'asset_456',
+        fileId: 'file_456',
+        source: { localUrl: 'blob:https://app.example/local' },
+      }),
+      '/api/v1/system/jobs/asset_456/download?artifact_format=glb',
+    );
+  });
+
+  it('falls back to file-upload download when only fileId is persisted', () => {
+    assert.equal(
+      resolveCanonicalSingleGlbExportUrl({
+        id: 'local_1',
+        fileId: 'upload_789',
+        source: {
+          fileId: 'upload_789',
+          viewUrl: '/api/v1/file-upload/download/upload_789',
+          localUrl: 'blob:https://app.example/local',
+        },
+      }),
+      '/api/v1/file-upload/download/upload_789',
+    );
+  });
+
+  it('rejects non-GLB file-upload downloads without a workspace asset_id', () => {
+    assert.throws(
+      () => resolveCanonicalSingleGlbExportUrl({
+        id: 'local_obj',
+        fileId: 'upload_obj_1',
+        format: 'OBJ',
+        source: {
+          fileId: 'upload_obj_1',
+          viewUrl: '/api/v1/file-upload/download/upload_obj_1',
+        },
+      }),
+      /Single Mesh GLB/,
+    );
+  });
+
+  it('fails closed for Blob-only assets with no backend identity', () => {
+    assert.throws(
+      () => resolveCanonicalSingleGlbExportUrl({
+        id: 'local_only',
+        source: { viewUrl: 'blob:https://app.example/preview' },
       }),
       /upload to finish/,
     );

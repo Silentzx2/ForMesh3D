@@ -235,7 +235,7 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
   },
   high: {
     tier: 'high',
-    pixelRatio: 2,
+    pixelRatio: 1.5,
     antialias: true,
     toneMapping: THREE.ACESFilmicToneMapping,
   },

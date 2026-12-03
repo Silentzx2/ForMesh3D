@@ -32,3 +32,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-02] [MISTAKE] A task-scoped dependency approval does not repeal a broader permanent dependency ban -> record the narrow exception and preserve the original USER-BAN for unrelated viewport work.
 - [2026-12-02] [MISTAKE] Client-generated local file IDs and Blob URLs must never be treated as persisted mesh references -> resolve operations from backend file identity and fail closed without side-effect uploads.
 - [2026-12-02] [MISTAKE] Workspace asset IDs and uploaded file IDs are distinct identities -> keep the stable asset ID for workspace lineage and update fileId only from the backend upload response.
+- [2026-12-03] [USER-BAN] Do not repeatedly run `bun run dev` or `bun run build` as routine verification checks -> use `bun run tsc --noEmit` (and `bun test`) unless a production build is explicitly requested.

@@ -17,7 +17,8 @@ import { Archive, DownloadIcon, LoaderCircle } from '@hugeicons/core-free-icons'
 import { toast } from 'sonner';
 import { getApiClient } from '@/services/apiClient';
 import { exportUiReducer, initialExportUiState, type ExportAction } from '../lib/exportUiState';
-import { downloadBlob, exportThreeObject } from '../utils/clientExporters';
+import { resolveCanonicalSingleGlbExportUrl } from '../lib/meshReference';
+import { downloadBlob } from '../utils/clientExporters';
 
 const ARCHIVE_CATEGORIES = [
   { id: 'mesh', label: 'Meshes' },
@@ -89,10 +90,14 @@ export const ExportModal: React.FC = () => {
   };
 
   const handleSingleMeshExport = () => runExport('single-glb', async () => {
-    if (!currentAsset || !activeModelObject || !viewerMatchesCurrentAsset) {
+    if (!currentAsset || !viewerMatchesCurrentAsset) {
       throw new Error('Load the selected mesh in the viewport before exporting it.');
     }
-    const blob = await exportThreeObject(activeModelObject, 'glb');
+    const exportUrl = resolveCanonicalSingleGlbExportUrl(currentAsset);
+    const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob' });
+    if (!blob || !blob.size) {
+      throw new Error('The server returned an empty GLB file.');
+    }
     downloadBlob(blob, `${assetBaseName}.glb`);
   });
 

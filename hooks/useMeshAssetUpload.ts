@@ -6,6 +6,11 @@ import { uploadMeshAsset, type MeshUploadStage, type ModelAsset } from '@/featur
 import { useWorkspace } from '@/features/workspace/store/WorkspaceContext';
 import { getUploadPercent } from '@/features/workspace/lib/uploadProgress';
 import { requestMeshOrientation } from '@/features/workspace/components/MeshOrientationModal';
+import {
+  ensureDracoPreview,
+  getDracoPreviewOwnerId,
+  getDracoPreviewRevision,
+} from '@/features/workspace/lib/dracoPreview';
 
 export interface MeshAssetUploadState {
   status: 'idle' | MeshUploadStage | 'saved' | 'cancelled' | 'error';
@@ -208,6 +213,19 @@ export function useMeshAssetUpload() {
       updateAssetProperties(localAsset.id, mergedAsset);
       if (currentAssetRef.current?.id === localAsset.id) setCurrentAsset(mergedAsset);
       queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
+      if (extension === 'glb') {
+        const previewOwnerId = getDracoPreviewOwnerId(mergedAsset);
+        const previewRevision = getDracoPreviewRevision(mergedAsset);
+        if (previewOwnerId && previewRevision) {
+          void file.arrayBuffer()
+            .then((glbBuffer) => ensureDracoPreview({
+              assetId: previewOwnerId,
+              revision: previewRevision,
+              glbBuffer,
+            }))
+            .catch(() => {});
+        }
+      }
       setState({ status: 'saved', fileName: file.name, loadedBytes: file.size, totalBytes: file.size, percent: 100, error: null });
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       timeoutRef.current = setTimeout(() => {
