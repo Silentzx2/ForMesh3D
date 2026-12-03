@@ -1710,6 +1710,20 @@ def get_source_operation_outputs(
             if asset.operation_id:
                 assets_by_operation.setdefault(asset.operation_id, []).append(asset)
 
+        root_mesh_assets = [
+            item.asset_id
+            for item in assets
+            if item.file_type == "mesh"
+            and item.is_retained
+            and item.status in (None, "available")
+            and (
+                not item.operation_id
+                or str(getattr(operations_by_id.get(item.operation_id), "operation_type", "") or "").lower()
+                in {"", "generate", "upload"}
+            )
+        ]
+        single_root_workspace = len(root_mesh_assets) == 1 and root_mesh_assets[0] == source_asset_id
+
         def descends_from_source(operation: Any, visited: Optional[set] = None) -> bool:
             if not operation:
                 return False
@@ -1735,6 +1749,8 @@ def get_source_operation_outputs(
                 input_operation = operations_by_id.get(input_asset.operation_id)
                 if input_operation and descends_from_source(input_operation, seen):
                     return True
+            if not operation.input_asset_id and not operation.parent_operation_id and single_root_workspace:
+                return True
             return False
 
         mesh_formats = {"glb", "gltf", "obj", "fbx", "ply", "stl"}

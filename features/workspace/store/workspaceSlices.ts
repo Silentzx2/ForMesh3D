@@ -17,6 +17,83 @@ import {
   WorkspacePersistenceState,
 } from '../types';
 
+export const DERIVED_OPERATION_TYPES = new Set([
+  'remesh',
+  'retopology',
+  'mesh_retopology',
+  'texture',
+  'texture_painting',
+  'mesh_painting',
+  'image_mesh_painting',
+  'text_mesh_painting',
+  'pbr',
+  'uv',
+  'uv_unwrapping',
+  'mesh_uv_unwrapping',
+  'segment',
+  'segmentation',
+  'mesh_segmentation',
+  'rig',
+  'rigging',
+  'auto_rig',
+  'animation',
+  'animate',
+  'motion_generation',
+  'orientation',
+  'edit',
+  'refine',
+  'tool',
+]);
+
+export const DERIVED_JOB_PREFIXES = [
+  'auto_rig_',
+  'rig_',
+  'retopo_',
+  'mesh_retopology_',
+  'uv_',
+  'unwrap_',
+  'segment_',
+  'mesh_segmentation_',
+  'texture_',
+  'paint_',
+  'mesh_painting_',
+  'motion_generation_',
+];
+
+const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|segmentation|uv|rigging|animation)(?:[\\/]|$)/i;
+
+export function isDerivedAssetPath(path?: unknown): boolean {
+  return typeof path === 'string' && DERIVED_PATH_RE.test(path);
+}
+
+/**
+ * Return true for post-operation tool outputs (texture, retopology, UV,
+ * segmentation, rigging, animation) so only base generated/uploaded meshes
+ * populate the workspace Assets list.
+ */
+export function isDerivedWorkspaceAsset(asset?: Partial<ModelAsset> | null): boolean {
+  if (!asset) return false;
+  if (asset.isLocalDuplicate) return false;
+  if (asset.asset_type === 'animated_mesh' || String(asset.format || '').toLowerCase() === 'npz') {
+    return true;
+  }
+  if (asset.is_base_mesh === false) return true;
+
+  const opType = String(asset.operation_type || '').toLowerCase();
+  if (opType && DERIVED_OPERATION_TYPES.has(opType)) {
+    return true;
+  }
+
+  const cat = String(asset.category || '').toLowerCase();
+  if (DERIVED_OPERATION_TYPES.has(cat)) return true;
+
+  const relOrSub = (asset as Record<string, unknown>).relative_path ?? asset.source?.subfolder;
+  if (isDerivedAssetPath(relOrSub)) return true;
+
+  const rawId = String(asset.id || '').replace(/^(?:hist_|local_|job-)/, '').toLowerCase();
+  return DERIVED_JOB_PREFIXES.some((prefix) => rawId.startsWith(prefix));
+}
+
 export type WorkspaceExecutionStatus =
   | 'idle'
   | 'queued'

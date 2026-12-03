@@ -1030,3 +1030,166 @@ def test_source_scoped_workspace_outputs_are_lineage_and_persistence_aware(batch
         f"/api/v1/system/workspace/{workspace_id}/assets/{generate_asset_id()}/outputs",
         params={"category": "retopology"},
     ).status_code == 404
+
+
+def test_texture_operation_resolves_workspace_input_and_surfaces_in_outputs(batch4_app_client):
+    client = batch4_app_client["client"]
+    db = batch4_app_client["db"]
+    storage = batch4_app_client["storage_root"]
+    from api.routers.mesh_generation import _create_workspace_texture_operation
+
+    workspace_id = generate_workspace_id("tex-lineage")
+    ws_dir = storage / workspace_id
+    (ws_dir / "mesh").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "texture" / "pbr").mkdir(parents=True, exist_ok=True)
+
+    base_path = ws_dir / "mesh" / f"{workspace_id}.glb"
+    base_path.write_bytes(b"glTF-base")
+    tex_path = ws_dir / "texture" / "pbr" / f"{workspace_id}_texture.glb"
+    tex_path.write_bytes(b"glTF-textured")
+
+    source_id = generate_asset_id()
+    db.create_workspace(workspace_id, name="tex-lineage")
+    db.add_asset(
+        asset_id=source_id,
+        workspace_id=workspace_id,
+        file_type="mesh",
+        relative_path=f"mesh/{workspace_id}.glb",
+        original_filename=f"{workspace_id}.glb",
+        byte_size=base_path.stat().st_size,
+        sha256="1" * 64,
+        operation_type="upload",
+        is_retained=1,
+    )
+    db.update_workspace_active_mesh(workspace_id, source_id)
+
+    # Passing an upload UUID (not ast_*) must fall back to the workspace active mesh asset.
+    target_ws, tex_op_id = _create_workspace_texture_operation(
+        workspace_id,
+        "upload-uuid-not-asset-id",
+        {"model_preference": "hunyuan3d_paint_v21_image_mesh_painting"},
+    )
+    assert target_ws == workspace_id
+    assert tex_op_id is not None
+
+    tex_op = db.get_operation(tex_op_id)
+    assert tex_op is not None
+    assert tex_op.input_asset_id == source_id
+
+    tex_asset_id = generate_asset_id()
+    db.add_asset(
+        asset_id=tex_asset_id,
+        workspace_id=workspace_id,
+        file_type="mesh",
+        relative_path=f"texture/pbr/{workspace_id}_texture.glb",
+        original_filename=f"{workspace_id}_texture.glb",
+        byte_size=tex_path.stat().st_size,
+        sha256="2" * 64,
+        operation_id=tex_op_id,
+        operation_type="texture",
+        is_retained=1,
+    )
+    db.update_operation_execution_status(tex_op_id, ExecutionStatus.PROCESSING)
+    db.update_operation_execution_status(tex_op_id, ExecutionStatus.COMPLETED, progress=1.0)
+    db.update_operation_persistence_status(tex_op_id, PersistenceStatus.SAVING)
+    db.update_operation_persistence_status(tex_op_id, PersistenceStatus.SAVED)
+
+    res = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{source_id}/outputs",
+        params={"category": "texture"},
+    )
+    assert res.status_code == 200, res.text
+    ops = res.json()["operations"]
+    assert len(ops) == 1
+    assert ops[0]["operation_id"] == tex_op_id
+    out = ops[0]["outputs"][0]
+    assert out["asset_id"] == tex_asset_id
+    assert out["can_load_in_viewer"] is True
+    assert out["format"] == "GLB"
+
+
+def test_single_root_orphan_operation_surfaces_and_multi_root_stays_isolated(batch4_app_client):
+    client = batch4_app_client["client"]
+    db = batch4_app_client["db"]
+    storage = batch4_app_client["storage_root"]
+
+    workspace_id = generate_workspace_id("orphan-lineage")
+    ws_dir = storage / workspace_id
+    (ws_dir / "mesh").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "texture" / "pbr").mkdir(parents=True, exist_ok=True)
+
+    root_a_path = ws_dir / "mesh" / "root_a.glb"
+    root_a_path.write_bytes(b"glTF-a")
+    tex_path = ws_dir / "texture" / "pbr" / "orphan_texture.glb"
+    tex_path.write_bytes(b"glTF-orphan-tex")
+
+    root_a_id = generate_asset_id()
+    db.create_workspace(workspace_id, name="orphan-lineage")
+    db.add_asset(
+        asset_id=root_a_id,
+        workspace_id=workspace_id,
+        file_type="mesh",
+        relative_path="mesh/root_a.glb",
+        original_filename="root_a.glb",
+        byte_size=root_a_path.stat().st_size,
+        sha256="3" * 64,
+        operation_type="generate",
+        is_retained=1,
+    )
+
+    orphan_op_id = generate_operation_id()
+    db.enqueue_operation(
+        operation_id=orphan_op_id,
+        workspace_id=workspace_id,
+        operation_type="texture",
+        input_asset_id=None,
+        parent_operation_id=None,
+    )
+    orphan_asset_id = generate_asset_id()
+    db.add_asset(
+        asset_id=orphan_asset_id,
+        workspace_id=workspace_id,
+        file_type="mesh",
+        relative_path="texture/pbr/orphan_texture.glb",
+        original_filename="orphan_texture.glb",
+        byte_size=tex_path.stat().st_size,
+        sha256="4" * 64,
+        operation_id=orphan_op_id,
+        operation_type="texture",
+        is_retained=1,
+    )
+    db.update_operation_execution_status(orphan_op_id, ExecutionStatus.PROCESSING)
+    db.update_operation_execution_status(orphan_op_id, ExecutionStatus.COMPLETED, progress=1.0)
+    db.update_operation_persistence_status(orphan_op_id, PersistenceStatus.SAVING)
+    db.update_operation_persistence_status(orphan_op_id, PersistenceStatus.SAVED)
+
+    # Single-root workspace rescues legacy orphan texture operation under root_a_id.
+    res_single = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{root_a_id}/outputs",
+        params={"category": "texture"},
+    )
+    assert res_single.status_code == 200, res_single.text
+    assert [op["operation_id"] for op in res_single.json()["operations"]] == [orphan_op_id]
+
+    # Once a second root mesh exists, orphan operations must stay hidden instead of leaking across roots.
+    root_b_path = ws_dir / "mesh" / "root_b.glb"
+    root_b_path.write_bytes(b"glTF-b")
+    db.add_asset(
+        asset_id=generate_asset_id(),
+        workspace_id=workspace_id,
+        file_type="mesh",
+        relative_path="mesh/root_b.glb",
+        original_filename="root_b.glb",
+        byte_size=root_b_path.stat().st_size,
+        sha256="5" * 64,
+        operation_type="upload",
+        is_retained=1,
+    )
+    res_multi = client.get(
+        f"/api/v1/system/workspace/{workspace_id}/assets/{root_a_id}/outputs",
+        params={"category": "texture"},
+    )
+    assert res_multi.status_code == 200, res_multi.text
+    assert res_multi.json()["operations"] == []
+
+

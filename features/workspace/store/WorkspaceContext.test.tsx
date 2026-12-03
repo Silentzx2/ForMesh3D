@@ -20,6 +20,7 @@ import {
   useWorkspaceGenerationActions,
   useWorkspace,
   havePolledJobFieldsChanged,
+  isDerivedWorkspaceAsset,
   type WorkspaceViewportContextValue,
   type WorkspaceToolContextValue,
   type WorkspaceAssetsContextValue,
@@ -326,5 +327,43 @@ describe('WorkspaceContext slice split & polling shallow equality', () => {
         result: { model_url: '/api/v1/files/mesh_v2.glb', polygon_count: 10000 },
       }),
     ).toBe(true);
+  });
+
+  it('excludes post-operation tool outputs from base Assets list while keeping generated/uploaded meshes', () => {
+    expect(
+      isDerivedWorkspaceAsset({
+        id: 'ast_tex_1',
+        operation_type: 'texture',
+        source: { filename: 'dummy_texture.glb', subfolder: 'texture/pbr/dummy_texture.glb', type: 'output' },
+      }),
+    ).toBe(true);
+    expect(
+      isDerivedWorkspaceAsset({
+        id: 'hist_123',
+        operation_type: 'image_mesh_painting',
+        is_base_mesh: true,
+      }),
+    ).toBe(true);
+    expect(
+      isDerivedWorkspaceAsset({
+        id: 'ast_retopo_1',
+        source: { filename: 'retopo.obj', subfolder: 'retopology/retopo.obj', type: 'output' },
+      }),
+    ).toBe(true);
+    expect(
+      isDerivedWorkspaceAsset({
+        id: 'ast_base_1',
+        operation_type: 'generate',
+        is_base_mesh: true,
+        source: { filename: 'mesh.glb', subfolder: 'mesh/mesh.glb', type: 'output' },
+      }),
+    ).toBe(false);
+    expect(
+      isDerivedWorkspaceAsset({
+        id: 'upload_abc',
+        category: 'mesh',
+        source: { filename: 'dummy.glb', subfolder: '', type: 'upload' },
+      }),
+    ).toBe(false);
   });
 });

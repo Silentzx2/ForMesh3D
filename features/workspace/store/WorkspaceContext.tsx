@@ -46,6 +46,10 @@ import {
 import { buildTextureGenerationParameters } from '../utils/buildTextureGenerationParameters';
 import { taskPersistence } from '@/services/taskPersistence';
 import {
+  DERIVED_OPERATION_TYPES,
+  DERIVED_JOB_PREFIXES,
+  isDerivedAssetPath,
+  isDerivedWorkspaceAsset,
   WorkspaceViewportContext,
   WorkspaceToolContext,
   WorkspaceAssetsContext,
@@ -117,54 +121,9 @@ interface ComparisonGroup {
   selectedModelId: string | null;
 }
 
-const DERIVED_OPERATION_TYPES = new Set([
-  'remesh',
-  'retopology',
-  'mesh_retopology',
-  'texture',
-  'texture_painting',
-  'mesh_painting',
-  'pbr',
-  'uv',
-  'uv_unwrapping',
-  'segment',
-  'segmentation',
-  'mesh_segmentation',
-  'rig',
-  'rigging',
-  'auto_rig',
-  'animation',
-  'animate',
-  'motion_generation',
-  'orientation',
-  'edit',
-  'refine',
-]);
-
-const DERIVED_JOB_PREFIXES = [
-  'auto_rig_',
-  'rig_',
-  'retopo_',
-  'mesh_retopology_',
-  'uv_',
-  'unwrap_',
-  'segment_',
-  'mesh_segmentation_',
-  'texture_',
-  'paint_',
-  'mesh_painting_',
-  'motion_generation_',
-];
-
 function isDerivedAsset(asset: ModelAsset): boolean {
-  if (!asset) return false;
-  if (asset.asset_type === 'animated_mesh') return false;
-  if (asset.is_base_mesh === false) return true;
-  const opType = (asset.operation_type || '').toLowerCase();
-  if (opType && DERIVED_OPERATION_TYPES.has(opType)) return true;
-  const rawId = asset.id.replace(/^(?:hist_|local_|job-)/, '').toLowerCase();
-  if (DERIVED_JOB_PREFIXES.some((prefix) => rawId.startsWith(prefix))) return true;
-  return false;
+  if (!asset || asset.asset_type === 'animated_mesh') return false;
+  return isDerivedWorkspaceAsset(asset);
 }
 
 
@@ -375,6 +334,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (opType && DERIVED_OPERATION_TYPES.has(opType)) return false;
           if (DERIVED_JOB_PREFIXES.some((prefix) => id.toLowerCase().startsWith(prefix))) return false;
           if (h.outputs?.is_base_mesh === false) return false;
+          if (isDerivedAssetPath(h.outputs?.relative_mesh_path || h.outputs?.output_mesh_path || h.outputs?.mesh_path)) return false;
           return true;
         })
         .map(([id, h], i) => {
@@ -390,6 +350,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const targetWsId = outputs.workspace_id || (h as any).workspace_id || id;
         return normalizeModelAsset({
           id: id || `hist-${i}`,
+          asset_id: outputs.asset_id || outputs.active_mesh_asset_id || undefined,
           workspace_id: targetWsId,
           is_base_mesh: true,
           operation_type: 'generate',
@@ -899,6 +860,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : (isUuid ? `local_${asset.id}` : `local_${cleanStem}_${shortHash}`));
     const friendlyName = asset.name ? asset.name.replace(/\.[^/.]+$/, '') : `${cleanStem.charAt(0).toUpperCase() + cleanStem.slice(1)} ${shortHash}`;
     const normalized: ModelAsset = { ...asset, id: finalId, name: friendlyName, sourceType: 'local' as const };
+    // Never store post-operation tool outputs inside the base Assets library.
+    if (isDerivedAsset(normalized)) {
+      return normalized.id;
+    }
     const stripQuery = (u?: string) => (u ? u.split('?')[0] : '');
     const matchesExistingAsset = (candidate: ModelAsset) => {
       if (candidate.id === normalized.id) return true;
@@ -1080,8 +1045,37 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const sourceAssetRecord = Array.isArray(rawData?.assets)
         ? rawData.assets.find((asset: any) => asset.asset_id === candidateSourceAssetId)
         : undefined;
-      // Generation input_asset_id can be an image. Only a retained mesh is a valid wipe predecessor.
-      const sourceAssetId = undefined;
+      const operationType = String(
+        rawData?.operation?.operation_type ||
+        result?.operation_type ||
+        rawData?.feature ||
+        matchingTask?.type ||
+        'generate'
+      ).toLowerCase();
+      const isDerivedOperation =
+        DERIVED_OPERATION_TYPES.has(operationType) ||
+        isDerivedAssetPath(result?.relative_mesh_path || result?.output_mesh_path || result?.mesh_path);
+      const isBaseMesh = !isDerivedOperation && isRetainedResult;
+      const workspaceRootMeshId = Array.isArray(rawData?.assets)
+        ? rawData.assets.find(
+            (asset: any) =>
+              asset.file_type === 'mesh' &&
+              asset.is_retained !== false &&
+              !DERIVED_OPERATION_TYPES.has(String(asset.operation_type || '').toLowerCase()) &&
+              !isDerivedAssetPath(asset.relative_path),
+          )?.asset_id
+        : undefined;
+      // Generation input_asset_id can be an image; preserve sourceAssetId for tool operations so Tool Results stays linked.
+      const sourceAssetId = isDerivedOperation
+        ? (
+            matchingTask?.sourceAssetId ||
+            workspaceRootMeshId ||
+            (sourceAssetRecord?.file_type === 'mesh' ? sourceAssetRecord.asset_id : undefined) ||
+            (typeof candidateSourceAssetId === 'string' && candidateSourceAssetId.startsWith('ast_')
+              ? candidateSourceAssetId
+              : undefined)
+          )
+        : undefined;
       const sourceFilename = [sourceAssetRecord?.original_filename, sourceAssetRecord?.relative_path]
         .find((filename: string | undefined) => Boolean(filename && /\.[a-z0-9]+$/i.test(filename))) || '';
       const sourceFormat = sourceFilename.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() || 'glb';
@@ -1093,19 +1087,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ? { ...resultArtifacts, source: comparisonSource }
         : result.artifacts;
       void prefetchGLB(modelUrl);
-      const operationType = String(
-        rawData?.operation?.operation_type ||
-        result?.operation_type ||
-        matchingTask?.type ||
-        'generate'
-      ).toLowerCase();
-      const isDerivedOperation = DERIVED_OPERATION_TYPES.has(operationType);
-      const isBaseMesh = !isDerivedOperation && isRetainedResult;
       const finalAssetId = isRetainedResult && retainedAssetId
         ? retainedAssetId
         : `local_${resolvedOperationId || jobId}`;
       const outputAsset = normalizeModelAsset({
         id: finalAssetId,
+        asset_id: isRetainedResult ? retainedAssetId : undefined,
         name: rawData?.active_mesh_asset?.original_filename || cleanName,
         category: isBaseMesh ? 'mesh' : 'generation',
         workspace_id: resolvedWorkspaceId,
@@ -1214,6 +1201,47 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (resolvedWorkspaceId && activeMeshAssetId) {
             const activeMeshUrl = `/api/v1/system/jobs/${encodeURIComponent(activeMeshAssetId)}/download`;
             const activeMeshName = activeMesh?.original_filename || activeMesh?.name || `Workspace_${resolvedWorkspaceId}`;
+            const activeOpType = String(activeMesh?.operation_type || '').toLowerCase();
+            const activeIsDerived = Boolean(
+              (activeOpType && DERIVED_OPERATION_TYPES.has(activeOpType)) ||
+              activeMesh?.is_base_mesh === false ||
+              isDerivedAssetPath(activeMesh?.relative_path),
+            );
+            const rawAssetsList = Array.isArray((raw as any)?.assets) ? (raw as any).assets : [];
+            const rootBaseRecord = rawAssetsList.find(
+              (asset: any) =>
+                asset.file_type === 'mesh' &&
+                asset.is_retained !== false &&
+                !DERIVED_OPERATION_TYPES.has(String(asset.operation_type || '').toLowerCase()) &&
+                !isDerivedAssetPath(asset.relative_path),
+            );
+            const activeSourceAssetId = activeIsDerived
+              ? (rootBaseRecord?.asset_id || activeMesh?.source_asset_id || (raw as any)?.operation?.input_asset_id || undefined)
+              : undefined;
+            if (activeIsDerived && rootBaseRecord?.asset_id) {
+              const baseUrl = `/api/v1/system/jobs/${encodeURIComponent(rootBaseRecord.asset_id)}/download`;
+              const baseName = rootBaseRecord.original_filename || `Workspace_${resolvedWorkspaceId}`;
+              addAsset(normalizeModelAsset({
+                asset_id: rootBaseRecord.asset_id,
+                id: rootBaseRecord.asset_id,
+                workspace_id: resolvedWorkspaceId,
+                operation_id: rootBaseRecord.operation_id,
+                operation_type: rootBaseRecord.operation_type,
+                asset_type: rootBaseRecord.asset_type,
+                is_base_mesh: true,
+                name: baseName,
+                category: 'mesh',
+                thumbnail: `/api/v1/system/jobs/${encodeURIComponent(rootBaseRecord.asset_id)}/thumbnail`,
+                source: {
+                  filename: baseName,
+                  subfolder: rootBaseRecord.relative_path || 'mesh',
+                  type: 'output',
+                  viewUrl: baseUrl,
+                  fileId: rootBaseRecord.asset_id,
+                },
+                format: String(rootBaseRecord.relative_path || '').toLowerCase().endsWith('.obj') ? 'OBJ' : 'GLB',
+              }));
+            }
             const activeMeshAsset = normalizeModelAsset({
               asset_id: activeMeshAssetId,
               id: activeMeshAssetId,
@@ -1221,10 +1249,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               operation_id: activeMesh?.operation_id,
               operation_type: activeMesh?.operation_type,
               asset_type: activeMesh?.asset_type,
-              source_asset_id: activeMesh?.source_asset_id,
-              is_base_mesh: activeMesh?.operation_type !== 'orientation',
+              source_asset_id: activeSourceAssetId,
+              sourceAssetId: activeSourceAssetId,
+              is_base_mesh: !activeIsDerived,
               name: activeMeshName,
-              category: 'mesh',
+              category: activeIsDerived ? 'generation' : 'mesh',
               thumbnail: `/api/v1/system/jobs/${encodeURIComponent(activeMeshAssetId)}/thumbnail`,
               source: {
                 filename: activeMeshName,
@@ -1235,7 +1264,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               },
               format: String(activeMesh?.relative_path || '').toLowerCase().endsWith('.obj') ? 'OBJ' : 'GLB',
             });
-            addAsset(activeMeshAsset);
+            if (activeIsDerived) {
+              setActiveDerivedAsset(activeMeshAsset);
+            } else {
+              setActiveDerivedAsset(null);
+              addAsset(activeMeshAsset);
+            }
             setSelectedAssetId(activeMeshAsset.id);
             setActiveMeshAssetId(activeMeshAsset.id);
             setPersistenceState('saved');
@@ -2026,7 +2060,12 @@ function dataURLtoFile(dataURL: string, filename: string): File {
 
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'job';
     const taskId = `${slug}-${crypto.randomUUID().slice(0, 8)}`;
-    const selectedAsset = assetsRef.current.find(asset => asset.id === selectedAssetIdRef.current) || null;
+    const selectedAsset = currentAssetRef.current || assetsRef.current.find(asset => asset.id === selectedAssetIdRef.current) || null;
+    const isBaseGenTask = type === 'image-to-3d';
+    const rawSourceId = selectedAsset?.sourceAssetId || selectedAsset?.asset_id || selectedAsset?.id;
+    const resolvedSourceAssetId = !isBaseGenTask && rawSourceId && !String(rawSourceId).startsWith('local_')
+      ? String(rawSourceId).replace(/^(?:hist_|upload_|job-)/, '')
+      : undefined;
     const task: ActiveTask = {
       id: taskId,
       isLocal: true,
@@ -2040,7 +2079,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       provider,
       inputImage,
       inputImageName,
-      sourceAssetId: sourceModelUrl ? selectedAsset?.id : undefined,
+      sourceAssetId: resolvedSourceAssetId,
       sourceModelUrl,
     };
     setIsExecuting(true);

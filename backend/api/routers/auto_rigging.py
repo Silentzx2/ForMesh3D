@@ -277,12 +277,15 @@ async def generate_rig(
 
         operation_id = None
         if target_ws_id:
+            if not input_asset:
+                input_asset = db.resolve_workspace_input_asset(target_ws_id, request.mesh_file_id)
             gen_op_id = generate_operation_id()
             op_res = db.enqueue_operation(
                 operation_id=gen_op_id,
                 workspace_id=target_ws_id,
                 operation_type="rigging",
                 input_asset_id=input_asset.asset_id if input_asset else None,
+                parent_operation_id=input_asset.operation_id if input_asset else None,
                 settings={
                     "rig_mode": request.rig_mode.lower(),
                     "output_format": request.output_format.lower().strip(),

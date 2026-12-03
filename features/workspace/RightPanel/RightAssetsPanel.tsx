@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
+import { isDerivedWorkspaceAsset } from '../store/workspaceSlices';
 import { useAppStore } from '@/stores/useAppStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
@@ -166,67 +167,10 @@ export const RightAssetsPanel: React.FC = () => {
   };
 
   const scopedBaseAssets = React.useMemo(() => {
-    const DERIVED_TYPES = new Set([
-      'retopology',
-      'mesh_retopology',
-      'remesh',
-      'uv',
-      'uv_unwrapping',
-      'segmentation',
-      'mesh_segmentation',
-      'segment',
-      'rigging',
-      'rig',
-      'auto_rig',
-      'animation',
-      'animate',
-      'motion_generation',
-      'orientation',
-      'texture',
-      'texture_painting',
-      'mesh_painting',
-      'pbr',
-      'edit',
-      'refine',
-    ]);
-
-    const DERIVED_ID_PREFIXES = [
-      'auto_rig_',
-      'rig_',
-      'retopo_',
-      'mesh_retopology_',
-      'uv_',
-      'unwrap_',
-      'segment_',
-      'mesh_segmentation_',
-      'texture_',
-      'paint_',
-      'mesh_painting_',
-      'motion_generation_',
-    ];
-
-    const isDerivedOrTempAsset = (asset: typeof assets[number]) => {
-      if (asset.isLocalDuplicate) return false;
-      if (asset.asset_type === 'animated_mesh' || String(asset.format || '').toLowerCase() === 'npz') return true;
-      if (asset.is_base_mesh === false) return true;
-
-      // Exclude post-operation derived meshes unless explicitly marked as a base mesh
-      const opType = String(asset.operation_type || '').toLowerCase();
-      if (opType && DERIVED_TYPES.has(opType) && asset.is_base_mesh !== true) return true;
-
-      const rawId = asset.id.replace(/^(?:hist_|local_|job-)/, '').toLowerCase();
-      if (DERIVED_ID_PREFIXES.some((prefix) => rawId.startsWith(prefix))) return true;
-
-      const cat = String(asset.category || '').toLowerCase();
-      if (DERIVED_TYPES.has(cat)) return true;
-
-      return false;
-    };
-
     const stripIdPrefix = (id: string) => id.replace(/^(?:hist_|upload_|local_|job-)/, '');
 
     const withFavorites = assets
-      .filter((asset) => !isDerivedOrTempAsset(asset))
+      .filter((asset) => !isDerivedWorkspaceAsset(asset))
       .map((asset) => {
         const favoriteKey = asset.isLocalDuplicate
           ? asset.id

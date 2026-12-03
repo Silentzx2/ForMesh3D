@@ -188,6 +188,8 @@ class ApiClient {
         if ((j.operation_id && !j.result) || /^op_[a-f0-9]{12}$/i.test(jobId)) return;
         const jobBase = `/api/v1/system/jobs/${jobId}`;
         const jobResult = (j.result ?? {}) as Record<string, any>;
+        const jobInputs = (j.inputs ?? {}) as Record<string, any>;
+        const jobMeta = (j.metadata ?? {}) as Record<string, any>;
         // Canonical production artifacts: game_ready GLB by default,
         // master/source.glb for the source view, thumbnail endpoint always
         // resolves (file → input image → placeholder) even after a restart.
@@ -200,6 +202,11 @@ class ApiClient {
           prompt: [0, (j.prompt ?? j.feature ?? '') as string, {}, {}, []] as unknown as HistoryItem['prompt'],
           outputs: {
             ...jobResult,
+            feature: j.feature ?? jobMeta.feature_type,
+            workspace_id: jobResult.workspace_id ?? jobMeta.workspace_id ?? jobInputs.workspace_id,
+            operation_id: jobResult.operation_id ?? jobMeta.operation_id ?? jobInputs.operation_id,
+            operation_type: jobResult.operation_type ?? jobMeta.operation_type ?? j.feature,
+            asset_id: jobResult.asset_id ?? jobResult.active_mesh_asset_id,
             glb: gameReadyUrl,
             model_url: gameReadyUrl,
             game_ready_url: gameReadyUrl,

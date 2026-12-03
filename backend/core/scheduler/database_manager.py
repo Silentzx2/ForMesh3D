@@ -1052,6 +1052,28 @@ class DatabaseManager:
                 session.expunge(asset)
             return asset
 
+    def resolve_workspace_input_asset(
+        self, workspace_id: Optional[str], asset_ref: Optional[str] = None
+    ) -> Optional[AssetModel]:
+        """Resolve an operation's input mesh asset from asset_id or workspace active/retained mesh."""
+        if asset_ref:
+            direct = self.get_asset(asset_ref)
+            if direct and (not workspace_id or direct.workspace_id == workspace_id):
+                return direct
+        if not workspace_id:
+            return None
+        ws = self.get_workspace(workspace_id)
+        if ws and ws.active_mesh_asset_id:
+            active = self.get_asset(ws.active_mesh_asset_id)
+            if active and active.workspace_id == workspace_id and active.file_type == "mesh":
+                return active
+        candidates = [
+            a
+            for a in self.list_workspace_assets(workspace_id, file_type="mesh")
+            if a.is_retained and a.status in (None, "available")
+        ]
+        return candidates[-1] if candidates else None
+
     def list_workspace_assets(self, workspace_id: str, file_type: Optional[str] = None) -> List[AssetModel]:
         """List all assets belonging to a workspace, optionally filtered by file_type."""
         with self.get_session() as session:

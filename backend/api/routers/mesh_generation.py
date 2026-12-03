@@ -208,6 +208,8 @@ def _create_workspace_texture_operation(
         raise HTTPException(status_code=400, detail="Input mesh belongs to a different workspace")
     if db.get_workspace(target_workspace_id) is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
+    if not input_asset:
+        input_asset = db.resolve_workspace_input_asset(target_workspace_id)
 
     operation_id = generate_operation_id()
     db.enqueue_operation(
@@ -215,6 +217,7 @@ def _create_workspace_texture_operation(
         workspace_id=target_workspace_id,
         operation_type="texture",
         input_asset_id=input_asset.asset_id if input_asset else None,
+        parent_operation_id=input_asset.operation_id if input_asset else None,
         settings=settings,
     )
     return target_workspace_id, operation_id

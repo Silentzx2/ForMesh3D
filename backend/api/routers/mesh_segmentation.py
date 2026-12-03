@@ -303,13 +303,15 @@ async def segment_mesh(
 
         operation_id = None
         if target_ws_id:
+            if not input_asset:
+                input_asset = db.resolve_workspace_input_asset(target_ws_id, request.mesh_file_id)
             operation_id = generate_operation_id()
             op_row, is_new = db.enqueue_operation(
                 operation_id=operation_id,
                 workspace_id=target_ws_id,
                 operation_type="segmentation",
                 input_asset_id=input_asset.asset_id if input_asset else None,
-                parent_operation_id=request.parent_operation_id,
+                parent_operation_id=request.parent_operation_id or (input_asset.operation_id if input_asset else None),
                 settings={
                     "num_parts": request.num_parts,
                     "method": request.method,

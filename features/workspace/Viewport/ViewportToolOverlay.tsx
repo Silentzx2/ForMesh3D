@@ -150,7 +150,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     workspaceId && currentAsset && currentAsset.workspace_id === workspaceId && hasRenderableMesh
       ? currentAsset.sourceAssetId ||
         currentAsset.asset_id ||
-        (!currentAsset.id.startsWith('local_') ? currentAsset.id : null)
+        (!currentAsset.id.startsWith('local_') &&
+        !currentAsset.id.startsWith('hist_') &&
+        !currentAsset.id.startsWith('upload_')
+          ? currentAsset.id
+          : null)
       : null;
   const outputContextKey = workspaceId && outputSourceAssetId ? `${workspaceId}:${outputSourceAssetId}` : '';
   const [expandedOutputCategories, setExpandedOutputCategories] = useState<Set<WorkspaceOutputCategory>>(() => new Set());
