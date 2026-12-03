@@ -3,13 +3,19 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceGenerationActions,
+  useWorkspaceExecution,
+  useWorkspaceViewport,
+} from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
 
 export const DynamicUVInspector: React.FC = () => {
-  const { runUVUnwrapGeneration, isExecuting, shadingMode, setShadingMode } = useWorkspace();
+  const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
+  const { isExecuting } = useWorkspaceExecution();
+  const { shadingMode, setShadingMode } = useWorkspaceViewport();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 

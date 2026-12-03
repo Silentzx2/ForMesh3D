@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { useUIStore } from '@/stores/useUIStore';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { taskPersistence, WorkspaceSnapshot } from '@/services/taskPersistence';
@@ -21,7 +21,8 @@ import { toast } from 'sonner';
 import { ModelAsset } from '../types';
 
 export const SnapshotMenu: React.FC = () => {
-  const { currentAsset, activeTool, navigateToTool, selectAsset, assets = [] } = useWorkspace();
+  const { currentAsset, selectAsset, assets = [] } = useWorkspaceAssets();
+  const { activeTool, navigateToTool } = useWorkspaceTool();
   const [isOpen, setIsOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [snapshotName, setSnapshotName] = useState('');

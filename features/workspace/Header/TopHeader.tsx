@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceTool, useWorkspaceSystem } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { CommandPalette } from '../CommandPalette';
 import { SnapshotMenu } from './SnapshotMenu';
@@ -26,12 +26,8 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobileNavOpen }) => {
-  const {
-    activeTool,
-    navigateToTool,
-    systemStats,
-    setIsSettingsOpen,
-  } = useWorkspace();
+  const { activeTool, navigateToTool, setIsSettingsOpen } = useWorkspaceTool();
+  const { systemStats } = useWorkspaceSystem();
 
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement>(null);

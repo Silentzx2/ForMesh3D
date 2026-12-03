@@ -1,5 +1,5 @@
 import React from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceTool } from '../store/WorkspaceContext';
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import { FolderOpenIcon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
@@ -20,7 +20,7 @@ export const RightWorkspacePanel: React.FC = () => {
   const {
     rightPanelMode,
     setRightPanelMode,
-  } = useWorkspace();
+  } = useWorkspaceTool();
 
   const currentActiveTab = rightPanelMode === 'assets' ? 'assets' : 'properties';
 

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceAssets,
+  useWorkspaceExecution,
+  useWorkspaceTool,
+  useWorkspaceGenerationSettings,
+} from '../store/WorkspaceContext';
 import { useUIStore } from '@/stores/useUIStore';
 import { getApiClient } from '@/services/apiClient';
 import { toast } from 'sonner';
@@ -44,16 +49,10 @@ interface RealJobItem {
 }
 
 export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, onBack }) => {
-  const {
-    currentAsset,
-    activeTask,
-    setCurrentAsset,
-    navigateToTool,
-    setGenerationSettings,
-    setRemeshSettings,
-    setTextureSettings,
-    assets,
-  } = useWorkspace();
+  const { currentAsset, setCurrentAsset, assets } = useWorkspaceAssets();
+  const { activeTask } = useWorkspaceExecution();
+  const { navigateToTool } = useWorkspaceTool();
+  const { setGenerationSettings, setRemeshSettings, setTextureSettings } = useWorkspaceGenerationSettings();
 
   const [jobsList, setJobsList] = useState<RealJobItem[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>(propJobId || activeTask?.id || '');

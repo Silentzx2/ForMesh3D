@@ -12,7 +12,13 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceViewport,
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceExecution,
+  useWorkspaceGenerationSettings,
+} from '../store/WorkspaceContext';
 import type { ShadingMode } from '../types';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useAnimationStore } from '@/stores/useAnimationStore';
@@ -279,24 +285,25 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
-    currentAsset,
-    activeTool,
     shadingMode,
     showWireframe,
     wireframeMode,
     showGrid,
     isTurntable,
     viewportResetTrigger,
+  } = useWorkspaceViewport();
+  const { activeTool } = useWorkspaceTool();
+  const { currentAsset, updateAssetProperties } = useWorkspaceAssets();
+  const {
     isExecuting,
     executionStatus,
     executionProgress,
     executionStep,
     activeTask,
-    environmentSettings,
     hoveredPartId,
     setHoveredPartId,
-    updateAssetProperties,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { environmentSettings } = useWorkspaceGenerationSettings();
 
   const emptyStateCopy = (() => {
     switch (activeTool) {

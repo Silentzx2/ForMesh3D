@@ -24,12 +24,15 @@ let revokeCalls: string[] = [];
 let abortCalls = 0;
 
 // Register module mocks before the hook module is imported anywhere in this file.
+const mockAssetsContext = mock(() => ({
+  currentAsset: currentAssetValue,
+  setCurrentAsset: mockSetCurrentAsset,
+  updateAssetProperties: mockUpdateAssetProperties,
+}));
+
 mock.module('../features/workspace/store/WorkspaceContext', () => ({
-  useWorkspace: mock(() => ({
-    currentAsset: currentAssetValue,
-    setCurrentAsset: mockSetCurrentAsset,
-    updateAssetProperties: mockUpdateAssetProperties,
-  })),
+  useWorkspace: mockAssetsContext,
+  useWorkspaceAssets: mockAssetsContext,
 }));
 
 mock.module('../features/workspace/types', () => ({

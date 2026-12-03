@@ -1,5 +1,15 @@
 export { WorkspaceShell } from './WorkspaceShell';
-export { WorkspaceProvider, useWorkspace } from './store/WorkspaceContext';
+export {
+  WorkspaceProvider,
+  useWorkspace,
+  useWorkspaceViewport,
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceSystem,
+  useWorkspaceExecution,
+  useWorkspaceGenerationSettings,
+  useWorkspaceGenerationActions,
+} from './store/WorkspaceContext';
 export { MeshViewer } from './Viewport/MeshViewer';
 export { TopHeader } from './Header/TopHeader';
 export { LeftNavigation } from './Navigation/LeftNavigation';

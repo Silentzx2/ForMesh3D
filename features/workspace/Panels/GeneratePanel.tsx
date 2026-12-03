@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceGenerationSettings,
+  useWorkspaceGenerationActions,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { getNativeTargetCapability, type NativeTargetCapability } from '../utils/buildGenerationParameters';
 import {
@@ -44,10 +48,9 @@ export const GeneratePanel: React.FC = () => {
     executionStatus,
     activeTask,
     cancelExecution,
-    generate3DModel,
-    generationSettings,
-    setGenerationSettings,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { generationSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
+  const { generate3DModel } = useWorkspaceGenerationActions();
 
   const [isGeneralSettingsOpen, setIsGeneralSettingsOpen] = useState(false);
   const lowDefaultsAppliedFor = useRef<string | null>(null);

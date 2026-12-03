@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useAnimationStore } from '@/stores/useAnimationStore';
 import { downloadAnimatedGlb, exportAnimatedModelAsGlb } from './exportAnimatedGlb';
@@ -17,7 +17,7 @@ import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
 
 export const DynamicAnimationInspector: React.FC = () => {
-  const { currentAsset } = useWorkspace();
+  const { currentAsset } = useWorkspaceAssets();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
 
   const clipState = useAnimationStore((s) => s.clipState);

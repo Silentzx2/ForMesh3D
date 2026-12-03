@@ -2,7 +2,11 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type * as THREE from 'three';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceAssets,
+  useWorkspaceGenerationActions,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { ActiveMeshBar, isValidMeshAsset } from '../components';
 import { useAnimationStore } from '@/stores/useAnimationStore';
@@ -118,11 +122,9 @@ export const AnimationPanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    currentAsset,
-    workspaceId,
-    addAsset,
-    runMotionGeneration,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { currentAsset, workspaceId, addAsset } = useWorkspaceAssets();
+  const { runMotionGeneration } = useWorkspaceGenerationActions();
 
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const loadedSkeletonBoneNames = useAnimationStore((s) => s.loadedSkeletonBoneNames);

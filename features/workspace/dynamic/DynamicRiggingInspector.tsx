@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceExecution } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
 import {
@@ -103,7 +103,7 @@ function applyBoneRotationDeg(bone: THREE.Bone, rx: number, ry: number, rz: numb
 }
 
 export const DynamicRiggingInspector: React.FC = () => {
-  const { setHoveredPartId } = useWorkspace();
+  const { setHoveredPartId } = useWorkspaceExecution();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const [bones, setBones] = useState<BoneJoint[]>(CANONICAL_BONES);
   const [selectedBoneId, setSelectedBoneId] = useState<string>('arm_l');

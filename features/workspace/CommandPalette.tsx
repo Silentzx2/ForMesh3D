@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useWorkspace } from './store/WorkspaceContext';
+import { useWorkspaceTool, useWorkspaceAssets, useWorkspaceViewport } from './store/WorkspaceContext';
 import { useUIStore } from '@/stores/useUIStore';
 import {
   CommandDialog,
@@ -53,10 +53,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const {
     navigateToMain,
     navigateToTool,
+    setIsSettingsOpen,
+    setActiveRightTab,
+    setRightPanelMode,
+    setIsRightPanelOpen,
+  } = useWorkspaceTool();
+  const {
     selectAsset,
     assets = [],
     currentAsset,
-    setIsSettingsOpen,
+  } = useWorkspaceAssets();
+  const {
     setShowWireframe,
     showWireframe,
     setShowGrid,
@@ -65,10 +72,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     resetCamera,
     isTurntable,
     setIsTurntable,
-    setActiveRightTab,
-    setRightPanelMode,
-    setIsRightPanelOpen,
-  } = useWorkspace();
+  } = useWorkspaceViewport();
 
   // Listen for ⌘K / Ctrl+K and Esc without stealing focus from active input elements
   useEffect(() => {

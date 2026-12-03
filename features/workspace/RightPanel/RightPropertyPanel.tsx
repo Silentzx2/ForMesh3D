@@ -2,7 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceAssets,
+  useWorkspaceTool,
+  useWorkspaceViewport,
+  useWorkspaceGenerationSettings,
+} from '../store/WorkspaceContext';
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -68,16 +73,10 @@ const DynamicRiggingInspector = dynamic(
 );
 
 export const RightPropertyPanel: React.FC = () => {
-  const {
-    currentAsset,
-    activeTool,
-    shadingMode,
-    setShadingMode,
-    showWireframe,
-    setShowWireframe,
-    remeshSettings,
-    updateMaterialConfig,
-  } = useWorkspace();
+  const { currentAsset, updateMaterialConfig } = useWorkspaceAssets();
+  const { activeTool } = useWorkspaceTool();
+  const { shadingMode, setShadingMode, showWireframe, setShowWireframe } = useWorkspaceViewport();
+  const { remeshSettings } = useWorkspaceGenerationSettings();
 
   const modelStats = useViewerStore((s) => s.modelStats);
   const activeModelObject = useViewerStore((s) => s.activeModelObject);

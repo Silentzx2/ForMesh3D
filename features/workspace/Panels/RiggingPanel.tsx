@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceAssets,
+  useWorkspaceGenerationActions,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   ChevronDown,
@@ -28,9 +32,9 @@ export const RiggingPanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    currentAsset,
-    runAutoRigging,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { currentAsset } = useWorkspaceAssets();
+  const { runAutoRigging } = useWorkspaceGenerationActions();
 
   const meshUpload = useMeshAssetUpload();
   const isMeshUploading =

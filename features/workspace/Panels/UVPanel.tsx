@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceGenerationActions,
+  useWorkspaceAssets,
+  useWorkspaceViewport,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Grid3X3,
@@ -28,11 +33,10 @@ export const UVPanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    runUVUnwrapGeneration,
-    currentAsset,
-    shadingMode,
-    setShadingMode,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
+  const { currentAsset } = useWorkspaceAssets();
+  const { shadingMode, setShadingMode } = useWorkspaceViewport();
 
   const meshUpload = useMeshAssetUpload();
   const isMeshUploading =

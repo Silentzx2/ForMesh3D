@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceTool, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import {
@@ -34,7 +34,8 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
   onToolSelect,
   firstToolButtonRef,
 }) => {
-  const { activeTool, mainNav, navigateToTool, navigateToMain, isExecuting, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspace();
+  const { activeTool, mainNav, navigateToTool, navigateToMain, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspaceTool();
+  const { isExecuting } = useWorkspaceExecution();
 
   const tools: ToolConfig[] = [
     {

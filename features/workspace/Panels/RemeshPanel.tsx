@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceGenerationActions,
+  useWorkspaceGenerationSettings,
+  useWorkspaceAssets,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   RefreshCw,
@@ -31,12 +36,10 @@ export const RemeshPanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    runRemeshGeneration,
-    remeshSettings,
-    setRemeshSettings,
-    currentAsset,
-    setGenerationSettings,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { runRemeshGeneration } = useWorkspaceGenerationActions();
+  const { remeshSettings, setRemeshSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
+  const { currentAsset } = useWorkspaceAssets();
 
   const meshUpload = useMeshAssetUpload();
   const isMeshUploading =

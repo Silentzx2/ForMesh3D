@@ -6,7 +6,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, FolderOpenIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import type { ModelAsset } from '../types';
 import { useMeshAssetUpload, type MeshAssetUploadState } from '@/hooks/useMeshAssetUpload';
 
@@ -49,7 +49,8 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
   onMeshUploaded,
   className = '',
 }) => {
-  const { currentAsset, setActiveRightTab, setIsRightPanelOpen } = useWorkspace();
+  const { currentAsset } = useWorkspaceAssets();
+  const { setActiveRightTab, setIsRightPanelOpen } = useWorkspaceTool();
   const internalUpload = useMeshAssetUpload();
 
   const uploadState = externalUploadState ?? internalUpload.state;

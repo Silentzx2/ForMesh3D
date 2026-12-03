@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceGenerationActions,
+  useWorkspaceGenerationSettings,
+  useWorkspaceAssets,
+  useWorkspaceTool,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Sparkles,
@@ -37,15 +43,16 @@ export const TexturePanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    runTextureGeneration,
+  } = useWorkspaceExecution();
+  const { runTextureGeneration } = useWorkspaceGenerationActions();
+  const {
     generationSettings,
     setGenerationSettings,
     textureSettings,
     setTextureSettings,
-    currentAsset,
-    activeTool,
-    navigateToTool,
-  } = useWorkspace();
+  } = useWorkspaceGenerationSettings();
+  const { currentAsset } = useWorkspaceAssets();
+  const { activeTool, navigateToTool } = useWorkspaceTool();
 
   const { modelDetails, weightsStatus, loading: modelsLoading } = useFeatureAvailability();
 

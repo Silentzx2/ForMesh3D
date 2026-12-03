@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { useAppStore } from '@/stores/useAppStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from '../Panels/MeshUploadStatus';
 import { AssetDeleteModal, TrashBinModal, type TrashItem } from '../components/AssetDeleteModal';
@@ -39,9 +40,8 @@ export const RightAssetsPanel: React.FC = () => {
     deleteAsset,
     updateAssetProperties,
     workspaceId,
-    activeTool,
-    navigateToTool,
-  } = useWorkspace();
+  } = useWorkspaceAssets();
+  const { activeTool, navigateToTool } = useWorkspaceTool();
   const queryClient = useQueryClient();
 
   const [deleteTarget, setDeleteTarget] = useState<ModelAsset | null>(null);
@@ -71,7 +71,23 @@ export const RightAssetsPanel: React.FC = () => {
     setDeleteTarget(asset);
   }, [deleteAsset]);
 
-  const { assetCollections, addAssetCollection, assetCollectionAssignments, setAssetCollectionAssignment, assetFavorites, setAssetFavorite } = useAppStore();
+  const {
+    assetCollections,
+    addAssetCollection,
+    assetCollectionAssignments,
+    setAssetCollectionAssignment,
+    assetFavorites,
+    setAssetFavorite,
+  } = useAppStore(
+    useShallow((s) => ({
+      assetCollections: s.assetCollections,
+      addAssetCollection: s.addAssetCollection,
+      assetCollectionAssignments: s.assetCollectionAssignments,
+      setAssetCollectionAssignment: s.setAssetCollectionAssignment,
+      assetFavorites: s.assetFavorites,
+      setAssetFavorite: s.setAssetFavorite,
+    }))
+  );
 
   const [activePage, setActivePage] = useState(1);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);

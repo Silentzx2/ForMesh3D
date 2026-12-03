@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceGenerationSettings, useWorkspaceExecution } from '../store/WorkspaceContext';
 import type { GenerationSettings } from '../types';
 import { parseModelParameterOverrides } from '../utils/buildGenerationParameters';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -90,7 +90,8 @@ function readStoredPresets(): GenerationPreset[] {
 }
 
 export function GenerationPresetDrawer() {
-  const { generationSettings, setGenerationSettings, queueGenerationJob } = useWorkspace();
+  const { generationSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
+  const { queueGenerationJob } = useWorkspaceExecution();
   const [presets, setPresets] = useState<GenerationPreset[]>([]);
   const [ready, setReady] = useState(false);
   const [storageBlocked, setStorageBlocked] = useState(false);

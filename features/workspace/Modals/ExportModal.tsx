@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceTool, useWorkspaceAssets } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -61,12 +61,8 @@ const ARCHIVE_CATEGORIES = [
 type ArchiveCategory = (typeof ARCHIVE_CATEGORIES)[number]['id'];
 
 export const ExportModal: React.FC = () => {
-  const {
-    isExportModalOpen,
-    setIsExportModalOpen,
-    currentAsset,
-    workspaceId: activeWorkspaceId,
-  } = useWorkspace();
+  const { isExportModalOpen, setIsExportModalOpen } = useWorkspaceTool();
+  const { currentAsset, workspaceId: activeWorkspaceId } = useWorkspaceAssets();
   const activeModelObject = useViewerStore((state) => state.activeModelObject);
   const viewerSelectedAsset = useViewerStore((state) => state.selectedAsset);
   const viewerLoadState = useViewerStore((state) => state.assetSelectionState);

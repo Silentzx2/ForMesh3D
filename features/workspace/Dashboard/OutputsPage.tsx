@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ModelAsset } from '../types';
 
@@ -170,7 +170,8 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
 };
 
 export const OutputsPage: React.FC = () => {
-  const { assets, isAssetsLoading, setMainNav, setCurrentAsset, setActiveTool } = useWorkspace();
+  const { assets, isAssetsLoading, setCurrentAsset } = useWorkspaceAssets();
+  const { setMainNav, setActiveTool } = useWorkspaceTool();
   const [items, setItems] = useState<ModelAsset[]>([]);
 
   // Storage breakdown & cleanup state

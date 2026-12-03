@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceExecution } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
 import {
@@ -36,7 +36,7 @@ const PART_PALETTE = [
 
 
 export const DynamicSegmentationInspector: React.FC = () => {
-  const { setHoveredPartId } = useWorkspace();
+  const { setHoveredPartId } = useWorkspaceExecution();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
   const [highlightBoundaries, setHighlightBoundaries] = useState(false);
   const [colorizeViewport, setColorizeViewport] = useState(true);

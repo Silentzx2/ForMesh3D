@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -45,6 +45,63 @@ import {
 } from '../utils/buildGenerationParameters';
 import { buildTextureGenerationParameters } from '../utils/buildTextureGenerationParameters';
 import { taskPersistence } from '@/services/taskPersistence';
+import {
+  WorkspaceViewportContext,
+  WorkspaceToolContext,
+  WorkspaceAssetsContext,
+  WorkspaceSystemContext,
+  WorkspaceExecutionContext,
+  WorkspaceGenerationSettingsContext,
+  WorkspaceGenerationActionsContext,
+  havePolledJobFieldsChanged,
+  useWorkspaceViewport,
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceSystem,
+  useWorkspaceExecution,
+  useWorkspaceGenerationSettings,
+  useWorkspaceGenerationActions,
+  useWorkspace,
+  type WorkspaceExecutionStatus,
+  type WorkspaceViewportContextValue,
+  type WorkspaceToolContextValue,
+  type WorkspaceAssetsContextValue,
+  type WorkspaceSystemContextValue,
+  type WorkspaceExecutionContextValue,
+  type WorkspaceGenerationSettingsContextValue,
+  type WorkspaceGenerationActionsContextValue,
+  type WorkspaceContextType,
+  type PolledJobComparableFields,
+} from './workspaceSlices';
+
+export {
+  WorkspaceViewportContext,
+  WorkspaceToolContext,
+  WorkspaceAssetsContext,
+  WorkspaceSystemContext,
+  WorkspaceExecutionContext,
+  WorkspaceGenerationSettingsContext,
+  WorkspaceGenerationActionsContext,
+  havePolledJobFieldsChanged,
+  useWorkspaceViewport,
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceSystem,
+  useWorkspaceExecution,
+  useWorkspaceGenerationSettings,
+  useWorkspaceGenerationActions,
+  useWorkspace,
+  type WorkspaceExecutionStatus,
+  type WorkspaceViewportContextValue,
+  type WorkspaceToolContextValue,
+  type WorkspaceAssetsContextValue,
+  type WorkspaceSystemContextValue,
+  type WorkspaceExecutionContextValue,
+  type WorkspaceGenerationSettingsContextValue,
+  type WorkspaceGenerationActionsContextValue,
+  type WorkspaceContextType,
+  type PolledJobComparableFields,
+};
 
 interface ComparisonGroup {
   id: string;
@@ -59,166 +116,6 @@ interface ComparisonGroup {
   results: Record<string, ActiveTask | null>; // modelId -> task
   selectedModelId: string | null;
 }
-
-export type WorkspaceExecutionStatus = 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-
-interface WorkspaceContextType {
-  activeTool: ToolType;
-  setActiveTool: (tool: ToolType) => void;
-  mainNav: MainNavRoute;
-  setMainNav: (nav: MainNavRoute) => void;
-  assets: ModelAsset[];
-  isAssetsLoading?: boolean;
-  selectedAssetId: string | null;
-  refreshAssets: () => Promise<void>;
-  currentAsset: ModelAsset | null;
-  selectAsset: (id: string) => void;
-  updateAssetProperties: (id: string, updates: Partial<ModelAsset>) => void;
-  updateMaterialConfig: (updates: Partial<MaterialConfig>) => void;
-  deleteAsset: (id: string) => void;
-  addAsset: (asset: ModelAsset) => void;
-  shadingMode: ShadingMode;
-  setShadingMode: (mode: ShadingMode) => void;
-  showWireframe: boolean;
-  setShowWireframe: (show: boolean) => void;
-  wireframeMode: 'off' | 'overlay' | 'xray';
-  setWireframeMode: (mode: 'off' | 'overlay' | 'xray') => void;
-  showGrid: boolean;
-  setShowGrid: (show: boolean) => void;
-  showBones: boolean;
-  setShowBones: (show: boolean) => void;
-  isTurntable: boolean;
-  setIsTurntable: (turntable: boolean) => void;
-  activeTransformTool: 'select' | 'rotate' | 'pan' | 'frame';
-  setActiveTransformTool: (tool: 'select' | 'rotate' | 'pan' | 'frame') => void;
-  viewportResetTrigger: number;
-  resetCamera: () => void;
-  fitToScreen: () => void;
-  activeRightTab: 'assets' | 'property' | 'properties';
-  setActiveRightTab: (tab: 'assets' | 'property' | 'properties') => void;
-  rightPanelMode: 'assets' | 'property' | 'properties';
-  setRightPanelMode: (mode: 'assets' | 'property' | 'properties') => void;
-  isLeftPanelOpen: boolean;
-  setIsLeftPanelOpen: (open: boolean) => void;
-  toolPanelOpen: boolean;
-  setToolPanelOpen: (open: boolean) => void;
-  isRightPanelOpen: boolean;
-  setIsRightPanelOpen: (open: boolean) => void;
-  rightPanelOpen: boolean;
-  setRightPanelOpen: (open: boolean) => void;
-  environmentSettings: EnvironmentSettings;
-  setEnvironmentSettings: React.Dispatch<React.SetStateAction<EnvironmentSettings>>;
-  setCurrentAsset: (asset: ModelAsset | null) => void;
-  assetFilter: string;
-  setAssetFilter: (filter: string) => void;
-  duplicateAsset: (id: string) => void;
-  systemStats: SystemStats;
-  isSettingsOpen: boolean;
-  setIsSettingsOpen: (open: boolean) => void;
-  isExportModalOpen: boolean;
-  setIsExportModalOpen: (open: boolean) => void;
-  refreshSystemStats: () => Promise<void>;
-  leftPanelWidth: number;
-  setLeftPanelWidth: (width: number) => void;
-  rightPanelWidth: number;
-  setRightPanelWidth: (width: number) => void;
-  activeTask: ActiveTask | null;
-  hoveredPartId: string | null;
-  setHoveredPartId: (id: string | null) => void;
-  jobsById: Record<string, ActiveTask>;
-  dismissActiveTask: () => void;
-  isExecuting: boolean;
-  executionStatus?: WorkspaceExecutionStatus;
-  executionState: WorkspaceExecutionState;
-  setExecutionState: (state: WorkspaceExecutionState) => void;
-  persistenceState: WorkspacePersistenceState;
-  setPersistenceState: (state: WorkspacePersistenceState) => void;
-  workspaceId: string | null;
-  setWorkspaceId: (id: string | null) => void;
-  activeMeshAssetId: string | null;
-  setActiveMeshAssetId: (id: string | null) => void;
-  regenerateGeneration: (taskId?: string) => Promise<void>;
-  executionProgress: number;
-  executionStep: string;
-  cancelExecution: () => Promise<void>;
-  generationSettings: GenerationSettings;
-  setGenerationSettings: React.Dispatch<React.SetStateAction<GenerationSettings>>;
-  postprocessingEnabled: boolean;
-  setPostprocessingEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  remeshSettings: RemeshSettings;
-  setRemeshSettings: React.Dispatch<React.SetStateAction<RemeshSettings>>;
-  textureSettings: TextureSettings;
-  setTextureSettings: React.Dispatch<React.SetStateAction<TextureSettings>>;
-  sculptSettings: SculptSettings;
-  setSculptSettings: React.Dispatch<React.SetStateAction<SculptSettings>>;
-  paintBrushSettings: PaintBrushSettings;
-  setPaintBrushSettings: React.Dispatch<React.SetStateAction<PaintBrushSettings>>;
-  generate3DModel: () => Promise<void>;
-  runModelGeneration: () => Promise<void>;
-  runRemeshGeneration: (customSettings?: {
-    polyType?: string;
-    targetPolycount?: number;
-    preserveEdges?: boolean;
-    featureAngle?: number;
-    adaptiveDensity?: boolean;
-    watertightHealing?: boolean;
-    outputFormat?: string;
-    modelParameters?: Record<string, any>;
-  }) => Promise<void>;
-  runTextureGeneration: () => Promise<void>;
-  runUVUnwrapGeneration: (customSettings?: {
-    distortionThreshold?: number;
-    packMethod?: string;
-    outputFormat?: string;
-    saveIndividualParts?: boolean;
-    unwrapStrategy?: 'organic' | 'hard_surface' | 'hybrid' | string;
-    atlasResolution?: number | string;
-    islandMargin?: number;
-    boundaryPacker?: boolean;
-    symmetryStacking?: boolean;
-    modelParameters?: Record<string, any>;
-  }) => Promise<void>;
-  runSegmentation: (customSettings?: {
-    numParts?: number;
-    method?: string;
-    hierarchical?: boolean;
-    minFaceIslandThreshold?: number;
-    colorizePreview?: boolean;
-    saveIndividualParts?: boolean;
-    outputFormat?: string;
-    modelParameters?: Record<string, any>;
-    modelPreference?: string;
-  } | number) => Promise<void>;
-  runAutoRigging: (options?: {
-    skeletonTemplate?: string;
-    bindPose?: string;
-    exportFormat?: string;
-    modelPreference?: string;
-    modelParameters?: Record<string, any>;
-    customSettings?: Record<string, any>;
-  }) => Promise<void>;
-  runMotionGeneration: (options?: {
-    prompt?: string;
-    duration?: number;
-    seed?: number;
-    frameRate?: string;
-    targetSkeleton?: string;
-    footSkatingCleanup?: boolean;
-    modelParameters?: Record<string, any>;
-    customSettings?: Record<string, any>;
-  }) => Promise<void>;
-  processBatchQueue: () => Promise<void>;
-  cancelBatchProcessing: () => Promise<void>;
-  retryFailedBatchItems: () => Promise<void>;
-  dismissJob: (jobId: string) => void;
-  selectJobToView: (jobId: string) => void;
-  queueGenerationJob: (customSettings?: Partial<GenerationSettings>) => Promise<string | null>;
-  navigateToTool: (tool: ToolType) => void;
-  navigateToMain: (nav: MainNavRoute) => void;
-  navigateToMainNav: (nav: MainNavRoute) => void;
-}
-
-const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefined);
 
 const DERIVED_OPERATION_TYPES = new Set([
   'remesh',
@@ -803,9 +700,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [executionStatus, setExecutionStatus] = useState<WorkspaceExecutionStatus>('idle');
+  const executionStatusRef = useRef<WorkspaceExecutionStatus>(executionStatus);
+  executionStatusRef.current = executionStatus;
   const isExecuting = executionStatus === 'running';
   const setIsExecuting = useCallback((executing: boolean) => {
-    setExecutionStatus(executing ? 'running' : 'idle');
+    const next: WorkspaceExecutionStatus = executing ? 'running' : 'idle';
+    if (executionStatusRef.current === next) return;
+    setExecutionStatus((prev) => (prev === next ? prev : next));
   }, []);
   const [executionProgress, setExecutionProgress] = useState(0);
   const [executionStep, setExecutionStep] = useState('');
@@ -1551,7 +1452,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                  }
                  
                  // Update the batch queue item
-                 updateBatchItem(batchQueueItemId, batchUpdates);
+                 const currentItem = batchQueue.find(item => item.id === batchQueueItemId);
+const hasBatchChanged = !currentItem ||
+  currentItem.progress !== batchUpdates.progress ||
+  (batchUpdates.status !== undefined && currentItem.status !== batchUpdates.status);
+if (hasBatchChanged) {
+  updateBatchItem(batchQueueItemId, batchUpdates);
+}
                  
                  // Clean up completed/failed/cancelled jobs from tracking
                  if (data.status === 'completed' || data.status === 'failed' || data.status === 'cancelled') {
@@ -1653,17 +1560,20 @@ function dataURLtoFile(dataURL: string, filename: string): File {
               const nextLogs = data.logs || task.logs;
               const nextResult = data.result || task.result;
 
-              const hasTaskChanged =
-                task.status !== nextStatus ||
-                task.progress !== progress ||
-                task.stage !== nextStage ||
-                task.currentStep !== currentMessage ||
-                task.errorMessage !== nextErrorMessage ||
-                task.errorCode !== nextErrorCode ||
-                (data.logs !== undefined && data.logs.length !== (task.logs?.length ?? 0)) ||
-                (data.result !== undefined && (task.result === undefined || nextStatus !== task.status)) ||
-                task.workspaceId !== resolvedWorkspaceId ||
-                task.operationId !== resolvedOperationId;
+              const nextTaskComparable: PolledJobComparableFields = {
+                status: nextStatus,
+                progress,
+                stage: nextStage,
+                currentStep: currentMessage,
+                errorMessage: nextErrorMessage,
+                errorCode: nextErrorCode,
+                logs: nextLogs,
+                result: nextResult,
+                workspaceId: resolvedWorkspaceId,
+                operationId: resolvedOperationId,
+              };
+
+              const hasTaskChanged = havePolledJobFieldsChanged(task, nextTaskComparable);
 
               if (resolvedWorkspaceId && resolvedWorkspaceId !== workspaceIdRef.current && activeTaskRef.current?.id === task.id) {
                 setWorkspaceId(resolvedWorkspaceId);
@@ -1672,23 +1582,14 @@ function dataURLtoFile(dataURL: string, filename: string): File {
               if (hasTaskChanged) {
                 const nextTask: ActiveTask = {
                   ...task,
-                  status: nextStatus,
-                  progress,
-                  stage: nextStage,
-                  currentStep: currentMessage,
-                  errorMessage: nextErrorMessage,
-                  errorCode: nextErrorCode,
-                  logs: nextLogs,
-                  result: nextResult,
-                  workspaceId: resolvedWorkspaceId,
-                  operationId: resolvedOperationId,
+                  ...nextTaskComparable,
                 };
                 // jobsById is keyed by the local task ID; backendJobId is only for API requests.
                 jobsByIdRef.current[taskKey] = nextTask;
 
                 setJobsById(prev => {
                   const existing = prev[taskKey];
-                  if (!existing) return prev;
+                  if (!existing || !havePolledJobFieldsChanged(existing, nextTask)) return prev;
                   return {
                     ...prev,
                     [taskKey]: nextTask,
@@ -1696,8 +1597,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                 });
 
                 if (activeTaskRef.current?.id === task.id || activeTaskRef.current?.backendJobId === backendJobId) {
-                  setExecutionProgress(progress);
-                  setExecutionStep(currentMessage);
+                  setExecutionProgress(prev => (prev === progress ? prev : progress));
+                  setExecutionStep(prev => (prev === currentMessage ? prev : currentMessage));
                   const diagnostic = (nextStatus === 'failed' || nextStatus === 'interrupted') ? diagnoseJobError({
                     id: backendJobId,
                     status: data.status,
@@ -1706,20 +1607,27 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                     model_id: (task as any)?.provider || (data as any)?.model_id,
                     provider: (task as any)?.provider || (data as any)?.model_id,
                   } as any) : undefined;
-                  setActiveTask(prev => prev && (prev.id === task.id || prev.backendJobId === backendJobId) ? {
-                    ...prev,
-                    status: nextStatus,
-                    progress,
-                    stage: data.stage,
-                    currentStep: currentMessage,
-                    errorMessage: data.error_message || prev.errorMessage,
-                    errorCode: (data as any).error_code || prev.errorCode,
-                    diagnostic: diagnostic || prev.diagnostic,
-                    logs: data.logs || prev.logs,
-                    result: data.result || prev.result,
-                    workspaceId: resolvedWorkspaceId || prev.workspaceId,
-                    operationId: resolvedOperationId || prev.operationId,
-                  } : prev);
+                  setActiveTask(prev => {
+                    if (!prev || (prev.id !== task.id && prev.backendJobId !== backendJobId)) return prev;
+                    const candidate: ActiveTask = {
+                      ...prev,
+                      status: nextStatus,
+                      progress,
+                      stage: data.stage || prev.stage,
+                      currentStep: currentMessage,
+                      errorMessage: data.error_message || prev.errorMessage,
+                      errorCode: (data as any).error_code || prev.errorCode,
+                      diagnostic: diagnostic || prev.diagnostic,
+                      logs: data.logs || prev.logs,
+                      result: data.result || prev.result,
+                      workspaceId: resolvedWorkspaceId || prev.workspaceId,
+                      operationId: resolvedOperationId || prev.operationId,
+                    };
+                    if (!havePolledJobFieldsChanged(prev, candidate) && prev.diagnostic === candidate.diagnostic) {
+                      return prev;
+                    }
+                    return candidate;
+                  });
                 }
               }
 
@@ -1769,11 +1677,11 @@ function dataURLtoFile(dataURL: string, filename: string): File {
            })
          );
 
-         // Update overall isExecuting
+         // Update overall isExecuting (skip when already idle)
          const hasRemainingActive = Object.values(jobsByIdRef.current).some(
            j => j.status === 'queued' || j.status === 'running'
          );
-         if (!hasRemainingActive) {
+         if (!hasRemainingActive && executionStatusRef.current !== 'idle') {
            setIsExecuting(false);
          }
 
@@ -3266,7 +3174,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
 
   // Split context value into smaller memos to reduce re-render scope.
   // Each memo only recalculates when its specific dependencies change.
-  const viewportValue = useMemo(() => ({
+  const viewportValue = useMemo<WorkspaceViewportContextValue>(() => ({
     shadingMode, setShadingMode, showWireframe, setShowWireframe, wireframeMode, setWireframeMode: setWireframeModeAndSync,
     showGrid, setShowGrid, showBones, setShowBones,
     isTurntable, setIsTurntable,
@@ -3278,7 +3186,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     activeTransformTool, setActiveTransformTool,
     viewportResetTrigger, resetCamera, fitToScreen]);
 
-  const toolValue = useMemo(() => ({
+  const toolValue = useMemo<WorkspaceToolContextValue>(() => ({
     activeTool, setActiveTool, mainNav, setMainNav,
     activeRightTab, setActiveRightTab,
     rightPanelMode: activeRightTab, setRightPanelMode: setActiveRightTab,
@@ -3288,6 +3196,8 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     toolPanelOpen: isLeftPanelOpen, setToolPanelOpen: setIsLeftPanelOpen,
     isRightPanelOpen, setIsRightPanelOpen,
     rightPanelOpen: isRightPanelOpen, setRightPanelOpen: setIsRightPanelOpen,
+    isSettingsOpen, setIsSettingsOpen,
+    isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, navigateToMainNav: navigateToMain,
   }), [activeTool, setActiveTool, mainNav, setMainNav,
     activeRightTab, setActiveRightTab,
@@ -3295,11 +3205,13 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     leftPanelWidth, setLeftPanelWidth,
     rightPanelWidth, setRightPanelWidth,
     isRightPanelOpen, setIsRightPanelOpen,
+    isSettingsOpen, setIsSettingsOpen,
+    isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain]);
 
   const isAssetsLoading = (isHistoryLoading || isUploadedLoading) && assets.length === 0;
 
-  const assetValue = useMemo(() => ({
+  const assetValue = useMemo<WorkspaceAssetsContextValue>(() => ({
     assets, isAssetsLoading, selectedAssetId, currentAsset,
     refreshAssets,
     selectAsset, updateAssetProperties, updateMaterialConfig,
@@ -3316,15 +3228,12 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     activeMeshAssetId, setActiveMeshAssetId,
   ]);
 
-  const systemValue = useMemo(() => ({
-    systemStats, isSettingsOpen, setIsSettingsOpen,
-    isExportModalOpen, setIsExportModalOpen,
+  const systemValue = useMemo<WorkspaceSystemContextValue>(() => ({
+    systemStats,
     refreshSystemStats,
-  }), [systemStats, isSettingsOpen, setIsSettingsOpen,
-    isExportModalOpen, setIsExportModalOpen,
-    refreshSystemStats]);
+  }), [systemStats, refreshSystemStats]);
 
-  const executionValue = useMemo(() => ({
+  const executionValue = useMemo<WorkspaceExecutionContextValue>(() => ({
     activeTask, jobsById, dismissActiveTask,
     hoveredPartId, setHoveredPartId,
     isExecuting, executionStatus,
@@ -3340,7 +3249,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     executionProgress, executionStep, cancelExecution,
     dismissJob, selectJobToView, queueGenerationJob]);
 
-  const generationSettingsValue = useMemo(() => ({
+  const generationSettingsValue = useMemo<WorkspaceGenerationSettingsContextValue>(() => ({
     generationSettings, setGenerationSettings,
     postprocessingEnabled, setPostprocessingEnabled,
     remeshSettings, setRemeshSettings,
@@ -3356,7 +3265,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     paintBrushSettings, setPaintBrushSettings,
     environmentSettings, setEnvironmentSettings]);
 
-    const generationActionsValue = useMemo(() => ({
+    const generationActionsValue = useMemo<WorkspaceGenerationActionsContextValue>(() => ({
       generate3DModel,
       runModelGeneration: generate3DModel,
       regenerateGeneration,
@@ -3376,19 +3285,21 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       cancelBatchProcessing,
       retryFailedBatchItems]);
 
-  const value = React.useMemo(() => ({
-    ...viewportValue, ...toolValue, ...assetValue, ...systemValue,
-    ...executionValue, ...generationSettingsValue,
-    ...generationActionsValue,
-  }), [viewportValue, toolValue, assetValue, systemValue,
-    executionValue, generationSettingsValue,
-    generationActionsValue]);
-
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
-};
-
-export const useWorkspace = () => {
-  const context = useContext(WorkspaceContext);
-  if (!context) throw new Error('useWorkspace must be used within a WorkspaceProvider');
-  return context;
+  return (
+    <WorkspaceViewportContext.Provider value={viewportValue}>
+      <WorkspaceToolContext.Provider value={toolValue}>
+        <WorkspaceAssetsContext.Provider value={assetValue}>
+          <WorkspaceSystemContext.Provider value={systemValue}>
+            <WorkspaceExecutionContext.Provider value={executionValue}>
+              <WorkspaceGenerationSettingsContext.Provider value={generationSettingsValue}>
+                <WorkspaceGenerationActionsContext.Provider value={generationActionsValue}>
+                  {children}
+                </WorkspaceGenerationActionsContext.Provider>
+              </WorkspaceGenerationSettingsContext.Provider>
+            </WorkspaceExecutionContext.Provider>
+          </WorkspaceSystemContext.Provider>
+        </WorkspaceAssetsContext.Provider>
+      </WorkspaceToolContext.Provider>
+    </WorkspaceViewportContext.Provider>
+  );
 };

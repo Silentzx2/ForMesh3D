@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { uploadMeshAsset } from '../types';
 import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -41,7 +41,8 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
   supportCards,
   onExecute,
 }) => {
-  const { currentAsset, addAsset, setCurrentAsset, isExecuting } = useWorkspace();
+  const { currentAsset, addAsset, setCurrentAsset } = useWorkspaceAssets();
+  const { isExecuting } = useWorkspaceExecution();
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);

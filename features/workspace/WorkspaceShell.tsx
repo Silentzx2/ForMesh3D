@@ -4,7 +4,12 @@ import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import dynamic from 'next/dynamic';
-import { useWorkspace } from './store/WorkspaceContext';
+import {
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceGenerationSettings,
+  useWorkspaceGenerationActions,
+} from './store/WorkspaceContext';
 import { TopHeader } from './Header/TopHeader';
 import { MeshOrientationModal } from './components/MeshOrientationModal';
 import { LeftNavigation } from './Navigation/LeftNavigation';
@@ -103,11 +108,14 @@ export const WorkspaceShell: React.FC = () => {
     mainNav, setMainNav, activeTool, setActiveTool,
     isLeftPanelOpen, isRightPanelOpen,
     setIsLeftPanelOpen, setIsRightPanelOpen,
-    navigateToTool, navigateToMainNav,
+    navigateToTool, navigateToMainNav, setIsSettingsOpen,
+  } = useWorkspaceTool();
+  const { currentAsset } = useWorkspaceAssets();
+  const { environmentSettings } = useWorkspaceGenerationSettings();
+  const {
     runRemeshGeneration, runTextureGeneration,
     runUVUnwrapGeneration, runSegmentation,
-    environmentSettings, currentAsset, setIsSettingsOpen,
-  } = useWorkspace();
+  } = useWorkspaceGenerationActions();
 
   // Mobile menu state: left navigation drawer
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { taskPersistence, ActivityNotification } from '@/services/taskPersistence';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceTool, useWorkspaceAssets } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -19,7 +19,8 @@ export const NotificationCenter: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { navigateToMain, selectAsset, assets } = useWorkspace();
+  const { navigateToMain } = useWorkspaceTool();
+  const { selectAsset, assets } = useWorkspaceAssets();
 
   const refreshNotifications = () => {
     setNotifications(taskPersistence.loadNotifications());

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useAnimationStore } from '@/stores/useAnimationStore';
 import {
@@ -25,7 +25,7 @@ import {
 import { toast } from 'sonner';
 
 export const AnimationPlayerBar: React.FC = () => {
-  const { currentAsset, workspaceId, addAsset } = useWorkspace();
+  const { currentAsset, workspaceId, addAsset } = useWorkspaceAssets();
   const activeModelObject = useViewerStore((s) => s.activeModelObject);
 
   const clipState = useAnimationStore((s) => s.clipState);

@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceExecution,
+  useWorkspaceGenerationActions,
+  useWorkspaceAssets,
+} from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Scissors,
@@ -29,9 +33,9 @@ export const SegmentationPanel: React.FC = () => {
     executionProgress,
     executionStep,
     cancelExecution,
-    runSegmentation,
-    currentAsset,
-  } = useWorkspace();
+  } = useWorkspaceExecution();
+  const { runSegmentation } = useWorkspaceGenerationActions();
+  const { currentAsset } = useWorkspaceAssets();
 
   const meshUpload = useMeshAssetUpload();
   const isMeshUploading =

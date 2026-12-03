@@ -3,7 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { uploadMeshAsset, type MeshUploadStage, type ModelAsset } from '@/features/workspace/types';
-import { useWorkspace } from '@/features/workspace/store/WorkspaceContext';
+import { useWorkspaceAssets } from '@/features/workspace/store/WorkspaceContext';
 import { getUploadPercent } from '@/features/workspace/lib/uploadProgress';
 import { requestMeshOrientation } from '@/features/workspace/components/MeshOrientationModal';
 import {
@@ -38,7 +38,7 @@ function isAbortError(error: unknown): boolean {
 
 export function useMeshAssetUpload() {
   const queryClient = useQueryClient();
-  const { currentAsset, setCurrentAsset, updateAssetProperties } = useWorkspace();
+  const { currentAsset, setCurrentAsset, updateAssetProperties } = useWorkspaceAssets();
   const [state, setState] = useState(initialState);
   const uploadInProgress = useRef(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);

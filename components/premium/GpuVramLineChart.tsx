@@ -14,7 +14,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { CpuIcon, ZapIcon, Activity01Icon, RefreshCw, FlameIcon } from '@hugeicons/core-free-icons';
 import { getApiClient } from '@/services/apiClient';
-import { useWorkspace } from '@/features/workspace/store/WorkspaceContext';
+import { useWorkspaceSystem } from '@/features/workspace/store/WorkspaceContext';
 import type { RealtimeGpuData } from '@/hooks/useRealtime';
 
 export interface TelemetryPoint {
@@ -49,7 +49,7 @@ export function GpuVramLineChart({
   className = '',
   realtimeGpu = null,
 }: GpuVramLineChartProps) {
-  const { systemStats } = useWorkspace();
+  const { systemStats } = useWorkspaceSystem();
   const [data, setData] = useState<TelemetryPoint[]>(() => {
     if (initialHistory && initialHistory.length > 0) return initialHistory;
     // Seed with empty or initial point

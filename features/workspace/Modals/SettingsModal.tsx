@@ -2,7 +2,12 @@
 
 import React, { useState } from 'react';
 import { GenerationPresetDrawer } from './GenerationPresetDrawer';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceTool,
+  useWorkspaceSystem,
+  useWorkspaceGenerationSettings,
+  useWorkspaceViewport,
+} from '../store/WorkspaceContext';
 import { apiClient } from '../lib/api';
 import {
   Dialog,
@@ -17,11 +22,9 @@ import { AlertCircle, BrushIcon, CheckIcon, CheckmarkCircle02Icon, GridIcon, Lay
 type SettingsTab = 'server' | 'viewport' | 'sculpt' | 'ai';
 
 export const SettingsModal: React.FC = () => {
+  const { isSettingsOpen, setIsSettingsOpen } = useWorkspaceTool();
+  const { systemStats, refreshSystemStats } = useWorkspaceSystem();
   const {
-    isSettingsOpen,
-    setIsSettingsOpen,
-    systemStats,
-    refreshSystemStats,
     generationSettings,
     setGenerationSettings,
     environmentSettings,
@@ -30,9 +33,8 @@ export const SettingsModal: React.FC = () => {
     setSculptSettings,
     paintBrushSettings,
     setPaintBrushSettings,
-    showGrid,
-    setShowGrid,
-  } = useWorkspace();
+  } = useWorkspaceGenerationSettings();
+  const { showGrid, setShowGrid } = useWorkspaceViewport();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('server');
 

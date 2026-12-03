@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useWorkspace } from '../store/WorkspaceContext';
+import {
+  useWorkspaceViewport,
+  useWorkspaceTool,
+  useWorkspaceAssets,
+  useWorkspaceGenerationSettings,
+  useWorkspaceExecution,
+} from '../store/WorkspaceContext';
 import { normalizeModelAsset } from '../types';
 import { toast } from 'sonner';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -78,26 +84,28 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     showWireframe,
     wireframeMode,
     setWireframeMode,
-    currentAsset,
-    setCurrentAsset,
     showGrid,
     setShowGrid,
-    environmentSettings,
-    setEnvironmentSettings,
     isTurntable,
     setIsTurntable,
     shadingMode,
     setShadingMode,
+    resetCamera,
+  } = useWorkspaceViewport();
+  const {
     isRightPanelOpen: contextRightPanelOpen,
+    setIsExportModalOpen,
+  } = useWorkspaceTool();
+  const {
+    currentAsset,
+    setCurrentAsset,
     workspaceId,
     updateAssetProperties,
     selectAsset,
     assets,
-    resetCamera,
-    setIsExportModalOpen,
-    isExecuting,
-    persistenceState,
-  } = useWorkspace();
+  } = useWorkspaceAssets();
+  const { environmentSettings, setEnvironmentSettings } = useWorkspaceGenerationSettings();
+  const { isExecuting, persistenceState } = useWorkspaceExecution();
 
   type OrientationState = 'idle' | 'downloading' | 'editing' | 'saving';
   const [orientationState, setOrientationState] = useState<OrientationState>('idle');

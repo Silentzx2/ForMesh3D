@@ -19,6 +19,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { getApiUrl } from '@/services/apiClient';
 import { useAppStore } from '@/stores/useAppStore';
+import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -121,7 +122,13 @@ interface ProjectTimelineProps {
 }
 
 export function ProjectTimeline({ onLoadProject, className }: ProjectTimelineProps) {
-  const { jobHistory, loadHistory, isLoadingHistory } = useAppStore();
+  const { jobHistory, loadHistory, isLoadingHistory } = useAppStore(
+    useShallow((s) => ({
+      jobHistory: s.jobHistory,
+      loadHistory: s.loadHistory,
+      isLoadingHistory: s.isLoadingHistory,
+    }))
+  );
   const batchQueue = useAppStore((s) => s.batchQueue);
 
   const [searchQuery, setSearchQuery] = useState('');
