@@ -1453,13 +1453,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                  }
                  
                  // Update the batch queue item
-                 const currentItem = batchQueue.find(item => item.id === batchQueueItemId);
-const hasBatchChanged = !currentItem ||
-  currentItem.progress !== batchUpdates.progress ||
-  (batchUpdates.status !== undefined && currentItem.status !== batchUpdates.status);
-if (hasBatchChanged) {
-  updateBatchItem(batchQueueItemId, batchUpdates);
-}
+                 // Read latest store item after await so in-flight cancellations are never overwritten.
+                  const currentItem = useAppStore.getState().batchQueue.find(item => item.id === batchQueueItemId);
+                  if (!currentItem || currentItem.status === 'cancelled' || currentItem.status === 'completed' || currentItem.status === 'failed') {
+                    delete batchJobIdMap.current[jobId];
+                    continue;
+                  }
+                  const hasBatchChanged =
+                    currentItem.progress !== batchUpdates.progress ||
+                    (batchUpdates.status !== undefined && currentItem.status !== batchUpdates.status);
+                  if (hasBatchChanged) {
+                    updateBatchItem(batchQueueItemId, batchUpdates);
+                  }
                  
                  // Clean up completed/failed/cancelled jobs from tracking
                  if (data.status === 'completed' || data.status === 'failed' || data.status === 'cancelled') {
@@ -1598,8 +1603,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                 });
 
                 if (activeTaskRef.current?.id === task.id || activeTaskRef.current?.backendJobId === backendJobId) {
-                  setExecutionProgress(prev => (prev === progress ? prev : progress));
-                  setExecutionStep(prev => (prev === currentMessage ? prev : currentMessage));
+                  setExecutionProgress(progress);
+                  setExecutionStep(currentMessage);
                   const diagnostic = (nextStatus === 'failed' || nextStatus === 'interrupted') ? diagnoseJobError({
                     id: backendJobId,
                     status: data.status,

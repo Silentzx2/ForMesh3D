@@ -230,21 +230,6 @@ export interface PolledJobComparableFields {
   operationId?: string;
 }
 
-function shallowEqualRecord(
-  a?: Record<string, unknown> | null,
-  b?: Record<string, unknown> | null,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) return false;
-  for (const key of keysA) {
-    if (!Object.is(a[key], b[key])) return false;
-  }
-  return true;
-}
-
 export function havePolledJobFieldsChanged(
   existing: PolledJobComparableFields,
   incoming: PolledJobComparableFields,
@@ -260,10 +245,7 @@ export function havePolledJobFieldsChanged(
     (incoming.result !== undefined &&
       (existing.result === undefined ||
         existing.status !== incoming.status ||
-        !shallowEqualRecord(
-          existing.result as Record<string, unknown>,
-          incoming.result as Record<string, unknown>,
-        ))) ||
+        JSON.stringify(existing.result) !== JSON.stringify(incoming.result))) ||
     existing.workspaceId !== incoming.workspaceId ||
     existing.operationId !== incoming.operationId
   );

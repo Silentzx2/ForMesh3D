@@ -287,17 +287,26 @@ describe('WorkspaceContext slice split & polling shallow equality', () => {
       errorMessage: undefined,
       errorCode: undefined,
       logs: [{ stage: 'geometry', progress: 42, message: 'step', level: 'info', timestamp: '2026-01-01T00:00:00Z' }],
-      result: { model_url: '/api/v1/files/mesh.glb', polygon_count: 10000 },
+      result: {
+        model_url: '/api/v1/files/mesh.glb',
+        polygon_count: 10000,
+        quality_trace: { stage: 'geometry', faces: 10000 },
+        degraded_reasons: [],
+      },
       workspaceId: 'ws_1',
       operationId: 'op_1',
     };
 
-    // Identical shallow payload (even with fresh object references for logs/result) must return false.
+    // Identical shallow/nested payload (even with fresh object/array references) must return false.
     expect(
       havePolledJobFieldsChanged(base, {
         ...base,
         logs: [...base.logs],
-        result: { ...base.result },
+        result: {
+          ...base.result,
+          quality_trace: { ...base.result.quality_trace },
+          degraded_reasons: [],
+        },
       }),
     ).toBe(false);
 

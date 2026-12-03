@@ -7,6 +7,7 @@ import { useWorkspaceAssets } from '@/features/workspace/store/WorkspaceContext'
 import { getUploadPercent } from '@/features/workspace/lib/uploadProgress';
 import { requestMeshOrientation } from '@/features/workspace/components/MeshOrientationModal';
 import {
+  ENABLE_BROWSER_DRACO_PREVIEW,
   ensureDracoPreview,
   getDracoPreviewOwnerId,
   getDracoPreviewRevision,
@@ -213,7 +214,7 @@ export function useMeshAssetUpload() {
       updateAssetProperties(localAsset.id, mergedAsset);
       if (currentAssetRef.current?.id === localAsset.id) setCurrentAsset(mergedAsset);
       queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
-      if (extension === 'glb') {
+      if (ENABLE_BROWSER_DRACO_PREVIEW && extension === 'glb') {
         const previewOwnerId = getDracoPreviewOwnerId(mergedAsset);
         const previewRevision = getDracoPreviewRevision(mergedAsset);
         if (previewOwnerId && previewRevision) {
