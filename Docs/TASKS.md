@@ -1,133 +1,223 @@
-# Active Task Tracker
+# PERF-REGRESSION: Workspace + Viewport Smoothness (Audit + Task Block)
 
-> **Updated:** 2026-12-03
-> **Branch:** `dev`
-> **Status:** Draco-preview cache/encoder, Single Mesh GLB canonical download, viewport idle/FPS fixes, and Outputs FSM hardening implemented and unit-tested; live browser + backend runtime verification remains open.
+Branch: `dev` (audited at head `84152b3`, 2026-12-03). Status: OPEN. Priority: P0.
+Method: STATIC code audit only, nothing was profiled in a browser. Line numbers are from `84152b3`; re-locate by symbol name if they drift.
+Stack seen: Next 16.3.8, React 19.3.0, three 0.186.1, zustand 5.0.15, @tanstack/react-query 5.104.1, motion 13.4.6.
 
-## 1. Goal and non-negotiable ownership
+## 0. AGENT RULES (READ FIRST)
 
-- [ ] Keep one logical asset per uploaded/generated/operation-produced mesh. Draco is a hidden viewer-only representation, never a second asset, database row, Assets Panel item, or Outputs Panel card.
-- [ ] The backend workspace asset remains the canonical raw/high-quality mesh. Preserve its workspace ID, asset ID, file ID, path, filename, source metadata, lineage, and original bytes.
-- [ ] Draco is derived, lossy, and only for MeshViewer display. Never use it as an input to generation, remesh/retopology, UV, segmentation, texture/PBR, rigging, orientation, export, or archive.
-- [ ] Never put a Draco URL/blob into `source.viewUrl`, `source.localUrl`, `fileId`, an operation payload, a canonical download URL, or the active backend asset record.
-- [ ] No new labels, badges, buttons, cards, version selectors, preview rows, or compression toggles. Reuse existing loading indicators and current selection interactions.
-- [ ] No new database table or duplicate asset record. Keep preview metadata/cache separate from canonical workspace assets.
-- [ ] If raw persistence fails, the asset is not operation-ready. If only preview creation/loading fails, the raw asset remains valid and the viewer falls back to the original.
-- [ ] Draco reduces transfer/storage size; it does not reduce triangle count or guarantee higher render FPS. Geometry LOD remains a separate feature.
+1. Follow `AGENTS.md` Task Lifecycle Gate and the 10-check post-implementation audit. Read `Docs/MISTAKES.md` first, append to it last.
+2. Do NOT scan the whole repo. Read only `AGENTS.md`, `Docs/MISTAKES.md`, `Docs/TASKS.md`, `Docs/ARCHITECTURE.md`, then only the files named in each task.
+3. No new dependencies. `zustand` 5 already ships `useShallow` (`zustand/react/shallow`).
+4. Do not run `bun run dev` / `bun run build` (USER-BAN). Verify with `bun run tsc --noEmit` and `bun test`.
+5. Startup flow must not change: re-check `supervisord.conf`, `scripts/start.sh`, `Dockerfile`, `package.json` scripts. Production serves with `next start`.
+6. One commit per task group (A to D below). Push to `origin dev`; on reject `git pull --rebase origin dev`, never force-push.
+7. Output style: diffs/snippets with exact paths only, no filler, root cause max 2 sentences per task.
 
-## 2. Representation and cache contract
+## 1. PROTECTED INVARIANTS (DO NOT CHANGE, EVEN WHILE REFACTORING)
 
-- Canonical original: existing workspace asset record and backend raw file. All operations and downloads resolve this record by workspace ID plus asset/file ID.
-- Viewer preview: optional compressed GLB bytes stored in a separate browser cache entry, keyed by canonical asset identity plus a source revision/content hash. It is not inserted into Assets Panel or Outputs Panel collections.
-- Use a dedicated viewer-preview field/state keyed to the selected logical asset. Do not mutate canonical `source.viewUrl` / `source.localUrl` when a preview is created.
-- Blob URLs are temporary display handles only. Persist preview bytes in CacheStorage (or the existing cache abstraction) so a page refresh can rehydrate a Blob URL; revoke object URLs when the asset changes or the viewer unmounts.
-- Cache entries are device/browser-local, not cross-device backend artifacts. A missing, expired, corrupt, or unsupported entry is a cache miss and must fall back to the original.
-- Cache invalidation is required when an asset is replaced in place (notably orientation save), deleted, or its source revision/hash changes. New generated/operation asset IDs naturally create independent keys.
-- Never compress an already-compressed preview. Derive every preview from the canonical original or the already-loaded original model object.
+The 5-second GPU/VRAM/system telemetry polling is intentional and owner-mandated. It must keep working exactly as it does now.
 
-## 3. End-to-end state and interaction contract
+| Protected item | Location | Must stay |
+|---|---|---|
+| Provider telemetry query | `features/workspace/store/WorkspaceContext.tsx` ~L449-458: `useQuery(['system-stats'])` | `refetchInterval: 5000`, `staleTime: 4000`, `refetchOnWindowFocus: false`, same `queryFn` (`apiClient.getSystemStats()`), same query key. Keep the `useQuery` call inside the provider. |
+| Offline toast effect | same file ~L784-800 | unchanged behavior |
+| ResourceMonitor poll | `features/workspace/Header/ResourceMonitor.tsx` ~L40-72 | `fetchStats` on mount + `setInterval(fetchStats, 5000)`, in-flight guard, `document.hidden` guard, endpoint `/api/v1/system/stats`, `cache: 'no-store'` |
+| Backend endpoint cadence | `/api/v1/system/stats` | do not slow, pause, batch, throttle, disable, or replace with WS/SSE |
 
-### Upload (Assets Panel / mesh upload hook)
+Notes:
+- Both live pollers hit the SAME endpoint (`/api/v1/system/stats`) every 5s. That duplication is known and LEFT AS IS by owner decision. Do not merge or remove either.
+- Allowed: change WHO re-renders when telemetry data arrives (Task C1). Not allowed: change WHEN/HOW OFTEN it is fetched.
+- `components/premium/GpuVramLineChart.tsx` has its own 10s poll but is NOT mounted anywhere (verified: zero imports). Leave the file untouched.
 
-- [ ] Reuse the existing upload FSM and progress UI: `idle -> verifying -> uploading -> saved`; retain existing `cancelled` and `error` handling. No new compression label or progress control.
-- [ ] Upload the selected original File unchanged. Preserve backend `workspace_id`, `asset_id`, and `file_id` in the normalized logical asset.
-- [ ] After raw upload is confirmed, preview work may run asynchronously from the original bytes/model. A preview failure does not roll back the saved raw asset or change upload success.
-- [ ] Internal preview lifecycle: `absent -> generating -> cached` or `failed`. This state is not a new UI status; the viewer continues to use the existing loading indicator.
-- [ ] Cancelled/stale compression must not update a different selected asset. Deduplicate concurrent compression for the same asset revision and release memory/object URLs.
-- [ ] If upload fails, preserve current local-preview behavior only for viewing; block backend operations until an authoritative backend asset ID exists. Never submit a local Blob or Draco preview as an operation source.
+## 2. EXECUTIVE SUMMARY
 
-### Mesh generation (all mesh-producing generation flows)
+Symptom: workspace was 60fps earlier; now it stutters, and even an EMPTY viewport (no mesh) feels janky.
 
-- [ ] Existing job FSM remains authoritative: `queued -> processing -> result_persisting -> raw_saved/completed`, or existing `failed/cancelled` terminal handling.
-- [ ] Wait for the backend's canonical mesh asset/file identity and durable raw file before treating the result as operation-ready.
-- [ ] When the result is loaded through the existing MeshViewer selection lifecycle, create/cache its Draco preview from the original representation. Do not create another Assets Panel entry.
-- [ ] A preview failure is non-fatal: keep the completed raw generation result and let MeshViewer load its original URL.
+Root causes (ranked by confidence and impact):
+1. Merged mega-context (`WorkspaceContext.tsx`, 3394 lines): 7 memoized values are spread into ONE value; `useWorkspace()` returns all of it. Any change (5s telemetry tick, 1.2s job poll, hover, any slider) re-renders ALL 32 consumers, including `MeshViewer` (2228 lines) and `ViewportToolOverlay` (1316 lines). This explains the empty-panel jank.
+2. Commit `5923d4c`: browser-side Draco encode on the MAIN thread after every GLB load, plus CDN-dependent encoder/decoder. Freezes the UI on heavy meshes.
+3. Commit `2fc9481`: adaptive pixel ratio samples frame time in a render-on-demand viewer, so idle gaps look like slow frames, then every `setPixelRatio` reallocates the canvas buffer (blur + stutter).
+4. Smaller multipliers: no-op state writes from job polling, un-coalesced ResizeObserver, whole-store zustand destructuring, 118 `transition-all`, 13 stray console calls, extra WebGL contexts to verify.
 
-### Assets Panel selection
+## 3. AUDIT RESULT: VERIFIED HEALTHY (DO NOT TOUCH)
 
-- [ ] Clicking an asset continues through the existing `setCurrentAsset` / viewer selection path and existing loading indicator.
-- [ ] Keep `selectedSourceMeshId`, workspace identity, and the asset's canonical file ID aligned. On source change, clear the previous output context exactly as today.
-- [ ] Resolve a cached preview only when its owner ID and source revision match the selected asset. Otherwise load the original, then generate the preview in the background.
-- [ ] A late cache/compression/load response from the previous selection must not replace the newly selected asset.
+- MeshViewer render loop is on-demand (`scheduleRender` + `keepAnimating`), no continuous rAF while idle.
+- Shadows are removed (`shadowMapSize` gone); no shadow-map cost.
+- `CameraTriad` updates via refs/DOM attributes, no React re-render per frame.
+- Camera quaternion sync uses a window event + refs (cheap).
+- `backdrop-filter` usage in `globals.css` DECREASED since the last good commit (`6bcffaa`); workspace panels do not use glass classes over the canvas.
+- `LogsPanel` (350ms tail poll) is mounted only on the logs tab.
+- Job polling (`WorkspaceContext.tsx` ~L1775-1790, 1.2s) runs only while a job is active; hidden-tab backoff exists.
+- `RecentJobsChip` (45s) and `useBackendData` health (60s) already skip when `document.hidden`.
+- Asset list is paginated, thumbnails use `loading="lazy"` + `decoding="async"`.
+- `useAppStore` persist uses a bounded `partialize` (no job history / thumbnails in localStorage).
+- Heavy panels and MeshViewer are code-split with `next/dynamic` (13 `ssr: false` sites).
+- `MeshOrientationModal` and `RealModelPreviewCanvas` call `renderer.dispose()` on cleanup (but see AUD-9).
+- Production start is `bun run start` in `supervisord.conf`; local `bun run dev` is not representative for perf.
 
-### Outputs Panel and output-card selection
+## 4. FINDINGS (FULL LIST)
 
-- [ ] Keep the existing category accordions (Retopology, Rigging, Segment, Texture and other existing mesh-output categories), lazy category fetching, and their current loading/empty/error/retry states.
-- [ ] Metadata fetch must not download the full mesh or create a preview asset. Non-mesh outputs never expose a mesh preview.
-- [ ] Each output card remains one logical output. Preserve its backend `asset_id`, `workspace_id`, operation lineage, and canonical download reference; expose the ID as the operation-ready file ID in the normalized viewer asset.
-- [ ] Clicking the existing Load in Viewer action uses the existing viewer selection/loading state. MeshViewer uses the matching Draco cache entry when available; otherwise it loads the raw output and derives a preview.
-- [ ] Switching source meshes/workspaces closes or resets the existing output context and rejects stale category responses. Preview cache ownership is independent per output asset.
+| ID | Sev | Finding | Where | Task |
+|---|---|---|---|---|
+| F1 | P0 | Merged context fan-out re-renders all 32 consumers on any state change | `store/WorkspaceContext.tsx` L3269-3394 | C1 |
+| F2 | P0 | Draco encode on main thread after every GLB load (edgebreaker, gltf-transform WebIO), GLB parsed twice | `lib/dracoPreview.ts` L225-257, `MeshViewer.tsx` ~L1750-1760 | A1 |
+| F3 | P0 | Draco encoder loaded from jsdelivr CDN; Draco decoder from gstatic CDN (self-hosted/offline/Kaggle risk, extra latency) | `dracoPreview.ts` L6, `MeshViewer.tsx` L48-49 | A1, A2 |
+| F4 | P0 | Pixel-ratio adaptation counts idle gaps as slow frames; `setPixelRatio` per frame reallocates canvas | `MeshViewer.tsx` ~L633-651, `meshOrientation.ts` `adaptPixelRatioForFrameTime` | B1 |
+| F5 | P1 | Job poll writes state even when payload is unchanged, causing re-renders every 1.2s while a job runs | `WorkspaceContext.tsx` ~L1700-1790 | C2 |
+| F6 | P1 | ResizeObserver calls `renderer.setSize` on every event, no rAF coalescing, no min delta | `MeshViewer.tsx` ~L884-903 | B2 |
+| F7 | P1 | Whole-store zustand destructuring (`useAppStore()`) subscribes to every key | `RightPanel/RightAssetsPanel.tsx` L74, `components/ActivityLogger.tsx` L124 | C3 |
+| F8 | P2 | 118 `transition-all` (GeneratePanel 16, ViewportToolOverlay 11, ActivityLogger 8, SettingsModal 6, ResourceMonitor 6) animate layout/paint properties | `features`, `components` | D1 |
+| F9 | P2 | 13 non-test `console.log/debug/info` calls; verify none are in hot paths | `features`, `components`, `hooks`, `stores`, `services`, `lib` | D2 |
+| F10 | P2 | `countUniqueGeometryEdges` builds string keys per vertex for non-indexed geometry (up to 250k faces = ~750k strings) in one main-thread block at load | `Viewport/meshStats.ts` L5-47 | D3 |
+| F11 | P2 | Extra WebGL contexts (MeshOrientationModal, RealModelPreviewCanvas): confirm created only while open and context is released on close | `components/MeshOrientationModal.tsx` L145, `dynamic/RealModelPreviewCanvas.tsx` L92 | D4 |
+| F12 | P2 | Other pollers without a hidden-tab guard (verify): `hooks/useTaskManager.ts` (5s), batch interval `WorkspaceContext.tsx` ~L1490. NOT telemetry, safe to guard | listed files | D5 |
+| F13 | P3 | `productionBrowserSourceMaps: true` inflates build output and devtools load (no runtime FPS effect) | `next.config.ts` L7 | D6 |
+| F14 | P3 | Always-running CSS infinite animations (21 sites in `globals.css`, plus `animate-pulse` on header status dot with glow): confirm none are on always-mounted large surfaces | `app/globals.css`, `Header/TopHeader.tsx` L207 | D7 |
+| F15 | INFO | Telemetry duplicate polling (provider + ResourceMonitor, same endpoint). PROTECTED, no action | see Section 1 | none |
+| F16 | INFO | `GpuVramLineChart` unmounted dead code with its own poll. No action | see Section 1 | none |
 
-### Operations (all mesh-input operations)
+## 5. EXECUTION ORDER
 
-- [ ] Cover Remesh/Retopology, UV Unwrap, Segmentation, Texture/PBR, Rigging, orientation and every other current operation that accepts a mesh input.
-- [ ] Build the request from the selected logical asset's backend `workspace_id` plus canonical `mesh_file_id` / `input_asset_id` according to the existing API contract. Never read the viewer preview URL or Blob URL for an operation.
-- [ ] Resolve the original through the backend's authoritative workspace asset record. If the file ID is missing/unresolvable, fail clearly; do not silently fall back to a Draco URL, viewer object, or client-supplied local path.
-- [ ] Preserve the existing operation/job lifecycle and Job HUD. Operation IDs remain internal identifiers and must not be shown as Job IDs.
-- [ ] On completion, wait for the raw output to be persisted and registered before exposing it as a selectable output or allowing it to feed another operation.
-- [ ] Generate/cache a preview for each renderable mesh output through the same MeshViewer preview path. Further operations use that output's raw asset ID, never its preview.
-- [ ] Preview generation/cache failure must not mark the backend operation failed or hide its raw output.
+Group A (viewport load freeze) -> Group B (viewport frame pacing) -> Group C (re-render storms, biggest win) -> Group D (polish). Run `bun run tsc --noEmit` after every task and `bun test` after every group.
 
-### MeshViewer load/fallback lifecycle
+---
 
-- [ ] Keep the existing Three.js renderer, GLTFLoader, DRACOLoader, MeshoptDecoder, GLB cache, and selection request lifecycle.
-- [ ] Resolve preview by current logical asset ID + source revision; preview URL is viewer-private and cannot leak into workspace context or operation APIs.
-- [ ] If preview exists, load it using the existing Draco decoder. If absent, load the original immediately and derive the preview asynchronously.
-- [ ] If preview parse/decode fails, evict the bad cache entry and load the canonical original. Avoid an infinite preview/original retry loop.
-- [ ] Preserve current model stats, animations, materials, transforms, selection request IDs, loading/error handling, and object disposal. If the preview encoder cannot preserve a required feature, skip preview for that asset and use raw.
-- [ ] Use bounded work and memory: no unbounded queue of large meshes, no duplicate encodes for one source revision, no stale-result writes, and deterministic cleanup of worker, buffers, listeners, and Blob URLs.
+## GROUP A: Draco / load path (commit: `perf(viewport): stop main-thread Draco encode, vendor decoder`)
 
-### Downloads and workspace archive
+### A1. Disable browser-side Draco encode (F2, F3)
+Files: `features/workspace/lib/dracoPreview.ts`, `features/workspace/Viewport/MeshViewer.tsx`.
+1. In `dracoPreview.ts` add `export const ENABLE_BROWSER_DRACO_PREVIEW = false;` with a 2-line comment: main-thread encode freezes UI; revive only via Worker or backend-generated preview.
+2. In `MeshViewer.tsx` `handleObjectLoaded` (~L1750): guard the `ensureDracoPreview(...)` call with the flag.
+3. In the model-load effect (~L1822-1860): when the flag is false, skip `getCachedDracoPreview` and call `loadCanonicalModel()` directly (no extra awaits / CacheStorage round trip).
+4. `loadBrowserDracoEncoder()` must never be reached while the flag is false (no CDN script injection).
+5. Keep exports, tests (`dracoPreview.test.ts`) and cache-invalidation helpers intact; tests must still pass, add one test: with flag false the MeshViewer path never calls the encoder.
+Acceptance: opening a heavy GLB shows no long task (>50ms) after parse; no request to `cdn.jsdelivr.net`.
 
-- [ ] Keep the existing two export actions and single entry point: Single Mesh GLB and Workspace Archive. Do not add another download surface.
-- [ ] Single Mesh GLB must fetch/convert from the backend canonical raw asset (using the existing backend asset/job download route with GLB output where supported), never serialize the active Draco-loaded viewer object.
-- [ ] Workspace Archive continues to include persisted original workspace artifacts only. Browser preview cache files are never included.
-- [ ] If the backend cannot resolve/convert the canonical original, show the existing download error feedback; do not fall back to preview bytes.
+### A2. Vendor the Draco decoder (F3)
+Files: `MeshViewer.tsx` L48-49, `public/draco/gltf/*`.
+1. Verify `node_modules/three/examples/jsm/libs/draco/gltf/` exists (draco_decoder.js, draco_decoder.wasm, draco_wasm_wrapper.js).
+2. Copy those files to `public/draco/gltf/` (committed static files, no install-script change).
+3. `dracoLoader.setDecoderPath('/draco/gltf/')`; remove the gstatic URL.
+4. If the source folder is missing, STOP this subtask and report; do not fall back to a new dependency.
+Acceptance: Draco GLB decodes with the network tab showing `/draco/gltf/*` only.
 
-## 4. Encoder/dependency decision
+---
 
-- [ ] Existing Three.js GLTFExporter can create a self-contained preview input from supported loaded meshes; existing DRACOLoader only decodes and cannot produce Draco data.
-- [ ] Do not add Node-only `draco3dgltf` to browser code. Validate a browser-supported loaders.gl GLTF/Draco writer path against the pinned package versions, Next.js bundling, worker/WASM loading, and the repo's Bun version before selecting it.
-- [ ] Keep encoder dependencies minimal and exact-version pinned. Update `package.json` and `bun.lock` together using Bun lockfile generation; never hand-author lock entries or weaken frozen-lockfile CI.
-- [ ] Verify the writer's documented constraints (single loaded buffer, triangle primitives, supported extensions/materials). Unsupported assets must fall back to original, not be silently altered.
-- [ ] The user explicitly approved a narrow dependency exception for this Draco import/preview feature. This does not repeal the existing no-new-dependencies ban for unrelated viewport performance work.
+## GROUP B: Viewport frame pacing (commit: `perf(viewport): fix idle-gap pixel-ratio adaptation, coalesce resize`)
 
-## 5. Implementation order
+### B1. Make pixel-ratio adaptation continuous-animation-only (F4)
+Files: `MeshViewer.tsx` (`renderFrame`, ~L633-651), `Viewport/meshOrientation.ts` (`adaptPixelRatioForFrameTime`), `meshOrientation.test.ts`.
+1. Track whether the previous frame scheduled this one (`keepAnimating` was true). If not (first frame after idle or after an event-driven render): reset `previousFrameTimestamp = null`, `averageFrameIntervalMs = 16.67`, `frameSamples = 0`, and skip sampling.
+2. Ignore intervals > 50ms (instead of the current 1000ms cutoff).
+3. Require >= 15 consecutive slow samples before lowering the ratio.
+4. Change ratio in steps of 0.25 only, minimum 500ms between `setPixelRatio` calls.
+5. Never call `setPixelRatio` on idle or first frames.
+6. Keep the exported function signature; update/add tests: idle-gap intervals never change the ratio; sustained slow frames lower it stepwise; recovery raises it stepwise.
+Acceptance: orbit, pause 300ms, orbit again: resolution stays constant; no per-frame canvas resize.
 
-- [x] Re-read `AGENTS.md` and `Docs/MISTAKES.md`; establish the exact feature-branch baseline and record the in-scope file list.
-- [x] Trace upload, generation-result normalization, output-card normalization, every mesh operation payload, viewer selection, orientation replacement, Single Mesh GLB and Workspace Archive.
-- [x] Implement one shared browser preview encoder/cache helper and test it on real GLB fixtures before viewer integration.
-- [x] Keep preview ownership separate; wire the existing upload, generation, and output selection paths to the same helper.
-- [x] Bind every operation/output to canonical backend file IDs and make missing-original handling fail closed.
-- [x] Change Single Mesh GLB to fetch the backend raw asset and use existing server conversion, retaining the current two-action export UI.
-- [x] Add focused tests for upload identity, asset/output identity, operation payload source, cache key/invalidation, preview fallback, stale selection, cancellation, and raw download.
-- [ ] Update Architecture/API docs only where behavior changes. Keep this tracker active-work-only and under the AGENTS.md line limit.
+### B2. Coalesce ResizeObserver (F6)
+File: `MeshViewer.tsx` ~L884-903.
+1. Store the latest size, apply in one `requestAnimationFrame`.
+2. Skip when |dw| < 1 and |dh| < 1.
+3. One `setSize` per frame max; cancel pending rAF on cleanup.
+Acceptance: dragging a panel splitter causes at most one renderer resize per frame.
 
-## 6. Acceptance and final verification checklist
+---
 
-- [ ] Upload GLB, GLTF, OBJ, FBX, PLY and STL; raw backend bytes/filename remain unchanged; one Assets Panel entry only.
-- [ ] Load imported and generated meshes; Viewer uses Draco when available and original on cache miss/failure.
-- [ ] Verify outputs from Remesh/Retopology, UV, Segmentation, Texture/PBR and Rigging each display a Draco preview when renderable, with one output card only.
-- [ ] Run a second operation from each tested output and inspect the request: only its canonical raw backend asset ID/path is submitted.
-- [ ] Verify orientation replacement invalidates the old preview; re-selection creates/loads a preview for the new raw revision.
-- [ ] Verify non-mesh outputs skip compression and are not made loadable as meshes.
-- [ ] Verify preview failures never turn upload/generation/operation persistence into failure.
-- [ ] Verify rapid selection changes, duplicate clicks, cancellation, two simultaneous assets, page refresh, cache quota failure, stale responses, and unmount cleanup.
-- [ ] Verify Single Mesh GLB is generated/fetched from backend raw bytes; Workspace Archive contains raw persisted artifacts and no browser preview-cache objects.
-- [ ] Run focused unit tests, Bun frozen install, TypeScript check, lint, production build, backend targeted tests, and PR CI; report exact commands/results.
-- [ ] Complete all 10 mandatory AGENTS.md post-implementation audit checks in order. Do not merge while a check, required test, or CI gate is failing or unverified.
+## GROUP C: Re-render storms (commit: `perf(workspace): split WorkspaceContext, skip no-op writes, narrow store subscriptions`)
 
-## 7. Remaining known boundaries
+### C1. Split the merged context (F1) [highest impact]
+File: `features/workspace/store/WorkspaceContext.tsx` L3269-3394, then consumers.
+1. Create 7 contexts fed by the existing memoized values: viewport, tool, asset, system, execution, generationSettings, generationActions.
+2. Export hooks: `useWorkspaceViewport`, `useWorkspaceTool`, `useWorkspaceAssets`, `useWorkspaceSystem`, `useWorkspaceExecution`, `useWorkspaceGenerationSettings`, `useWorkspaceGenerationActions`. Each must throw if used outside the provider (same as today).
+3. Keep `useWorkspace()` as a deprecated aggregate with the IDENTICAL return shape (composed from the 7 contexts in the hook) so unmigrated files keep working. Mark with a `@deprecated` JSDoc.
+4. Provider renders the 7 providers nested; `children` stays a stable prop.
+5. PROTECTED: the telemetry `useQuery(['system-stats'])` stays in the provider with unchanged options. Its data flows only into the system context (`systemStats`, `refreshSystemStats`).
+6. List all `useWorkspace()` consumers with the fields each destructures, then migrate in this order (hot path first), each to ONLY the narrow hook(s) it needs:
+   `Viewport/MeshViewer.tsx`, `Viewport/ViewportToolOverlay.tsx`, `Header/TopHeader.tsx`, `Viewport/AnimationPlayerBar.tsx`, `Header/SnapshotMenu.tsx`, `WorkspaceShell.tsx`, `components/ActiveMeshBar.tsx`, `Panels/GeneratePanel.tsx`, `RightPanel/RightAssetsPanel.tsx`, `RightPanel/RightPropertyPanel.tsx`, `RightPanel/RightWorkspacePanel.tsx`, `Navigation/LeftNavigation.tsx`, then the remaining panels/modals.
+7. `MeshViewer` and `ViewportToolOverlay` MUST NOT subscribe to the system context (no telemetry-driven re-renders). If one reads `systemStats` today, replace with a store/selector or a prop from a leaf component.
+8. Tests: aggregate hook returns the same key set as before; `useWorkspaceViewport` consumers do not re-render when only system stats change (render-count test with a stub provider).
+Acceptance (manual, by owner): React DevTools Profiler with "Highlight updates", idle empty workspace for 30s: `MeshViewer` and `ViewportToolOverlay` never flash on telemetry ticks; the header status/resource widgets may re-render.
 
-- Browser CacheStorage is per browser/device. A preview is regenerated on another device unless a future backend preview-artifact contract is separately approved.
-- Draco is a delivery-size optimization, not geometry simplification or guaranteed render-FPS improvement.
-- Any unsupported extension, external sidecar, point/line primitive, texture, skeleton, animation, or writer constraint that cannot be preserved safely triggers raw-viewer fallback.
+### C2. Skip no-op state writes in job polling (F5)
+File: `WorkspaceContext.tsx` ~L1700-1790.
+1. Before `setJobsById`, shallow-compare the incoming job (status, progress, step/stage, error_message, updated timestamps) with the current `jobsByIdRef.current[id]`; skip the write when identical.
+2. Same rule for any `setIsExecuting`, progress, or step setter in the poll: write only on change.
+3. Do not change poll cadence (1200ms visible / 3000ms hidden) or toast/notification logic.
+Acceptance: while a job is running and nothing changes between polls, no React commit is triggered by the poll.
 
-## 8. Code-level source-identity hardening
+### C3. Narrow whole-store zustand subscriptions (F7)
+Files: `RightPanel/RightAssetsPanel.tsx` L74, `components/ActivityLogger.tsx` L124.
+1. Replace `const {...} = useAppStore()` with `useAppStore(useShallow((s) => ({...})))` (import from `zustand/react/shallow`), selecting only the keys used.
+2. Grep once for any other whole-store destructure (`use*Store()` with no selector) and fix the same way.
+3. Actions (stable refs) can be selected individually.
+Acceptance: typing in unrelated app-store fields does not re-render these components.
 
-- [x] Cross-check found that a local-only upload could pass its generated client-side ID as `mesh_file_id`; the old resolver could also auto-upload a Blob during operation submission.
-- [x] Centralize canonical mesh-reference resolution. Prefer backend file IDs and server-backed URLs; do not confuse logical asset IDs with file IDs or select `localUrl` ahead of `viewUrl`.
-- [x] Fail closed for Blob/data-only assets. Operation submission no longer auto-uploads or mutates the selected asset as a side effect.
-- [x] Add focused tests for local-only rejection, canonical file ID resolution, download URL extraction, and server URL precedence.
-- [x] Preserve workspace `asset_id` during orientation replacement while refreshing top-level and source `fileId` from the backend response.
-- [ ] Verify Remesh, UV, Segmentation, Texture and Rigging submissions end-to-end against the backend with real persisted assets; this remains unverified without an executable repository runner.
+---
+
+## GROUP D: Polish and hygiene (commit: `perf(ui): narrow transitions, strip prod console, guard non-telemetry pollers`)
+
+### D1. Replace `transition-all` (F8)
+Replace with the specific properties actually animated (`transition-colors`, `transition-opacity`, `transition-transform`, or an explicit `[transition-property:...]`). Priority files: `GeneratePanel.tsx` (16), `ViewportToolOverlay.tsx` (11), `ActivityLogger.tsx` (8), `SettingsModal.tsx` (6), `ResourceMonitor.tsx` (6). Do not change durations/easing. Visual result must be identical.
+
+### D2. Strip console noise in production (F9)
+1. List the 13 non-test `console.log/debug/info` calls; delete any in hot paths (render loop, polling callbacks, store setters).
+2. Add `compiler: { removeConsole: { exclude: ['error', 'warn'] } }` to `next.config.ts` (production builds only strip; dev unaffected).
+
+### D3. Cheaper edge-count stat (F10)
+File: `Viewport/meshStats.ts`.
+For non-indexed geometry, avoid per-vertex string keys: hash quantized positions into a numeric key, or lower the non-indexed cap (e.g. 80_000 faces) and return `null` above it. Keep the indexed path as is. Keep `meshStats.test.ts` green and add a test for the new cap/hash.
+
+### D4. Audit extra WebGL contexts (F11)
+Files: `components/MeshOrientationModal.tsx`, `dynamic/RealModelPreviewCanvas.tsx`.
+Confirm each renderer is created only while visible/open, and on cleanup also calls `renderer.forceContextLoss()` after `dispose()` and removes its canvas. Fix only if missing. Report findings in the final A/B/C report.
+
+### D5. Hidden-tab guards for non-telemetry pollers (F12)
+Files: `hooks/useTaskManager.ts`, `WorkspaceContext.tsx` ~L1490 (batch poll).
+Add the same `document.hidden` early-return already used elsewhere, keeping the visible-tab cadence unchanged. Do NOT apply this to the protected telemetry pollers in Section 1.
+
+### D6. Source maps (F13) [needs owner OK, default: leave]
+`productionBrowserSourceMaps: true` stays unless the owner explicitly says otherwise. Only mention in the report.
+
+### D7. Always-on CSS animation audit (F14)
+List infinite animations that sit on always-mounted large surfaces. Add `@media (prefers-reduced-motion: reduce)` pause where missing. Do not remove the header status dot pulse (small, opacity-only). Report list; change only clear offenders.
+
+---
+
+## 6. TEST + VERIFICATION PLAN
+
+Agent (automated): `bun run tsc --noEmit`, `bun test` (all touched test files + full suite at the end).
+
+Owner (manual, production build or `bun run start`, not `bun run dev`):
+1. Chrome DevTools > Performance: record 10s of orbiting a heavy mesh. Expect no long tasks after load, frame times steady, no canvas resize churn.
+2. React DevTools Profiler, "Highlight updates", empty workspace, 30s idle: MeshViewer/ViewportToolOverlay do not flash on 5s telemetry ticks.
+3. Start a generation job: no commit storm in the viewport every 1.2s.
+4. Network tab: `/api/v1/system/stats` still fires every ~5s from both existing pollers (PROTECTED check), no jsdelivr/gstatic Draco requests.
+5. Open/close MeshOrientationModal several times: GPU memory does not climb.
+
+## 7. DEFINITION OF DONE
+
+- All Group A to D tasks implemented or explicitly reported as skipped with reason.
+- Protected telemetry polling verified unchanged (diff shows no edits to the protected lines, or only edits that keep behavior identical).
+- `bun run tsc --noEmit` and `bun test` green.
+- AGENTS.md 10-check audit run, final A/B/C report delivered.
+- Docs synced (Section 8).
+- Pushed to `origin dev`.
+
+## 8. DOCUMENTATION SYNC (FINAL STEP, MANDATORY)
+
+- `Docs/ARCHITECTURE.md`: context split + hook map, "telemetry stays in provider, only system context subscribes", Draco preview disabled flag, vendored decoder path, pixel-ratio adaptation rules.
+- `Docs/CHANGELOG.md`: one entry per group commit.
+- `Docs/TASKS.md`: mark this block done, move unfinished items (D6, any skipped) to backlog.
+- `Docs/MISTAKES.md`, append (1-2 lines each):
+  1. Never merge unrelated, frequently-changing state into one React context.
+  2. Never sample frame time across idle gaps in an on-demand renderer; never resize the canvas per frame.
+  3. Never run heavy geometry encode on the main thread; no CDN-loaded runtime codecs in a self-hosted app.
+  4. Never remove or retime the 5s GPU/VRAM telemetry polling (USER-BAN).
+
+## 9. BACKLOG (NOT NOW)
+
+- Optional later, only with owner approval: backend-generated Draco/meshopt preview GLB at job completion (replaces browser encode).
+- Optional later: split `MeshViewer.tsx` (2228 lines) into loader / lighting / shading modules for maintainability.
+- Optional later: auto-disable full-triangle wireframe overlay above a triangle threshold (dense mesh wireframe is heavy).
