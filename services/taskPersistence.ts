@@ -165,8 +165,6 @@ export class TaskPersistenceService {
 
     const taskType = featureToTaskType[job.feature] || 'image-to-mesh' as TaskType;
 
-    console.log("job", job);
-    
     return {
       id: `backend_${job.job_id}`,
       jobId: job.job_id,

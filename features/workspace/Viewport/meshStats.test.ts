@@ -87,4 +87,40 @@ describe('collectMeshStats', () => {
     geometry.dispose();
     material.dispose();
   });
+
+  it('caps edge counting at 80k faces for non-indexed meshes while still counting indexed meshes above 80k', () => {
+    const faceCount = 80_001;
+    const nonIndexed = new THREE.BufferGeometry();
+    nonIndexed.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(faceCount * 9), 3));
+    const material = new THREE.MeshStandardMaterial();
+    const nonIndexedGroup = new THREE.Group();
+    nonIndexedGroup.add(new THREE.Mesh(nonIndexed, material));
+
+    const nonIndexedStats = collectMeshStats(nonIndexedGroup);
+    assert.equal(nonIndexedStats?.triangles, faceCount);
+    assert.equal(nonIndexedStats?.edges, undefined);
+
+    // Build an indexed strip of 80,001 independent triangles sharing vertices? Or 1 vertex array of length 80,003:
+    const indexed = new THREE.BufferGeometry();
+    const verts = new Float32Array((faceCount + 2) * 3);
+    for (let i = 0; i < faceCount + 2; i++) verts[i * 3] = i * 0.01;
+    const indices = new Uint32Array(faceCount * 3);
+    for (let f = 0; f < faceCount; f++) {
+      indices[f * 3] = f;
+      indices[f * 3 + 1] = f + 1;
+      indices[f * 3 + 2] = f + 2;
+    }
+    indexed.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    indexed.setIndex(new THREE.BufferAttribute(indices, 1));
+    const indexedGroup = new THREE.Group();
+    indexedGroup.add(new THREE.Mesh(indexed, material));
+
+    const indexedStats = collectMeshStats(indexedGroup);
+    assert.equal(indexedStats?.triangles, faceCount);
+    assert.ok((indexedStats?.edges ?? 0) > 0);
+
+    nonIndexed.dispose();
+    indexed.dispose();
+    material.dispose();
+  });
 });

@@ -253,6 +253,10 @@ export function MeshOrientationModal() {
       transform.dispose();
       orbit.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
+      if (renderer.domElement.parentElement) {
+        renderer.domElement.parentElement.removeChild(renderer.domElement);
+      }
       pivotRef.current = null;
       modelRef.current = null;
       sourceCenterRef.current = null;

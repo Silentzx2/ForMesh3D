@@ -184,7 +184,7 @@ export const ResourceMonitor: React.FC = () => {
                 {/* Vertical Pipe Bar */}
                 <div className="relative w-1.5 h-3.5 bg-black/60 rounded-full overflow-hidden flex flex-col justify-end p-[1px] border border-white/10 shadow-inner">
                   <div
-                    className={`w-full rounded-full transition-all duration-500 ${status.bg}`}
+                    className={`w-full rounded-full transition-[height,background-color] duration-500 ${status.bg}`}
                     style={{ height: `${clampedVal}%` }}
                   />
                 </div>
@@ -282,7 +282,7 @@ export const ResourceMonitor: React.FC = () => {
                               initial={{ width: 0 }}
                               animate={{ width: `${Math.min(utilPercent, 100)}%` }}
                               transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                              className={`h-full rounded-full transition-all duration-300 ${status.bg}`}
+                              className={`h-full rounded-full transition-colors duration-300 ${status.bg}`}
                             />
                           </div>
                           <div className="flex items-center justify-between text-[9px] text-zinc-400">
@@ -307,7 +307,7 @@ export const ResourceMonitor: React.FC = () => {
                             initial={{ width: 0 }}
                             animate={{ width: `${Math.min(aggregateVram?.percent ?? 0, 100)}%` }}
                             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                            className={`h-full rounded-full transition-all duration-300 ${aggregateVram?.percent === null ? 'bg-zinc-500/40' : getStatusColor(aggregateVram?.percent ?? 0).bg}`}
+                            className={`h-full rounded-full transition-colors duration-300 ${aggregateVram?.percent === null ? 'bg-zinc-500/40' : getStatusColor(aggregateVram?.percent ?? 0).bg}`}
                           />
                         </div>
                         <div className="flex items-center justify-between text-[9px] text-zinc-400">
@@ -324,7 +324,7 @@ export const ResourceMonitor: React.FC = () => {
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.min(stats.vram_percent, 100)}%` }}
                         transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                        className={`h-full rounded-full transition-all duration-300 ${getStatusColor(stats.vram_percent).bg}`}
+                        className={`h-full rounded-full transition-colors duration-300 ${getStatusColor(stats.vram_percent).bg}`}
                       />
                     </div>
                     <div className="flex items-center justify-between text-[9px] text-zinc-400">
@@ -372,7 +372,7 @@ export const ResourceMonitor: React.FC = () => {
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.min(stats.ram_percent, 100)}%` }}
                     transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                    className={`h-full rounded-full transition-all duration-300 ${getStatusColor(stats.ram_percent).bg}`}
+                    className={`h-full rounded-full transition-colors duration-300 ${getStatusColor(stats.ram_percent).bg}`}
                   />
                 </div>
                 <div className="flex items-center justify-between text-[9px] text-zinc-400">
@@ -396,7 +396,7 @@ export const ResourceMonitor: React.FC = () => {
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.min(stats.cpu_percent, 100)}%` }}
                     transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                    className={`h-full rounded-full transition-all duration-300 ${getStatusColor(stats.cpu_percent).bg}`}
+                    className={`h-full rounded-full transition-colors duration-300 ${getStatusColor(stats.cpu_percent).bg}`}
                   />
                 </div>
               </div>

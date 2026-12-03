@@ -147,7 +147,7 @@ export const SettingsModal: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer border-b-2 ${
+                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer border-b-2 ${
                   active
                     ? 'text-primary border-primary bg-[hsl(var(--surface-0))] shadow-sm'
                     : 'text-zinc-400 hover:text-white border-transparent hover:bg-white/[0.04]'
@@ -176,7 +176,7 @@ export const SettingsModal: React.FC = () => {
                     value={host}
                     onChange={(e) => setHost(e.target.value)}
                     placeholder="/api/v1"
-                    className="flex-1 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs font-mono text-white focus:border-primary focus:ring-1 focus:ring-primary/40 outline-none transition-all"
+                    className="flex-1 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.1] text-xs font-mono text-white focus:border-primary focus:ring-1 focus:ring-primary/40 outline-none transition-[border-color,box-shadow]"
                   />
                   <button
                     onClick={handleTestConnection}
@@ -334,7 +334,7 @@ export const SettingsModal: React.FC = () => {
                             backgroundColor: preset.id === 'radial' ? 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)' : preset.id,
                           }))
                         }
-                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-colors cursor-pointer ${
                           isSelected
                             ? 'border-primary bg-primary/10 text-white'
                             : 'border-white/[0.08] bg-[hsl(var(--surface-1))] text-zinc-400 hover:text-white hover:border-white/20'
@@ -411,7 +411,7 @@ export const SettingsModal: React.FC = () => {
                       key={b}
                       type="button"
                       onClick={() => setSculptSettings((prev) => ({ ...prev, brush: b as any }))}
-                      className={`p-2.5 rounded-xl border text-center capitalize text-xs font-semibold transition-all cursor-pointer ${
+                      className={`p-2.5 rounded-xl border text-center capitalize text-xs font-semibold transition-colors cursor-pointer ${
                         sculptSettings.brush === b
                           ? 'border-primary bg-primary/10 text-primary'
                           : 'border-white/[0.08] bg-[hsl(var(--surface-1))] text-zinc-400 hover:text-white'
@@ -507,7 +507,7 @@ export const SettingsModal: React.FC = () => {
                         key={m.id}
                         type="button"
                         onClick={() => setGenerationSettings((prev) => ({ ...prev, aiModel: m.id }))}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                           isSelected
                             ? 'border-primary bg-primary/10 text-white'
                             : 'border-white/[0.08] bg-[hsl(var(--surface-1))] text-zinc-400 hover:text-white'
@@ -599,7 +599,7 @@ export const SettingsModal: React.FC = () => {
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 active:scale-95 text-black font-extrabold text-xs shadow-md shadow-primary/20 transition-all cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 active:scale-95 text-black font-extrabold text-xs shadow-md shadow-primary/20 transition-[transform,background-color] cursor-pointer"
             >
               Save Settings
             </button>

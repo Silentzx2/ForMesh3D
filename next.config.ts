@@ -4,6 +4,9 @@ import type {NextConfig} from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   compress: true,
+  compiler: {
+    removeConsole: { exclude: ['error', 'warn'] },
+  },
   productionBrowserSourceMaps: true,
   experimental: {
     optimizePackageImports: [

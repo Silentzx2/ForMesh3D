@@ -1389,6 +1389,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
      // Set up polling interval if not already set
      if (!batchPollingIntervalRef.current) {
        batchPollingIntervalRef.current = setInterval(async () => {
+         if (typeof document !== 'undefined' && document.hidden) return;
          try {
            const batchQueue = useAppStore.getState().batchQueue;
            // Get all unique job IDs from batch queue items that are running

@@ -81,6 +81,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
       setWebglError('WebGL context is not available in this browser/environment.');
       return;
     }
+    (webglContext as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -153,6 +154,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
       resizeObserver.disconnect();
       controls.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       if (renderer.domElement && el.contains(renderer.domElement)) {
         el.removeChild(renderer.domElement);
       }

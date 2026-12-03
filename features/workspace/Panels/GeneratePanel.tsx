@@ -485,7 +485,7 @@ export const GeneratePanel: React.FC = () => {
 
         {/* Upload Card (exact Tripo purple-1 border + purple-20 fill + black-30 pill track) */}
         <div
-          className={`p-3 rounded-2xl border transition-all duration-300 space-y-2.5 flex-shrink-0 ${
+          className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
               ? 'border-[#5c54ed] ring-1 ring-[#8c7cff]/40 bg-[#503be3]/25 shadow-[0_0_16px_rgba(92,84,237,0.35)]'
               : 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/20 shadow-[0_0_10px_0_rgba(80,59,227,0.22)]'
@@ -555,7 +555,7 @@ export const GeneratePanel: React.FC = () => {
                   type="button"
                   onClick={handleRemoveImage}
                   aria-label="Remove uploaded image"
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/10 shadow-lg cursor-pointer transition-all group-hover/preview:scale-105"
+                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/10 shadow-lg cursor-pointer transition-[transform,background-color] group-hover/preview:scale-105"
                 >
                   <SimpleTooltip label="Remove image">
                     <Trash2 className="w-3.5 h-3.5 text-white" />
@@ -567,7 +567,7 @@ export const GeneratePanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="pointer-events-auto h-7 px-3 rounded-full bg-[hsl(var(--surface-2))]/90 hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-foreground text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-all active:scale-95"
+                    className="pointer-events-auto h-7 px-3 rounded-full bg-[hsl(var(--surface-2))]/90 hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-foreground text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-[transform,background-color] active:scale-95"
                   >
                     <SimpleTooltip label="Replace Image">
                       <Edit2 className="w-3 h-3 text-white" />
@@ -592,7 +592,7 @@ export const GeneratePanel: React.FC = () => {
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-2 flex flex-col items-center justify-between cursor-pointer ${
+                className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-between cursor-pointer ${
                   isDragOver
                     ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
                     : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
@@ -610,7 +610,7 @@ export const GeneratePanel: React.FC = () => {
                 {/* Center Upload Prompt */}
                 <div className="flex flex-col items-center text-center -mt-1">
                   <ImageIcon
-                    className={`w-7 h-7 mb-1 transition-all ${
+                    className={`w-7 h-7 mb-1 transition-[transform,color] ${
                       isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-zinc-200 group-hover:text-white group-hover:scale-105'
                     }`}
                   />
@@ -643,7 +643,7 @@ export const GeneratePanel: React.FC = () => {
                   if (!isMeshUploading) meshInputRef.current?.click();
                 }
               }}
-              className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-all p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
+              className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
                 isDragOver
                   ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
                   : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
@@ -688,7 +688,7 @@ export const GeneratePanel: React.FC = () => {
 
             <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-all duration-200 rounded-full"
+                className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, meshUploadState.percent ?? 50))}%` }}
               />
             </div>
@@ -728,7 +728,7 @@ export const GeneratePanel: React.FC = () => {
             </div>
             <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-all duration-200 rounded-full"
+                className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, imageUploadProgress.percent))}%` }}
               />
             </div>
@@ -757,7 +757,7 @@ export const GeneratePanel: React.FC = () => {
             </div>
             <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-rose-500 to-rose-400 transition-all duration-200 rounded-full"
+                className="h-full bg-gradient-to-r from-rose-500 to-rose-400 transition-[width] duration-200 rounded-full"
                 style={{ width: '100%' }}
               />
             </div>
@@ -820,7 +820,7 @@ export const GeneratePanel: React.FC = () => {
                       textureEnabled: next,
                     }));
                   }}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-all duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
                     enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
                   } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                 >
@@ -848,7 +848,7 @@ export const GeneratePanel: React.FC = () => {
                     textureEnabled: next,
                   }));
                 }}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-all duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
                   enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
                 } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
@@ -968,7 +968,7 @@ export const GeneratePanel: React.FC = () => {
               setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
               toast.info(`New random seed: ${newSeed}`);
             }}
-            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] text-foreground text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border border-[hsl(var(--border))] active:scale-95"
+            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] text-foreground text-[11px] font-semibold transition-[transform,background-color] cursor-pointer flex items-center gap-1 border border-[hsl(var(--border))] active:scale-95"
           >
             <SimpleTooltip label="Generate new random seed">
               <RotateCw className="w-2.5 h-2.5" />
@@ -991,7 +991,7 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 flex items-center justify-between text-left transition-all duration-200 cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
@@ -1056,7 +1056,7 @@ export const GeneratePanel: React.FC = () => {
                       role="option"
                       aria-selected={selectedModel === m.id}
                       onClick={() => handleModelSelect(m.id)}
-                      className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] transition-all cursor-pointer flex items-center justify-between ${
+                      className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer flex items-center justify-between ${
                         selectedModel === m.id
                           ? 'bg-[hsl(var(--primary))] text-black font-bold shadow-sm'
                           : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
@@ -1121,7 +1121,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-rose-600/80 backdrop-blur-sm border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 backdrop-blur-sm border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>
@@ -1133,7 +1133,7 @@ export const GeneratePanel: React.FC = () => {
               type="button"
               disabled={!generationSettings.image && !imagePreview}
               onClick={handleGenerate}
-              className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
                   ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                   : 'studio-cta-primary active:scale-[0.98]'

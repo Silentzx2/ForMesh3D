@@ -112,7 +112,6 @@ class ApiClient {
             config.timeout = 600000;
           }
         }
-        console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
         return config;
       },
       (error) => {
@@ -123,10 +122,7 @@ class ApiClient {
 
     // Response interceptor
     this.client.interceptors.response.use(
-      (response) => {
-        console.log(`[API] ${response.status} ${response.config.url}`);
-        return response;
-      },
+      (response) => response,
       (error: AxiosError) => {
         const apiError = this.handleError(error);
         console.error('[API] Response error:', apiError);
@@ -194,7 +190,6 @@ class ApiClient {
       return await operation();
     } catch (error) {
       if (retries > 0) {
-        console.log(`[API] Retrying... ${retries} attempts left`);
         await new Promise(resolve => setTimeout(resolve, 300));
         return this.retry(operation, retries - 1);
       }

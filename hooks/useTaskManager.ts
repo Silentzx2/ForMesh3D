@@ -99,6 +99,7 @@ export function useTaskManager() {
   );
 
 const reconnectToRunningTasks = useCallback(async () => {
+     if (!documentVisible || (typeof document !== 'undefined' && document.hidden)) return;
      const state = useAppStore.getState();
      const runningTasks = Object.values(state.tasks).filter(
        (t) => (t.status === 'running' || t.status === 'queued') && isPollableGenerationTask(t)

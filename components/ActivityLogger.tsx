@@ -98,7 +98,6 @@ export function ActivityLogger() {
         target.textContent?.trim().slice(0, 80) ||
         target.tagName.toLowerCase();
       const entry: ActivityEntry = { ts: now(), type: 'click', detail: label };
-      console.info(`[activity] click: ${label}`);
       postLog(entry);
       emitActivity(entry);
     };
@@ -302,7 +301,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search timeline by prompt, model, or title..."
-            className="w-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] rounded-xl py-2 pl-9 pr-3 text-xs text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none focus:border-[hsl(var(--primary))] transition-all"
+            className="w-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] rounded-xl py-2 pl-9 pr-3 text-xs text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none focus:border-[hsl(var(--primary))] transition-colors"
           />
         </div>
 
@@ -313,7 +312,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
               key={filter}
               onClick={() => setStatusFilter(filter)}
               className={cn(
-                'px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all whitespace-nowrap',
+                'px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap',
                 statusFilter === filter
                   ? 'bg-primary text-[hsl(var(--primary-foreground))] font-bold shadow-sm'
                   : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] border border-[hsl(var(--border))]'
@@ -326,7 +325,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
           <button
             onClick={() => loadHistory()}
             disabled={isLoadingHistory}
-            className="p-2 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-all"
+            className="p-2 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
             title="Refresh Timeline"
           >
             <HugeiconsIcon icon={RefreshCw} size={13} className={isLoadingHistory ? 'animate-spin' : ''} />
@@ -345,7 +344,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
           return (
             <div
               key={item.id || index}
-              className="relative group transition-all"
+              className="relative group"
             >
               {/* Timeline node icon */}
               <div
@@ -367,10 +366,10 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
               </div>
 
               {/* Timeline Card */}
-              <div className="bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-primary/40 rounded-2xl p-4 transition-all duration-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-primary/40 rounded-2xl p-4 transition-colors duration-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5 min-w-0 flex-1">
                   {/* Thumbnail / Wireframe Preview */}
-                  <div className="relative w-16 h-16 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] overflow-hidden flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-all">
+                  <div className="relative w-16 h-16 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] overflow-hidden flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">
                     {item.thumbnailUrl ? (
                       <img src={item.thumbnailUrl} alt={item.title} className="w-full h-full object-cover" />
                     ) : (
@@ -434,14 +433,14 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
                 <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
                   <button
                     onClick={() => handleOpenModel(item)}
-                    className="px-3 py-1.5 rounded-xl bg-[hsl(var(--primary))] hover:brightness-110 active:scale-95 text-[hsl(var(--foreground))] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm"
+                    className="px-3 py-1.5 rounded-xl bg-[hsl(var(--primary))] hover:brightness-110 active:scale-95 text-[hsl(var(--foreground))] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-[transform,filter] shadow-sm"
                   >
                     <HugeiconsIcon icon={PlayIcon} size={11} /> Open
                   </button>
 
                   <button
                     onClick={() => setSelectedJobDetails(item)}
-                    className="px-2.5 py-1.5 rounded-xl bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-3)/0.8)] text-[hsl(var(--foreground))] text-[11px] font-bold transition-all"
+                    className="px-2.5 py-1.5 rounded-xl bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-3)/0.8)] text-[hsl(var(--foreground))] text-[11px] font-bold transition-colors"
                     title="View Job Metadata"
                   >
                     <HugeiconsIcon icon={EyeIcon} size={13} />
