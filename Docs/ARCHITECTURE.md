@@ -120,16 +120,16 @@ ARDY generates motion clips through its adapter. The motion service validates an
 
 Saving an animation associates the exported animated mesh with its source asset and motion clip through workspace asset/operation lineage.
 
-## 8. Viewport presentation systems — lighting and orientation
+## 8. Viewport presentation systems & workspace context boundaries
+
+The workspace state (`features/workspace/store/WorkspaceContext.tsx` and `features/workspace/store/workspaceSlices.ts`) is split into 7 focused React contexts (`useWorkspaceViewport`, `useWorkspaceTool`, `useWorkspaceAssets`, `useWorkspaceSystem`, `useWorkspaceExecution`, `useWorkspaceGenerationSettings`, and `useWorkspaceGenerationActions`), while `useWorkspace()` remains a `@deprecated` composed selector for compatibility. The provider's 5-second `useQuery(['system-stats'])` telemetry query stays inside `WorkspaceProvider` and flows exclusively into the `system` slice (`systemStats`, `refreshSystemStats`); interactive viewport components (`MeshViewer`, `ViewportToolOverlay`) do not subscribe to `useWorkspaceSystem()`, preventing 5-second telemetry re-renders.
 
 The Three.js viewport ships two local, browser-side presentation systems:
 
 - **Lighting:** four presets (studio, warm, cool, neutral) with per-light intensity/color controls; Studio defaults use key/fill/rim intensities `1.35/0.35/0.65` at exposure `0.9`, with environment/hemisphere intensities `0.35/0.24` to preserve material detail. Quality tiers drive pixel ratio and tone mapping; smooth intensity transitions use state-machine interpolation. Live viewport shadows are disabled; the grid remains as a visual ground reference. Viewport snapshots render at `1280×720`; the live canvas remains container-sized. Implemented in `features/workspace/Viewport/meshOrientation.ts` and driven by the viewer store's `lightingMode`/`qualityTier`.
 - **Orientation:** quaternion-based slerp interpolation around the mesh world-center (no Euler angles, no gimbal lock, no sinking/drifting), XYZ gizmo axis feedback, and camera-preset reset to identity. Orientation state (idle/orienting/saved) lives in `ViewportToolOverlay.tsx`; saving an orientation creates a durable workspace operation record with asset/operation lineage.
 
-`MeshViewer` also uses adaptive viewport rendering: it reuses the WebGL capability probe for the initial quality tier and adjusts only renderer pixel ratio from sustained active-frame timing (lower under slow frames, gradual restoration when timing recovers). Existing demand rendering, hidden-tab pause, frustum culling, Draco/Meshopt decoding, and the L1/L2 GLB cache remain the canonical path. This does not simplify, replace, or persist mesh geometry. Distance-based `THREE.LOD` is not enabled because the current viewer receives one canonical mesh object rather than distinct detail-level objects; identical or generated variants would provide no safe optimization and conflict with the current export contract.
-
-These presentation optimizations do not alter persisted mesh geometry.
+`MeshViewer` loads canonical models directly while browser-side Draco preview encoding is disabled (`ENABLE_BROWSER_DRACO_PREVIEW = false` in `features/workspace/lib/dracoPreview.ts`), and `DRACOLoader` decodes via the locally vendored `/draco/gltf/` static assets in `public/draco/gltf/`. Adaptive pixel-ratio scaling adjusts `renderer.setPixelRatio` in `0.25` steps only across continuous animated frames (`wasKeepAnimating` true, intervals `<= 50` ms, `>= 15` consecutive slow frames before lowering, `>= 500` ms cooldown between changes), never sampling across idle gaps; container resize events coalesce through one `requestAnimationFrame` skipping `< 1px` deltas. Non-indexed edge counting in `meshStats.ts` uses numeric float32 vertex hashing capped at 80k faces. Existing demand rendering, hidden-tab pause, frustum culling, Meshopt decoding, and the L1/L2 GLB cache remain unchanged and do not alter persisted mesh geometry. Distance-based `THREE.LOD` is not enabled because the viewer receives one canonical mesh object rather than distinct detail-level objects.
 
 ## 9. Explicit non-architecture
 
