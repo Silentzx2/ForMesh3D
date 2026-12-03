@@ -15,19 +15,28 @@ err(){ printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; }
 
 ensure_thirdparty_submodule() {
   log "Ensuring thirdparty submodule is present and up-to-date..."
-  if [[ ! -d "backend/thirdparty" || ! -d "backend/thirdparty/.git" ]]; then
-    log "Thirdparty submodule not found. Initializing..."
-    git submodule update --init --recursive --progress
-  else
+
+  # A checked-out Git submodule may contain a .git *file* (not a directory),
+  # and Docker build contexts intentionally exclude the parent .git metadata.
+  # Reuse the already-copied thirdparty source when it is present.
+  if [[ -d "backend/thirdparty" ]] && \
+     [[ -n "$(find backend/thirdparty -mindepth 1 -maxdepth 1 ! -name ".git" -print -quit)" ]]; then
     if [[ "${UPDATE_THIRDPARTY:-0}" == "1" ]]; then
       log "Updating thirdparty submodule to latest (--update-thirdparty)..."
       git submodule update --remote --merge
     elif [[ "${WITH_THIRDPARTY:-0}" == "1" ]]; then
-      log "Thirdparty submodule present; ensuring init only (no remote update)."
-      git submodule update --init --recursive --progress
+      log "Thirdparty source already present; initializing nested submodules when Git metadata is available."
+      if [[ -e ".git" && -f ".gitmodules" ]]; then
+        git submodule update --init --recursive --progress
+      else
+        warn "Git metadata is unavailable; reusing thirdparty source copied into the build context."
+      fi
     else
-      log "Thirdparty submodule present; skipping update (use --update-thirdparty to refresh)."
+      log "Thirdparty source already present; skipping Git initialization/update."
     fi
+  else
+    log "Thirdparty source is missing or empty. Initializing submodule..."
+    git submodule update --init --recursive --progress
   fi
 }
 # Load .env if present
