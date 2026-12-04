@@ -1666,6 +1666,11 @@ def get_source_operation_outputs(
     """Return only retained, on-disk outputs descended from one source mesh."""
     from core.scheduler.database_manager import DatabaseManager
 
+    try:
+        get_workspace_storage_manager().assert_safe_id(workspace_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid workspace identifier") from exc
+
     category_types = {
         "retopology": {"retopology", "mesh_retopology", "remesh"},
         "rigging": {"rigging", "rig", "auto_rig"},
