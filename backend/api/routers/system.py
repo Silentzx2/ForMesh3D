@@ -1342,8 +1342,11 @@ async def get_job_status(job_id: str, request: Request):
                 result.setdefault("clip_url", f"/api/v1/motion/clips/{result['motion_clip_id']}")
 
             if mesh_path and os.path.exists(mesh_path) and _is_mesh_artifact:
-                # Create URL for mesh file
-                mesh_url = f"{request.base_url}api/v1/system/jobs/{job_id}/download?artifact_format=glb"
+                # Preserve native mesh extension (e.g. .obj for quads) instead of forcing GLB triangulation
+                mesh_ext = Path(str(mesh_path)).suffix.lower().lstrip(".") or "glb"
+                if mesh_ext == "gltf":
+                    mesh_ext = "glb"
+                mesh_url = f"{request.base_url}api/v1/system/jobs/{job_id}/download?artifact_format={mesh_ext}"
                 result["mesh_url"] = mesh_url
                 result["model_url"] = mesh_url
 
@@ -1498,7 +1501,10 @@ async def get_job_status(job_id: str, request: Request):
                     if active_path.is_file() and active_path.is_relative_to(storage_base):
                         job_status.setdefault("result", {})
                         if not job_status["result"].get("mesh_url"):
-                            mesh_url = f"{request.base_url}api/v1/system/jobs/{job_id}/download?artifact_format=glb"
+                            active_ext = active_path.suffix.lower().lstrip(".") or "glb"
+                            if active_ext == "gltf":
+                                active_ext = "glb"
+                            mesh_url = f"{request.base_url}api/v1/system/jobs/{job_id}/download?artifact_format={active_ext}"
                             job_status["result"]["mesh_url"] = mesh_url
                             job_status["result"]["model_url"] = mesh_url
                             job_status["result"]["mesh_path"] = str(active_path)
@@ -1626,7 +1632,10 @@ async def get_workspace_route_lookup(workspace_id: str, request: Request):
     if active_mesh:
         active_path = (storage_base / ws.workspace_id / active_mesh.relative_path).resolve()
         if active_path.is_file() and active_path.is_relative_to(storage_base):
-            mesh_url = f"{request.base_url}api/v1/system/jobs/{workspace_id}/download?artifact_format=glb"
+            active_ext = active_path.suffix.lower().lstrip(".") or "glb"
+            if active_ext == "gltf":
+                active_ext = "glb"
+            mesh_url = f"{request.base_url}api/v1/system/jobs/{workspace_id}/download?artifact_format={active_ext}"
 
     return {
         "workspace_id": ws.workspace_id,

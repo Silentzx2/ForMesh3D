@@ -240,6 +240,9 @@ class TriFlowRetopologyAdapter(BaseModel):
 
     @staticmethod
     def _pair_triangles_to_quads(mesh: trimesh.Trimesh, max_angle_deg: float = 75.0):
+        if len(mesh.face_adjacency) == 0 and len(mesh.faces) > 1:
+            mesh = mesh.copy()
+            mesh.merge_vertices()
         faces, adj, angles = np.asarray(mesh.faces), mesh.face_adjacency, mesh.face_adjacency_angles
         max_rad, used, mixed_faces, quad_count = float(np.deg2rad(max_angle_deg)), np.zeros(len(faces), dtype=bool), [], 0
         for idx in np.argsort(angles):

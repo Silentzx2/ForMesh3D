@@ -199,12 +199,16 @@ export function normalizeModelAsset(raw: Partial<ModelAsset> & Record<string, an
     raw.source_model_url ||
     rawArtifacts.master?.url ||
     (jobArtifactBase ? `${jobArtifactBase}?artifact_format=master` : undefined);
+  const fallbackArtifactFormat =
+    typeof raw.format === 'string' && raw.format.trim()
+      ? (raw.format.trim().toLowerCase() === 'gltf' ? 'glb' : raw.format.trim().toLowerCase())
+      : 'glb';
   const gameReadyUrl =
     rawArtifacts.gameReady ||
     raw.game_ready_url ||
     raw.model_url ||
     rawArtifacts.game_ready?.glb?.url ||
-    (jobArtifactBase ? `${jobArtifactBase}?artifact_format=glb` : undefined);
+    (jobArtifactBase ? `${jobArtifactBase}?artifact_format=${fallbackArtifactFormat}` : undefined);
   const rawLods = rawArtifacts.lods ?? raw.lod_urls ?? (raw.artifacts as any)?.lods;
   const lods: string[] | undefined = Array.isArray(rawLods)
     ? rawLods.map((l: any) => (typeof l === 'string' ? l : l?.url || '')).filter(Boolean)
