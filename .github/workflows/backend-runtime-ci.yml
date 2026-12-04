@@ -1,0 +1,55 @@
+name: Backend Syntax CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-syntax:
+    name: Python and backend shell syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Compile backend Python sources
+        run: >-
+          python -m compileall -q
+          backend/adapters
+          backend/api
+          backend/config
+          backend/core
+          backend/pipelines
+          backend/scripts
+          backend/services
+          backend/utils
+          backend/loader.py
+
+      - name: Check project shell script syntax
+        shell: bash
+        run: |
+          bash -n manager.sh
+          while IFS= read -r -d '' script; do
+            echo "Checking $script"
+            bash -n "$script"
+          done < <(find scripts backend/scripts -type f -name '*.sh' -print0)
+
+      - name: Test deterministic setup modes
+        shell: bash
+        run: |
+          bash scripts/tests/compute_mode_test.sh
+          bash scripts/tests/setup_mode_test.sh

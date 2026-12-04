@@ -1,0 +1,612 @@
+import axios, { AxiosInstance, AxiosError } from 'axios';
+export function normalizeBackendAssetUrl(url: unknown): string | undefined {
+  if (typeof url !== 'string' || !url.trim()) return undefined;
+  let path = url.trim();
+  if (/^https?:\/\//i.test(path) || path.startsWith('//')) {
+    try {
+      const parsed = new URL(path, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+      path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return undefined;
+    }
+  }
+  if (path.startsWith('/api/v1/') || path.startsWith('/static/')) return path;
+  if (path.startsWith('/')) return `/api/v1${path}`;
+  return `/api/v1/${path}`;
+}
+
+import { 
+  ApiConfig, 
+  BaseApiResponse, 
+  HealthStatus,
+  SystemStatus,
+  SystemStats,
+  AvailableModels,
+  FeaturesResponse,
+  JobInfo,
+  JobResultInfo,
+  JobsHistoryResponse,
+  JobsHistoryParams,
+  ImageToMeshRequest,
+  MeshPaintingRequest,
+  MeshSegmentationRequest,
+  AutoRiggingRequest,
+  MeshRetopologyRequest,
+  MeshUVUnwrappingRequest,
+  FileUploadResponse,
+  ApiError,
+  MotionGenerationRequest,
+} from '@/types/api';
+
+export type WorkspaceOutputCategory = 'retopology' | 'rigging' | 'segment' | 'texture';
+
+export interface WorkspaceOperationOutputAsset {
+  asset_id: string;
+  filename: string;
+  file_type: string;
+  asset_type?: string | null;
+  format: string;
+  size_bytes: number;
+  created_at?: string | null;
+  thumbnail_url?: string | null;
+  download_url: string;
+  can_load_in_viewer: boolean;
+}
+
+export interface WorkspaceOperationOutput {
+  operation_id: string;
+  operation_type: string;
+  created_at?: string | null;
+  outputs: WorkspaceOperationOutputAsset[];
+}
+
+export interface WorkspaceOperationOutputsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  category: WorkspaceOutputCategory;
+  operations: WorkspaceOperationOutput[];
+}
+
+class ApiClient {
+  private client: AxiosInstance;
+  private config: ApiConfig;
+
+  constructor(config: ApiConfig) {
+    this.config = config;
+    this.client = axios.create({
+      baseURL: config.baseURL,
+      timeout: config.timeout || 30000,
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // Set auth token if provided
+    if (config.apiKey) {
+      this.client.defaults.headers.common['Authorization'] = `Bearer ${config.apiKey}`;
+    }
+
+    this.setupInterceptors();
+  }
+
+  private setupInterceptors() {
+    // Request interceptor
+    this.client.interceptors.request.use(
+      (config) => {
+        // If uploading FormData, ensure Content-Type is not forced to application/json
+        // Only delete Content-Type if explicitly set by the caller.
+        // Axios auto-sets 'multipart/form-data; boundary=...' when Content-Type is absent.
+        // Some proxies require explicit header, so we only delete if it's 'application/json'
+        // or explicitly set to 'multipart/form-data' without boundary.
+        if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+          if (config.headers) {
+            const contentType = config.headers['Content-Type'] || (config.headers as any)['content-type'];
+            // Only remove if it's application/json (default axios default) or malformed multipart
+            if (contentType && (contentType === 'application/json' || 
+                (contentType.startsWith('multipart/form-data') && !contentType.includes('boundary=')))) {
+              delete config.headers['Content-Type'];
+              delete (config.headers as any)['content-type'];
+            }
+          }
+          if (!config.timeout || config.timeout < 600000) {
+            config.timeout = 600000;
+          }
+        }
+        return config;
+      },
+      (error) => {
+        console.error('[API] Request error:', error);
+        return Promise.reject(error);
+      }
+    );
+
+    // Response interceptor
+    this.client.interceptors.response.use(
+      (response) => response,
+      (error: AxiosError) => {
+        const apiError = this.handleError(error);
+        if (!axios.isCancel(error) && error.code !== 'ERR_CANCELED') {
+          console.error('[API] Response error:', apiError);
+        }
+        return Promise.reject(apiError);
+      }
+    );
+  }
+
+  private handleError(error: AxiosError): ApiError {
+    const apiError = new Error() as ApiError;
+    
+    if (error.response) {
+      // Server responded with error status
+      const errorData = error.response.data as any; // Use any to handle different error response formats
+      
+      // Extract error message with priority: detail > message > default
+      let errorMessage = 'An error occurred';
+      let errorCode = 'API_ERROR';
+      
+      if (errorData) {
+        // Handle FastAPI style errors with detail field
+        if (errorData.detail) {
+          errorMessage = typeof errorData.detail === 'string' 
+            ? errorData.detail 
+            : JSON.stringify(errorData.detail);
+        } else if (errorData.message) {
+          errorMessage = errorData.message;
+        }
+        
+        // Extract error code
+        if (errorData.error) {
+          errorCode = errorData.error;
+        } else if (errorData.code) {
+          errorCode = errorData.code;
+        }
+      }
+      
+      // Fallback to HTTP status text if no detailed message
+      if (errorMessage === 'An error occurred' && error.response.statusText) {
+        errorMessage = `${error.response.status} ${error.response.statusText}`;
+      }
+      
+      apiError.message = errorMessage;
+      apiError.code = errorCode;
+      apiError.status = error.response.status;
+      apiError.response = errorData;
+    } else if (error.code === 'ECONNABORTED' || error.message?.toLowerCase().includes('timeout')) {
+      apiError.message = 'Request timed out. Please try again.';
+      apiError.code = 'TIMEOUT_ERROR';
+    } else if (error.request) {
+      // Request was made but no response received
+      apiError.message = 'No response from server. Please check your internet connection and try again.';
+      apiError.code = 'NETWORK_ERROR';
+    } else {
+      // Something else happened
+      apiError.message = error.message || 'Unknown error occurred';
+      apiError.code = 'UNKNOWN_ERROR';
+    }
+
+    return apiError;
+  }
+
+  private async retry<T>(
+    operation: () => Promise<T>,
+    retries: number = this.config.retries || 2
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (retries > 0) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return this.retry(operation, retries - 1);
+      }
+      throw error;
+    }
+  }
+
+  // Update configuration
+  updateConfig(newConfig: Partial<ApiConfig>) {
+    this.config = { ...this.config, ...newConfig };
+    
+    // Update base URL if changed
+    if (newConfig.baseURL) {
+      this.client.defaults.baseURL = newConfig.baseURL;
+    }
+    
+    // Update auth header if API key changed
+    if (newConfig.apiKey !== undefined) {
+      if (newConfig.apiKey) {
+        this.client.defaults.headers.common['Authorization'] = `Bearer ${newConfig.apiKey}`;
+      } else {
+        delete this.client.defaults.headers.common['Authorization'];
+      }
+    }
+  }
+
+  // System Management Endpoints
+  async getHealthStatus(): Promise<HealthStatus> {
+    const response = await this.retry(() => 
+      this.client.get<HealthStatus>('/api/v1/system/health')
+    );
+    return response.data;
+  }
+
+  async getSystemStatus(): Promise<SystemStatus> {
+      const response = await this.retry(() =>
+        this.client.get<SystemStatus>('/api/v1/system/status')
+      );
+      return response.data;
+    }
+
+    async getSystemStats(): Promise<SystemStats> {
+      const response = await this.client.get<SystemStats>('/api/v1/system/stats');
+      return response.data;
+    }
+
+  private inFlightModels = new Map<string, Promise<AvailableModels>>();
+  private modelsCache = new Map<string, { data: AvailableModels; expiresAt: number }>();
+
+  async getAvailableModels(feature?: string): Promise<AvailableModels> {
+    const cacheKey = feature || '';
+    const cached = this.modelsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    const existing = this.inFlightModels.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+    const params = feature ? { feature } : {};
+    const request = this.retry(() =>
+      this.client.get<AvailableModels>('/api/v1/system/models', { params })
+    ).then((response) => {
+      this.modelsCache.set(cacheKey, { data: response.data, expiresAt: Date.now() + 10_000 });
+      return response.data;
+    }).finally(() => {
+      this.inFlightModels.delete(cacheKey);
+    });
+    this.inFlightModels.set(cacheKey, request);
+    return request;
+  }
+
+  async getAvailableFeatures(): Promise<FeaturesResponse> {
+    const response = await this.retry(() => 
+      this.client.get<FeaturesResponse>('/api/v1/system/features')
+    );
+    return response.data;
+  }
+
+
+  // Job Management Endpoints
+  async getJobStatus(jobId: string): Promise<JobInfo> {
+    const response = await this.retry(() => 
+      this.client.get<JobInfo>(`/api/v1/system/jobs/${jobId}`)
+    );
+    return response.data;
+  }
+
+  async getJobResultInfo(jobId: string): Promise<JobResultInfo> {
+    const response = await this.retry(() => 
+      this.client.get<JobResultInfo>(`/api/v1/system/jobs/${jobId}/info`)
+    );
+    return response.data;
+  }
+
+
+  async getJobsHistory(params?: JobsHistoryParams): Promise<JobsHistoryResponse> {
+    const response = await this.retry(() => 
+      this.client.get<JobsHistoryResponse>('/api/v1/system/jobs/history', { params })
+    );
+    return response.data;
+  }
+
+  async cancelGenerationJob(jobId: string): Promise<{ job_id: string; status: string; cancelled: boolean; message: string }> {
+    const response = await this.client.post<{ job_id: string; status: string; cancelled: boolean; message: string }>(
+      `/api/v1/generate/cancel/${encodeURIComponent(jobId)}`
+    );
+    return response.data;
+  }
+
+  async retryPostprocess(jobId: string): Promise<{ job_id: string; status: string; postprocess_status: string; result?: any }> {
+    const response = await this.client.post<{ job_id: string; status: string; postprocess_status: string; result?: any }>(
+      `/api/v1/system/jobs/${encodeURIComponent(jobId)}/postprocess/retry`
+    );
+    return response.data;
+  }
+
+  async deleteJob(jobId: string): Promise<BaseApiResponse & { asset_workspace_deleted?: boolean; asset_workspace_status?: 'deleted' | 'missing' | 'not_recorded' | 'failed' | string; cleanup_error?: string | null }> {
+    const response = await this.client.delete<BaseApiResponse & { asset_workspace_deleted?: boolean; asset_workspace_status?: 'deleted' | 'missing' | 'not_recorded' | 'failed' | string; cleanup_error?: string | null }>(
+      `/api/v1/system/jobs/${jobId}`
+    );
+    return response.data;
+  }
+
+  async getStorageBreakdown(): Promise<{
+    success: boolean;
+    data: {
+      root_path: string;
+      total_bytes: number;
+      total_mb: number;
+      total_gb: number;
+      categories: Record<
+        'mesh' | 'texture' | 'rigging' | 'temp',
+        { bytes: number; count: number; percent: number; size_mb: number; size_gb: number }
+      >;
+    };
+  }> {
+    const response = await this.retry(() =>
+      this.client.get('/api/v1/system/storage-breakdown')
+    );
+    return response.data;
+  }
+
+  async cleanupStorage(daysOld: number = 7, dryRun: boolean = false): Promise<{
+    success: boolean;
+    dry_run: boolean;
+    days_old: number;
+    files_affected: number;
+    freed_bytes: number;
+    freed_mb: number;
+    message: string;
+  }> {
+    const response = await this.client.post(
+      '/api/v1/system/storage-cleanup',
+      null,
+      { params: { days_old: daysOld, dry_run: dryRun } }
+    );
+    return response.data;
+  }
+
+  // NEW File Upload Endpoints
+  async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void): Promise<FileUploadResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await this.client.post<FileUploadResponse>(
+      '/api/v1/file-upload/image',
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        },
+        onUploadProgress: (progressEvent) => {
+          if (onProgress) onProgress(progressEvent.loaded, progressEvent.total);
+        }
+      }
+    );
+    return response.data;
+  }
+
+  async getWorkspaceOperationOutputs(
+    workspaceId: string,
+    sourceAssetId: string,
+    category: WorkspaceOutputCategory,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceOperationOutputsResponse> {
+    const response = await this.client.get<WorkspaceOperationOutputsResponse>(
+      `/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}/outputs`,
+      { params: { category }, signal },
+    );
+    return response.data;
+  }
+
+  async downloadWorkspaceMesh(assetId: string): Promise<Blob> {
+    const response = await this.client.get(
+      `/api/v1/system/jobs/${encodeURIComponent(assetId)}/download`,
+      { responseType: 'blob' },
+    );
+    return response.data;
+  }
+
+  async replaceWorkspaceMeshFile(workspaceId: string, assetId: string, file: File): Promise<FileUploadResponse> {
+    return this.uploadMeshFile(file, undefined, undefined, workspaceId, assetId);
+  }
+
+  async uploadMeshFile(
+    file: File,
+    onProgress?: (loadedBytes: number, totalBytes?: number) => void,
+    signal?: AbortSignal,
+    workspaceId?: string,
+    assetId?: string,
+  ): Promise<FileUploadResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (workspaceId || assetId) {
+      if (!workspaceId || !assetId) throw new Error('workspaceId and assetId must be provided together');
+      formData.append('workspace_id', workspaceId);
+      formData.append('asset_id', assetId);
+    }
+
+    const response = await this.client.post<FileUploadResponse>(
+      '/api/v1/file-upload/mesh',
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        },
+        signal,
+        onUploadProgress: (progressEvent) => {
+          if (onProgress) onProgress(progressEvent.loaded, progressEvent.total);
+        }
+      }
+    );
+    return response.data;
+  }
+
+
+  // Mesh Generation Endpoints
+  async generateMesh(request: ImageToMeshRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/generate',
+      request
+    );
+    return response.data;
+  }
+
+  async textMeshPainting(request: MeshPaintingRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/texture',
+      request
+    );
+    return response.data;
+  }
+
+  async imageMeshPainting(request: MeshPaintingRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/texture',
+      request
+    );
+    return response.data;
+  }
+
+
+  // Mesh Segmentation Endpoints
+  async segmentMesh(request: MeshSegmentationRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/segment',
+      request
+    );
+    return response.data;
+  }
+
+
+  // Auto Rigging Endpoints
+  async generateRig(request: AutoRiggingRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/rig',
+      request
+    );
+    return response.data;
+  }
+
+
+  // Supported Formats Endpoints
+
+
+
+  // Mesh Retopology Endpoints
+  async retopologizeMesh(request: MeshRetopologyRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/retopo',
+      request
+    );
+    return response.data;
+  }
+
+
+
+  // Mesh UV Unwrapping Endpoints
+  async unwrapMeshUV(request: MeshUVUnwrappingRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/unwrap',
+      request
+    );
+    return response.data;
+  }
+
+
+
+
+  // Motion Generation Endpoints (ARDY)
+  async generateMotion(request: MotionGenerationRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/motion',
+      request
+    );
+    return response.data;
+  }
+
+
+
+
+  // ─── Log Management Endpoints ───────────────────────────────────────────────
+
+  async getLogs(limit: number = 100, level?: string): Promise<any[]> {
+    const params: any = { lines: String(limit) };
+    if (level) params.level = level.toUpperCase();
+    const response = await this.client.get('/api/v1/system/logs', { params });
+    const rawLogs = response?.data?.logs || (response as any)?.logs || [];
+    return rawLogs.map((log: any, index: number) => ({
+      id: log.id || `log-${index}-${Date.now()}`,
+      timestamp: log.timestamp || log.ts || new Date().toISOString(),
+      level: (log.level || 'info').toLowerCase(),
+      source: log.source || log.logger || 'system',
+      message: log.message || '',
+    }));
+  }
+
+  async clearLogs(): Promise<void> {
+    await this.client.delete('/api/v1/system/logs/files/master.log');
+  }
+
+  /** Fire-and-forget client activity log to backend master.log. */
+  logActivity(type: string, detail: string): void {
+    fetch('/api/v1/system/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, detail }),
+    }).catch(() => {});
+  }
+
+  // Utility methods
+  async checkConnection(): Promise<boolean> {
+    try {
+      await this.getHealthStatus();
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
+   * Fast health check with minimal timeout and retries for app initialization
+   */
+  async quickHealthCheck(): Promise<boolean> {
+    try {
+      // Create a quick health check with minimal timeout and no retries
+      const response = await this.client.get<HealthStatus>('/api/v1/system/health', {
+        timeout: 5000, // 5 second timeout
+        // No retry wrapper - fail fast
+      });
+      return response.data.status === 'healthy';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  getConfig(): ApiConfig {
+    return { ...this.config };
+  }
+
+  get<T = any>(path: string, ...args: any[]): Promise<T> {
+    return this.client.get(path, ...args).then((response) => response.data);
+  }
+
+  post<T = any>(path: string, data?: any, ...args: any[]): Promise<T> {
+    return this.client.post(path, data, ...args).then((response) => response.data);
+  }
+}
+
+// Create singleton instance
+let apiClient: ApiClient;
+
+export const createApiClient = (config: ApiConfig): ApiClient => {
+  apiClient = new ApiClient(config);
+  return apiClient;
+};
+
+export const getApiClient = (): ApiClient => {
+  if (!apiClient) {
+    // ponytail: lazy same-origin default so callers work without explicit
+    // init; the Next.js /api/v1 proxy route forwards to BACKEND_URL at runtime.
+    apiClient = new ApiClient({ baseURL: '' });
+  }
+  return apiClient;
+};
+
+export const getApiUrl = (): string => {
+  if (!apiClient) {
+    return '';
+  }
+  return apiClient.getConfig().baseURL;
+};
+
+export default ApiClient; 

@@ -1,0 +1,129 @@
+# ── Model-only dependencies (GPU/CUDA mode) ───────────────────
+# UNIFIED model dependencies file.
+# Installed only when compute mode is cuda. These are heavy ML packages
+# required by model adapters (TRELLIS, Hunyuan3D, TripoSG, Pixal3D,
+# SkinTokens, PartUV, ARDY, TaoFlowForge).
+#
+# Version policy: only packages NOT already in requirements.txt go here.
+# Shared packages (numpy, scipy, trimesh, pillow, fastapi, uvicorn, pydantic,
+# opencv-python-headless, scikit-image, imageio, omegaconf, pyyaml, etc.) are
+# owned by requirements.txt — do NOT duplicate them here. Conflicting
+# model-version requests are noted in comments and resolved per-model in
+# install.sh instead of overriding core.
+#
+# Source key:
+#   [HUNYUAN] backend/thirdparty/Hunyuan3D-2.1/requirements.txt
+#   [PIXAL3D] backend/thirdparty/Pixal3D/requirements.txt
+#   [TRIPOSG] backend/thirdparty/TripoSG/requirements.txt
+#   [SKINTOKENS] backend/thirdparty/SkinTokens/requirements.txt
+#   [PARTUV] backend/thirdparty/PartUV/requirements.txt
+#   [TRELLIS] backend/thirdparty/TRELLIS.2
+#   [DIRECT3D-S2] backend/thirdparty/Direct3D-S2 — all deps already covered
+#   (scikit-image, trimesh, omegaconf, tqdm, huggingface_hub, einops, numpy,
+#   transformers 4.44.2, diffusers 0.30.3, pymeshfix, igraph, pyvista;
+#   flash-attn/torchsparse via validated Wheels release; utils3d via pinned Git; triton bundled with torch 2.6)
+
+# ── ML-only packages (not in core) ────────────────────────────
+transformers==4.44.2        # [HUNYUAN]==4.46.0 [PIXAL3D]==4.57.3 [FASTMESH]==4.30.2
+diffusers==0.30.3           # [HUNYUAN]==0.30.0 [PIXAL3D]==0.37.1 [FASTMESH]==0.18.2
+huggingface_hub>=0.25.0,<0.26.0  # [HUNYUAN]==0.30.2 [SKINTOKENS] [FASTMESH]==0.16.4
+safetensors>=0.4.4          # [HUNYUAN]==0.4.4 [FASTMESH]==0.3.1
+einops>=0.8.0               # [HUNYUAN]==0.8.0 [PIXAL3D] [PARTUV] [TRIPOSG] [FASTMESH]==0.6.0 [SKINTOKENS]
+rembg>=2.0.60               # [HUNYUAN]==2.0.65
+timm>=1.0.0                 # [HUNYUAN] [PIXAL3D]==1.0.22 [FASTMESH]==0.9.2
+kornia>=0.6.0               # [PIXAL3D]==0.8.2
+realesrgan==0.3.0           # [HUNYUAN]
+peft==0.17.1                # [TRIPOSG] [FASTMESH]
+pyfqmr>=0.4.0
+
+# ── Hunyuan3D-2.1 (packages not in core) ──────────────────────
+basicsr==1.4.2              # [HUNYUAN]
+configargparse==1.7         # [HUNYUAN]
+cupy-cuda12x==13.4.1        # [HUNYUAN] CUDA-specific GPU package
+# gradio==5.33.0 removed: it requires huggingface-hub>=0.28.1, which conflicts
+# with huggingface-hub<0.26.0 pinned here. ForMesh3D uses FastAPI + Next.js,
+# not Gradio, so it is not needed for this stack.
+onnxruntime==1.16.3         # [HUNYUAN] ([FASTMESH] wants ==1.15.1; baseline keeps 1.16.3)
+opencv-python==4.10.0.84    # [HUNYUAN] [TRIPOSG] (non-headless variant; core has headless)
+pandas==2.2.2               # [HUNYUAN]
+pygltflib==1.16.3           # [HUNYUAN] unpinned
+pytorch-lightning==1.9.5    # [HUNYUAN] (different from `lightning`)
+torchdiffeq                 # [HUNYUAN] no version pinned upstream
+torchmetrics==1.6.0         # [HUNYUAN] [FASTMESH]==0.11.1
+tqdm==4.66.5                # [HUNYUAN] [PIXAL3D]==4.67.1 unpinned
+deepspeed                   # [HUNYUAN] ([FASTMESH] ==0.8.1)
+
+# ── TRELLIS extra native deps (from install.sh) ───────────────
+pymeshfix                   # [TRELLIS] install.sh line 480
+igraph                      # [TRELLIS] install.sh line 480
+
+# ── Pixal3D (packages not in core) ────────────────────────────
+easydict==1.13              # [PIXAL3D]
+zstandard==0.25.0           # [PIXAL3D]
+plyfile==1.1.3              # [PIXAL3D] [PARTUV] unpinned
+# utils3d installed from Git source in install.sh (https://github.com/EasternJournalist/utils3d.git)
+# natten removed: source build fails (curand_kernel.h missing during CUDA
+# compile) and no prebuilt natten wheel exists in the wheel house. Add it back
+# with a verified cp310+cu124 wheel if Pixal3D requires it.
+
+# ── TripoSG & Shared Runtime Packages ─────────────────────────
+jaxtyping                   # [TRIPOSG]
+numba                       # Shared JIT helper
+onnxruntime-gpu             # GPU ONNX runtime
+typeguard                   # [TRIPOSG]
+xformers                    # Attention backend
+
+# ── TripoSG (packages not in core) ────────────────────────────
+
+# ── TripoSR (VAST-AI-Research/TripoSR) ─────────────────────────
+moderngl==5.10.0            # [TRIPOSR] OpenGL rasterization for UV texture-atlas baking
+xatlas>=0.0.9               # [TRIPOSR] UV atlas parameterization for bake_texture
+# torchmcubes is installed in install.sh (prebuilt wheel with CUDA-matched source fallback)
+# and shimmed at runtime by patcher/triposr/mcubes_fallback.py if unavailable.
+
+# ── SkinTokens (Unified Autoregressive Rigging) ────────────────
+lightning                   # [SKINTOKENS]
+python-box                  # [SKINTOKENS]
+addict                      # [SKINTOKENS] [FASTMESH]
+fast-simplification         # [SKINTOKENS]
+bottle                      # [SKINTOKENS] (bpy_server IPC)
+tornado                     # [SKINTOKENS] (bpy_server IPC)
+
+# ── PartUV (packages not in core) ─────────────────────────────
+h5py                        # [PARTUV]
+boto3                       # [PARTUV]
+libigl                      # [PARTUV]
+seaborn                     # [PARTUV]
+
+# ── TaoFlowForge extra deps (from requirements.txt) ───────────
+plotly==6.8.0               # [TAOFLOWFORGE] requirements.txt
+
+# ── Stable Fast 3D (SF3D) extra deps (from thirdparty/StableFast3D/requirements.txt) ──
+gpytoolbox==0.2.0           # [SF3D] sf3d/models/mesh.py — Marching Tetrahedra isosurface
+open_clip_torch==2.24.0     # [SF3D] image-text encoding
+pynanoinstantmeshes==0.0.3  # [SF3D] instant meshes remeshing
+
+# ── TriFlow (Neural Retopology) extra deps (backend/thirdparty/triflow) ───────
+hydra-core>=1.3.2           # [TRIFLOW] configs/trellis_slatflow_latent_512
+meshlib>=3.1.1              # [TRIFLOW] mesh voxelization & mrmesh C++ bindings
+meshiki>=0.0.7              # [TRIFLOW] mesh topology utilities
+PyMCubes>=0.1.6             # [TRIFLOW] marching cubes
+fbxloader>=0.0.2            # [TRIFLOW] fbx ingestion support
+PyOpenGL>=3.1.0             # [TRIFLOW] pyrender OpenGL mesh renderer
+
+# ── PartField (Neural Mesh Segmentation) extra deps (backend/thirdparty/PartField) ──
+scikit-learn>=1.2          # [PARTFIELD] official learned-feature agglomerative clustering
+networkx>=3.0              # [PARTFIELD] adjacency and tree utilities imported by upstream clustering
+yacs>=0.1.8                 # [PARTFIELD] configs/final/demo.yaml
+potpourri3d>=0.0.9          # [PARTFIELD] geodesic distance & mesh geometry utilities
+open3d>=0.18.0              # [PARTFIELD] run_part_clustering.py
+plyfile>=1.0.3              # [PARTFIELD] export_pointcloud_with_labels_to_ply
+mesh2sdf>=1.1.0             # [PARTFIELD] dataloader.py SDF remeshing
+tetgen>=0.6.5               # [PARTFIELD] dataloader.py tetrahedral mesh generation
+simple-parsing>=0.1.7       # [PARTFIELD] demo argument parsing
+arrgh>=1.0.0                # [PARTFIELD] demo command CLI
+
+# ── ARDY (Text-to-Motion Generation) extra deps (backend/thirdparty/ardy) ─────
+vector-quantize-pytorch>=1.25,<1.26  # [ARDY] FSQ autoencoder
+bitsandbytes>=0.45.0                 # [ARDY] 4-bit CUDA LLM2Vec text encoder quantization
+polyscope>=2.4.0            # [PARTFIELD] interactive mesh visualization

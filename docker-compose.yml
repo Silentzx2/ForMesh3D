@@ -1,0 +1,46 @@
+services:
+  # Single All-in-One Studio Container (idle until you start services manually).
+  # Flow: docker compose up -d --build  ->  docker exec -it formesh3d bash  ->  bash scripts/start.sh  (stop: bash scripts/stop.sh)
+  formesh3d:
+    image: formesh3d:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - http_proxy=${HTTP_PROXY:-}
+        - https_proxy=${HTTPS_PROXY:-}
+        - no_proxy=${NO_PROXY:-localhost,127.0.0.1}
+        - SETUP_MODE=${SETUP_MODE:-cuda}
+    container_name: formesh3d
+    init: true
+    tty: true
+    stdin_open: true
+    shm_size: "8gb"
+    ports:
+      - "3000:3000"
+      - "7842:7842"
+    volumes:
+      - formesh3d_storage:/app/backend/storage
+      - formesh3d_pretrained:/app/backend/pretrained
+      - formesh3d_cache:/root/.cache
+    environment:
+      # NOTE: do NOT set CUDA_VISIBLE_DEVICES=all (invalid; hides every GPU). scripts/start.sh sets it from nvidia-smi.
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+      - STORAGE_LOCAL_PATH=/app/backend/storage
+      - MODEL_STORAGE_ROOT=/app/backend/pretrained
+      - ENVIRONMENT=production
+      - P3D_DEBUG=${P3D_DEBUG:-false}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  formesh3d_storage:
+  formesh3d_pretrained:
+  formesh3d_cache:

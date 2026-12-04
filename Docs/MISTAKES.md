@@ -1,0 +1,41 @@
+# MISTAKES (read before every task, append only)
+
+## What belongs in this log
+Record only durable lessons: policy/permission violations, user corrections/bans, repeatable process failures, and general prevention rules. Do not log one-off code defects.
+
+## Entry format
+Append at the bottom, one or two lines maximum:
+`- [YYYY-MM-DD] [MISTAKE|USER-BAN] <durable rule> -> <prevention / correct action>`
+
+Keep dates for historical entries. Merge duplicates rather than repeating the same lesson. USER-BAN entries are permanent and must not be weakened unless the user explicitly says so.
+
+## Durable lessons
+
+- [2026-12-02] [MISTAKE] Non-idempotent UI actions must not rely only on render-scheduled state to prevent duplicate submissions -> acquire a synchronous action lock and define explicit state transitions.
+- [2026-12-02] [MISTAKE] Workspace filesystem access must not rely on caller-supplied paths or IDs alone -> enforce configured authentication and validate the authoritative SQLite workspace record before accessing storage; release DB resources.
+- [2026-12-02] [MISTAKE] Task trackers must represent active work, not completed implementation history -> move completed work to the changelog and keep active limitations explicit.
+- [2026-12-02] [MISTAKE] Audit findings must be verified against the exact target branch and commit -> never report a code finding based only on default-branch or stale search-index results.
+- [2026-12-02] [USER-BAN] Do not reintroduce the removed Mesh Viewer mesh-version selector or its frontend version-history state/UI -> keep the active mesh selection and workspace persistence flow without a version picker.
+- [2026-12-02] [MISTAKE] Removing stateful code blocks must preserve surrounding expression delimiters -> inspect enclosing syntax and run the relevant type-check before pushing.
+- [2026-12-02] [MISTAKE] Removing shared state or type declarations without a full caller search can break unrelated flows -> search all references across the module and consumers, preserving helpers still used outside the removed feature.
+- [2026-12-02] [MISTAKE] Tests must not preserve removed product behavior as an active contract -> remove obsolete behavior-mirroring tests and verify the currently shipped contract instead.
+- [2026-12-02] [USER-BAN] Never display workspace Operation IDs as Job IDs in the job HUD or queue -> show only the canonical scheduler Job ID; keep operation IDs internal.
+- [2026-12-02] [USER-BAN] Do not introduce parallel or AI-template UI/icon systems for workspace features -> reuse existing project components and icon set; create new components only when existing primitives cannot meet the requirement.
+- [2026-12-02] [MISTAKE] A PR diff review does not replace the task lifecycle or 10-check audit -> verify the baseline, all checklist items, and executable checks before marking work complete.
+- [2026-12-02] [MISTAKE] Task plans and implementation changes must be committed to the task's feature branch, not the shared integration branch -> verify the target ref and compare its file diff before every repository write.
+- [2026-12-02] [MISTAKE] Wiring a viewer action without tracing the active MeshViewer selection path can update only a parallel store -> verify the actual model URL source and use the canonical WorkspaceContext selection lifecycle.
+- [2026-12-02] [MISTAKE] Derived asset thumbnails must not fall back to a workspace-level primary-mesh preview -> resolve previews relative to the asset and use a placeholder when no asset-specific image exists.
+- [2026-12-02] [MISTAKE] Viewer eligibility must account for multi-file formats and external sidecar resolution -> normalize glTF to a self-contained GLB before using the single-URL viewer loader.
+- [2026-12-02] [USER-BAN] Viewport performance work must reuse the existing Three.js, loader, and cache architecture without adding dependencies or touching unrelated systems -> keep changes confined to the viewer and directly owned tests/docs.
+- [2026-12-02] [MISTAKE] Browser preview encoders must be verified against the target bundler, worker/WASM runtime, package versions, and actual asset fixtures before adoption -> reject Node-only encoders and validate browser encode/decode round trips before locking dependencies.
+- [2026-12-02] [MISTAKE] A derived viewer preview must never replace canonical asset URLs or operation inputs -> keep preview identity separate and resolve operations/downloads from the backend asset record.
+- [2026-12-02] [MISTAKE] A task-scoped dependency approval does not repeal a broader permanent dependency ban -> record the narrow exception and preserve the original USER-BAN for unrelated viewport work.
+- [2026-12-02] [MISTAKE] Client-generated local file IDs and Blob URLs must never be treated as persisted mesh references -> resolve operations from backend file identity and fail closed without side-effect uploads.
+- [2026-12-02] [MISTAKE] Workspace asset IDs and uploaded file IDs are distinct identities -> keep the stable asset ID for workspace lineage and update fileId only from the backend upload response.
+- [2026-12-03] [USER-BAN] Do not repeatedly run `bun run dev` or `bun run build` as routine verification checks -> use `bun run tsc --noEmit` (and `bun test`) unless a production build is explicitly requested.
+- [2026-12-03] [MISTAKE] Merging unrelated, frequently-changing state into one React context causes full-tree re-renders on every tick -> split contexts into focused slice hooks and keep telemetry subscribers isolated.
+- [2026-12-03] [MISTAKE] Sampling frame time across idle gaps in an on-demand renderer falsely downscales resolution -> gate frame-time adaptation on continuous active frames and coalesce canvas resizes per animation frame.
+- [2026-12-03] [MISTAKE] Running heavy geometry encoding on the main thread or loading runtime codecs from public CDNs freezes the UI and fails offline -> keep heavy compression off the UI thread and vendor static decoders locally.
+- [2026-12-03] [USER-BAN] Never remove, merge, slow, or retime the 5-second GPU/VRAM/system telemetry polling -> keep both `/api/v1/system/stats` pollers intact while isolating context consumers.
+- [2026-12-03] [MISTAKE] Resolving derived operation lineage strictly from exact asset IDs or dropping metadata in history/completion breaks Tool Results discovery -> fall back to workspace active/retained base meshes on the backend and preserve `sourceAssetId`/`operation_type` end-to-end.
+- [2026-12-05] [USER-BAN] Do not add or reintroduce wheel_compat.py or hardcoded wheel-filename validation in install.sh -> keep install_local_wheel() free of external wheel-allowlist checks so new wheels work without blocking.

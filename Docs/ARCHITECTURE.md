@@ -1,0 +1,149 @@
+# Architecture
+
+> **Scope:** Current dev branch. This document describes implemented ownership and runtime flow, not proposed architecture.
+
+## 1. System map
+
+| Layer | Source | Responsibility |
+|---|---|---|
+| Studio UI | app/, features/workspace/, components/ | Next.js/React application, workspace navigation, panels, viewport, and user interaction. |
+| Frontend API | services/apiClient.ts, features/workspace/lib/api.ts | Typed HTTP requests to FastAPI. |
+| API | backend/api/main_singleworker.py, main_multiworker.py, backend/api/routers/ | Request validation, authentication hooks, route handling, and response serialization. |
+| Model manifest | backend/config/models.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and default parameters. |
+| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes. |
+| Scheduler and queue | backend/core/scheduler/ | Operation/job lifecycle, resource planning, worker dispatch, and persistence. |
+| Adapters | backend/adapters/ | Model-specific input preparation, upstream invocation, and output handling. |
+| Upstream loader | backend/core/utils/upstream.py | Resolve pinned third-party source and local checkpoints; load upstream code in the intended environment. |
+| Model patches | patcher/ | GPU Doctor and model-scoped compatibility patches. |
+| Persistence | backend/core/scheduler/database_manager.py, database_models.py, backend/storage/ | SQLite workspace/asset/operation/job state and workspace files. |
+| Motion service | backend/services/motion_clips.py, backend/motion_presets/ | Safe motion archive parsing, normalized clips, bundled presets, and user preset persistence. |
+
+## 2. Installation and runtime boundary
+
+Installation mode is explicit and deterministic: `bash scripts/setup.sh` selects `base` (core application dependencies, no PyTorch), `--cpu` selects CPU PyTorch, and `--cuda` selects the pinned PyTorch 2.6.0/cu124 model stack. Setup mode never derives from `nvidia-smi`; GPU detection remains a runtime concern in `scripts/start.sh` and worker/runtime code. CUDA installation requires the CUDA 12.4 development toolkit (`nvcc`) but does not require a physical GPU. Docker's CUDA devel image provides the toolkit during build; the host NVIDIA driver and Docker GPU passthrough are required only when the container runs inference.
+
+The CUDA installer downloads the repository's `Wheels` release and installs the selected local wheels for the pinned PyTorch 2.6.0/cu124 runtime. The selected release wheels cover `flash-attn`, `diso`, `nvdiffrast`, `nvdiffrec-render`, `cumesh`, `o-voxel`, `custom-rasterizer`, `diff-gaussian-rasterization`, `pytorch3d`, `torch-scatter`, `spconv-cu124`, `torchsparse`, `texture_baker`, `uv_unwrapper`, and `pyfqmr-triflow`; `torchmcubes`, `udf_ext`, `ardy`, and Hunyuan's mesh-painter wheel are optional. Setup verifies `texture_baker` CUDA dispatch registrations and `uv_unwrapper` import. If prebuilt wheels fail to match a host's CUDA/PyTorch environment, `scripts/build.sh` provides a manual (never auto-invoked) source-build fallback. `utils3d` is pure Python and installed from its pinned Git commit. `flex_gemm` uses the application's existing fallback; `natten` remains optional and is not fetched from an unverified binary URL. The release also contains `cubvh` and `fpsample`, but the root installer does not select them because their consumers cannot be verified without the omitted third-party submodule. A full audit of third-party package consumers requires the populated `backend/thirdparty` submodule; source ZIPs that omit it cannot establish unused-wheel consumers or validate their model imports.
+
+## 3. High-level request flow
+
+~~~mermaid
+flowchart TD
+    BROWSER["Workspace UI"] --> HTTP["API client"]
+    HTTP --> ROUTER["FastAPI router"]
+    ROUTER --> VALIDATE["Validate request and resolve workspace"]
+    VALIDATE --> DB["Create or update SQLite operation/job"]
+    DB --> QUEUE["Queue and scheduler"]
+    QUEUE --> PLAN["Resource plan and worker selection"]
+    PLAN --> FACTORY["ModelFactory"]
+    FACTORY --> ADAPTER["Selected adapter"]
+    ADAPTER --> PATCH["Optional model-scoped patch"]
+    PATCH --> PIPELINE["Upstream pipeline + checkpoint"]
+    PIPELINE --> RESULT["Output artifact"]
+    RESULT --> FILES["Workspace storage"]
+    FILES --> DB
+    DB --> POLL["Status endpoint"]
+    FILES --> DOWNLOAD["Verified asset/download route"]
+    POLL --> BROWSER
+    DOWNLOAD --> BROWSER
+~~~
+
+The frontend submits a request and tracks its backend identity. The backend owns execution state and persistent asset records. A browser route or local UI state is not the source of truth for whether an operation completed or an asset exists.
+
+## 4. Runtime modes
+
+| Mode | Entrypoint | Queue / worker topology |
+|---|---|---|
+| Single-worker | backend/api/main_singleworker.py | API process owns the single-worker scheduler lifecycle. |
+| Multi-worker | backend/api/main_multiworker.py | API processes use Redis-backed queue coordination; a separate scheduler/worker service consumes jobs. |
+
+Both entrypoints mount the system router under /api/v1/system and retain direct /api/v1 system aliases. Feature routers are mounted under /api/v1.
+
+## 5. Model registration and execution
+
+backend/config/models.yaml is the canonical runtime manifest. It defines:
+
+- enabled, display name/label/description, and model path.
+- vram_requirement, worker limits, supported inputs and outputs.
+- capabilities, including tool support and parameter_ui metadata.
+- default_parameters, which define model-owned inference settings.
+
+ModelFactory.ADAPTER_REGISTRY maps registered model IDs to adapter module/class pairs. backend/adapters/__init__.py derives its adapter map from the factory registry. The scheduler injects missing model defaults while preserving UI values for model-owned parameters. Effective precedence is:
+
+~~~text
+request/UI value → manifest default → adapter fallback
+~~~
+
+Adapters should stay thin: resolve required local weights, enter the pinned upstream source context, apply only their own worker-scoped patch when required, call the upstream pipeline, and persist the result through the existing workspace lifecycle.
+
+## 6. Workspace identity and persistence
+
+The workspace persistence model is SQLite-backed and workspace-centric:
+
+- WorkspaceModel identifies a workspace and its active/source asset IDs.
+- AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
+- OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, result, and error.
+- JobModel preserves the job-queue request and result lifecycle.
+
+SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
+
+Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`); no `.operations/` staging directory is used. Artifact download resolves files dynamically via versioned naming (`<workspace_id>.<ext>`, `<workspace_id>_v002.<ext>`, …) — no hardcoded filenames like `mesh.glb`.
+
+**Archive/export:** `GET /workspaces/{workspace_id}/archive` requires the configured bearer API key when API-key enforcement is enabled, verifies the workspace record in SQLite before accessing its storage directory, and builds a `.tar.gz` of selected persisted categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; API default is mesh + texture). It excludes `game_ready`/`master`/`source`, validates the workspace ID and category allowlist, and streams the archive with a temp-dir cleanup background task. The only mesh-export entry point is the Mesh Viewer bottom-dock Export button; its modal separates active-viewport Single Mesh GLB from the selected-category workspace archive. Animation clip exports remain in the Animation workflow.
+
+**Source-aware operation outputs:** `GET /api/v1/system/workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=...` reads the existing SQLite workspace, asset, and operation records. It verifies the selected mesh belongs to the workspace, follows `parent_operation_id` and input-asset lineage, and returns only completed, saved, retained assets whose files resolve inside that workspace. Categories are fetched independently by the Outputs flyout; the generated `generate` operation is intentionally excluded. The existing job download/thumbnail routes serve registered assets, and the frontend switches the active derived asset through `setCurrentAsset()` only after an explicit user action, allowing the existing viewer selection lifecycle to load it. No new table, storage root, or viewer state is introduced.
+
+### Operation lifecycle
+
+~~~mermaid
+stateDiagram-v2
+    [*] --> queued
+    queued --> processing
+    queued --> failed
+    queued --> cancelled
+    processing --> completed
+    processing --> failed
+    processing --> interrupted
+    processing --> cancelled
+    completed --> [*]
+    failed --> [*]
+    interrupted --> [*]
+    cancelled --> [*]
+~~~
+
+Terminal execution states do not transition back to processing. A new attempt is a new operation with its own identity and lineage.
+
+## 7. GPU and patcher boundaries
+
+- Resource placement is selected by the scheduler/resource planner; adapters must not silently override the scheduler's chosen device plan.
+- Modern GPUs (sm >= 80) should retain the upstream/native execution path and supported native precision/attention implementations.
+- Hardware-specific fallbacks belong behind capability checks and must not alter modern-GPU behavior.
+- Model-specific compatibility code belongs in patcher/<model-name>/ and is applied inside that model's worker, not globally at API startup.
+- GPU Doctor utilities live in patcher/doctor.py; model patchers remain isolated from sibling adapters.
+
+## 8. Motion subsystem
+
+ARDY generates motion clips through its adapter. The motion service validates and normalizes NPZ data into MotionClipV1; browser code consumes the normalized API representation rather than parsing arbitrary NPZ files. Bundled read-only presets live in backend/motion_presets/. User uploads and generated preset copies live under backend/storage/presets/<preset_id>/.
+
+Saving an animation associates the exported animated mesh with its source asset and motion clip through workspace asset/operation lineage.
+
+## 9. Viewport presentation systems & workspace context boundaries
+
+The workspace state (`features/workspace/store/WorkspaceContext.tsx` and `features/workspace/store/workspaceSlices.ts`) is split into 7 focused React contexts (`useWorkspaceViewport`, `useWorkspaceTool`, `useWorkspaceAssets`, `useWorkspaceSystem`, `useWorkspaceExecution`, `useWorkspaceGenerationSettings`, and `useWorkspaceGenerationActions`), while `useWorkspace()` remains a `@deprecated` composed selector for compatibility. The provider's 5-second `useQuery(['system-stats'])` telemetry query stays inside `WorkspaceProvider` and flows exclusively into the `system` slice (`systemStats`, `refreshSystemStats`); interactive viewport components (`MeshViewer`, `ViewportToolOverlay`) do not subscribe to `useWorkspaceSystem()`, preventing 5-second telemetry re-renders.
+
+The Three.js viewport ships two local, browser-side presentation systems:
+
+- **Lighting:** four presets (studio, warm, cool, neutral) with per-light intensity/color controls; Studio defaults use key/fill/rim intensities `1.35/0.35/0.65` at exposure `0.9`, with environment/hemisphere intensities `0.35/0.24` to preserve material detail. Quality tiers drive pixel ratio and tone mapping; smooth intensity transitions use state-machine interpolation. Live viewport shadows are disabled; the grid remains as a visual ground reference. Viewport snapshots render at `1280×720`; the live canvas remains container-sized. Implemented in `features/workspace/Viewport/meshOrientation.ts` and driven by the viewer store's `lightingMode`/`qualityTier`.
+- **Orientation:** quaternion-based slerp interpolation around the mesh world-center (no Euler angles, no gimbal lock, no sinking/drifting), XYZ gizmo axis feedback, and camera-preset reset to identity. Orientation state (idle/orienting/saved) lives in `ViewportToolOverlay.tsx`; saving an orientation creates a durable workspace operation record with asset/operation lineage.
+
+`MeshViewer` loads canonical models directly while browser-side Draco preview encoding is disabled (`ENABLE_BROWSER_DRACO_PREVIEW = false` in `features/workspace/lib/dracoPreview.ts`), and `DRACOLoader` decodes via the locally vendored `/draco/gltf/` static assets in `public/draco/gltf/`. Adaptive pixel-ratio scaling adjusts `renderer.setPixelRatio` in `0.25` steps only across continuous animated frames (`wasKeepAnimating` true, intervals `<= 50` ms, `>= 15` consecutive slow frames before lowering, `>= 500` ms cooldown between changes), never sampling across idle gaps; container resize events coalesce through one `requestAnimationFrame` skipping `< 1px` deltas. Non-indexed edge counting in `meshStats.ts` uses numeric float32 vertex hashing capped at 80k faces. Existing demand rendering, hidden-tab pause, frustum culling, Meshopt decoding, and the L1/L2 GLB cache remain unchanged and do not alter persisted mesh geometry. Distance-based `THREE.LOD` is not enabled because the viewer receives one canonical mesh object rather than distinct detail-level objects.
+
+## 10. Explicit non-architecture
+
+The following historical designs are not current contracts:
+
+- Server-side WebSocket/WebRTC mesh streaming.
+- A separate Admin dashboard with database/queue-control/cache-clear APIs.
+- Script-engine fallback execution for retopology, UV, or segmentation.
+- Browser-owned authority for workspace or operation persistence.
+
+Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.

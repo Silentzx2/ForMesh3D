@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ForMesh 3D app icon">
+  <title>ForMesh 3D</title>
+  <rect width="64" height="64" rx="14" fill="#121214" />
+  <path d="M32 10 51 21v22L32 54 13 43V21L32 10Z" fill="none" stroke="#f9cf00" stroke-width="3.5" stroke-linejoin="round" />
+  <path d="M32 54V32m0 0 19-11M32 32 13 21" fill="none" stroke="#f9cf00" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" />
+</svg>
