@@ -148,9 +148,38 @@ export const ExportModal: React.FC = () => {
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
   const isFetchingOutputs = outputQueries.some((q) => q.isFetching);
 
+  const workspaceSummaryQuery = useQueries({
+    queries: [{
+      queryKey: ['export-workspace-summary', archiveWorkspaceId],
+      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+        if (!archiveWorkspaceId) return null;
+        const res = await fetch(`/api/v1/system/workspace/generate/${encodeURIComponent(archiveWorkspaceId)}`, { signal });
+        if (!res.ok) return null;
+        return res.json();
+      },
+      enabled: Boolean(isExportModalOpen && archiveWorkspaceId),
+      staleTime: 20_000,
+      retry: false,
+    }],
+  });
+
   const disabledArchiveCategories = useMemo(() => {
     const disabled = new Set<ArchiveCategory>();
-    if (!archiveWorkspaceId || !sourceAssetId || currentAsset?.is_base_mesh === false) return disabled;
+    if (!archiveWorkspaceId) return disabled;
+
+    const opTypes = new Set<string>();
+    const summaryData = workspaceSummaryQuery[0]?.data;
+    const versions = summaryData?.versions || summaryData?.data?.versions || [];
+    for (const v of versions) {
+      if (v && !v.is_base && v.operation_type) {
+        opTypes.add(String(v.operation_type).toLowerCase());
+      }
+    }
+    const assetsList = summaryData?.assets || summaryData?.data?.assets || [];
+    for (const a of assetsList) {
+      if (a?.operation_type) opTypes.add(String(a.operation_type).toLowerCase());
+    }
+
     const categoryQueryIndex: Partial<Record<ArchiveCategory, number>> = {
       retopology: 0,
       rigging: 1,
@@ -169,10 +198,20 @@ export const ExportModal: React.FC = () => {
         query.data.operations.length === 0
       ) {
         disabled.add(archiveCat);
+      } else if (summaryData && !opTypes.has(archiveCat) && !(archiveCat === 'segmentation' && opTypes.has('segment'))) {
+        if (archiveCat === 'retopology' && !opTypes.has('remesh') && !opTypes.has('mesh_retopology')) disabled.add(archiveCat);
+        else if (archiveCat === 'rigging' && !opTypes.has('rig') && !opTypes.has('auto_rig')) disabled.add(archiveCat);
+        else if (archiveCat === 'segmentation' && !opTypes.has('segment') && !opTypes.has('mesh_segmentation')) disabled.add(archiveCat);
+        else if (archiveCat === 'texture' && !opTypes.has('texture_painting') && !opTypes.has('mesh_painting') && !opTypes.has('pbr')) disabled.add(archiveCat);
       }
     });
+
+    if (summaryData) {
+      if (!opTypes.has('uv') && !opTypes.has('uv_unwrapping')) disabled.add('uv');
+      if (!opTypes.has('animation') && !opTypes.has('animate') && !opTypes.has('motion_generation')) disabled.add('animation');
+    }
     return disabled;
-  }, [archiveWorkspaceId, sourceAssetId, currentAsset?.is_base_mesh, outputQueries]);
+  }, [archiveWorkspaceId, sourceAssetId, outputQueries, workspaceSummaryQuery]);
 
   const effectiveArchiveCategories = useMemo(
     () => selectedArchiveCategories.filter((cat) => !disabledArchiveCategories.has(cat)),
@@ -218,8 +257,9 @@ export const ExportModal: React.FC = () => {
       throw new Error('Load the selected mesh in the viewport before exporting it.');
     }
     let exportUrl = selectedCandidate.resolveUrl();
+    const candidateNativeFormat = selectedCandidate.format.toLowerCase();
     const uploadMatch = exportUrl.match(/\/api\/v1\/file-upload\/download\/([^/?#]+)/i);
-    if (uploadMatch) {
+    if (uploadMatch && exportFormat !== candidateNativeFormat) {
       exportUrl = `/api/v1/system/jobs/${encodeURIComponent(uploadMatch[1])}/download?artifact_format=${exportFormat}`;
     } else if (/\/api\/v1\/system\/jobs\/[^/]+\/download/i.test(exportUrl)) {
       exportUrl = exportUrl.replace(/([?&])artifact_format=[^&]+/i, `$1artifact_format=${exportFormat}`);
@@ -290,7 +330,7 @@ export const ExportModal: React.FC = () => {
               }`}
             >
               <HugeiconsIcon icon={DownloadIcon} size={14} className="shrink-0" />
-              <span>Single Mesh GLB</span>
+              <span>Individual Mesh</span>
             </button>
             <button
               type="button"
@@ -320,10 +360,10 @@ export const ExportModal: React.FC = () => {
               </div>
               <div className="min-w-0 flex-1">
                 <h3 id="export-single-mesh-title" className="text-xs font-bold text-white">
-                  Single Mesh GLB
+                  Individual Mesh
                 </h3>
                 <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
-                  Export the active mesh or any saved operation mesh as one binary GLB. Animation clips use their dedicated export controls.
+                  Export the original saved mesh or convert on demand to GLB, OBJ, STL, or PLY. Animation clips use their dedicated export controls.
                 </p>
               </div>
             </div>

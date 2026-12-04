@@ -706,18 +706,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [jobsById, activeTask]);
 
   const isExecuting = useMemo(() => {
-    if (executionStatus !== 'running') return false;
-    const activeJobs = [
-      ...Object.values(jobsById),
-      ...(activeTask ? [activeTask] : []),
-    ].filter((t) => t.status === 'running' || t.status === 'queued');
-    if (activeJobs.length === 0) return true;
-    return activeJobs.some((t) => {
-      if (mapTaskTypeToTool(t.type) !== activeTool) return false;
-      if (t.workspaceId && workspaceId !== t.workspaceId) return false;
-      return true;
-    });
-  }, [executionStatus, jobsById, activeTask, activeTool, workspaceId]);
+    if (!activeTask) return false;
+    if (activeTask.status !== 'running' && activeTask.status !== 'queued') return false;
+    if (mapTaskTypeToTool(activeTask.type) !== activeTool) return false;
+    if (activeTask.workspaceId && workspaceId && activeTask.workspaceId !== workspaceId) return false;
+    return true;
+  }, [activeTask, activeTool, workspaceId]);
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
   const [activeComparisonGroup, setActiveComparisonGroup] = useState<string | null>(null);
   const jobsByIdRef = useRef(jobsById);
@@ -3226,6 +3220,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       // Re-entering the active tool returns it to its empty/default workspace view.
       setCurrentAsset(null);
       setWorkspaceId(null);
+      setActiveTask(null);
+    } else if (activeTaskRef.current && mapTaskTypeToTool(activeTaskRef.current.type) !== tool) {
+      setActiveTask(null);
     }
 
     const route = nextWorkspaceId ? `${baseRoute}/${nextWorkspaceId}` : baseRoute;

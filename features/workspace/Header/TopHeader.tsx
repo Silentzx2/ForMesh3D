@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useWorkspaceTool, useWorkspaceSystem } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { CommandPalette } from '../CommandPalette';
-import { SnapshotMenu } from './SnapshotMenu';
 import { useUIStore } from '@/stores/useUIStore';
 import { ResourceMonitor } from './ResourceMonitor';
 import { RecentJobsChip } from './RecentJobsChip';
@@ -183,7 +182,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         </div>
       </div>
 
-      {/* Right: FastAPI Status, Snapshots, Notifications, Settings */}
+      {/* Right: FastAPI Status, Notifications, Settings */}
       <div className="flex items-center gap-1 md:gap-1.5 flex-shrink-0">
         {/* FastAPI Status Pill */}
         <SimpleTooltip
@@ -219,9 +218,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
 
         {/* Recent Jobs Chip */}
         <RecentJobsChip />
-
-        {/* Workspace Snapshots */}
-        <SnapshotMenu />
 
         {/* Activity & Notification Center */}
         <NotificationCenter />

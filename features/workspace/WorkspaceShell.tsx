@@ -118,7 +118,7 @@ export const WorkspaceShell: React.FC = () => {
     runUVUnwrapGeneration, runSegmentation,
   } = useWorkspaceGenerationActions();
   const { workspaceId } = useWorkspaceAssets();
-  const { runningTools, activeTask, jobsById } = useWorkspaceExecution();
+  const { runningTools, activeTask, jobsById, selectJobToView } = useWorkspaceExecution();
   const [floatingJobState, setFloatingJobState] = useState<'hidden' | 'running' | 'completed_auto_hide'>('hidden');
 
   const taskToTool = (type?: string) => {
@@ -133,15 +133,12 @@ export const WorkspaceShell: React.FC = () => {
     }
   };
 
-  const runningTasks = [
-    ...Object.values(jobsById || {}),
-    ...(activeTask ? [activeTask] : []),
-  ].filter((t) => t.status === 'running' || t.status === 'queued');
-
-  const bgTask = runningTasks.find((t) => {
+  const bgTask = Object.values(jobsById || {}).find((t) => {
+    if (t.status !== 'running' && t.status !== 'queued') return false;
     const tTool = taskToTool(t.type);
     if (mainNav !== 'workspace') return true;
     if (tTool !== activeTool) return true;
+    if (!activeTask || activeTask.id !== t.id) return true;
     if (t.workspaceId && workspaceId !== t.workspaceId) return true;
     return false;
   }) || null;
@@ -298,9 +295,6 @@ export const WorkspaceShell: React.FC = () => {
       } else if (matches('command-palette', 'Ctrl/Cmd + K')) {
         e.preventDefault();
         useUIStore.getState().toggleCommandPalette();
-      } else if (matches('quick-save', 'Ctrl/Cmd + S')) {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('saveWorkspaceSnapshotPrompt'));
       }
     };
 
@@ -592,7 +586,8 @@ export const WorkspaceShell: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            if (bgTool) navigateToTool(bgTool);
+            if (bgTool && (mainNav !== 'workspace' || bgTool !== activeTool)) navigateToTool(bgTool);
+            if (bgTask) void selectJobToView(bgTask.id);
             setFloatingJobState('hidden');
           }}
           className="fixed top-14 right-4 z-[60] flex items-center gap-2 px-3 py-1.5 rounded-full border border-[hsl(var(--primary))]/40 bg-[hsl(var(--surface-2))]/95 backdrop-blur-md shadow-lg text-xs text-[hsl(var(--foreground))] hover:border-[hsl(var(--primary))] transition-colors cursor-pointer"

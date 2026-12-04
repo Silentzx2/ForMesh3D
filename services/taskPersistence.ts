@@ -326,74 +326,7 @@ export class TaskPersistenceService {
   clearNotifications(): void {
     this.saveNotifications([]);
   }
-
-  // ── Workspace Session Snapshots (T-05) ──
-  loadSnapshots(): WorkspaceSnapshot[] {
-    try {
-      if (typeof window === 'undefined') return [];
-      const stored = localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
-      if (!stored) return [];
-      return JSON.parse(stored);
-    } catch (error) {
-      console.error('Failed to load workspace snapshots:', error);
-      return [];
-    }
-  }
-
-  saveSnapshot(snapshotData: Omit<WorkspaceSnapshot, 'id' | 'createdAt'> & { name: string }): WorkspaceSnapshot {
-    const list = this.loadSnapshots();
-    const newSnapshot: WorkspaceSnapshot = {
-      ...snapshotData,
-      id: `snapshot_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      createdAt: new Date().toISOString(),
-    };
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify([newSnapshot, ...list]));
-      }
-    } catch (error) {
-      console.error('Failed to save workspace snapshot:', error);
-    }
-    return newSnapshot;
-  }
-
-  deleteSnapshot(id: string): boolean {
-    const list = this.loadSnapshots();
-    const filtered = list.filter((s) => s.id !== id);
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(filtered));
-      }
-      return true;
-    } catch (error) {
-      console.error('Failed to delete workspace snapshot:', error);
-      return false;
-    }
-  }
-
-  clearSnapshots(): void {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
-      }
-    } catch (error) {
-      console.error('Failed to clear workspace snapshots:', error);
-    }
-  }
 }
-
-export interface WorkspaceSnapshot {
-  id: string;
-  name: string;
-  createdAt: string;
-  assetId: string | null;
-  activeTool: string;
-  rightPanelSections: Record<string, boolean>;
-  cameraPosition: [number, number, number];
-  cameraTarget: [number, number, number];
-}
-
-const SNAPSHOTS_STORAGE_KEY = 'formash_workspace_snapshots';
 
 export interface ActivityNotification {
   id: string;
