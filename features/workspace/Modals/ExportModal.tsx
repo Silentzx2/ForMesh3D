@@ -221,7 +221,9 @@ export const ExportModal: React.FC = () => {
 
   useEffect(() => {
     if (!isExportModalOpen) {
-      dispatchExport({ type: 'reset' });
+      if (!exportLockRef.current) {
+        dispatchExport({ type: 'reset' });
+      }
       setSelectedCandidateId(null);
       setBrokenThumbs({});
     }
@@ -312,9 +314,7 @@ export const ExportModal: React.FC = () => {
   return (
     <Dialog
       open={isExportModalOpen}
-      onOpenChange={(open) => {
-        if (!isExporting) setIsExportModalOpen(open);
-      }}
+      onOpenChange={setIsExportModalOpen}
     >
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs">
         <DialogHeader className="border-b border-white/[0.08] px-4 py-3 pr-10 text-left">
