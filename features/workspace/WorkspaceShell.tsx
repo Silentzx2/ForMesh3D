@@ -479,11 +479,11 @@ export const WorkspaceShell: React.FC = () => {
           )}
 
           {/* Opaque dark charcoal backing behind left & right panels expanded vertically to meet header & bottom */}
-          {(mainNav === 'workspace' || mainNav === 'logs') && (
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs') && (
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute left-0 top-0 bottom-0 z-[15] hidden md:block bg-[#0d0d0f] ${
-                mainNav === 'workspace' && isLeftPanelOpen ? 'w-[315px]' : 'w-[66px]'
+                mainNav === 'workspace' && isLeftPanelOpen ? 'w-[315px]' : 'w-[78px]'
               }`}
             />
           )}
@@ -495,7 +495,7 @@ export const WorkspaceShell: React.FC = () => {
           )}
 
           {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
-          {(mainNav === 'workspace' || mainNav === 'logs') && (
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs') && (
             <div
               id="left-fused-studio-dock"
               className="absolute left-3 top-5 bottom-4 z-20 hidden md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]"
@@ -557,7 +557,7 @@ export const WorkspaceShell: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={MOTION_FAST}
-              className="absolute inset-0 z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
+              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
             >
               <OutputsPage />
             </motion.div>
@@ -569,7 +569,7 @@ export const WorkspaceShell: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={MOTION_FAST}
-              className="absolute inset-0 md:left-[66px] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
+              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
             >
               <LogsPanel />
             </motion.div>

@@ -69,6 +69,7 @@ export const ExportModal: React.FC = () => {
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
   const [exportTab, setExportTab] = useState<'individual' | 'archive'>('individual');
+  const [exportFormat, setExportFormat] = useState<'glb' | 'obj' | 'stl' | 'ply' | 'fbx'>('glb');
   const exportLockRef = useRef(false);
   const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
     () => ARCHIVE_CATEGORIES.map((category) => category.id),
@@ -216,13 +217,22 @@ export const ExportModal: React.FC = () => {
     if (!currentAsset || !viewerMatchesCurrentAsset || !selectedCandidate) {
       throw new Error('Load the selected mesh in the viewport before exporting it.');
     }
-    const exportUrl = selectedCandidate.resolveUrl();
+    let exportUrl = selectedCandidate.resolveUrl();
+    const uploadMatch = exportUrl.match(/\/api\/v1\/file-upload\/download\/([^/?#]+)/i);
+    if (uploadMatch) {
+      exportUrl = `/api/v1/system/jobs/${encodeURIComponent(uploadMatch[1])}/download?artifact_format=${exportFormat}`;
+    } else if (/\/api\/v1\/system\/jobs\/[^/]+\/download/i.test(exportUrl)) {
+      exportUrl = exportUrl.replace(/([?&])artifact_format=[^&]+/i, `$1artifact_format=${exportFormat}`);
+      if (!/[?&]artifact_format=/i.test(exportUrl)) {
+        exportUrl += (exportUrl.includes('?') ? '&' : '?') + `artifact_format=${exportFormat}`;
+      }
+    }
     const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob' });
     if (!blob || !blob.size) {
-      throw new Error('The server returned an empty GLB file.');
+      throw new Error(`The server returned an empty ${exportFormat.toUpperCase()} file.`);
     }
     const safeName = sanitizeExportBaseName(exportFilename, sanitizeExportBaseName(selectedCandidate.name));
-    downloadBlob(blob, `${safeName}.glb`);
+    downloadBlob(blob, `${safeName}.${exportFormat}`);
   });
 
   const handleWorkspaceArchive = () => runExport('workspace-archive', async () => {
@@ -355,8 +365,33 @@ export const ExportModal: React.FC = () => {
                         placeholder="mesh"
                         className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
                       />
-                      <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.glb</span>
+                      <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.{exportFormat}</span>
                     </div>
+                  </div>
+                </div>
+
+                {/* Format selector (backend converts glb/obj/stl/ply on demand) */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-medium text-zinc-400">Format</span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['glb', 'obj', 'stl', 'ply', ...(selectedCandidate.format.toUpperCase() === 'FBX' ? ['fbx'] : [])] as const).map((fmt) => {
+                      const activeFmt = exportFormat === fmt;
+                      return (
+                        <button
+                          key={fmt}
+                          type="button"
+                          disabled={isExporting}
+                          onClick={() => setExportFormat(fmt as any)}
+                          className={`h-7 rounded-lg text-[10px] font-mono font-semibold uppercase transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            activeFmt
+                              ? 'bg-primary text-black'
+                              : 'bg-[hsl(var(--surface-1))] text-zinc-400 hover:text-white border border-white/[0.08]'
+                          }`}
+                        >
+                          {fmt}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -439,12 +474,12 @@ export const ExportModal: React.FC = () => {
               {isSingleExporting ? (
                 <>
                   <HugeiconsIcon icon={LoaderCircle} size={15} className="mr-1.5 animate-spin" />
-                  Exporting GLB…
+                  Exporting {exportFormat.toUpperCase()}…
                 </>
               ) : (
                 <>
                   <HugeiconsIcon icon={DownloadIcon} size={15} className="mr-1.5" />
-                  Export Single GLB
+                  Export {exportFormat.toUpperCase()}
                 </>
               )}
             </Button>

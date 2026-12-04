@@ -1875,6 +1875,26 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         void loadGLBWithProgress(modelUrl, undefined, abortController.signal).then((buffer) => {
           if (isCancelled || abortController.signal.aborted) return;
           if (format === 'glb' && (buffer.byteLength < 12 || new DataView(buffer).getUint32(0, true) !== 0x46546C67)) {
+            const head = new TextDecoder('utf-8', { fatal: false }).decode(buffer.slice(0, 64)).trimStart();
+            if (head.startsWith('Kaydara FBX Binary')) {
+              const fbx = sharedFBXLoader.parse(buffer, '');
+              getApiClient().logActivity('viewer_load_ok', `FBX ${currentAsset?.name || modelUrl} (${buffer.byteLength} bytes)`);
+              handleObjectLoaded(fbx, fbx.animations);
+              return;
+            }
+            if (/^(?:#|v |vn |vt |o |g |mtllib |usemtl )/m.test(head)) {
+              const objText = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+              const obj = sharedOBJLoader.parse(objText);
+              const quadEdgesGeo = extractObjQuadEdgesGeometry(objText);
+              if (quadEdgesGeo) {
+                obj.traverse((child) => {
+                  if ((child as THREE.Mesh).isMesh) child.userData.__quadEdgesGeometry = quadEdgesGeo;
+                });
+              }
+              getApiClient().logActivity('viewer_load_ok', `OBJ ${currentAsset?.name || modelUrl} (${objText.length} chars)`);
+              handleObjectLoaded(obj);
+              return;
+            }
             throw new Error('Invalid GLB data (expected glTF binary header)');
           }
           const basePath = modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')

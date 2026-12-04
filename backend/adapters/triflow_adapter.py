@@ -239,7 +239,7 @@ class TriFlowRetopologyAdapter(BaseModel):
     # ── 4. Quad Export Helpers ────────────────────────────────────────────────
 
     @staticmethod
-    def _pair_triangles_to_quads(mesh: trimesh.Trimesh, max_angle_deg: float = 45.0):
+    def _pair_triangles_to_quads(mesh: trimesh.Trimesh, max_angle_deg: float = 75.0):
         faces, adj, angles = np.asarray(mesh.faces), mesh.face_adjacency, mesh.face_adjacency_angles
         max_rad, used, mixed_faces, quad_count = float(np.deg2rad(max_angle_deg)), np.zeros(len(faces), dtype=bool), [], 0
         for idx in np.argsort(angles):

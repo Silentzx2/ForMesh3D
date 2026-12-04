@@ -167,33 +167,7 @@ export const SegmentationPanel: React.FC = () => {
           onResetUpload={meshUpload.reset}
         />
 
-        {/* Target Parts Presets */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-300">Target Parts</span>
-            <span className="text-[11px] font-mono text-[hsl(var(--primary))] font-semibold">
-              {numParts} Parts
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
-            {([4, 8, 16, 24] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setNumParts(preset)}
-                className={`h-7.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  numParts === preset
-                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Fine-Grain Target Parts Slider */}
+        {/* Target Parts Slider */}
         <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-300">Part Count</span>

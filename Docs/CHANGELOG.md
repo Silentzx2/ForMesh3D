@@ -4,6 +4,7 @@ Recent implementation notes for the current branch. This is a concise project lo
 
 ## 2026-12-04
 
+- **Multi-Format Export, Quad Pairing & UI Polish (`ExportModal.tsx`, `triflow_adapter.py`, `SegmentationPanel.tsx`, `MeshViewer.tsx`, `WorkspaceShell.tsx`):** Added `GLB`/`OBJ`/`STL`/`PLY`/`FBX` on-demand conversion in Single Mesh export, raised TriFlow `_pair_triangles_to_quads` `max_angle_deg` to `75.0`, removed duplicate part-count preset buttons in `SegmentationPanel`, added FBX/OBJ header sniffing for extensionless `/download` URLs in `MeshViewer`, and kept `LeftNavigation` visible on `assets` and `logs` with aligned `md:left-[78px]` overlays.
 - **Tool Results Mini Split-Rail (`ViewportToolOverlay.tsx`):** Upgraded `Tool Results` into a `360px` translucent split-rail (`108px` category rail + scrollable 2-column `aspect-[3/4]` grid, click-to-load, hover/focus `[×]` delete, and workspace-switch reset).
 - **2-Tab Export Modal (`ExportModal.tsx`):** Added explicit `Single Mesh GLB` | `Workspace Archive` tab switcher while preserving the single-GLB mesh selector/renamer and `.tar.gz` category archive.
 - **Background Job Pill, Workspace Scope & Overlays (`WorkspaceContext.tsx`, `WorkspaceShell.tsx`):** Scoped `isExecuting` by both `activeTool` and `workspaceId`, placed the `floatingJobState` pill at `top-14 right-4 z-[60]` (clear of the bottom-center viewport toolbar), and aligned `logs-overlay` (`md:left-[66px]`) beside `LeftNavigation`.
