@@ -777,7 +777,7 @@ mesh_retopology:
       watertight: false
       adaptive: true
       num_inference_steps: 50
-      output_format: "glb"
+      output_format: "obj"
 
 uv_unwrapping:
 

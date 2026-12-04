@@ -2705,7 +2705,7 @@ def download_workspace_archive(
     archive_path = Path(tmp_dir) / f"{workspace_id}_archive.tar.gz"
 
     try:
-        with tarfile.open(archive_path, "w:gz") as tar:
+        with tarfile.open(archive_path, "w:gz", compresslevel=1) as tar:
             for abs_path, arc_rel in files_to_archive:
                 tar.add(abs_path, arcname=arc_rel)
 

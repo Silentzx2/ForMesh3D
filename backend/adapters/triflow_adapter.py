@@ -128,7 +128,7 @@ class TriFlowRetopologyAdapter(BaseModel):
 
         target_faces = max(500, min(300000, int(inputs.get("target_polycount") or inputs.get("face_count") or 50000)))
         poly_type = str(inputs.get("poly_type", "quad")).lower()
-        quad_ratio = max(0.0, min(1.0, float(inputs.get("quad_ratio", 0.95 if poly_type == "quad" else 0.0))))
+        quad_ratio = 0.0 if poly_type == "tri" else max(0.0, min(1.0, float(inputs.get("quad_ratio", 0.95))))
         qem_threshold = float(inputs.get("qem_threshold", 12.0))
         if not bool(inputs.get("preserve_features", True)):
             qem_threshold = max(qem_threshold, 1e5)

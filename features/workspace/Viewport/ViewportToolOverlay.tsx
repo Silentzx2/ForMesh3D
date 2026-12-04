@@ -547,7 +547,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-72 h-[446px] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-72 p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -717,46 +717,16 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   id="environment-auto-rotate"
                   type="button"
                   role="switch"
-                  aria-checked={environmentSettings.autoRotate}
-                  onClick={() => setEnvironmentSettings((previous) => {
-                    const autoRotate = !previous.autoRotate;
+                  aria-checked={isTurntable}
+                  onClick={() => {
+                    const autoRotate = !isTurntable;
                     setIsTurntable(autoRotate);
-                    return { ...previous, autoRotate };
-                  })}
-                  className={`relative h-5 w-9 rounded-full border transition-colors cursor-pointer ${environmentSettings.autoRotate ? 'border-primary bg-primary/80' : 'border-white/15 bg-white/10'}`}
+                    setEnvironmentSettings((previous) => ({ ...previous, autoRotate }));
+                  }}
+                  className={`relative h-5 w-9 shrink-0 overflow-hidden rounded-full border transition-colors cursor-pointer ${isTurntable ? 'border-primary bg-primary/80' : 'border-white/15 bg-white/10'}`}
                 >
-                  <span className={`absolute top-0.5 size-3.5 rounded-full bg-white transition-transform ${environmentSettings.autoRotate ? 'translate-x-[17px]' : 'translate-x-0.5'}`} />
+                  <span className={`pointer-events-none absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white transition-transform ${isTurntable ? 'translate-x-4' : 'translate-x-0'}`} />
                 </button>
-              </div>
-
-              {/* Studio Lighting Tone */}
-              <div className="space-y-1.5 border-t border-white/[0.08] pt-2">
-                <span className="text-[11px] font-medium text-zinc-400 block">
-                  Lighting Tone
-                </span>
-                <div className="grid grid-cols-3 gap-1">
-                  {([
-                    { id: 'studio', label: 'Studio' },
-                    { id: 'sunset', label: 'Sunset' },
-                    { id: 'arctic', label: 'Arctic' },
-                    { id: 'noir', label: 'Noir' },
-                    { id: 'cyberpunk', label: 'Cyber' },
-                    { id: 'overcast', label: 'Overcast' },
-                  ] as const).map((tone) => (
-                    <button
-                      key={tone.id}
-                      type="button"
-                      onClick={() => handleLightingChange(tone.id)}
-                      className={`py-1 px-1.5 rounded-lg text-[10px] font-medium transition-colors cursor-pointer ${
-                        lightingTone === tone.id
-                          ? 'bg-accent text-accent-foreground'
-                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
-                      }`}
-                    >
-                      {tone.label}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {shadingMode === 'hologram' && (
@@ -1292,12 +1262,37 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   <span className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono font-semibold text-primary">
                                     {out.format.toUpperCase()}
                                   </span>
-                                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 right-8 truncate text-[9px] text-zinc-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                                    {out.filename}
-                                  </span>
                                   <span className="pointer-events-none absolute bottom-1.5 right-1.5 text-[9px] font-mono text-zinc-300">
                                     {isOutputLoading ? '…' : versionTag}
                                   </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Download ${out.filename}`}
+                                  title={`Download ${out.filename}`}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (!out.download_url) return;
+                                    try {
+                                      const blob = await getApiClient().get<Blob>(out.download_url, { responseType: 'blob', timeout: 120_000 });
+                                      if (!blob || !blob.size) throw new Error('Empty file received.');
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = out.filename || `output.${out.format.toLowerCase()}`;
+                                      document.body.appendChild(a);
+                                      a.click();
+                                      document.body.removeChild(a);
+                                      URL.revokeObjectURL(url);
+                                    } catch (err) {
+                                      toast.error('Download failed', {
+                                        description: err instanceof Error ? err.message : 'Unable to download output.',
+                                      });
+                                    }
+                                  }}
+                                  className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                >
+                                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"

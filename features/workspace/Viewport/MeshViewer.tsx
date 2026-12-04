@@ -542,10 +542,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // OrbitControls: Tripo-matched snappy damping, zoom & orbit speeds
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.rotateSpeed = 1.6;
+    controls.dampingFactor = 0.06;
+    controls.rotateSpeed = 1.2;
     controls.panSpeed = 1.35;
-    controls.zoomSpeed = 1.8;
+    controls.zoomSpeed = 2.4;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 10;
     controls.minDistance = 0.3;
@@ -1284,22 +1284,38 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // External triangle wireframe overlay (solid mesh underneath hides internal/back faces)
     let overlayChild = mesh.children.find((c) => c.userData?.__isWireframeOverlay) as THREE.Object3D | undefined;
     if (showExternalWireframe) {
+      const quadEdges = mesh.userData?.__quadEdgesGeometry as THREE.BufferGeometry | undefined;
+      const overlayColor = mode === 'wireframe' ? 0x00ffcc : 0x0f172a;
+      const overlayOpacity = mode === 'wireframe' ? 0.85 : 0.45;
       if (!overlayChild) {
-        const overlayMat = new THREE.MeshBasicMaterial({
-          color: mode === 'wireframe' ? 0x00ffcc : 0x0f172a,
-          wireframe: true,
-          depthWrite: false,
-          transparent: true,
-          opacity: mode === 'wireframe' ? 0.85 : 0.45,
-        });
-        overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
+        if (quadEdges) {
+          const lineMat = new THREE.LineBasicMaterial({
+            color: overlayColor,
+            depthWrite: false,
+            transparent: true,
+            opacity: overlayOpacity,
+          });
+          overlayChild = new THREE.LineSegments(quadEdges, lineMat);
+        } else {
+          const overlayMat = new THREE.MeshBasicMaterial({
+            color: overlayColor,
+            wireframe: true,
+            depthWrite: false,
+            transparent: true,
+            opacity: overlayOpacity,
+          });
+          overlayChild = new THREE.Mesh(mesh.geometry, overlayMat);
+        }
         overlayChild.userData.__isWireframeOverlay = true;
         overlayChild.renderOrder = 1;
         overlayChild.raycast = () => {};
         mesh.add(overlayChild);
-      } else if (overlayChild instanceof THREE.Mesh && overlayChild.material instanceof THREE.MeshBasicMaterial) {
-        overlayChild.material.color.setHex(mode === 'wireframe' ? 0x00ffcc : 0x0f172a);
-        overlayChild.material.opacity = mode === 'wireframe' ? 0.85 : 0.45;
+      } else if (
+        (overlayChild instanceof THREE.Mesh && overlayChild.material instanceof THREE.MeshBasicMaterial) ||
+        (overlayChild instanceof THREE.LineSegments && overlayChild.material instanceof THREE.LineBasicMaterial)
+      ) {
+        overlayChild.material.color.setHex(overlayColor);
+        overlayChild.material.opacity = overlayOpacity;
       }
       overlayChild.visible = true;
     } else if (overlayChild) {

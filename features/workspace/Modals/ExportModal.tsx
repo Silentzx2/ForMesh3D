@@ -145,6 +145,7 @@ export const ExportModal: React.FC = () => {
     [exportCandidates, selectedCandidateId],
   );
   const [exportFilename, setExportFilename] = useState('mesh');
+  const [archiveFilename, setArchiveFilename] = useState('workspace_archive');
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
   const isFetchingOutputs = outputQueries.some((q) => q.isFetching);
 
@@ -232,6 +233,10 @@ export const ExportModal: React.FC = () => {
     }
   }, [selectedCandidate?.id, selectedCandidate?.name]);
 
+  useEffect(() => {
+    setArchiveFilename(sanitizeExportBaseName(archiveWorkspaceId ? `${archiveWorkspaceId}_archive` : 'workspace_archive'));
+  }, [archiveWorkspaceId]);
+
   const runExport = async (
     action: ExportAction,
     operation: () => Promise<void>,
@@ -267,7 +272,7 @@ export const ExportModal: React.FC = () => {
         exportUrl += (exportUrl.includes('?') ? '&' : '?') + `artifact_format=${exportFormat}`;
       }
     }
-    const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob' });
+    const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob', timeout: 120_000 });
     if (!blob || !blob.size) {
       throw new Error(`The server returned an empty ${exportFormat.toUpperCase()} file.`);
     }
@@ -282,12 +287,16 @@ export const ExportModal: React.FC = () => {
     }
     const include = encodeURIComponent(effectiveArchiveCategories.join(','));
     const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}`;
-    const blob = await getApiClient().get<Blob>(url, { responseType: 'blob' });
+    const blob = await getApiClient().get<Blob>(url, { responseType: 'blob', timeout: 300_000 });
     if (!blob.size) throw new Error('The server returned an empty workspace archive.');
     if (!['application/gzip', 'application/x-gzip'].includes(blob.type.toLowerCase())) {
       throw new Error('The server did not return a valid gzip workspace archive.');
     }
-    downloadBlob(blob, `${archiveWorkspaceId}_archive.tar.gz`);
+    const safeArchiveName = sanitizeExportBaseName(
+      archiveFilename,
+      sanitizeExportBaseName(`${archiveWorkspaceId}_archive`),
+    );
+    downloadBlob(blob, `${safeArchiveName}.tar.gz`);
   });
 
   const updateArchiveCategory = (category: ArchiveCategory, checked: boolean) => {
@@ -588,6 +597,24 @@ export const ExportModal: React.FC = () => {
                   </SimpleTooltip>
                 ) : row;
               })}
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="export-archive-filename" className="text-[10px] font-medium text-zinc-400">
+                Archive name
+              </label>
+              <div className="flex h-8 items-center rounded-md border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
+                <input
+                  id="export-archive-filename"
+                  type="text"
+                  value={archiveFilename}
+                  onChange={(e) => setArchiveFilename(e.target.value)}
+                  disabled={isExporting || !archiveWorkspaceId}
+                  placeholder="workspace_archive"
+                  className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
+                />
+                <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.tar.gz</span>
+              </div>
             </div>
 
             <div className="flex items-center justify-between border-t border-white/[0.08] pt-2">

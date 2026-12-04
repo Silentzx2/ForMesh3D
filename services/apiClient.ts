@@ -171,6 +171,9 @@ class ApiClient {
       apiError.code = errorCode;
       apiError.status = error.response.status;
       apiError.response = errorData;
+    } else if (error.code === 'ECONNABORTED' || error.message?.toLowerCase().includes('timeout')) {
+      apiError.message = 'Request timed out. Please try again.';
+      apiError.code = 'TIMEOUT_ERROR';
     } else if (error.request) {
       // Request was made but no response received
       apiError.message = 'No response from server. Please check your internet connection and try again.';
