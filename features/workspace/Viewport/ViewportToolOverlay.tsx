@@ -1266,34 +1266,35 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                     {isOutputLoading ? '…' : versionTag}
                                   </span>
                                 </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Download ${out.filename}`}
-                                  title={`Download ${out.filename}`}
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    if (!out.download_url) return;
-                                    try {
-                                      const blob = await getApiClient().get<Blob>(out.download_url, { responseType: 'blob', timeout: 120_000 });
-                                      if (!blob || !blob.size) throw new Error('Empty file received.');
-                                      const url = URL.createObjectURL(blob);
-                                      const a = document.createElement('a');
-                                      a.href = url;
-                                      a.download = out.filename || `output.${out.format.toLowerCase()}`;
-                                      document.body.appendChild(a);
-                                      a.click();
-                                      document.body.removeChild(a);
-                                      URL.revokeObjectURL(url);
-                                    } catch (err) {
-                                      toast.error('Download failed', {
-                                        description: err instanceof Error ? err.message : 'Unable to download output.',
-                                      });
-                                    }
-                                  }}
-                                  className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                >
-                                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                                </button>
+                                <SimpleTooltip label={`Download ${out.filename}`} side="top">
+                                  <button
+                                    type="button"
+                                    aria-label={`Download ${out.filename}`}
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      if (!out.download_url) return;
+                                      try {
+                                        const blob = await getApiClient().get<Blob>(out.download_url, { responseType: 'blob', timeout: 120_000 });
+                                        if (!blob || !blob.size) throw new Error('Empty file received.');
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = out.filename || `output.${out.format.toLowerCase()}`;
+                                        document.body.appendChild(a);
+                                        a.click();
+                                        document.body.removeChild(a);
+                                        URL.revokeObjectURL(url);
+                                      } catch (err) {
+                                        toast.error('Download failed', {
+                                          description: err instanceof Error ? err.message : 'Unable to download output.',
+                                        });
+                                      }
+                                    }}
+                                    className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                  >
+                                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                                  </button>
+                                </SimpleTooltip>
                                 <button
                                   type="button"
                                   aria-label={`Delete ${out.filename}`}
