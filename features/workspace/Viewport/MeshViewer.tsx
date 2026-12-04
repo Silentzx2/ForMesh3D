@@ -1865,7 +1865,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
     };
 
-<<<<<<< HEAD
     const loadCanonicalModel = () => {
       if (isCancelled || abortController.signal.aborted) return;
       getApiClient().logActivity('viewer_load_start', `${format.toUpperCase()} ${currentAsset?.name || modelUrl}`);
