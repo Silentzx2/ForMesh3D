@@ -1771,12 +1771,15 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const previewRevision = getDracoPreviewRevision(currentAsset);
 
     const detectedExt = modelUrl.split('?')[0].split('#')[0].split('.').pop()?.toLowerCase();
+    const queryFormat = modelUrl.match(/[?&]artifact_format=([a-z0-9]+)/i)?.[1]?.toLowerCase();
     const knownFormats = ['glb', 'gltf', 'obj', 'fbx', 'stl', 'ply'];
     const format = (assetFormat && knownFormats.includes(assetFormat))
       ? assetFormat
-      : (detectedExt && knownFormats.includes(detectedExt))
-        ? detectedExt
-        : 'glb';
+      : (queryFormat && knownFormats.includes(queryFormat))
+        ? queryFormat
+        : (detectedExt && knownFormats.includes(detectedExt))
+          ? detectedExt
+          : 'glb';
     const handleObjectLoaded = (
       object: THREE.Object3D,
       animations?: THREE.AnimationClip[],

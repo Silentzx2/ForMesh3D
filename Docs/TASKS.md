@@ -1,18 +1,43 @@
-# Active Tasks & Backlog
+# Active Task Tracker
 
-## Completed Performance Audit
-- **PERF-REGRESSION: Workspace + Viewport Smoothness** (Groups A–D completed on `dev`, 2026-12-03):
-  - Group A (`perf(viewport): stop main-thread Draco encode, vendor decoder`)
-  - Group B (`perf(viewport): fix idle-gap pixel-ratio adaptation, coalesce resize`)
-  - Group C (`perf(workspace): split WorkspaceContext, skip no-op writes, narrow store subscriptions`)
-  - Group D (`perf(ui): narrow transitions, strip prod console, guard non-telemetry pollers`)
+> **Updated:** 2026-12-04  
+> **Scope:** Tool Outputs Mini Split-Rail (`ViewportToolOverlay.tsx`) & 2-Tab Export Modal (`ExportModal.tsx`).
 
-## Protected Invariants (Permanent)
-- Keep both 5-second `/api/v1/system/stats` telemetry pollers (`WorkspaceContext.tsx` `useQuery(['system-stats'])` + offline toast and `ResourceMonitor.tsx` `fetchStats`) unchanged in cadence, query key, and behavior.
-- Interactive viewport components (`MeshViewer`, `ViewportToolOverlay`) must not subscribe to `useWorkspaceSystem()`.
+## 1. Tool Outputs Mini Split-Rail (`ViewportToolOverlay.tsx`)
 
-## Active Backlog (Deferred / Owner Approval Required)
-- **D6 (`next.config.ts` L7):** `productionBrowserSourceMaps: true` remains enabled by default; disable only with explicit owner approval if smaller prod asset bundles are needed.
-- **Backend preview GLB optimization (future):** Optionally generate compressed Draco/Meshopt preview GLBs server-side at job completion (replacing disabled browser encode).
-- **`MeshViewer.tsx` modularization (future):** Split `features/workspace/Viewport/MeshViewer.tsx` (~2260 lines) into focused loader / lighting / shading modules.
-- **Dense wireframe safety threshold (future):** Auto-disable full-triangle wireframe overlay above a configurable triangle count threshold.
+- **Goal:** Replace the mesh version selector with a compact `340px` translucent **Mini Split-Rail** for derived outputs (`Retopo`, `UV`, `Texture`, `Rigging`, `Animation`, `Orientation`). `Base` stays in `RightAssetsPanel`.
+- **Layout:**
+  ```text
+  Collapsed: [ Tool Outputs (6) ▾ ]
+  Expanded:
+  +---------------+------------------------------------------+
+  | ● Retopo (4)  |  +----------------+  +----------------+  |
+  |   UV (1)      |  | [GLB]      [×] |  | [OBJ]          |  |
+  |   Texture (2) |  |  3D Thumbnail  |  |  3D Thumbnail  |  |
+  |   Rigging (1) |  | 20k Quad  v002 |  |           v003 |  |
+  | [ Close ▴ ]   |  +----------------+  +----------------+  |
+  +---------------+------------------------------------------+
+    108px fixed      232px (2-col grid, aspect 3:4, scrolls)
+  ```
+- **Card corners:** Top-left `[GLB]` & bottom-right `v002` always visible; top-right `[×]` delete & bottom-left info appear on hover / `focus-within`. Clicking card loads mesh directly; `Escape` or outside click closes.
+
+## 2. Export Modal 2-Tab Split (`ExportModal.tsx`)
+
+- **Goal:** Separate **Single Mesh GLB** (with workspace mesh selector + filename) and **Workspace Archive (.tar.gz)** into 2 explicit tabs (`exportTab: 'individual' | 'archive'`) so neither crowds the other.
+- **Layout:**
+  ```text
+  +--------------------------------------------------+
+  |  [ ● Single Mesh GLB ]   [ Workspace Archive ]   |
+  +--------------------------------------------------+
+  |  Tab 1: Preview + Filename + Mesh Radiogroup     |
+  |  Tab 2: 9 Archive Category Checkboxes (.tar.gz)  |
+  +--------------------------------------------------+
+  ```
+- **State:** `exportTab: 'individual' | 'archive'`, `selectedCandidateId`, `selectedArchiveCategories`, `exportUiReducer` (`idle` | `exporting` | `failed`), `focus-visible:ring-2` on all controls.
+
+## 3. Checklist
+
+- [x] `WorkspaceContext` / `WorkspaceShell`: workspace+tool-scoped `isExecuting`, `runningTools` nav pill, `floatingJobState` pill, `logs-overlay` `md:left-[66px]`.
+- [x] Split `ExportModal.tsx` into 2 explicit tabs (`Single Mesh GLB` | `Workspace Archive`).
+- [x] Add `Tool Outputs` Mini Split-Rail in `ViewportToolOverlay.tsx` (derived outputs, `aspect-[3/4]`, hover/focus `[×]` delete).
+- [ ] Verify with `bun install --frozen-lockfile && bun run build` on Kaggle.

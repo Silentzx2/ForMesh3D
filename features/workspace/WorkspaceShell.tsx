@@ -117,9 +117,36 @@ export const WorkspaceShell: React.FC = () => {
     runRemeshGeneration, runTextureGeneration,
     runUVUnwrapGeneration, runSegmentation,
   } = useWorkspaceGenerationActions();
-  const { runningTools, activeTask } = useWorkspaceExecution();
+  const { workspaceId } = useWorkspaceAssets();
+  const { runningTools, activeTask, jobsById } = useWorkspaceExecution();
   const [floatingJobState, setFloatingJobState] = useState<'hidden' | 'running' | 'completed_auto_hide'>('hidden');
-  const bgTool = runningTools.find((t) => mainNav !== 'workspace' || t !== activeTool) || null;
+
+  const taskToTool = (type?: string) => {
+    switch (type) {
+      case 'texture': return 'texture' as const;
+      case 'remesh': return 'remesh' as const;
+      case 'uv': return 'uv' as const;
+      case 'segment': return 'segment' as const;
+      case 'rigging': return 'rigging' as const;
+      case 'animation': return 'animation' as const;
+      default: return 'model' as const;
+    }
+  };
+
+  const runningTasks = [
+    ...Object.values(jobsById || {}),
+    ...(activeTask ? [activeTask] : []),
+  ].filter((t) => t.status === 'running' || t.status === 'queued');
+
+  const bgTask = runningTasks.find((t) => {
+    const tTool = taskToTool(t.type);
+    if (mainNav !== 'workspace') return true;
+    if (tTool !== activeTool) return true;
+    if (t.workspaceId && workspaceId !== t.workspaceId) return true;
+    return false;
+  }) || null;
+
+  const bgTool = bgTask ? taskToTool(bgTask.type) : (runningTools.find((t) => mainNav !== 'workspace' || t !== activeTool) || null);
 
   useEffect(() => {
     if (bgTool) {
@@ -127,7 +154,7 @@ export const WorkspaceShell: React.FC = () => {
       return;
     }
     if (floatingJobState === 'running') {
-      if (mainNav === 'workspace' && activeTask && runningTools.includes(activeTool)) {
+      if (mainNav === 'workspace' && activeTask && runningTools.includes(activeTool) && (!activeTask.workspaceId || activeTask.workspaceId === workspaceId)) {
         setFloatingJobState('hidden');
         return;
       }
@@ -135,7 +162,7 @@ export const WorkspaceShell: React.FC = () => {
       const timer = setTimeout(() => setFloatingJobState('hidden'), 4000);
       return () => clearTimeout(timer);
     }
-  }, [bgTool, floatingJobState, mainNav, activeTool, activeTask, runningTools]);
+  }, [bgTool, floatingJobState, mainNav, activeTool, activeTask, runningTools, workspaceId]);
 
   // Mobile menu state: left navigation drawer
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -542,7 +569,7 @@ export const WorkspaceShell: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={MOTION_FAST}
-              className="absolute inset-0 z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
+              className="absolute inset-0 md:left-[66px] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
             >
               <LogsPanel />
             </motion.div>
@@ -568,7 +595,7 @@ export const WorkspaceShell: React.FC = () => {
             if (bgTool) navigateToTool(bgTool);
             setFloatingJobState('hidden');
           }}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full border border-[hsl(var(--primary))]/40 bg-[hsl(var(--surface-2))]/95 backdrop-blur-md shadow-lg text-xs text-[hsl(var(--foreground))] hover:border-[hsl(var(--primary))] transition-colors cursor-pointer"
+          className="fixed top-14 right-4 z-[60] flex items-center gap-2 px-3 py-1.5 rounded-full border border-[hsl(var(--primary))]/40 bg-[hsl(var(--surface-2))]/95 backdrop-blur-md shadow-lg text-xs text-[hsl(var(--foreground))] hover:border-[hsl(var(--primary))] transition-colors cursor-pointer"
         >
           <span className={`w-2 h-2 rounded-full ${floatingJobState === 'running' ? 'bg-[hsl(var(--primary))] shadow-[0_0_8px_hsl(var(--primary))] animate-pulse' : 'bg-emerald-400'}`} />
           <span className="font-medium">

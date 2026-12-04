@@ -2,6 +2,13 @@
 
 Recent implementation notes for the current branch. This is a concise project log, not a full commit history.
 
+## 2026-12-04
+
+- **Tool Results Mini Split-Rail (`ViewportToolOverlay.tsx`):** Upgraded `Tool Results` into a `360px` translucent split-rail (`108px` category rail + scrollable 2-column `aspect-[3/4]` grid, click-to-load, hover/focus `[×]` delete, and workspace-switch reset).
+- **2-Tab Export Modal (`ExportModal.tsx`):** Added explicit `Single Mesh GLB` | `Workspace Archive` tab switcher while preserving the single-GLB mesh selector/renamer and `.tar.gz` category archive.
+- **Background Job Pill, Workspace Scope & Overlays (`WorkspaceContext.tsx`, `WorkspaceShell.tsx`):** Scoped `isExecuting` by both `activeTool` and `workspaceId`, placed the `floatingJobState` pill at `top-14 right-4 z-[60]` (clear of the bottom-center viewport toolbar), and aligned `logs-overlay` (`md:left-[66px]`) beside `LeftNavigation`.
+- **Viewer Format Detection (`MeshViewer.tsx`):** Added `queryFormat` detection (`/[?&]artifact_format=([a-z0-9]+)/i`) so non-GLB job URLs route to the right loader.
+
 ## 2026-12-03
 
 - **UI & runtime hygiene (`perf(ui)`):** replaced `transition-all` across priority workspace panels/header widgets (`GeneratePanel`, `ViewportToolOverlay`, `ActivityLogger`, `SettingsModal`, `ResourceMonitor`), stripped hot-path `console.log/info` calls and enabled Next `compiler.removeConsole` (keeping `error`/`warn`) in production, switched non-indexed `meshStats.ts` edge counting to numeric float32 hashing with an 80k face cap, added `renderer.forceContextLoss()` + probe/DOM cleanup to `MeshOrientationModal` and `RealModelPreviewCanvas`, and added `document.hidden` guards to non-telemetry batch/reconnect pollers.

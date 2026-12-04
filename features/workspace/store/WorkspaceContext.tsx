@@ -680,31 +680,44 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeTask, setActiveTask] = useState<ActiveTask | null>(null);
   const [jobsById, setJobsById] = useState<Record<string, ActiveTask>>({});
 
+  const mapTaskTypeToTool = (type?: string): ToolType => {
+    switch (type) {
+      case 'texture': return 'texture';
+      case 'remesh': return 'remesh';
+      case 'uv': return 'uv';
+      case 'segment': return 'segment';
+      case 'rigging': return 'rigging';
+      case 'animation': return 'animation';
+      default: return 'model';
+    }
+  };
+
   const runningTools = useMemo<ToolType[]>(() => {
-    const mapType = (type?: string): ToolType => {
-      switch (type) {
-        case 'texture': return 'texture';
-        case 'remesh': return 'remesh';
-        case 'uv': return 'uv';
-        case 'segment': return 'segment';
-        case 'rigging': return 'rigging';
-        case 'animation': return 'animation';
-        default: return 'model';
-      }
-    };
     const tools = new Set<ToolType>();
     for (const task of Object.values(jobsById)) {
       if (task.status === 'running' || task.status === 'queued') {
-        tools.add(mapType(task.type));
+        tools.add(mapTaskTypeToTool(task.type));
       }
     }
     if (activeTask && (activeTask.status === 'running' || activeTask.status === 'queued')) {
-      tools.add(mapType(activeTask.type));
+      tools.add(mapTaskTypeToTool(activeTask.type));
     }
     return Array.from(tools);
   }, [jobsById, activeTask]);
 
-  const isExecuting = executionStatus === 'running' && (runningTools.length === 0 || runningTools.includes(activeTool));
+  const isExecuting = useMemo(() => {
+    if (executionStatus !== 'running') return false;
+    const activeJobs = [
+      ...Object.values(jobsById),
+      ...(activeTask ? [activeTask] : []),
+    ].filter((t) => t.status === 'running' || t.status === 'queued');
+    if (activeJobs.length === 0) return true;
+    return activeJobs.some((t) => {
+      if (mapTaskTypeToTool(t.type) !== activeTool) return false;
+      if (t.workspaceId && workspaceId !== t.workspaceId) return false;
+      return true;
+    });
+  }, [executionStatus, jobsById, activeTask, activeTool, workspaceId]);
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
   const [activeComparisonGroup, setActiveComparisonGroup] = useState<string | null>(null);
   const jobsByIdRef = useRef(jobsById);

@@ -68,6 +68,7 @@ export const ExportModal: React.FC = () => {
   const viewerLoadState = useViewerStore((state) => state.assetSelectionState);
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
+  const [exportTab, setExportTab] = useState<'individual' | 'archive'>('individual');
   const exportLockRef = useRef(false);
   const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
     () => ARCHIVE_CATEGORIES.map((category) => category.id),
@@ -265,6 +266,40 @@ export const ExportModal: React.FC = () => {
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+          <div role="tablist" aria-label="Export mode" className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={exportTab === 'individual'}
+              disabled={isExporting}
+              onClick={() => setExportTab('individual')}
+              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                exportTab === 'individual'
+                  ? 'bg-primary text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <HugeiconsIcon icon={DownloadIcon} size={14} className="shrink-0" />
+              <span>Single Mesh GLB</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={exportTab === 'archive'}
+              disabled={isExporting}
+              onClick={() => setExportTab('archive')}
+              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                exportTab === 'archive'
+                  ? 'bg-primary text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <HugeiconsIcon icon={Archive} size={14} className="shrink-0" />
+              <span>Workspace Archive</span>
+            </button>
+          </div>
+
+          {exportTab === 'individual' ? (
           <section
             aria-labelledby="export-single-mesh-title"
             className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
@@ -429,7 +464,7 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
           </section>
-
+          ) : (
           <section
             aria-labelledby="export-workspace-title"
             className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
@@ -524,6 +559,7 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
           </section>
+          )}
         </div>
       </DialogContent>
     </Dialog>

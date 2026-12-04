@@ -120,7 +120,7 @@ Workspace deep links carry workspace identity in the route. The bare /workspace 
 ## 9. Viewport export
 
 - The Export button in the Mesh Viewer bottom dock is the single entry point for mesh export.
-- The modal always shows two independent sections: **Single Mesh GLB** and **Workspace Archive (.tar.gz)**. Each section owns its own action; there is no shared export footer button, mode checkbox, or collapsible section.
+- The modal exposes two independent sections via a 2-tab switcher: **Single Mesh GLB** and **Workspace Archive (.tar.gz)**. Each section owns its own action; there is no shared export footer button.
 - Single Mesh GLB downloads the canonical backend GLB (`?artifact_format=glb` when conversion is needed), with a thumbnail preview, filename renamer, and a radio selector when the active mesh has saved operation outputs (Retopology, Rigging, Segment, Texture). It never uses the viewer-only Draco preview cache or legacy Game-Ready/Source Master/LOD variants.
 - Workspace Archive packages already-persisted files from explicitly selected categories: mesh, texture/PBR, segmentation, retopology, UV, rigging, animation, thumbnails, and metadata. Categories with no performed operations for the base mesh are disabled with a `SimpleTooltip` explanation (`Operation not performed for this mesh`).
 - The archive action is disabled without a workspace ID or when no category is selected. It does not generate missing textures, collision geometry, or other artifacts.

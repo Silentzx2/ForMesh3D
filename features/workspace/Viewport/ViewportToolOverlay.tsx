@@ -157,7 +157,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           : null)
       : null;
   const outputContextKey = workspaceId && outputSourceAssetId ? `${workspaceId}:${outputSourceAssetId}` : '';
-  const [expandedOutputCategories, setExpandedOutputCategories] = useState<Set<WorkspaceOutputCategory>>(() => new Set());
+  const [expandedOutputCategories, setExpandedOutputCategories] = useState<Set<WorkspaceOutputCategory>>(() => new Set(['retopology']));
+  const [activeOutputCat, setActiveOutputCat] = useState<WorkspaceOutputCategory>('retopology');
   const [outputContextKeyState, setOutputContextKeyState] = useState(outputContextKey);
   const isOutputContextReady = outputContextKeyState === outputContextKey;
   const queryClient = useQueryClient();
@@ -247,7 +248,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     const activeElement = document.activeElement;
     if (activeElement && outputsPopoverRef.current?.contains(activeElement)) outputsTriggerRef.current?.focus();
     setOutputContextKeyState(outputContextKey);
-    setExpandedOutputCategories(new Set());
+    setExpandedOutputCategories(new Set(['retopology']));
+    setActiveOutputCat('retopology');
     setIsOutputsOpen(false);
   }, [outputContextKey, outputContextKeyState]);
 
@@ -1115,194 +1117,213 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             role="dialog"
             aria-label="Tool results"
             aria-hidden={!isOutputsOpen}
-            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(420px,calc(100vw-24px))] max-h-[min(480px,68vh)] flex-col gap-3 overflow-y-auto rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))]/98 p-3.5 text-zinc-100 shadow-2xl backdrop-blur-xl transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))]/90 text-zinc-100 shadow-2xl backdrop-blur-xl transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
               isOutputsOpen
                 ? 'visible translate-y-0 scale-100 opacity-100'
                 : 'invisible pointer-events-none translate-y-1 scale-[0.98] opacity-0'
             }`}
           >
-            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-2">
-              <div className="min-w-0">
-                <h2 className="text-xs font-semibold text-zinc-100">Tool Results</h2>
-                <p className="mt-0.5 truncate text-[10px] text-zinc-400">
-                  {currentAsset ? `Source · ${currentAsset.name}` : 'Select a source mesh in Assets'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOutputsOpen(false);
-                  outputsTriggerRef.current?.focus();
-                }}
-                aria-label="Close operation outputs"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors motion-reduce:transition-none hover:bg-[hsl(var(--surface-3))] hover:text-white motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span aria-hidden="true" className="text-base leading-none">×</span>
-              </button>
-            </div>
-
             {(!workspaceId || !currentAsset || !outputSourceAssetId || currentAsset.category === 'texture' || currentAsset.format === 'IMAGE' || currentAsset.format === 'FILE') ? (
-              <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-7 text-center text-[11px] leading-relaxed text-zinc-400">
+              <div className="px-4 py-7 text-center text-[11px] leading-relaxed text-zinc-400">
                 Select a source mesh from the Assets panel to view its Retopology, Rigging, Segment, and Texture operations.
               </div>
             ) : (
-              <div className="space-y-2" aria-live="polite">
-                {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
-                  const categoryQuery = outputCategoryQueries[categoryIndex];
-                  const expanded = isOutputContextReady && expandedOutputCategories.has(category.id);
+              <div className="flex min-h-[220px] max-h-[296px]" aria-live="polite">
+                {/* Fixed Left Category Rail */}
+                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col justify-between gap-1">
+                  <div className="flex flex-col gap-0.5">
+                    {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
+                      const categoryQuery = outputCategoryQueries[categoryIndex];
+                      const matchingData =
+                        categoryQuery.data &&
+                        categoryQuery.data.workspace_id === workspaceId &&
+                        categoryQuery.data.source_asset_id === outputSourceAssetId
+                          ? categoryQuery.data
+                          : undefined;
+                      const count = matchingData?.operations.reduce((total, operation) => total + operation.outputs.length, 0);
+                      const isActiveCat = activeOutputCat === category.id;
+                      return (
+                        <button
+                          key={category.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveOutputCat(category.id);
+                            if (!expandedOutputCategories.has(category.id)) toggleOutputCategory(category.id);
+                          }}
+                          className={`relative w-full min-h-[38px] px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                            isActiveCat
+                              ? 'bg-white/[0.08] text-primary font-semibold'
+                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          {isActiveCat && (
+                            <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-full bg-primary" />
+                          )}
+                          <span className="min-w-0 truncate">{category.label}</span>
+                          {typeof count === 'number' && (
+                            <span className="shrink-0 text-[10px] tabular-nums opacity-75">({count})</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOutputsOpen(false);
+                      outputsTriggerRef.current?.focus();
+                    }}
+                    aria-label="Close operation outputs"
+                    className="w-full min-h-[32px] px-2 py-1 rounded-lg text-[10px] font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    Close ▴
+                  </button>
+                </div>
+
+                {/* Independently Scrollable Right 2-Col Grid */}
+                {(() => {
+                  const catIdx = Math.max(0, OUTPUT_CATEGORIES.findIndex((c) => c.id === activeOutputCat));
+                  const category = OUTPUT_CATEGORIES[catIdx];
+                  const categoryQuery = outputCategoryQueries[catIdx];
                   const matchingData =
                     categoryQuery.data &&
                     categoryQuery.data.workspace_id === workspaceId &&
                     categoryQuery.data.source_asset_id === outputSourceAssetId
                       ? categoryQuery.data
                       : undefined;
-                  const count = matchingData?.operations.reduce((total, operation) => total + operation.outputs.length, 0);
                   const isCategoryLoading = categoryQuery.isLoading || (categoryQuery.isFetching && !matchingData);
+                  const allOutputs = (matchingData?.operations || []).flatMap((op) =>
+                    op.outputs.map((out) => ({ op, out })),
+                  );
+
                   return (
-                    <section key={category.id} className="overflow-hidden rounded-xl border border-white/[0.09] bg-[hsl(var(--surface-2))]/45">
-                      <button
-                        type="button"
-                        onClick={() => toggleOutputCategory(category.id)}
-                        aria-expanded={expanded}
-                        aria-controls={`outputs-category-${category.id}`}
-                        className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-white/[0.035] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <HugeiconsIcon icon={LayersIcon} size={14} className="shrink-0 text-zinc-400" />
-                          <span className="truncate text-[11px] font-semibold text-zinc-200">{category.label}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          {typeof count === 'number' && (
-                            <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">{count}</span>
-                          )}
-                          <HugeiconsIcon icon={ChevronDownIcon} size={13} className={`text-zinc-500 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
-                        </span>
-                      </button>
-
-                      {expanded && (
-                        <div id={`outputs-category-${category.id}`} className="space-y-3 border-t border-white/[0.07] p-2.5">
-                          {isCategoryLoading && (
-                            <div className="grid grid-cols-2 gap-2" role="status" aria-label={`Loading ${category.label} outputs`}>
-                              {[0, 1].map((item) => (
-                                <div key={item} className="rounded-lg border border-white/[0.07] bg-black/20 p-2">
-                                  <Skeleton className="aspect-[16/10] w-full rounded-md bg-white/[0.07] motion-reduce:animate-none" />
-                                  <Skeleton className="mt-2 h-2 w-3/4 rounded-full bg-white/[0.08] motion-reduce:animate-none" />
-                                  <Skeleton className="mt-1.5 h-1.5 w-1/2 rounded-full bg-white/[0.06] motion-reduce:animate-none" />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {categoryQuery.isError && !categoryQuery.isFetching && (
-                            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2.5">
-                              <p className="min-w-0 text-[10px] leading-relaxed text-red-200">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
-                              <button
-                                type="button"
-                                disabled={categoryQuery.isFetching}
-                                aria-busy={categoryQuery.isFetching}
-                                onClick={() => { void categoryQuery.refetch(); }}
-                                className="min-h-11 shrink-0 rounded-md border border-white/[0.12] px-3 py-1 text-[10px] font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                              >
-                                Retry
-                              </button>
-                            </div>
-                          )}
-
-                          {!categoryQuery.isError && !isCategoryLoading && matchingData?.operations.length === 0 && (
-                            <p className="px-2 py-4 text-center text-[10px] text-zinc-400">No retained {category.label.toLowerCase()} outputs for this source mesh.</p>
-                          )}
-
-                          {matchingData?.operations.map((operation) => (
-                            <div key={operation.operation_id} className="space-y-2">
-                              <div className="flex items-center justify-between gap-2 px-1">
-                                <span className="text-[10px] font-semibold text-zinc-300">{category.label}</span>
-                                <span className="truncate text-[10px] text-zinc-400">
-                                  {operation.created_at && Number.isFinite(Date.parse(operation.created_at))
-                                    ? new Date(operation.created_at).toLocaleString()
-                                    : 'Completed'}
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-2 gap-2">
-                                {operation.outputs.map((output) => (
-                                  <div key={output.asset_id} className="min-w-0 rounded-lg border border-white/[0.08] bg-black/20 p-2">
-                                    <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-[hsl(var(--surface-3))]">
-                                      <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
-                                        <HugeiconsIcon icon={LayersIcon} size={20} />
-                                      </div>
-                                      {output.thumbnail_url && (
-                                        <img
-                                          src={output.thumbnail_url}
-                                          alt={`Preview of ${output.filename}`}
-                                          loading="lazy"
-                                          decoding="async"
-                                          className="absolute inset-0 h-full w-full object-cover"
-                                          onError={(event) => { event.currentTarget.style.display = 'none'; }}
-                                        />
-                                      )}
-                                    </div>
-                                    <p className="mt-2 truncate text-[10px] font-medium text-zinc-200" title={output.filename}>{output.filename}</p>
-                                    <p className="mt-1 truncate text-[10px] text-zinc-400">
-                                      {output.format}{output.size_bytes > 0 ? ` · ${formatOutputSize(output.size_bytes)}` : ''}
-                                    </p>
-                                    {output.can_load_in_viewer && (() => {
-                                      const isOutputActive = Boolean(
-                                        currentAsset &&
-                                        assetSelectionState !== 'error' &&
-                                        (currentAsset.asset_id === output.asset_id || currentAsset.id === output.asset_id),
-                                      );
-                                      const isOutputLoading =
-                                        isOutputActive &&
-                                        (assetSelectionState === 'selecting' ||
-                                          assetSelectionState === 'verifying' ||
-                                          assetSelectionState === 'loading');
-                                      return (
-                                        <button
-                                          type="button"
-                                          disabled={isOutputActive || isOutputLoading}
-                                          aria-busy={isOutputLoading}
-                                          onClick={() => {
-                                            if (isOutputActive || isOutputLoading) return;
-                                            const viewerAsset = normalizeModelAsset({
-                                              id: output.asset_id,
-                                              asset_id: output.asset_id,
-                                              fileId: output.asset_id,
-                                              sourceAssetId: outputSourceAssetId || undefined,
-                                              workspace_id: workspaceId || undefined,
-                                              operation_id: operation.operation_id,
-                                              operation_type: operation.operation_type,
-                                              asset_type: output.asset_type || undefined,
-                                              is_base_mesh: false,
-                                              name: output.filename,
-                                              category: 'mesh',
-                                              thumbnail: output.thumbnail_url || '',
-                                              format: output.format.toUpperCase() as ModelAsset['format'],
-                                              source: {
-                                                filename: output.filename,
-                                                subfolder: '',
-                                                type: 'workspace',
-                                                viewUrl: output.download_url,
-                                                fileId: output.asset_id,
-                                              },
-                                              tags: ['Operation Output'],
-                                            });
-                                            setCurrentAsset(viewerAsset);
-                                          }}
-                                          className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md bg-primary/10 px-2 text-[10px] font-semibold text-primary transition-colors motion-reduce:transition-none hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                        >
-                                          {isOutputLoading ? 'Loading…' : isOutputActive ? 'In Viewer' : 'Load in Viewer'}
-                                        </button>
-                                      );
-                                    })()}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
+                    <div className="flex-1 min-w-0 overflow-y-auto p-2">
+                      {isCategoryLoading ? (
+                        <div className="grid grid-cols-2 gap-2" role="status" aria-label={`Loading ${category.label} outputs`}>
+                          {[0, 1].map((item) => (
+                            <Skeleton key={item} className="aspect-[3/4] w-full rounded-lg bg-white/[0.07] motion-reduce:animate-none" />
                           ))}
                         </div>
+                      ) : categoryQuery.isError && !categoryQuery.isFetching ? (
+                        <div role="alert" className="rounded-lg border border-red-400/20 bg-red-400/[0.05] p-3 text-center space-y-2">
+                          <p className="text-[10px] text-red-200">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
+                          <button
+                            type="button"
+                            onClick={() => { void categoryQuery.refetch(); }}
+                            className="rounded-md border border-white/[0.12] px-2.5 py-1 text-[10px] text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      ) : allOutputs.length === 0 ? (
+                        <p className="px-2 py-8 text-center text-[10px] text-zinc-400">
+                          No {category.label.toLowerCase()} outputs yet.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2 content-start">
+                          {allOutputs.map(({ op, out }, idx) => {
+                            const isOutputActive = Boolean(
+                              currentAsset &&
+                              assetSelectionState !== 'error' &&
+                              (currentAsset.asset_id === out.asset_id || currentAsset.id === out.asset_id),
+                            );
+                            const isOutputLoading =
+                              isOutputActive &&
+                              (assetSelectionState === 'selecting' ||
+                                assetSelectionState === 'verifying' ||
+                                assetSelectionState === 'loading');
+                            const versionTag = `v${String(idx + 1).padStart(2, '0')}`;
+                            return (
+                              <div
+                                key={out.asset_id}
+                                className={`group relative aspect-[3/4] rounded-lg overflow-hidden border transition-all bg-[hsl(var(--surface-0))] ${
+                                  isOutputActive
+                                    ? 'ring-2 ring-primary border-primary'
+                                    : 'border-white/[0.1] hover:border-white/[0.3]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={!out.can_load_in_viewer || isOutputLoading}
+                                  aria-label={`Load ${out.filename}`}
+                                  onClick={() => {
+                                    if (!out.can_load_in_viewer || isOutputActive || isOutputLoading) return;
+                                    const viewerAsset = normalizeModelAsset({
+                                      id: out.asset_id,
+                                      asset_id: out.asset_id,
+                                      fileId: out.asset_id,
+                                      sourceAssetId: outputSourceAssetId || undefined,
+                                      workspace_id: workspaceId || undefined,
+                                      operation_id: op.operation_id,
+                                      operation_type: op.operation_type,
+                                      asset_type: out.asset_type || undefined,
+                                      is_base_mesh: false,
+                                      name: out.filename,
+                                      category: 'mesh',
+                                      thumbnail: out.thumbnail_url || '',
+                                      format: out.format.toUpperCase() as ModelAsset['format'],
+                                      source: {
+                                        filename: out.filename,
+                                        subfolder: '',
+                                        type: 'workspace',
+                                        viewUrl: out.download_url,
+                                        fileId: out.asset_id,
+                                      },
+                                      tags: ['Operation Output'],
+                                    });
+                                    setCurrentAsset(viewerAsset);
+                                  }}
+                                  className="w-full h-full relative text-left cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                >
+                                  <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
+                                    <HugeiconsIcon icon={LayersIcon} size={18} />
+                                  </div>
+                                  {out.thumbnail_url && (
+                                    <img
+                                      src={out.thumbnail_url}
+                                      alt={`Preview of ${out.filename}`}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                      onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                                    />
+                                  )}
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+                                  <span className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono font-semibold text-primary">
+                                    {out.format.toUpperCase()}
+                                  </span>
+                                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 right-8 truncate text-[9px] text-zinc-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                                    {out.filename}
+                                  </span>
+                                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 text-[9px] font-mono text-zinc-300">
+                                    {isOutputLoading ? '…' : versionTag}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${out.filename}`}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (!workspaceId) return;
+                                    try {
+                                      await fetch(`/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(out.asset_id)}?permanent=false`, { method: 'DELETE' });
+                                      void categoryQuery.refetch();
+                                    } catch {
+                                      // ignore
+                                    }
+                                  }}
+                                  className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-black/75 text-zinc-300 hover:text-white hover:bg-destructive flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
-                    </section>
+                    </div>
                   );
-                })}
+                })()}
               </div>
             )}
           </div>
