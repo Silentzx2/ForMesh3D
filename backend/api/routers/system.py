@@ -1666,8 +1666,11 @@ def get_source_operation_outputs(
     """Return only retained, on-disk outputs descended from one source mesh."""
     from core.scheduler.database_manager import DatabaseManager
 
+    safe_workspace_id = os.path.basename(workspace_id)
     try:
-        get_workspace_storage_manager().assert_safe_id(workspace_id)
+        if safe_workspace_id != workspace_id or not re.fullmatch(r"[A-Za-z0-9_-]+", safe_workspace_id):
+            raise ValueError("Invalid workspace identifier")
+        get_workspace_storage_manager().assert_safe_id(safe_workspace_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid workspace identifier") from exc
 
@@ -1682,16 +1685,16 @@ def get_source_operation_outputs(
         raise HTTPException(status_code=422, detail="Unsupported output category")
 
     with closing(DatabaseManager()) as db:
-        workspace = db.get_workspace(workspace_id)
+        workspace = db.get_workspace(safe_workspace_id)
         if not workspace:
             raise HTTPException(status_code=404, detail="Workspace not found")
 
-        assets = db.list_workspace_assets(workspace_id)
+        assets = db.list_workspace_assets(safe_workspace_id)
         assets_by_id = {asset.asset_id: asset for asset in assets}
         source_asset = assets_by_id.get(source_asset_id)
         if (
             not source_asset
-            or source_asset.workspace_id != workspace_id
+            or source_asset.workspace_id != safe_workspace_id
             or source_asset.file_type != "mesh"
             or not source_asset.is_retained
             or source_asset.status not in (None, "available")
@@ -1699,13 +1702,7 @@ def get_source_operation_outputs(
             raise HTTPException(status_code=404, detail="Source mesh is not available in this workspace")
 
         try:
-            safe_workspace_id = os.path.basename(workspace_id)
-            if safe_workspace_id != workspace_id or not re.fullmatch(
-                r"[A-Za-z0-9_-]+", safe_workspace_id
-            ):
-                raise ValueError("Invalid workspace identifier")
             storage_manager = get_workspace_storage_manager()
-            storage_manager.assert_safe_id(safe_workspace_id)
             workspace_root = storage_manager.get_workspace_dir(safe_workspace_id).resolve()
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=400, detail="Invalid workspace storage identity") from exc
@@ -1727,7 +1724,7 @@ def get_source_operation_outputs(
         if not resolve_workspace_file(source_asset.relative_path):
             raise HTTPException(status_code=404, detail="Source mesh file is missing")
 
-        operations = db.list_workspace_operations(workspace_id)
+        operations = db.list_workspace_operations(safe_workspace_id)
         operations_by_id = {operation.operation_id: operation for operation in operations}
         assets_by_operation: Dict[str, List[Any]] = {}
         for asset in assets:
