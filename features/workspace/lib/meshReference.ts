@@ -97,7 +97,10 @@ export function resolveCanonicalSingleGlbExportUrl(
     return `${base}?${params.toString()}`;
   }
 
-  if (asset.asset_id && !asset.asset_id.startsWith('local_')) {
+  const isFileStoreDownload = Boolean(
+    serverUrl && /\/api\/v1\/file-upload\/download\//i.test(serverUrl),
+  );
+  if (asset.asset_id && !asset.asset_id.startsWith('local_') && !isFileStoreDownload) {
     return `/api/v1/system/jobs/${encodeURIComponent(asset.asset_id)}/download?artifact_format=glb`;
   }
 

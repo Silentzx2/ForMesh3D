@@ -179,7 +179,6 @@ These checks do not certify full GPU inference, model quality, or performance. T
 - [Changelog](Docs/CHANGELOG.md) — recent implementation changes.
 - [Project memory](Docs/MEMORY.md) — concise current implementation facts.
 - [Task tracker](Docs/TASKS.md) — active limitations and follow-up work.
-- [Security](Docs/SECURITY.md) — self-hosting and input-safety guidance.
 - [Contributing](CONTRIBUTING.md) and [agent rules](AGENTS.md).
 
 ForMesh3D is a personal self-hosted project. When documentation and runtime behavior disagree, prefer the current source code, backend/config/models.yaml, and the live OpenAPI schema.

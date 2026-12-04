@@ -1699,12 +1699,22 @@ def get_source_operation_outputs(
             raise HTTPException(status_code=404, detail="Source mesh is not available in this workspace")
 
         try:
-            workspace_root = get_workspace_storage_manager().get_workspace_dir(workspace_id).resolve()
+            safe_workspace_id = os.path.basename(workspace_id)
+            if safe_workspace_id != workspace_id or not re.fullmatch(
+                r"[A-Za-z0-9_-]+", safe_workspace_id
+            ):
+                raise ValueError("Invalid workspace identifier")
+            storage_manager = get_workspace_storage_manager()
+            storage_manager.assert_safe_id(safe_workspace_id)
+            workspace_root = storage_manager.get_workspace_dir(safe_workspace_id).resolve()
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=400, detail="Invalid workspace storage identity") from exc
 
         def resolve_workspace_file(relative_path: Optional[str]) -> Optional[Path]:
-            if not isinstance(relative_path, str) or not relative_path.strip():
+            if not isinstance(relative_path, str) or not re.fullmatch(
+                r"[A-Za-z0-9_-][A-Za-z0-9_. -]*(?:/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*",
+                relative_path,
+            ):
                 return None
             try:
                 candidate = (workspace_root / relative_path).resolve()

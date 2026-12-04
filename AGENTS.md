@@ -49,7 +49,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 ## Documentation Rules
 
 - **Integrity**: Update affected docs and README after meaningful changes; keep docs aligned with actual code.
-- **Context Budgets**: Keep Docs/CHANGELOG.md and Docs/DECISIONS.md focused on the latest 3 meaningful entries; Docs/MEMORY.md <= 100 lines; Docs/TASKS.md <= 150 lines; Docs/PRD.md <= 250 lines; Docs/DESIGN.md <= 150 lines; Docs/SECURITY.md <= 60 lines; Docs/MISTAKES.md <= 80 lines (merge duplicates when over; never drop USER-BAN entries).
+- **Context Budgets**: Keep Docs/CHANGELOG.md and Docs/DECISIONS.md focused on the latest 3 meaningful entries; Docs/MEMORY.md <= 100 lines; Docs/TASKS.md <= 150 lines; Docs/PRD.md <= 250 lines; Docs/DESIGN.md <= 150 lines; Docs/MISTAKES.md <= 80 lines (merge duplicates when over; never drop USER-BAN entries).
 - **Ownership**: Docs/ARCHITECTURE.md documents system boundaries and lifecycle; Docs/api-documentation.md documents route groups while OpenAPI owns exact schemas; Docs/DESIGN.md documents shipped UI behavior; Docs/TASKS.md contains active work only; Docs/DECISIONS.md contains active decisions rather than a full history; Docs/MISTAKES.md contains agent mistakes and user bans only.
 - **No speculative cleanup**: Remove an old reference only after verifying the feature, route, or behavior is actually gone. Do not remove upstream/vendor documentation or generic legal/community files during unrelated cleanup.
 
@@ -129,7 +129,6 @@ Keep documentation aligned with the current implementation. The maintained proje
 - Docs/TASKS.md: active limitations and follow-up work only.
 - Docs/DECISIONS.md: active architectural decisions.
 - Docs/CHANGELOG.md: recent meaningful changes.
-- Docs/SECURITY.md: deployment and input-safety boundaries.
 - Docs/MISTAKES.md: agent mistakes and user bans; read first, append always (Section H).
 - CONTRIBUTING.md: human contributor workflow.
 
