@@ -103,6 +103,7 @@ Current workspace route ownership is implemented in WorkspaceShell.tsx and the A
 - /workspace/retopology, /workspace/smart-uv, /workspace/segmentation
 - /workspace/rigging, /workspace/animate
 - /workspace/assets, /workspace/jobs, /workspace/logs
+- /workspace/workflows (Phase 1 node graph editor skeleton via `WorkflowEditorPage.tsx`, using `@xyflow/react` and project surface/gold tokens; backend execution connects in Phase 3)
 
 Workspace deep links carry workspace identity in the route. The bare /workspace entry redirects to Generate. Consult route implementation before adding aliases.
 

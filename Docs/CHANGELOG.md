@@ -5,6 +5,7 @@
 
 ## 2026-12-05
 
+- Workflows (Phase 1): added the `/workspace/workflows` node graph editor skeleton (`features/workspace/Workflows/WorkflowEditorPage.tsx`, `WorkflowNodeCard.tsx`, `workflowCore.ts`, `workflow-canvas.css`), `Nodes` item in `LeftNavigation.tsx`, route allowlist in `workspaceRouteContract.ts`, `WorkflowEditorPage` overlay in `WorkspaceShell.tsx`, and dark-theme Sonner `<Toaster>` in `components/Providers.tsx` using existing `@xyflow/react@12.12.0` with non-overlapping node spawn, responsive mobile/tablet drawers, `sessionStorage` draft persistence, and hidden attribution (static Phase 1 catalog; backend wiring deferred to Phase 2/3).
 - Docker: reordered `Dockerfile` and `Dockerfile.runpod` to install system, frontend (`package.json`/`bun.lock`), and backend/CUDA dependencies before `COPY . .`, followed by the production Next.js build so app-code/addon rebuilds reuse cached environment layers.
 
 ## 2026-12-04
