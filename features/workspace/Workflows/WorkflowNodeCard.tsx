@@ -1,38 +1,133 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { AlertCircle, Trash2 } from '@hugeicons/core-free-icons';
-import { Copy } from 'lucide-react';
-import { CATEGORY_LABELS, getCatalogEntry, PORT_TYPE_META, type WorkflowFlowNode } from './workflowCore';
+import { Box, CheckCircle2, Copy, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import {
+  CATEGORY_LABELS,
+  getCatalogEntry,
+  PORT_TYPE_META,
+  type WorkflowFlowNode,
+  type WorkflowNodeStatus,
+} from './workflowCore';
 
 export const WorkflowNodeActionsContext = React.createContext<{
   onDuplicate?: (nodeId: string) => void;
   onDelete?: (nodeId: string) => void;
+  onUploadFile?: (nodeId: string, file: File) => void;
+  onClearInput?: (nodeId: string) => void;
 }>({});
 
+function formatBytes(bytes?: number): string | null {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: string }> = {
+  idle: {
+    label: 'Idle',
+    badgeClass: 'text-[hsl(var(--muted-foreground))] bg-white/[0.04] border-white/[0.08]',
+  },
+  incomplete: {
+    label: 'Needs input',
+    badgeClass: 'text-amber-300 bg-amber-500/10 border-amber-500/30',
+  },
+  invalid: {
+    label: 'Invalid',
+    badgeClass: 'text-[hsl(var(--destructive))] bg-[hsl(var(--destructive))]/15 border-[hsl(var(--destructive))]/40',
+  },
+  uploading: {
+    label: 'Uploading',
+    badgeClass: 'text-sky-300 bg-sky-500/15 border-sky-500/35',
+  },
+  unavailable: {
+    label: 'Unavailable',
+    badgeClass: 'text-orange-300 bg-orange-500/15 border-orange-500/35',
+  },
+  running: {
+    label: 'Running',
+    badgeClass: 'text-[hsl(var(--primary))] bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))]/40',
+  },
+  completed: {
+    label: 'Done',
+    badgeClass: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35',
+  },
+  failed: {
+    label: 'Failed',
+    badgeClass: 'text-[hsl(var(--destructive))] bg-[hsl(var(--destructive))]/15 border-[hsl(var(--destructive))]/40',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    badgeClass: 'text-zinc-300 bg-zinc-500/15 border-zinc-500/35',
+  },
+};
+
 export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.memo(({ id, data, selected }) => {
-  const { onDuplicate, onDelete } = React.useContext(WorkflowNodeActionsContext);
+  const { onDuplicate, onDelete, onUploadFile, onClearInput } = React.useContext(WorkflowNodeActionsContext);
   const spec = getCatalogEntry(data.nodeType);
   const selectedModel = spec?.models?.find((m) => m.id === data.modelId);
   const isUnavailable = Boolean(selectedModel && (!selectedModel.enabled || !selectedModel.ready));
   const hasError = Boolean(data.hasError);
 
-  const borderClass = hasError
-    ? 'border-[hsl(var(--destructive))] shadow-[0_0_0_1px_hsl(var(--destructive)/0.5)]'
-    : selected
-      ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_rgba(0,0,0,0.55)]'
-      : isUnavailable
-        ? 'border-[hsl(var(--orange-500))]/70'
-        : 'border-[hsl(var(--border))] hover:border-white/25';
-
   const inputs = spec?.inputs ?? [];
   const outputs = spec?.outputs ?? [];
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [data.previewUrl]);
+
+  const boundId = data.inputBindings?.asset_id || data.inputBindings?.file_id;
+  const isMediaInput = data.nodeType === 'image_input' || data.nodeType === 'mesh_input';
+  const isEmptyPrompt = data.nodeType === 'text_input' && !String(data.parameters?.prompt || '').trim();
+  const showPreview = Boolean(data.previewUrl && !imgFailed);
+
+  const effectiveStatus: WorkflowNodeStatus =
+    data.status && data.status !== 'idle'
+      ? data.status
+      : hasError
+        ? 'invalid'
+        : isUnavailable
+          ? 'unavailable'
+          : (isMediaInput && !boundId) || isEmptyPrompt
+            ? 'incomplete'
+            : 'idle';
+
+  const statusMeta =
+    effectiveStatus === 'incomplete' && isEmptyPrompt
+      ? { ...STATUS_META.incomplete, label: 'Needs prompt' }
+      : STATUS_META[effectiveStatus];
+
+  const borderClass = isDragOver
+    ? 'border-[hsl(var(--primary))] shadow-[0_0_0_2px_hsl(var(--primary)/0.35),0_12px_28px_rgba(0,0,0,0.6)]'
+    : effectiveStatus === 'invalid' || effectiveStatus === 'failed'
+      ? 'border-[hsl(var(--destructive))] shadow-[0_0_0_1px_hsl(var(--destructive)/0.5)]'
+      : effectiveStatus === 'running' || effectiveStatus === 'uploading'
+        ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45)]'
+        : selected
+          ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_rgba(0,0,0,0.55)]'
+          : effectiveStatus === 'unavailable'
+            ? 'border-orange-500/60'
+            : effectiveStatus === 'completed'
+              ? 'border-emerald-500/50'
+              : 'border-[hsl(var(--border))] hover:border-white/25';
+
+  const fileExt =
+    data.fileMeta?.ext ||
+    (data.inputLabel && data.inputLabel.includes('.')
+      ? data.inputLabel.split('.').pop()?.toUpperCase()
+      : undefined);
+  const fileSizeLabel = formatBytes(data.fileMeta?.size);
 
   return (
     <div
-      className={`min-w-[232px] max-w-[272px] rounded-xl border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors ${borderClass}`}
+      className={`min-w-[244px] max-w-[280px] rounded-xl border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors ${borderClass}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] rounded-t-xl">
@@ -43,10 +138,16 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
           </span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {hasError && (
+          {(effectiveStatus === 'invalid' || effectiveStatus === 'failed') && (
             <span title={data.errorMessage || 'Validation error'} className="text-[hsl(var(--destructive))]">
               <HugeiconsIcon icon={AlertCircle} size={14} />
             </span>
+          )}
+          {effectiveStatus === 'completed' && (
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          )}
+          {(effectiveStatus === 'uploading' || effectiveStatus === 'running') && (
+            <Loader2 className="w-3.5 h-3.5 text-[hsl(var(--primary))] animate-spin" />
           )}
           {selected && (
             <>
@@ -77,16 +178,19 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         </div>
       </div>
 
-      {/* Summary */}
-      <div className="px-3 py-2 space-y-1 border-b border-[hsl(var(--border))]/60">
-        <div className="flex items-center justify-between gap-2 text-[10px] text-[hsl(var(--muted-foreground))]">
-          <span>{CATEGORY_LABELS[data.category]}</span>
-          <span>Idle</span>
+      {/* Summary & Media Stage */}
+      <div className="px-3 py-2 space-y-2 border-b border-[hsl(var(--border))]/60">
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <span className="text-[hsl(var(--muted-foreground))]">{CATEGORY_LABELS[data.category]}</span>
+          <span className={`px-1.5 py-0.5 rounded-full border font-medium leading-none ${statusMeta.badgeClass}`}>
+            {statusMeta.label}
+          </span>
         </div>
+
         {spec?.supportsModelSelection && (
           <div className="text-[11px] font-medium truncate">
             {selectedModel ? (
-              <span className={isUnavailable ? 'text-[hsl(var(--orange-500))]' : 'text-[hsl(var(--foreground))]'}>
+              <span className={isUnavailable ? 'text-orange-300' : 'text-[hsl(var(--foreground))]'}>
                 {selectedModel.name}
                 {isUnavailable ? ' (Unavailable)' : ''}
               </span>
@@ -95,9 +199,176 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
             )}
           </div>
         )}
+
         {!spec?.supportsModelSelection && data.nodeType === 'text_input' && (
-          <div className="text-[11px] text-[hsl(var(--muted-foreground))] truncate">
-            {String(data.parameters?.prompt || '').trim() || 'Empty prompt'}
+          <div className="text-[11px] text-[hsl(var(--muted-foreground))] line-clamp-2">
+            {String(data.parameters?.prompt || '').trim() || 'Enter prompt in Inspector'}
+          </div>
+        )}
+
+        {(isMediaInput || showPreview) && (
+          <div
+            className="nodrag nopan"
+            onDragOver={(e) => {
+              if (!isMediaInput) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = 'copy';
+              setIsDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (!isMediaInput) return;
+              e.stopPropagation();
+              setIsDragOver(false);
+            }}
+            onDrop={(e) => {
+              if (!isMediaInput) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDragOver(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) onUploadFile?.(id, file);
+            }}
+          >
+            {isMediaInput && (
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={
+                  data.nodeType === 'image_input'
+                    ? 'image/png,image/jpeg,image/webp'
+                    : '.glb,.gltf,.obj,.ply,.stl'
+                }
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) onUploadFile?.(id, file);
+                }}
+              />
+            )}
+
+            {showPreview ? (
+              <div className="group/media relative rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[#0b0b0e]">
+                <div className="relative h-28 w-full flex items-center justify-center bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:12px_12px] p-1.5">
+                  <img
+                    src={data.previewUrl}
+                    alt={data.inputLabel || data.label}
+                    onError={() => setImgFailed(true)}
+                    className="max-h-full max-w-full object-contain rounded"
+                  />
+                  {effectiveStatus === 'uploading' && (
+                    <div className="absolute inset-0 bg-black/65 flex items-center justify-center gap-1.5 text-[11px] font-medium text-white">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[hsl(var(--primary))]" />
+                      Uploading...
+                    </div>
+                  )}
+                  {isMediaInput && effectiveStatus !== 'uploading' && (
+                    <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover/media:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        aria-label={`Replace ${data.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fileInputRef.current?.click();
+                        }}
+                        className="p-1 rounded bg-black/75 hover:bg-black text-zinc-200 border border-white/15 cursor-pointer"
+                      >
+                        <Upload className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Clear ${data.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearInput?.(id);
+                        }}
+                        className="p-1 rounded bg-black/75 hover:bg-red-950 text-zinc-200 hover:text-red-300 border border-white/15 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {(data.inputLabel || boundId) && (
+                  <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-black/70 border-t border-white/10 text-[10px]">
+                    <span className="truncate text-zinc-200">{data.inputLabel || boundId}</span>
+                    {(fileExt || fileSizeLabel) && (
+                      <span className="shrink-0 font-mono text-[9.5px] text-zinc-400">
+                        {[fileExt, fileSizeLabel].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : boundId ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-0))] px-2.5 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-md bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] flex items-center justify-center shrink-0">
+                    {data.nodeType === 'image_input' ? (
+                      <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
+                    ) : (
+                      <Box className="w-3.5 h-3.5 text-amber-300" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-[hsl(var(--foreground))] truncate">
+                      {data.inputLabel || boundId}
+                    </div>
+                    <div className="text-[9.5px] font-mono text-[hsl(var(--muted-foreground))] truncate">
+                      {[fileExt || 'MESH', fileSizeLabel].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                </div>
+                {isMediaInput && (
+                  <button
+                    type="button"
+                    aria-label={`Clear ${data.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClearInput?.(id);
+                    }}
+                    className="p-1 rounded hover:bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] cursor-pointer shrink-0"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={effectiveStatus === 'uploading'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
+                className={`w-full rounded-lg border border-dashed px-3 py-3 flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                  isDragOver
+                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 text-[hsl(var(--foreground))]'
+                    : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]/70 hover:border-white/30 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
+                }`}
+              >
+                {effectiveStatus === 'uploading' ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[hsl(var(--primary))]" />
+                ) : data.nodeType === 'image_input' ? (
+                  <ImageIcon className="w-4 h-4 text-sky-400" />
+                ) : (
+                  <Box className="w-4 h-4 text-amber-300" />
+                )}
+                <span className="text-[11px] font-medium">
+                  {effectiveStatus === 'uploading'
+                    ? 'Uploading...'
+                    : isDragOver
+                      ? 'Drop file to bind'
+                      : data.nodeType === 'image_input'
+                        ? 'Drop image or click to upload'
+                        : 'Drop mesh or click to upload'}
+                </span>
+                <span className="text-[9.5px] text-[hsl(var(--muted-foreground))]">
+                  {data.nodeType === 'image_input' ? 'PNG, JPG, WEBP' : 'GLB, GLTF, OBJ, PLY, STL'}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>

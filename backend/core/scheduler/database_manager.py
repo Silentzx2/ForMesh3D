@@ -29,9 +29,17 @@ from .database_models import (
     WorkspaceModel,
     AssetModel,
     OperationModel,
+    WorkflowDefinitionModel,
+    WorkflowRevisionModel,
+    WorkflowRunModel,
+    WorkflowNodeAttemptModel,
     generate_workspace_id,
     generate_asset_id,
     generate_operation_id,
+    generate_workflow_id,
+    generate_workflow_revision_id,
+    generate_workflow_run_id,
+    generate_workflow_attempt_id,
     compute_dedupe_fingerprint,
     classify_operation_error,
 )
@@ -1484,6 +1492,339 @@ class DatabaseManager:
                     )
             session.commit()
         return interrupted_count
+
+    # ==========================================================================
+    # Workflow Persistence & Run Repository (Phase 2)
+    # ==========================================================================
+
+    def create_workflow_definition(
+        self,
+        name: str,
+        definition: Dict[str, Any],
+        workspace_id: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create a workflow definition and its initial revision 1 snapshot."""
+        now = datetime.utcnow()
+        workflow_id = generate_workflow_id()
+        revision_id = generate_workflow_revision_id()
+        with self.get_session() as session:
+            wf = WorkflowDefinitionModel(
+                workflow_id=workflow_id,
+                name=name,
+                description=description,
+                workspace_id=workspace_id,
+                current_revision=1,
+                definition_json=definition,
+                created_at=now,
+                updated_at=now,
+            )
+            rev = WorkflowRevisionModel(
+                revision_id=revision_id,
+                workflow_id=workflow_id,
+                revision_number=1,
+                definition_json=definition,
+                created_at=now,
+            )
+            session.add(wf)
+            session.add(rev)
+            session.commit()
+            return wf.to_dict()
+
+    def list_workflow_definitions(
+        self,
+        workspace_id: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """List non-deleted workflow definitions ordered by updated_at desc."""
+        with self.get_session() as session:
+            q = session.query(WorkflowDefinitionModel).filter(
+                WorkflowDefinitionModel.deleted_at.is_(None)
+            )
+            if workspace_id is not None:
+                q = q.filter(WorkflowDefinitionModel.workspace_id == workspace_id)
+            rows = (
+                q.order_by(desc(WorkflowDefinitionModel.updated_at))
+                .limit(max(1, min(limit, 200)))
+                .all()
+            )
+            return [r.to_dict() for r in rows]
+
+    def get_workflow_definition(self, workflow_id: str) -> Optional[Dict[str, Any]]:
+        """Get a non-deleted workflow definition by ID."""
+        with self.get_session() as session:
+            row = (
+                session.query(WorkflowDefinitionModel)
+                .filter(
+                    WorkflowDefinitionModel.workflow_id == workflow_id,
+                    WorkflowDefinitionModel.deleted_at.is_(None),
+                )
+                .first()
+            )
+            return row.to_dict() if row else None
+
+    def update_workflow_definition(
+        self,
+        workflow_id: str,
+        name: Optional[str],
+        definition: Dict[str, Any],
+        expected_revision: int,
+        description: Optional[str] = None,
+    ) -> Tuple[Optional[Dict[str, Any]], bool]:
+        """
+        Update workflow definition with optimistic revision check.
+        Returns (updated_dict, conflict_flag). Returns (None, False) if not found.
+        """
+        now = datetime.utcnow()
+        with self.get_session() as session:
+            row = (
+                session.query(WorkflowDefinitionModel)
+                .filter(
+                    WorkflowDefinitionModel.workflow_id == workflow_id,
+                    WorkflowDefinitionModel.deleted_at.is_(None),
+                )
+                .first()
+            )
+            if not row:
+                return None, False
+            if row.current_revision != expected_revision:
+                return row.to_dict(), True
+
+            next_rev = row.current_revision + 1
+            if name is not None:
+                row.name = name
+            if description is not None:
+                row.description = description
+            row.current_revision = next_rev
+            row.definition_json = definition
+            row.updated_at = now
+
+            rev = WorkflowRevisionModel(
+                revision_id=generate_workflow_revision_id(),
+                workflow_id=workflow_id,
+                revision_number=next_rev,
+                definition_json=definition,
+                created_at=now,
+            )
+            session.add(rev)
+            session.commit()
+            return row.to_dict(), False
+
+    def delete_workflow_definition(self, workflow_id: str) -> bool:
+        """Soft-delete a workflow definition (preserves historical runs/assets)."""
+        with self.get_session() as session:
+            row = (
+                session.query(WorkflowDefinitionModel)
+                .filter(
+                    WorkflowDefinitionModel.workflow_id == workflow_id,
+                    WorkflowDefinitionModel.deleted_at.is_(None),
+                )
+                .first()
+            )
+            if not row:
+                return False
+            row.deleted_at = datetime.utcnow()
+            session.commit()
+            return True
+
+    def list_workflow_revisions(self, workflow_id: str) -> List[Dict[str, Any]]:
+        """List immutable revisions for a workflow definition."""
+        with self.get_session() as session:
+            rows = (
+                session.query(WorkflowRevisionModel)
+                .filter(WorkflowRevisionModel.workflow_id == workflow_id)
+                .order_by(desc(WorkflowRevisionModel.revision_number))
+                .all()
+            )
+            return [r.to_dict() for r in rows]
+
+    def create_workflow_run(
+        self,
+        workspace_id: str,
+        snapshot: Dict[str, Any],
+        node_specs: List[Tuple[str, str]],
+        workflow_id: Optional[str] = None,
+        revision_number: Optional[int] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
+        """
+        Create an immutable workflow run + initial pending node attempts.
+        Returns (run_dict, attempt_dicts, is_new).
+        """
+        with self.get_session() as session:
+            if idempotency_key:
+                existing = (
+                    session.query(WorkflowRunModel)
+                    .filter(
+                        WorkflowRunModel.workspace_id == workspace_id,
+                        WorkflowRunModel.idempotency_key == idempotency_key,
+                    )
+                    .first()
+                )
+                if existing:
+                    attempts = (
+                        session.query(WorkflowNodeAttemptModel)
+                        .filter(WorkflowNodeAttemptModel.run_id == existing.run_id)
+                        .order_by(asc(WorkflowNodeAttemptModel.created_at))
+                        .all()
+                    )
+                    return existing.to_dict(), [a.to_dict() for a in attempts], False
+
+            now = datetime.utcnow()
+            run_id = generate_workflow_run_id()
+            run_row = WorkflowRunModel(
+                run_id=run_id,
+                workflow_id=workflow_id,
+                revision_number=revision_number,
+                workspace_id=workspace_id,
+                status="queued",
+                idempotency_key=idempotency_key,
+                snapshot_json=snapshot,
+                created_at=now,
+            )
+            session.add(run_row)
+
+            attempt_rows: List[WorkflowNodeAttemptModel] = []
+            for node_id, node_type in node_specs:
+                att = WorkflowNodeAttemptModel(
+                    attempt_id=generate_workflow_attempt_id(),
+                    run_id=run_id,
+                    node_id=node_id,
+                    node_type=node_type,
+                    attempt_number=1,
+                    status="pending",
+                    created_at=now,
+                )
+                session.add(att)
+                attempt_rows.append(att)
+
+            session.commit()
+            return run_row.to_dict(), [a.to_dict() for a in attempt_rows], True
+
+    def get_workflow_run(self, run_id: str) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
+        """Get a workflow run and its node attempts."""
+        with self.get_session() as session:
+            run_row = session.query(WorkflowRunModel).filter_by(run_id=run_id).first()
+            if not run_row:
+                return None
+            attempts = (
+                session.query(WorkflowNodeAttemptModel)
+                .filter_by(run_id=run_id)
+                .order_by(asc(WorkflowNodeAttemptModel.created_at))
+                .all()
+            )
+            return run_row.to_dict(), [a.to_dict() for a in attempts]
+
+    def list_workflow_runs(
+        self,
+        workspace_id: Optional[str] = None,
+        workflow_id: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """List workflow runs ordered by created_at desc."""
+        with self.get_session() as session:
+            q = session.query(WorkflowRunModel)
+            if workspace_id is not None:
+                q = q.filter(WorkflowRunModel.workspace_id == workspace_id)
+            if workflow_id is not None:
+                q = q.filter(WorkflowRunModel.workflow_id == workflow_id)
+            rows = (
+                q.order_by(desc(WorkflowRunModel.created_at))
+                .limit(max(1, min(limit, 200)))
+                .all()
+            )
+            return [r.to_dict() for r in rows]
+
+    def update_workflow_run_status(
+        self,
+        run_id: str,
+        status: str,
+        error: Optional[Dict[str, Any]] = None,
+        started_at: Optional[datetime] = None,
+        completed_at: Optional[datetime] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Update workflow run status and timestamps."""
+        with self.get_session() as session:
+            row = session.query(WorkflowRunModel).filter_by(run_id=run_id).first()
+            if not row:
+                return None
+            row.status = status
+            if error is not None:
+                row.error_json = error
+            if started_at is not None and row.started_at is None:
+                row.started_at = started_at
+            if completed_at is not None:
+                row.completed_at = completed_at
+            session.commit()
+            return row.to_dict()
+
+    def update_workflow_node_attempt(
+        self,
+        attempt_id: str,
+        status: str,
+        operation_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        input_asset_ids: Optional[Dict[str, str]] = None,
+        output_asset_id: Optional[str] = None,
+        error: Optional[Dict[str, Any]] = None,
+        started_at: Optional[datetime] = None,
+        completed_at: Optional[datetime] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Update a workflow node attempt record."""
+        with self.get_session() as session:
+            row = session.query(WorkflowNodeAttemptModel).filter_by(attempt_id=attempt_id).first()
+            if not row:
+                return None
+            row.status = status
+            if operation_id is not None:
+                row.operation_id = operation_id
+            if job_id is not None:
+                row.job_id = job_id
+            if input_asset_ids is not None:
+                row.input_asset_ids_json = input_asset_ids
+            if output_asset_id is not None:
+                row.output_asset_id = output_asset_id
+            if error is not None:
+                row.error_json = error
+            if started_at is not None and row.started_at is None:
+                row.started_at = started_at
+            if completed_at is not None:
+                row.completed_at = completed_at
+            session.commit()
+            return row.to_dict()
+
+    def recover_orphaned_workflow_runs(self) -> int:
+        """Mark active workflow runs as interrupted on process startup recovery."""
+        now = datetime.utcnow()
+        count = 0
+        with self.get_session() as session:
+            active_runs = (
+                session.query(WorkflowRunModel)
+                .filter(WorkflowRunModel.status.in_(["queued", "running"]))
+                .all()
+            )
+            for run in active_runs:
+                run.status = "interrupted"
+                run.completed_at = now
+                run.error_json = {
+                    "code": "WORKER_CRASHED",
+                    "message": "Workflow orchestrator restarted while run was active.",
+                    "retryable": True,
+                }
+                attempts = (
+                    session.query(WorkflowNodeAttemptModel)
+                    .filter(
+                        WorkflowNodeAttemptModel.run_id == run.run_id,
+                        WorkflowNodeAttemptModel.status.in_(["pending", "queued", "running"]),
+                    )
+                    .all()
+                )
+                for att in attempts:
+                    att.status = "cancelled" if att.status == "pending" else "failed"
+                    att.completed_at = now
+                count += 1
+            session.commit()
+        return count
 
 
 

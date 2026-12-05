@@ -24,9 +24,11 @@ import {
   ShieldCheck,
   Trash2,
 } from '@hugeicons/core-free-icons';
-import { Copy, Download, FolderOpen, Maximize2, PanelLeft, Plus, Save, Search, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { Copy, Download, FolderOpen, Image as ImageIcon, Maximize2, PanelLeft, Plus, Save, Search, SlidersHorizontal, Upload, X } from 'lucide-react';
 import type { ModelRuntimeDetails } from '@/types/api';
+import { getApiClient } from '@/services/apiClient';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { useWorkspace } from '../store/WorkspaceContext';
 import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
 import {
@@ -135,6 +137,10 @@ function loadWorkflowDraft(): WorkflowDraftSnapshot | null {
 
 const WorkflowEditorInner: React.FC = () => {
   const { fitView, screenToFlowPosition } = useReactFlow();
+  const { assets } = useWorkspace();
+  const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const meshUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [isUploadingInput, setIsUploadingInput] = useState(false);
   const initialDraft = useMemo(() => loadWorkflowDraft(), []);
   const nextIdRef = useRef(
     Math.max(
@@ -152,9 +158,12 @@ const WorkflowEditorInner: React.FC = () => {
   const [diagnostics, setDiagnostics] = useState<ValidationDiagnostic[]>([]);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [inspectorDragOver, setInspectorDragOver] = useState(false);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowFlowNode>(initialDraft?.nodes ?? INITIAL_NODES);
   const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowFlowEdge>(initialDraft?.edges ?? INITIAL_EDGES);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -163,7 +172,13 @@ const WorkflowEditorInner: React.FC = () => {
         window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
         return;
       }
-      const snapshot: WorkflowDraftSnapshot = { workflowName, nodes, edges, isDirty };
+      // Strip ephemeral blob: URLs so a full page refresh does not load dead object URLs
+      const sanitizedNodes = nodes.map((n) =>
+        n.data.previewUrl?.startsWith('blob:')
+          ? { ...n, data: { ...n.data, previewUrl: undefined } }
+          : n,
+      );
+      const snapshot: WorkflowDraftSnapshot = { workflowName, nodes: sanitizedNodes, edges, isDirty };
       window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
       // Ignore storage quota errors
@@ -329,11 +344,126 @@ const WorkflowEditorInner: React.FC = () => {
     );
   }, [searchQuery]);
 
+  const clearNodeInput = useCallback(
+    (nodeId: string) => {
+      setNodes((nds) =>
+        nds.map((n) => {
+          if (n.id !== nodeId) return n;
+          if (n.data.previewUrl?.startsWith('blob:')) {
+            URL.revokeObjectURL(n.data.previewUrl);
+          }
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              inputBindings: {},
+              previewUrl: undefined,
+              inputLabel: undefined,
+              fileMeta: undefined,
+              status: 'idle',
+            },
+          };
+        }),
+      );
+      setIsDirty(true);
+    },
+    [setNodes],
+  );
+
+  const uploadNodeInputFile = useCallback(
+    async (nodeId: string, file: File) => {
+      const targetNode = nodesRef.current.find((n) => n.id === nodeId);
+      if (!targetNode) return;
+      const isImageNode = targetNode.data.nodeType === 'image_input';
+      const ext = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() || '' : '';
+      const allowedExts = isImageNode ? ['png', 'jpg', 'jpeg', 'webp'] : ['glb', 'gltf', 'obj', 'ply', 'stl'];
+      if (!allowedExts.includes(ext)) {
+        toast.error(
+          `Unsupported ${isImageNode ? 'image' : 'mesh'} format ".${ext || '?'}". Expected: ${allowedExts.join(', ').toUpperCase()}.`,
+        );
+        return;
+      }
+
+      setIsUploadingInput(true);
+      setNodes((nds) =>
+        nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'uploading' } } : n)),
+      );
+
+      try {
+        if (isImageNode) {
+          const res = await getApiClient().uploadImageFile(file);
+          const localPreview = URL.createObjectURL(file);
+          setNodes((nds) =>
+            nds.map((n) => {
+              if (n.id !== nodeId) return n;
+              if (n.data.previewUrl?.startsWith('blob:')) {
+                URL.revokeObjectURL(n.data.previewUrl);
+              }
+              return {
+                ...n,
+                data: {
+                  ...n.data,
+                  inputBindings: { file_id: res.file_id },
+                  inputLabel: file.name,
+                  fileMeta: { name: file.name, size: file.size, ext: ext.toUpperCase() },
+                  previewUrl: localPreview,
+                  status: 'idle',
+                  hasError: false,
+                  errorMessage: undefined,
+                },
+              };
+            }),
+          );
+          toast.success(`Uploaded ${file.name}`);
+        } else {
+          const res = await getApiClient().uploadMeshFile(file);
+          setNodes((nds) =>
+            nds.map((n) =>
+              n.id === nodeId
+                ? {
+                    ...n,
+                    data: {
+                      ...n.data,
+                      inputBindings: {
+                        file_id: res.file_id,
+                        ...(res.asset_id ? { asset_id: res.asset_id } : {}),
+                      },
+                      inputLabel: file.name,
+                      fileMeta: { name: file.name, size: file.size, ext: ext.toUpperCase() },
+                      previewUrl: res.thumbnail_url || undefined,
+                      status: 'idle',
+                      hasError: false,
+                      errorMessage: undefined,
+                    },
+                  }
+                : n,
+            ),
+          );
+          toast.success(`Uploaded ${file.name}`);
+        }
+        setIsDirty(true);
+      } catch (err) {
+        setNodes((nds) =>
+          nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'idle' } } : n)),
+        );
+        toast.error(err instanceof Error ? err.message : 'Upload failed.');
+      } finally {
+        setIsUploadingInput(false);
+      }
+    },
+    [setNodes],
+  );
+
   const disabledPhase3Tip = 'Backend workflow API connects in Phase 3';
 
   const nodeActions = useMemo(
-    () => ({ onDuplicate: handleDuplicateNode, onDelete: handleDeleteNode }),
-    [handleDuplicateNode, handleDeleteNode],
+    () => ({
+      onDuplicate: handleDuplicateNode,
+      onDelete: handleDeleteNode,
+      onUploadFile: uploadNodeInputFile,
+      onClearInput: clearNodeInput,
+    }),
+    [handleDuplicateNode, handleDeleteNode, uploadNodeInputFile, clearNodeInput],
   );
 
   return (
@@ -567,8 +697,22 @@ const WorkflowEditorInner: React.FC = () => {
               <Controls showInteractive={false} />
               <MiniMap
                 className="!hidden sm:!block"
-                nodeColor="hsl(var(--surface-3))"
-                maskColor="rgba(0, 0, 0, 0.6)"
+                pannable
+                zoomable
+                nodeBorderRadius={6}
+                nodeColor={(node) => {
+                  const d = node.data as WorkflowFlowNode['data'] | undefined;
+                  if (d?.hasError || d?.status === 'failed') return '#ef4444';
+                  if (d?.status === 'running' || d?.status === 'uploading') return '#facc15';
+                  if (d?.status === 'completed') return '#34d399';
+                  const isMedia = d?.nodeType === 'image_input' || d?.nodeType === 'mesh_input';
+                  const isBound = Boolean(d?.inputBindings?.asset_id || d?.inputBindings?.file_id);
+                  const isEmptyPrompt =
+                    d?.nodeType === 'text_input' && !String(d?.parameters?.prompt || '').trim();
+                  if ((isMedia && !isBound) || isEmptyPrompt) return '#f59e0b';
+                  return node.selected ? '#fde047' : 'hsl(var(--surface-3))';
+                }}
+                maskColor="rgba(0, 0, 0, 0.55)"
               />
             </ReactFlow>
           </div>
@@ -794,8 +938,141 @@ const WorkflowEditorInner: React.FC = () => {
 
                 {(selectedNode.data.nodeType === 'image_input' ||
                   selectedNode.data.nodeType === 'mesh_input') && (
-                  <div className="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] p-2.5 text-[11px] text-[hsl(var(--muted-foreground))]">
-                    Workspace asset/upload binding connects in Phase 3. Templates remain portable without raw paths or file bytes.
+                  <div className="space-y-2.5 pt-1 border-t border-[hsl(var(--border))]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[hsl(var(--foreground))]">
+                        {selectedNode.data.nodeType === 'image_input' ? 'Image Source' : 'Mesh Source'}
+                      </span>
+                      {(selectedNode.data.inputBindings?.asset_id || selectedNode.data.inputBindings?.file_id) && (
+                        <button
+                          type="button"
+                          onClick={() => clearNodeInput(selectedNode.id)}
+                          className="text-[10px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    {selectedNode.data.previewUrl && (
+                      <div className="rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[#0b0b0e]">
+                        <div className="h-32 w-full flex items-center justify-center bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:12px_12px] p-2">
+                          <img
+                            src={selectedNode.data.previewUrl}
+                            alt={selectedNode.data.inputLabel || selectedNode.data.label}
+                            className="max-h-full max-w-full object-contain rounded"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedNode.data.nodeType === 'mesh_input' && (
+                      <label className="block space-y-1">
+                        <span className="text-[10.5px] text-[hsl(var(--muted-foreground))]">
+                          Workspace Asset
+                        </span>
+                        <select
+                          value={selectedNode.data.inputBindings?.asset_id || ''}
+                          onChange={(e) => {
+                            const asset = assets.find((a) => a.id === e.target.value);
+                            if (!asset) return;
+                            updateSelectedNodeData((prev) => ({
+                              ...prev,
+                              inputBindings: {
+                                asset_id: asset.id,
+                                ...(asset.fileId ? { file_id: asset.fileId } : {}),
+                              },
+                              inputLabel: asset.name,
+                              fileMeta: { name: asset.name, ext: asset.format?.toUpperCase() },
+                              previewUrl: asset.thumbnail || undefined,
+                              status: 'idle',
+                            }));
+                          }}
+                          className="w-full h-8 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                        >
+                          <option value="">
+                            {assets.length === 0 ? 'No workspace meshes yet' : 'Select a workspace mesh...'}
+                          </option>
+                          {assets.map((asset) => (
+                            <option key={asset.id} value={asset.id}>
+                              {asset.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    <input
+                      ref={selectedNode.data.nodeType === 'image_input' ? imageUploadInputRef : meshUploadInputRef}
+                      type="file"
+                      accept={
+                        selectedNode.data.nodeType === 'image_input'
+                          ? 'image/png,image/jpeg,image/webp'
+                          : '.glb,.gltf,.obj,.ply,.stl'
+                      }
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void uploadNodeInputFile(selectedNode.id, file);
+                      }}
+                    />
+
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'copy';
+                        setInspectorDragOver(true);
+                      }}
+                      onDragLeave={() => setInspectorDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setInspectorDragOver(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) void uploadNodeInputFile(selectedNode.id, file);
+                      }}
+                      className={`rounded-lg border border-dashed p-3 text-center transition-colors ${
+                        inspectorDragOver
+                          ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
+                          : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        disabled={isUploadingInput}
+                        onClick={() =>
+                          (selectedNode.data.nodeType === 'image_input'
+                            ? imageUploadInputRef.current
+                            : meshUploadInputRef.current
+                          )?.click()
+                        }
+                        className="w-full inline-flex flex-col items-center justify-center gap-1 text-xs font-medium text-[hsl(var(--foreground))] cursor-pointer disabled:opacity-55"
+                      >
+                        {selectedNode.data.nodeType === 'image_input' ? (
+                          <ImageIcon className="w-4 h-4 text-sky-400" />
+                        ) : (
+                          <Upload className="w-4 h-4 text-amber-300" />
+                        )}
+                        <span>
+                          {isUploadingInput
+                            ? 'Uploading...'
+                            : inspectorDragOver
+                              ? 'Drop file to bind'
+                              : selectedNode.data.nodeType === 'image_input'
+                                ? 'Drop image or click to upload'
+                                : 'Drop mesh or click to upload'}
+                        </span>
+                        <span className="text-[10px] font-normal text-[hsl(var(--muted-foreground))]">
+                          {selectedNode.data.nodeType === 'image_input' ? 'PNG, JPG, WEBP' : 'GLB, GLTF, OBJ, PLY, STL'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {selectedNode.data.inputLabel && (
+                      <div className="text-[10.5px] font-mono text-[hsl(var(--muted-foreground))] truncate">
+                        Bound: {selectedNode.data.inputLabel}
+                      </div>
+                    )}
                   </div>
                 )}
 

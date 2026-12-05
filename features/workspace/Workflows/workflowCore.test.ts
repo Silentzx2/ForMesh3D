@@ -81,6 +81,7 @@ describe('workflowCore connection & DAG validation', () => {
 
   it('validates missing required inputs, disabled models, and clean graphs', () => {
     const img = makeNode('n1', 'image_input');
+    img.data.inputBindings = { file_id: 'file_123' };
     const genDisabled = makeNode('n2', 'image_to_3d', 'direct3d_s2_image_to_3d');
     const diagnostics = validateWorkflowGraph([img, genDisabled], []);
     assert.equal(diagnostics.some((d) => d.severity === 'error' && /unavailable/i.test(d.message)), true);
@@ -91,7 +92,27 @@ describe('workflowCore connection & DAG validation', () => {
       [img, genValid],
       [{ id: 'e1', source: 'n1', sourceHandle: 'image', target: 'n2', targetHandle: 'image' }],
     );
-    assert.equal(validDiags.length, 0);
+    assert.equal(validDiags.filter((d) => d.severity === 'error').length, 0);
+  });
+
+  it('supports connecting text_input to image_to_3d and texture_pbr and warns on unbound inputs', () => {
+    const txt = makeNode('t1', 'text_input');
+    const mesh = makeNode('m1', 'mesh_input');
+    const tex = makeNode('tex1', 'texture_pbr', 'hunyuan3d_paint_v21_image_mesh_painting');
+    assert.equal(
+      validateConnection({ source: 't1', sourceHandle: 'text', target: 'tex1', targetHandle: 'text' }, [txt, tex], []).valid,
+      true,
+    );
+    const diags = validateWorkflowGraph(
+      [txt, mesh, tex],
+      [
+        { id: 'e1', source: 'm1', sourceHandle: 'mesh', target: 'tex1', targetHandle: 'mesh' },
+        { id: 'e2', source: 't1', sourceHandle: 'text', target: 'tex1', targetHandle: 'text' },
+      ],
+    );
+    assert.equal(diags.some((d) => d.severity === 'warning' && d.nodeId === 't1'), true);
+    assert.equal(diags.some((d) => d.severity === 'warning' && d.nodeId === 'm1'), true);
+    assert.equal(diags.some((d) => d.severity === 'error'), false);
   });
 
   it('serializes to canonical formesh3d.workflow v1 JSON', () => {

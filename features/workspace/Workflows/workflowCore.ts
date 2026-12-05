@@ -33,6 +33,17 @@ export interface NodeCatalogEntry {
   defaultParameters?: Record<string, unknown>;
 }
 
+export type WorkflowNodeStatus =
+  | 'idle'
+  | 'incomplete'
+  | 'invalid'
+  | 'uploading'
+  | 'unavailable'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
 export interface WorkflowNodeData extends Record<string, unknown> {
   nodeType: string;
   nodeVersion: number;
@@ -41,6 +52,10 @@ export interface WorkflowNodeData extends Record<string, unknown> {
   modelId?: string;
   parameters: Record<string, unknown>;
   inputBindings: Record<string, string>;
+  previewUrl?: string;
+  inputLabel?: string;
+  fileMeta?: { name: string; size?: number; ext?: string };
+  status?: WorkflowNodeStatus;
   hasError?: boolean;
   errorMessage?: string;
   onDuplicate?: (nodeId: string) => void;
@@ -131,7 +146,10 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     category: 'generation',
     label: 'Image to 3D',
     description: 'Generate a 3D mesh from a single reference image.',
-    inputs: [{ id: 'image', label: 'Image', dataType: 'IMAGE', required: true }],
+    inputs: [
+      { id: 'image', label: 'Image', dataType: 'IMAGE', required: true },
+      { id: 'text', label: 'Prompt', dataType: 'TEXT', required: false },
+    ],
     outputs: [{ id: 'mesh', label: 'Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
@@ -206,6 +224,7 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     inputs: [
       { id: 'mesh', label: 'Mesh', dataType: 'MESH', required: true },
       { id: 'image', label: 'Reference Image', dataType: 'IMAGE', required: false },
+      { id: 'text', label: 'Prompt', dataType: 'TEXT', required: false },
     ],
     outputs: [{ id: 'mesh', label: 'Textured Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
@@ -462,6 +481,37 @@ export function validateWorkflowGraph(
           message: `${spec.label}: required "${input.label}" (${input.dataType}) input is not connected.`,
         });
       }
+    }
+    if (
+      (node.data.nodeType === 'image_input' || node.data.nodeType === 'mesh_input') &&
+      !node.data.inputBindings?.asset_id &&
+      !node.data.inputBindings?.file_id
+    ) {
+      diagnostics.push({
+        id: `unbound-input-${node.id}`,
+        severity: 'warning',
+        nodeId: node.id,
+        message: `${spec.label}: no ${node.data.nodeType === 'image_input' ? 'image' : 'mesh'} bound yet (drop or upload to bind).`,
+      });
+    }
+    if (node.data.nodeType === 'text_input' && !String(node.data.parameters?.prompt || '').trim()) {
+      diagnostics.push({
+        id: `empty-prompt-${node.id}`,
+        severity: 'warning',
+        nodeId: node.id,
+        message: `${spec.label}: prompt text is empty.`,
+      });
+    }
+    if (
+      node.data.nodeType === 'texture_pbr' &&
+      !edges.some((e) => e.target === node.id && (e.targetHandle === 'image' || e.targetHandle === 'text'))
+    ) {
+      diagnostics.push({
+        id: `unguided-texture-${node.id}`,
+        severity: 'warning',
+        nodeId: node.id,
+        message: `${spec.label}: connect a Reference Image or Prompt for guided texturing.`,
+      });
     }
   }
   return diagnostics;

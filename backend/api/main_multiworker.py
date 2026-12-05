@@ -43,6 +43,7 @@ from .routers import (
     mesh_uv_unwrapping,
     motion_generation,
     system,
+    workflows,
 )
 
 logger = logging.getLogger(__name__)
@@ -121,6 +122,15 @@ async def lifespan(app: FastAPI):
 
         # Store job queue in app state for dependency injection
         app.state.job_queue = redis_job_queue
+
+        # Recover any workflow runs left active across process restart
+        try:
+            from core.scheduler.database_manager import DatabaseManager
+            recovered_wf = DatabaseManager().recover_orphaned_workflow_runs()
+            if recovered_wf:
+                logger.warning("Recovered %d orphaned workflow run(s) on startup", recovered_wf)
+        except Exception as wf_rec_err:
+            logger.warning("Workflow startup recovery skipped: %s", wf_rec_err)
 
         # Initialize file store for cross-worker file metadata sharing
         from redis.asyncio import Redis as AsyncRedis
@@ -331,6 +341,10 @@ app.include_router(
 
 app.include_router(
     motion_generation.router, prefix="/api/v1", tags=["Motion Generation"]
+)
+
+app.include_router(
+    workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
 
 # Canonical storage static files mount (models, uploads, textures, previews)
