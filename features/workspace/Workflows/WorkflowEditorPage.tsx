@@ -29,7 +29,7 @@ import { Copy, Download, Eye, FilePlus2, FolderOpen, Image as ImageIcon, Loader2
 import type { ModelRuntimeDetails } from '@/types/api';
 import { getApiClient } from '@/services/apiClient';
 import { normalizeModelAsset } from '../types';
-import { useWorkspace } from '../store/WorkspaceContext';
+import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
 import {
@@ -55,6 +55,8 @@ import '@xyflow/react/dist/style.css';
 const NODE_TYPES: NodeTypes = {
   workflowNode: WorkflowNodeCard,
 };
+const DELETE_KEY_CODES = ['Backspace', 'Delete'];
+const PRO_OPTIONS = { hideAttribution: true };
 
 const CATEGORY_ORDER: NodeCategory[] = ['input', 'generation', 'mesh_processing', 'output'];
 
@@ -204,9 +206,9 @@ const WorkflowEditorInner: React.FC = () => {
     assets,
     workspaceId: currentWorkspaceId,
     setCurrentAsset,
-    navigateToMain,
     refreshAssets,
-  } = useWorkspace();
+  } = useWorkspaceAssets();
+  const { navigateToMain } = useWorkspaceTool();
   const assetsRef = useRef(assets);
   assetsRef.current = assets;
   const queryClient = useQueryClient();
@@ -357,10 +359,14 @@ const WorkflowEditorInner: React.FC = () => {
         setRunAttempts(attempts);
 
         const byNode = new Map(attempts.map((a) => [a.node_id, a]));
-        setNodes((nds) =>
-          nds.map((n) => {
+        setNodes((nds) => {
+          let changed = false;
+          const next = nds.map((n) => {
             const att = byNode.get(n.id);
             if (!att) return n;
+            const nextStatus = mapAttemptStatusToNodeStatus(att.status);
+            const nextHasError = att.status === 'failed';
+            const nextErrorMsg = att.error?.message || undefined;
             const nextOutId = att.output_asset_id ?? undefined;
             const nextPreview =
               n.data.nodeType === 'output_mesh'
@@ -368,19 +374,30 @@ const WorkflowEditorInner: React.FC = () => {
                     ? `/api/v1/system/jobs/${encodeURIComponent(att.output_asset_id)}/thumbnail`
                     : undefined)
                 : n.data.previewUrl;
+            if (
+              n.data.status === nextStatus &&
+              Boolean(n.data.hasError) === nextHasError &&
+              n.data.errorMessage === nextErrorMsg &&
+              n.data.outputAssetId === nextOutId &&
+              n.data.previewUrl === nextPreview
+            ) {
+              return n;
+            }
+            changed = true;
             return {
               ...n,
               data: {
                 ...n.data,
-                status: mapAttemptStatusToNodeStatus(att.status),
-                hasError: att.status === 'failed',
-                errorMessage: att.error?.message || undefined,
+                status: nextStatus,
+                hasError: nextHasError,
+                errorMessage: nextErrorMsg,
                 outputAssetId: nextOutId,
                 previewUrl: nextPreview,
               },
             };
-          }),
-        );
+          });
+          return changed ? next : nds;
+        });
 
         if (res.run.status === 'completed') {
           toast.success('Workflow run completed.');
@@ -1100,6 +1117,33 @@ const WorkflowEditorInner: React.FC = () => {
     [currentWorkspaceId, navigateToMain, refreshAssets, setCurrentAsset],
   );
 
+  const handleNodesChange = useCallback(
+    (changes: Parameters<typeof onNodesChange>[0]) => {
+      const removedIds = new Set(changes.filter((c) => c.type === 'remove').map((c) => c.id));
+      if (removedIds.size > 0) {
+        const removed = nodesRef.current.filter((n) => removedIds.has(n.id));
+        const remaining = nodesRef.current.filter((n) => !removedIds.has(n.id));
+        revokeUnusedBlobUrls(removed, remaining);
+      }
+      onNodesChange(changes);
+      if (changes.some((c) => c.type === 'position' || c.type === 'remove')) setIsDirty(true);
+    },
+    [onNodesChange, revokeUnusedBlobUrls],
+  );
+
+  const handleEdgesChange = useCallback(
+    (changes: Parameters<typeof onEdgesChange>[0]) => {
+      onEdgesChange(changes);
+      if (changes.some((c) => c.type === 'remove')) setIsDirty(true);
+    },
+    [onEdgesChange],
+  );
+
+  const handleSelectionChange = useCallback(({ nodes: selNodes }: { nodes: WorkflowFlowNode[] }) => {
+    const nextId = selNodes[0]?.id ?? null;
+    setSelectedNodeId((prev) => (prev === nextId ? prev : nextId));
+  }, []);
+
   const nodeActions = useMemo(
     () => ({
       catalog,
@@ -1364,32 +1408,16 @@ const WorkflowEditorInner: React.FC = () => {
               nodes={nodes}
               edges={edges}
               nodeTypes={NODE_TYPES}
-              onNodesChange={(changes) => {
-                const removedIds = new Set(
-                  changes.filter((c) => c.type === 'remove').map((c) => c.id),
-                );
-                if (removedIds.size > 0) {
-                  const removed = nodesRef.current.filter((n) => removedIds.has(n.id));
-                  const remaining = nodesRef.current.filter((n) => !removedIds.has(n.id));
-                  revokeUnusedBlobUrls(removed, remaining);
-                }
-                onNodesChange(changes);
-                if (changes.some((c) => c.type === 'position' || c.type === 'remove')) setIsDirty(true);
-              }}
-              onEdgesChange={(changes) => {
-                onEdgesChange(changes);
-                if (changes.some((c) => c.type === 'remove')) setIsDirty(true);
-              }}
+              onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
               onConnect={onConnect}
               isValidConnection={isValidConnection}
-              onSelectionChange={({ nodes: selNodes }) => {
-                setSelectedNodeId(selNodes[0]?.id ?? null);
-              }}
+              onSelectionChange={handleSelectionChange}
               fitView
               onlyRenderVisibleElements
-              deleteKeyCode={['Backspace', 'Delete']}
+              deleteKeyCode={DELETE_KEY_CODES}
               colorMode="dark"
-              proOptions={{ hideAttribution: true }}
+              proOptions={PRO_OPTIONS}
             >
               <Background gap={20} size={1} color="hsl(var(--border))" />
               <Controls showInteractive={false} />
