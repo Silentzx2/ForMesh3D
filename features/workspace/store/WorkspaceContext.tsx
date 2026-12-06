@@ -2591,6 +2591,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     imageFileId?: string | null;
     modelPreference?: string;
     modelParameters?: Record<string, any>;
+    sequential_cpu_offload?: boolean;
     seed?: number;
   }) => {
     const imageUrl = options?.imageUrl ?? generationSettings.image;
@@ -2619,6 +2620,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
         workspace_id: currentAsset.workspace_id || workspaceIdRef.current || undefined,
         ...meshRef,
         ...(typeof options?.seed === 'number' ? { seed: options.seed } : typeof generationSettings.seed === 'number' ? { seed: generationSettings.seed } : {}),
+        ...(options?.sequential_cpu_offload !== undefined ? { sequential_cpu_offload: options.sequential_cpu_offload } : {}),
         ...(Object.keys(params).length > 0 ? { model_parameters: params } : {}),
       };
       if (imageFileId) {

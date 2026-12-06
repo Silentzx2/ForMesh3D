@@ -91,6 +91,15 @@ def apply_pre_ampere_patch(gpu_idx: Optional[int] = None) -> bool:
     shim.__path__ = []  # package with no real submodules
     shim.flash_attn_varlen_qkvpacked_func = flash_attn_varlen_qkvpacked_func  # type: ignore[attr-defined]
     shim.flash_attn_varlen_kvpacked_func = flash_attn_varlen_kvpacked_func  # type: ignore[attr-defined]
+    # Stub names that transformers.modeling_flash_attention_utils imports at
+    # module load; pre-Ampere never reaches real flash attention (we use SDPA
+    # via the shim), so these are safe no-op placeholders.
+    shim.flash_attn_func = lambda *args, **kwargs: (_ for _ in ()).throw(
+        NotImplementedError("flash_attn_func is not supported on pre-Ampere; Hi3D uses SDPA shim")
+    )  # type: ignore[attr-defined]
+    shim.flash_attn_varlen_func = lambda *args, **kwargs: (_ for _ in ()).throw(
+        NotImplementedError("flash_attn_varlen_func is not supported on pre-Ampere; Hi3D uses SDPA shim")
+    )  # type: ignore[attr-defined]
 
     # Stub for flash_attn.bert_padding used by transformers.modeling_flash_attention_utils
     bert_padding = types.ModuleType("flash_attn.bert_padding")

@@ -228,6 +228,7 @@ export interface WorkspaceGenerationActionsContextValue {
     imageFileId?: string | null;
     modelPreference?: string;
     modelParameters?: Record<string, any>;
+    sequential_cpu_offload?: boolean;
     seed?: number;
   }) => Promise<void>;
   regenerateGeneration: (taskId?: string) => Promise<void>;
