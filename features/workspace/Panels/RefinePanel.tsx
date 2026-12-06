@@ -356,7 +356,7 @@ export const RefinePanel: React.FC = () => {
                   fileInputRef.current?.click();
                 }
               }}
-              className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-between cursor-pointer ${
+              className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-center cursor-pointer ${
                 isDragOver
                   ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
                   : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
@@ -367,7 +367,7 @@ export const RefinePanel: React.FC = () => {
                   <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors" />
                 </SimpleTooltip>
               </div>
-              <div className="flex flex-col items-center text-center -mt-1">
+              <div className="flex flex-col items-center text-center -mt-2">
                 <ImageIcon
                   className={`w-7 h-7 mb-1 transition-[transform,color] ${
                     isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-zinc-200 group-hover:text-white group-hover:scale-105'
