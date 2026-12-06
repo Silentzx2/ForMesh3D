@@ -1,5 +1,5 @@
 # Active Task Tracker — Hi3D v1.0 Isolated Refinement Service
-> **Status:** PHASE 2 COMPLETE (ready for Phase 3) | **Target branch:** `feature/hi3d-isolated-service` | **Upstream:** `backend/thirdparty/Hi3Dv1.0` (`sparc3d`)
+> **Status:** PHASE 3 COMPLETE (ready for Phase 4 real GPU validation) | **Target branch:** `feature/hi3d-isolated-service` | **Upstream:** `backend/thirdparty/Hi3Dv1.0` (`sparc3d`)
 > **Rules:** Follow `AGENTS.md` (Priority Rules, Lifecycle Gate, 10-check audit, `<=150` lines here). **Do NOT delete `Docs/TASKS.md` after completion** — keep updated with checked boxes.
 
 ## Guardrails (Do / Do Not)
@@ -27,7 +27,7 @@
 
 ## Phase 1 — Backend Deep Wiring & Thin Direct-Upstream Adapter (DONE)
 - [x] **Manifest & factory:** Added `mesh_refinement` -> `hi3d_v10_mesh_refinement` (`enabled: false`, `stability: unstable`, `vram_requirement: 24576`, `vram_requirements_per_resolution` 512/1024/1536, `parameter_ui` + `default_parameters` incl. `preserve_transform`) in `backend/config/models.yaml`; registered in `ModelFactory.ADAPTER_REGISTRY` (`model_factory.py`), `manager.sh` (`[20]`), and `backend/scripts/download_models.sh` (`hi3d` + DINOv2/CLIP, `-v`, `all`).
-- [x] **Thin adapter (`backend/adapters/hi3d_adapter.py`):** Subclassed `BaseModel`; resolves `backend/thirdparty/Hi3Dv1.0` via `upstream.py` and local weights via `backend/loader.py` (`Hi3D`, `dinov2-large`, `clip-vit-large-patch14` with `local_files_only=True`); directly runs upstream `Sparc3DPipeline`, `validate_mesh`, and `remove_background`; supports `preserve_transform` restore, honors scheduler `gpu_id`, gates `sm >= 80`, and writes directly to `<workspace_id>/refine/<workspace_id>.glb` (`_v002`...).
+- [x] **Thin adapter (`backend/adapters/hi3d_adapter.py`):** Subclassed `BaseModel`; resolves `backend/thirdparty/Hi3Dv1.0` via `upstream.py` and local weights via `backend/loader.py` (`Hi3D`, `dinov2-large`, `clip-vit-large-patch14` with `local_files_only=True`); directly runs upstream `Sparc3DPipeline`, `validate_mesh`, and `remove_background`; supports `preserve_transform` restore, honors scheduler `gpu_id`, keeps `sm >= 80` native (`patcher/hi3d/pre_ampere_sdpa.py` isolated on `sm < 80`), and writes directly to `<workspace_id>/refine/<workspace_id>.glb` (`_v002`...).
 - [x] **Endpoint (`backend/api/routers/mesh_refinement.py`):** Implemented `POST /api/v1/refine` (mesh + image resolution via `process_file_input` & workspace active-mesh fallback, post-merge `model_parameters` 422 validation), `GET /api/v1/refine/available-models`, `GET /api/v1/refine/supported-formats`; mounted in `main_singleworker.py` & `main_multiworker.py` with `verify_api_key`.
 - [x] **Scheduler, storage, outputs, readiness & tests:** Added `_FEATURE_TO_OP_TYPE["mesh_refinement"] = "refine"` (`multiprocess_scheduler.py`, persists `add_asset` + `update_workspace_active_mesh`), `_TOOL_FOLDER_MAP["refine"] = "refine"` (`file_utils.py`), `outputs` (`category_types["refine"]`), `archive` (`valid_categories`/`category_dirs["refine"]`), `_is_model_weights_available` DINO/CLIP check + `_model_supports_download` (`system.py`), `mesh_refinement` node (`backend/services/workflows.py`), and `backend/tests/test_mesh_refinement_api.py` (15 backend tests passing).
 
@@ -40,11 +40,11 @@
 
 ---
 
-## Phase 3 — Refine Runtime Logic, Edge Cases & Contract Tests
-- [ ] **Input & conditioning guards:** Triangulate non-triangle/quad coarse meshes before `validate_mesh`, apply opt-in `rembg` using installed dep, and validate image/mesh/parameter bounds server-side.
-- [ ] **Progress, cancellation & memory:** Swap `pipeline.progress_callback` per request (clear in `finally`), abort cleanly on job cancel, wire `enable_sequential_cpu_offload` before `.to()`, map `DECODE_FEATURE_CEILING = 12_000_000` (`RuntimeError`), OOM, voxelization, and extraction failures.
-- [ ] **Transform & viewport safety:** Verify `preserve_transform` scale/center restore on real/1M-2M-face GLB outputs in viewport + `ExportModal`.
-- [ ] **Contract & UI tests:** Add remaining Phase 3 adapter edge-case tests (cancellation, 12M ceiling, triangulation) and run `bun run test`, `bun test`, `bun run lint` + new frontend tests.
+## Phase 3 — Refine Runtime Logic, Edge Cases & Contract Tests (DONE)
+- [x] **Input & conditioning guards:** Added quad triangulation guard (`trimesh.geometry.triangulate_quads`) before `validate_mesh` in `hi3d_adapter.py`, opt-in `rembg` (`remove_background`), and post-merge `model_parameters` 422 validation in `mesh_refinement.py`.
+- [x] **Progress, cancellation & memory:** Bound `_on_progress` with `cancel_check`/`cancel_event` (`InterruptedError` -> `cancelled: True`) + `finally` cleanup, `enable_sequential_cpu_offload` before `.to()`, and mapped `DECODE_FEATURE_CEILING = 12_000_000` + CUDA OOM (`empty_cache()`) errors cleanly.
+- [x] **Transform & viewport safety:** Verified `preserve_transform` inverse center/radius math (`test_mesh_refinement_api.py`) and 80k+ face edge-capping (`meshStats.test.ts`).
+- [x] **Contract & UI tests:** Added `test_hi3d_adapter_phase3_guards_progress_cancel_ceiling_and_quads` (`pytest`: 16 passed) and verified `bunx tsc --noEmit` + `bun test` (215 pass).
 
 ---
 

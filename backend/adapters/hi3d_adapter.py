@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gc
 import logging
+import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -47,9 +48,18 @@ class Hi3DMeshRefinementAdapter(BaseModel):
         if not torch.cuda.is_available():
             raise RuntimeError("Hi3D v1.0 requires CUDA; CPU inference is not supported.")
         gpu_idx = int(self.gpu_id) if self.gpu_id is not None else torch.cuda.current_device()
-        major, minor = torch.cuda.get_device_capability(gpu_idx)
-        if major < 8:
-            raise RuntimeError(f"Hi3D v1.0 requires sm >= 80; detected sm_{major}{minor}.")
+        repo_root = str(Path(__file__).resolve().parents[2])
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from patcher.hi3d.pre_ampere_sdpa import apply_pre_ampere_patch
+        apply_pre_ampere_patch(gpu_idx)
+
+        try:
+            free_mb = torch.cuda.mem_get_info(gpu_idx)[0] // (1024 * 1024)
+            if free_mb < int(self.vram_requirement or 24576):
+                logger.warning("Hi3D v1.0 low VRAM on cuda:%s (%d MB free < %d MB recommended); proceeding anyway.", gpu_idx, free_mb, self.vram_requirement)
+        except Exception:
+            pass
 
         device = f"cuda:{gpu_idx}"
         weights_dir = Path(self.model_path) if self.model_path else get_model_weights_dir(self.MODEL_KEY)
@@ -106,11 +116,24 @@ class Hi3DMeshRefinementAdapter(BaseModel):
             self._pipeline = self._load_model()
 
         user_cb = inputs.get("progress_callback")
-        self._pipeline.progress_callback = (
-            (lambda ev: user_cb("refining", min(0.95, (ev.pass_index * ev.num_inference_steps + ev.step) / max(1, ev.num_passes * ev.num_inference_steps)), f"Pass {ev.pass_index + 1}/{ev.num_passes} step {ev.step}/{ev.num_inference_steps}"))
-            if callable(user_cb) else None
-        )
+        cancel_cb = inputs.get("cancel_check")
+        cancel_ev = inputs.get("cancel_event")
+
+        def _on_progress(ev: Any) -> None:
+            if (callable(cancel_cb) and cancel_cb()) or (cancel_ev is not None and cancel_ev.is_set()):
+                raise InterruptedError("Refinement cancelled")
+            msg = f"Pass {ev.pass_index + 1}/{ev.num_passes} step {ev.step}/{ev.num_inference_steps}"
+            logger.info("Hi3D sampling: %s", msg)
+            if callable(user_cb):
+                pct = min(0.95, (ev.pass_index * ev.num_inference_steps + ev.step) / max(1, ev.num_passes * ev.num_inference_steps))
+                user_cb("refining", pct, msg)
+
+        self._pipeline.progress_callback = _on_progress
         try:
+            logger.info(
+                "Hi3D starting refinement (resolution=%s, steps=%s, seed=%s, offload=%s, remove_bg=%s, preserve_transform=%s, format=%s)",
+                resolution, steps, seed, offload, remove_bg, preserve_transform, output_format,
+            )
             with use_thirdparty("Hi3Dv1.0", chdir=False):
                 from sparc3d.sparcubes.postprocess import validate_mesh
                 from sparc3d.utils.image import remove_background
@@ -119,12 +142,27 @@ class Hi3DMeshRefinementAdapter(BaseModel):
                     image = im.copy()
                 if remove_bg:
                     image = remove_background(image)
-                coarse_mesh = validate_mesh(trimesh.load(str(mesh_path), force="mesh", process=False))
+                loaded = trimesh.load(str(mesh_path), force="mesh", process=False)
+                if getattr(loaded, "faces", None) is not None and np.asarray(loaded.faces).ndim == 2 and np.asarray(loaded.faces).shape[1] == 4:
+                    loaded = trimesh.Trimesh(vertices=loaded.vertices, faces=trimesh.geometry.triangulate_quads(loaded.faces), process=False)
+                coarse_mesh = validate_mesh(loaded)
                 orig_center = coarse_mesh.vertices.mean(axis=0)
                 orig_radius = float(np.linalg.norm(coarse_mesh.vertices - orig_center, axis=1).max())
                 result = self._pipeline(image, coarse_mesh, resolution=resolution, num_inference_steps=steps, seed=seed)
                 if preserve_transform and orig_radius > 0:
                     result.mesh.vertices = result.mesh.vertices * orig_radius + orig_center
+        except InterruptedError as exc:
+            return {"success": False, "cancelled": True, "error": str(exc)}
+        except Exception as exc:
+            msg = str(exc)
+            low = msg.lower()
+            if "out of memory" in low or isinstance(exc, getattr(torch.cuda, "OutOfMemoryError", MemoryError)):
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                return {"success": False, "error": f"Hi3D out of GPU memory at resolution={resolution}. Try lower resolution or sequential_cpu_offload=True."}
+            if "12000000" in low or "12_000_000" in low or "feature ceiling" in low or "decode_feature_ceiling" in low:
+                return {"success": False, "error": f"Hi3D sparse feature ceiling (12M) exceeded at resolution={resolution}. Try resolution=1024 or 512."}
+            return {"success": False, "error": f"Hi3D refinement failed: {msg}"}
         finally:
             if self._pipeline is not None:
                 self._pipeline.progress_callback = None

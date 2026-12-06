@@ -1,0 +1,77 @@
+"""Worker-local pre-Ampere (sm < 80) SDPA fallback shim for Hi3D v1.0 (sparc3d).
+
+Modern GPUs (sm >= 80) are completely untouched and use native flash_attn.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import types
+from typing import Any, Optional
+
+import torch
+import torch.nn.functional as F
+
+logger = logging.getLogger(__name__)
+
+
+def _is_pre_ampere(torch_module: Any = torch, gpu_idx: Optional[int] = None) -> bool:
+    """Return True iff CUDA is available and target GPU compute capability is < 8.0."""
+    if not getattr(torch_module.cuda, "is_available", lambda: False)():
+        return False
+    idx = gpu_idx if gpu_idx is not None else torch_module.cuda.current_device()
+    major, _minor = torch_module.cuda.get_device_capability(idx)
+    return major < 8
+
+
+def _varlen_sdpa(q_seq: torch.Tensor, k_seq: torch.Tensor, v_seq: torch.Tensor, cu_q: torch.Tensor, cu_k: torch.Tensor, scale: Optional[float]) -> torch.Tensor:
+    outs = []
+    for i in range(len(cu_q) - 1):
+        qs, qe = int(cu_q[i]), int(cu_q[i + 1])
+        ks, ke = int(cu_k[i]), int(cu_k[i + 1])
+        if qe <= qs:
+            continue
+        qi = q_seq[qs:qe].transpose(0, 1).unsqueeze(0)
+        ki = k_seq[ks:ke].transpose(0, 1).unsqueeze(0)
+        vi = v_seq[ks:ke].transpose(0, 1).unsqueeze(0)
+        oi = F.scaled_dot_product_attention(qi, ki, vi, scale=scale)
+        outs.append(oi.squeeze(0).transpose(0, 1))
+    return torch.cat(outs, dim=0) if outs else q_seq.new_empty((0, q_seq.shape[1], q_seq.shape[2]))
+
+
+def flash_attn_varlen_qkvpacked_func(
+    qkv: torch.Tensor,
+    cu_seqlens: torch.Tensor,
+    max_seqlen: int,
+    dropout_p: float = 0.0,
+    softmax_scale: Optional[float] = None,
+    **kwargs: Any,
+) -> torch.Tensor:
+    return _varlen_sdpa(qkv[:, 0], qkv[:, 1], qkv[:, 2], cu_seqlens, cu_seqlens, softmax_scale)
+
+
+def flash_attn_varlen_kvpacked_func(
+    q: torch.Tensor,
+    kv: torch.Tensor,
+    cu_seqlens_q: torch.Tensor,
+    cu_seqlens_k: torch.Tensor,
+    max_seqlen_q: int,
+    max_seqlen_k: int,
+    dropout_p: float = 0.0,
+    softmax_scale: Optional[float] = None,
+    **kwargs: Any,
+) -> torch.Tensor:
+    return _varlen_sdpa(q, kv[:, 0], kv[:, 1], cu_seqlens_q, cu_seqlens_k, softmax_scale)
+
+
+def apply_pre_ampere_patch(gpu_idx: Optional[int] = None) -> bool:
+    """Install worker-local flash_attn SDPA shim only on pre-Ampere (sm < 80) GPUs."""
+    if not _is_pre_ampere(torch, gpu_idx):
+        return False
+    shim = types.ModuleType("flash_attn")
+    shim.flash_attn_varlen_qkvpacked_func = flash_attn_varlen_qkvpacked_func  # type: ignore[attr-defined]
+    shim.flash_attn_varlen_kvpacked_func = flash_attn_varlen_kvpacked_func  # type: ignore[attr-defined]
+    sys.modules["flash_attn"] = shim
+    logger.info("Hi3D pre-Ampere (sm < 80) SDPA flash_attn shim enabled for GPU %s", gpu_idx)
+    return True
