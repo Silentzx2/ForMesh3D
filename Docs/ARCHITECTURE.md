@@ -17,6 +17,7 @@
 | Model patches | patcher/ | GPU Doctor and model-scoped compatibility patches. |
 | Persistence | backend/core/scheduler/database_manager.py, database_models.py, backend/storage/ | SQLite workspace/asset/operation/job state and workspace files. |
 | Motion service | backend/services/motion_clips.py, backend/motion_presets/ | Safe motion archive parsing, normalized clips, bundled presets, and user preset persistence. |
+| Workflow service | backend/services/workflows.py, features/workspace/Workflows/ | `formesh3d.workflow` v1 schemas, `models.yaml`-backed node catalog with synthesized capability parameters & terminal `output_mesh` sink, `graphlib.TopologicalSorter` DAG validation, and sequential scheduler-backed run orchestration. |
 
 ## 2. Installation and runtime boundary
 
@@ -83,6 +84,7 @@ The workspace persistence model is SQLite-backed and workspace-centric:
 - AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
 - OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, result, and error.
 - JobModel preserves the job-queue request and result lifecycle.
+- WorkflowDefinitionModel, WorkflowRevisionModel, WorkflowRunModel, and WorkflowNodeAttemptModel persist saved workflow graphs, immutable revisions, sequential runs, and per-node attempts linked to `operation_id`, `job_id`, and `output_asset_id`.
 
 SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
 

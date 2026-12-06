@@ -13,7 +13,7 @@ Both FastAPI entrypoints mount:
 
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- File upload, generation, rigging, segmentation, retopology, UV, and motion routers under `/api/v1`.
+- File upload, generation, rigging, segmentation, retopology, UV, motion, and workflow routers under `/api/v1`.
 
 The direct system aliases are intentional compatibility routes. The frontend's canonical system paths use `/api/v1/system`.
 
@@ -91,6 +91,16 @@ Prefix: `/api/v1/motion`.
 - `GET /checkpoints`, `GET /available-models`, `GET /supported-formats`
 
 Motion clips are normalized to MotionClipV1. Preview uploads are validation-only and are not persisted. Bundled presets are read-only; user uploads/generated copies are stored separately under the backend preset library. The API does not expose filesystem paths.
+
+### Workflows
+
+Prefix: `/api/v1/workflows`.
+
+- `GET /catalog`, `POST /validate`, `POST /import`, `GET /{workflow_id}/export`
+- `POST ""`, `GET ""`, `GET /{workflow_id}`, `PUT /{workflow_id}` (optimistic `expected_revision` / `409`), `DELETE /{workflow_id}`, `GET /{workflow_id}/revisions`
+- `POST /runs`, `GET /runs`, `GET /runs/{run_id}`, `POST /runs/{run_id}/cancel`, `POST /runs/{run_id}/retry`
+
+Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib `graphlib.TopologicalSorter`, persist immutable revisions/runs/attempts in SQLite, and dispatch nodes sequentially through the existing scheduler.
 
 ## Model parameter contract
 

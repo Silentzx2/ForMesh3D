@@ -3245,6 +3245,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       assets: '/workspace/assets',
       jobs: '/workspace/jobs',
       logs: '/workspace/logs',
+      workflows: '/workspace/workflows',
       workspace: '/workspace/generate',
     };
     const targetRoute = routeMap[nav];
