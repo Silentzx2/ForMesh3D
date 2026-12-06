@@ -94,6 +94,7 @@ The Generate panel supports image input and mesh input, upload progress, model s
 - Use semantic labels and controls. Icon-only actions need accessible names.
 - Preserve keyboard focus, Escape behavior, disabled/loading states, and touch usability.
 - Respect reduced-motion preferences and existing motion primitives.
+- Parameter changes in `ModelAdvancedParams.tsx` are debounced (150ms) so slider drags, toggle clicks, and text input do not trigger a full page re-render on every keystroke or pixel movement — this prevents main-thread blocking and UI freeze when configuring node parameters in the Workflow Editor inspector.
 
 ## 7. Routes and navigation
 

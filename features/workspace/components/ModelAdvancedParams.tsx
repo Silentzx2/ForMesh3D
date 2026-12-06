@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import type { ModelRuntimeDetails } from '@/types/api';
 
 export interface ModelAdvancedParamsProps {
@@ -118,15 +118,35 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
 }) => {
   const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
   const caps = (modelDetails?.capabilities ?? {}) as Record<string, any>;
-  const entries = flattenParams(defaults, skipKeys, useDefaultSkipKeys);
-  const highKeys = entries.filter(({ path, value }) => {
-    const low = lowestValue(path, value, caps);
-    const current = getPathValue(values, path) ?? value;
-    if (typeof low === 'number' && typeof current === 'number') return current > low;
-    if (typeof low === 'boolean') return current === true && low === false;
-    return current !== low;
-  }).map(({ path }) => path);
+  const entries = useMemo(
+    () => flattenParams(defaults, skipKeys, useDefaultSkipKeys),
+    [defaults, skipKeys, useDefaultSkipKeys],
+  );
+  const highKeys = useMemo(
+    () =>
+      entries
+        .filter(({ path, value }) => {
+          const low = lowestValue(path, value, caps);
+          const current = getPathValue(values, path) ?? value;
+          if (typeof low === 'number' && typeof current === 'number') return current > low;
+          if (typeof low === 'boolean') return current === true && low === false;
+          return current !== low;
+        })
+        .map(({ path }) => path),
+    [entries, values, caps],
+  );
   if (entries.length === 0) return null;
+
+  // Debounce onChange so rapid slider/text input changes don't trigger a full
+  // page re-render on every keystroke or pixel movement (PC freeze protection).
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const doChange = useCallback(
+    (path: string, value: string | number | boolean) => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(() => onChange(path, value), 150);
+    },
+    [onChange],
+  );
 
   return (
     <div className="space-y-2.5">
@@ -143,7 +163,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
             <label key={path} className="flex items-center justify-between gap-2 text-xs text-[hsl(var(--foreground))] cursor-pointer">
               <span>{label}</span>
               <input type="checkbox" role="switch" aria-checked={Boolean(current)} checked={Boolean(current)}
-                onChange={(e) => onChange(path, e.target.checked)}
+                onChange={(e) => doChange(path, e.target.checked)}
                 className="w-4 h-4 accent-[hsl(var(--primary))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -157,7 +177,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
               <div role="group" aria-labelledby={labelId} className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
                 {Array.from(new Set(kind.options)).map((opt) => (
                   <button key={String(opt)} type="button" aria-pressed={current === opt}
-                    onClick={() => onChange(path, opt as string | number)}
+                    onClick={() => doChange(path, opt as string | number)}
                     className={`h-6.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))] ${
                       current === opt ? 'bg-primary text-primary-foreground' : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                     }`}>{opt}</button>
@@ -175,7 +195,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
                 <span className="font-mono tabular-nums text-[hsl(var(--muted-foreground))]">{String(current)}</span>
               </span>
               <input type="range" min={kind.min} max={kind.max} step={kind.step} value={Number(current)}
-                aria-valuetext={String(current)} onChange={(e) => onChange(path, Number(e.target.value))}
+                aria-valuetext={String(current)} onChange={(e) => doChange(path, Number(e.target.value))}
                 className="w-full h-6 accent-[hsl(var(--primary))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -185,7 +205,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           return (
             <label key={path} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-              <select value={String(current)} onChange={(e) => onChange(path, e.target.value)}
+              <select value={String(current)} onChange={(e) => doChange(path, e.target.value)}
                 className="w-full h-7 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]">
                 {kind.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               </select>
@@ -197,7 +217,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           return (
             <label key={path} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-              <input type="text" value={String(current)} onChange={(e) => onChange(path, e.target.value)}
+              <input type="text" value={String(current)} onChange={(e) => doChange(path, e.target.value)}
                 className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -208,7 +228,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
             <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
             <input type="number" value={Number(current)} step={Number.isInteger(defaultValue) ? 1 : 'any'}
               min={kind.kind === 'number' && kind.min !== undefined ? kind.min : (typeof lowestValue(path, defaultValue, caps) === 'number' ? Math.max(0, Number(lowestValue(path, defaultValue, caps))) : undefined)}
-              onChange={(e) => { if (e.target.value !== '') onChange(path, Number(e.target.value)); }}
+              onChange={(e) => { if (e.target.value !== '') doChange(path, Number(e.target.value)); }}
               className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
           </label>
         );

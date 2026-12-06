@@ -14,6 +14,7 @@
 - Backend data integrity: file delete now also removes the SQLite asset row and clears workspace/operation references to the deleted asset (`backend/api/routers/file_upload.py`, `backend/core/scheduler/database_manager.py`).
 - Backend resource bounds: workflow runner cache capped at 64 entries with FIFO eviction (`backend/api/routers/workflows.py`); Redis file-store metadata TTL set to 24h (`backend/api/main_multiworker.py`); `sanitize_error_message` redacts `/app/`, `/root/`, `/usr/` paths (`backend/api/dependencies.py`); dead commented config blocks removed (`backend/core/config.py`).
 - Rate limiting disabled by default (`rate_limit_enabled: false`, `rate_limit_per_minute: 0`) per operator request.
+- Workflow Node Inspector freeze fix: `ModelAdvancedParams` (`features/workspace/components/ModelAdvancedParams.tsx`) now debounces parameter changes (150ms) and memoizes `entries`/`highKeys` so slider drags, toggle clicks, and text input no longer trigger a full page re-render on every keystroke or pixel movement — fixes PC freeze when interacting with the Workflow Editor node inspector. Also fixed category click in `ViewportToolOverlay` (`features/workspace/Viewport/ViewportToolOverlay.tsx`) to `stopPropagation` so the Tool Results flyout stays open when selecting a category.
 
 ## 2026-12-05
 

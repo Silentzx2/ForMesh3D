@@ -1162,10 +1162,12 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                         <button
                           key={category.id}
                           type="button"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setActiveOutputCat(category.id);
                             if (!expandedOutputCategories.has(category.id)) toggleOutputCategory(category.id);
                           }}
+                          onPointerDown={(e) => e.stopPropagation()}
                           className={`relative w-full min-h-[38px] px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                             isActiveCat
                               ? 'bg-white/[0.08] text-primary font-semibold'
