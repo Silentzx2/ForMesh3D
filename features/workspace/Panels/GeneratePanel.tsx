@@ -1136,7 +1136,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 backdrop-blur-sm border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>

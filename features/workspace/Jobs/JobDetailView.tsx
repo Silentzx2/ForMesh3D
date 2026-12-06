@@ -525,7 +525,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   </div>
                   <div className="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/[0.06]">
                     <div
-                      className="h-full bg-gradient-to-r from-amber-400 via-primary to-emerald-400 transition-all duration-300 rounded-full"
+                      className="h-full bg-gradient-to-r from-amber-400 via-primary to-emerald-400 transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 rounded-full"
                       style={{ width: `${Math.max(0, Math.min(100, selectedJob.progress || 0))}%` }}
                     />
                   </div>
@@ -586,7 +586,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                       <button
                         type="button"
                         onClick={handleLoadResultToViewport}
-                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-primary hover:brightness-105 text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
+                        className="w-full sm:w-auto px-4 py-2 rounded-xl bg-primary hover:brightness-105 text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow,width] cursor-pointer shadow-md"
                       >
                         <HugeiconsIcon icon={SparklesIcon} size={16} className="w-3.5 h-3.5" />
                         <span>Load into Viewport</span>

@@ -209,7 +209,7 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
   return (
     <aside
       aria-label="Rig editor"
-      className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] max-h-[calc(100%-8.5rem)] flex flex-col rounded-2xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.14] shadow-2xl backdrop-blur-md text-zinc-100"
+      className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] max-h-[calc(100%-8.5rem)] flex flex-col rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.14] shadow-2xl  text-zinc-100"
     >
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/[0.08]">
         <div className="flex items-center gap-2 min-w-0">

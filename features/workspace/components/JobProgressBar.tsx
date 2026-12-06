@@ -35,7 +35,7 @@ export const JobProgressBar: React.FC<JobProgressBarProps> = React.memo(function
         aria-valuenow={isDeterminate || status === 'completed' ? pct : undefined}
         aria-valuetext={rightLabel || (isIndeterminate ? 'In progress' : undefined)}
         className="w-full h-2 rounded-full bg-black/40 overflow-hidden border border-white/10">
-        <div className={`h-full rounded-full ${barColor} ${isDeterminate || status === 'completed' ? 'transition-all duration-300' : isIndeterminate ? 'w-1/3 animate-pulse' : 'w-0'}`}
+        <div className={`h-full rounded-full ${barColor} ${isDeterminate || status === 'completed' ? 'transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300' : isIndeterminate ? 'w-1/3 animate-pulse' : 'w-0'}`}
           style={isDeterminate || status === 'completed' ? { width: `${pct}%` } : undefined} />
       </div>
     </div>

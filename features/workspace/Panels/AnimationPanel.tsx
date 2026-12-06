@@ -796,7 +796,7 @@ export const AnimationPanel: React.FC = () => {
               </div>
               <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-0))] overflow-hidden">
                 <div
-                  className="h-full bg-[hsl(var(--primary))] transition-all duration-300"
+                  className="h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300"
                   style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
                 />
               </div>

@@ -123,7 +123,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
         }}
         onDrop={handleDrop}
         onClick={() => !isUploading && fileInputRef.current?.click()}
-        className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-center gap-3 relative overflow-hidden shadow-sm ${
+        className={`p-4 rounded-2xl border transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer flex items-center justify-center gap-3 relative overflow-hidden shadow-sm ${
           isDragOver
             ? 'border-[hsl(var(--primary))] bg-[#1e2038] ring-2 ring-[hsl(var(--primary))]/40 scale-[1.01]'
             : 'bg-[hsl(var(--surface-2))] border-[hsl(var(--border))] hover:border-[hsl(var(--primary))]/40'
@@ -180,7 +180,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
-          className="px-5 py-2.5 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-bold text-xs flex items-center gap-2 shadow-md shadow-[hsl(var(--primary))]/10 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+          className="px-5 py-2.5 rounded-full bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black font-bold text-xs flex items-center gap-2 shadow-md shadow-[hsl(var(--primary))]/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer disabled:opacity-50"
         >
           <HugeiconsIcon icon={UploadIcon} size={15} className="stroke-[2.5]" />
           <span>{isUploading ? 'Uploading...' : 'Upload 3D Model'}</span>
@@ -259,7 +259,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
           type="button"
           onClick={handleActionClick}
           disabled={!currentAsset || isExecuting}
-          className={`w-full py-3 rounded-full font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`w-full py-3 rounded-full font-extrabold text-sm flex items-center justify-center gap-2 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer ${
             currentAsset && !isExecuting
               ? 'studio-cta-primary active:scale-[0.98]'
               : 'bg-white/10 text-zinc-400 cursor-not-allowed'

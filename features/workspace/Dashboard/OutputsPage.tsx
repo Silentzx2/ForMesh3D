@@ -95,12 +95,12 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
     <div
       ref={setNodeRef}
       style={style}
-      className="cv-card group relative overflow-hidden rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-1))] text-left hover:border-primary/60 hover:bg-[hsl(var(--surface-2))] transition-all flex flex-col shadow-lg select-none"
+      className="cv-card group relative overflow-hidden rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-1))] text-left hover:border-primary/60 hover:bg-[hsl(var(--surface-2))] transition-[color,background-color,border-color,opacity,transform,box-shadow] flex flex-col shadow-lg select-none"
     >
       <div
         {...attributes}
         {...listeners}
-        className="absolute top-2 left-2 z-10 p-1 rounded-md bg-black/60 backdrop-blur-md text-zinc-400 hover:text-white cursor-grab active:cursor-grabbing border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-2 left-2 z-10 p-1 rounded-md bg-black/75 text-zinc-400 hover:text-white cursor-grab active:cursor-grabbing border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity"
       >
         <SimpleTooltip label="Drag to reorder">
           <HugeiconsIcon icon={GripVerticalIcon} size={16} className="w-3.5 h-3.5" />
@@ -124,7 +124,7 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
               <HugeiconsIcon icon={Box} size={16} className="h-8 w-8 text-primary" />
             </div>
           )}
-          <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[9px] font-mono font-bold text-primary border border-white/[0.1]">
+          <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/80 text-[9px] font-mono font-bold text-primary border border-white/[0.1]">
             {asset.format}
           </span>
         </div>
@@ -338,7 +338,7 @@ export const OutputsPage: React.FC = () => {
               setActiveTool('model');
               setMainNav('workspace');
             }}
-            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-primary/20 active:scale-95 transition-all cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-primary/20 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
           >
             <HugeiconsIcon icon={SparklesIcon} size={16} className="w-3.5 h-3.5 fill-current stroke-current" />
             <span>New Generation</span>
@@ -381,7 +381,7 @@ export const OutputsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => { if (!isCleaning) { setCleanupState('confirming'); setCleanupStatus(null); } }}
-                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 hover:text-white font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 hover:text-white font-semibold text-xs flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
               >
                 <HugeiconsIcon icon={BrushCleaningIcon} size={14} className="w-3.5 h-3.5 text-primary" />
                 <span>Clean Up Intermediate Files</span>

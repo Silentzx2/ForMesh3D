@@ -2944,7 +2944,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {viewportStatus === 'loading' && (
         <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/75 backdrop-blur-md shadow-[0_12px_40px_rgba(0,0,0,0.65)]">
+          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_12px_40px_rgba(0,0,0,0.65)]">
             <div className="relative w-12 h-12 flex items-center justify-center">
               <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
                 <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" />
@@ -2972,9 +2972,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           aria-live="polite"
           className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
         >
-          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/75 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.7)] max-w-xs w-full">
+          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/90 shadow-[0_20px_60px_rgba(0,0,0,0.7)] max-w-xs w-full">
             <div className="relative w-20 h-20 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-[hsl(var(--primary))]/15 blur-xl" />
+              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.25),transparent_70%)]" />
               <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
                 <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1.5" strokeDasharray="4 6" />
                 <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
@@ -2993,7 +2993,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
               </span>
               <div className="w-full h-1.5 rounded-full bg-white/10 border border-white/5 overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
+                  className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
                   style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
                 />
               </div>
@@ -3009,7 +3009,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/80 backdrop-blur-md shadow-[0_10px_32px_rgba(0,0,0,0.65)]"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_10px_32px_rgba(0,0,0,0.65)]"
         >
           <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
             <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
@@ -3028,7 +3028,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             </div>
             <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
+                className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
                 style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
               />
             </div>
@@ -3038,7 +3038,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {/* Error Card — retry button */}
       {viewportStatus === 'error' && (
-        <div role="alert" className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500/30 text-red-200 shadow-xl backdrop-blur-md text-xs leading-relaxed">
+        <div role="alert" className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500/30 text-red-200 shadow-xl  text-xs leading-relaxed">
           <div className="flex items-start gap-2">
             <span>{loadError ?? 'Failed to load 3D model'}</span>
           </div>

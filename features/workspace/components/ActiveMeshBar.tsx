@@ -166,7 +166,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             className="w-full h-1 rounded-full bg-white/10 overflow-hidden"
           >
             <div
-              className={`h-full bg-[hsl(var(--primary))] transition-all duration-200 rounded-full ${uploadState.percent === null ? 'animate-pulse' : ''}`}
+              className={`h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200 rounded-full ${uploadState.percent === null ? 'animate-pulse' : ''}`}
               style={{ width: uploadState.percent === null ? '35%' : `${Math.max(4, Math.min(100, uploadState.percent))}%` }}
             />
           </div>

@@ -1,6 +1,6 @@
 # UI Design System
 
-> **Reviewed:** 2026-12-02  
+> **Reviewed:** 2026-12-06  
 > **Authority:** app/globals.css and current components under features/workspace/.
 
 ## 1. Product direction
@@ -80,7 +80,7 @@ The Generate panel supports image input and mesh input, upload progress, model s
 - The viewport has no mesh-version selector or version-history picker; the currently selected/active workspace mesh is displayed, and completed operations activate their persisted output.
 - The Mesh Viewer bottom dock includes a compact **Tool Results** flyout beside Export. It is disabled until at least one retained Retopology, Rigging, Segment, or Texture output exists for the selected source mesh (across both base and derived selections via `sourceAssetId`), and offers independent category accordions with skeleton, empty, error, and retry states. Thumbnails use lazy browser loading, expose a hover/focus-visible download button and delete action, and load retained outputs through the existing viewer loader. The flyout reuses project Hugeicons and the shared dismissal helper, and closes on outside click, Escape, and workspace/source changes.
 - Viewport Settings includes the `Surrounding` preset dropdown, environment strength and rotation sliders, Perspective/Ortho projection toggle, and an `Auto Rotate` toggle synced with `isTurntable`. When Hologram shading is active, the same popover exposes scan speed, glow strength, opacity, and color controls wired to the live shader.
-- During active jobs (`queued`/`running`), `MeshViewer` displays a centered 3D orbital synthesis stage when no mesh is loaded and a compact glassmorphic HUD pill when a mesh is visible; `viewportStatus === 'loading'` renders a glassmorphic orbital cube loader.
+- During active jobs (`queued`/`running`), `MeshViewer` displays a centered 3D orbital synthesis stage when no mesh is loaded and a compact opaque HUD pill when a mesh is visible; `viewportStatus === 'loading'` renders an opaque orbital cube loader.
 - The header's Recent Jobs dropdown shows canonical scheduler Job IDs only (never workspace Operation IDs) and closes on outside pointer interaction or Escape.
 - Do not reintroduce server-side WebSocket/WebRTC mesh streaming.
 - Keep comparison tied to verified source/output asset lineage; an operation ID is not a mesh asset ID.
@@ -130,3 +130,11 @@ Workspace deep links carry workspace identity in the route. The bare /workspace 
 - The archive action is disabled without a workspace ID or when no category is selected. It does not generate missing textures, collision geometry, or other artifacts.
 - Do not add duplicate mesh/file download controls to Job Details, Property, Rigging, Segmentation, or UV panels. Dedicated animation clip and animated-GLB export controls remain in the Animation workflow.
 - Export state is explicit: idle, exporting with an action identity, success with an action identity, or failure with an action identity and message. Both actions are mutually exclusive and expose their own loading/error/success feedback.
+
+## 10. Rendering and CSS performance
+
+- Do not add decorative full-screen `fixed` layers as direct children of `body`; the app shell and its page surfaces own the visible background.
+- Do not animate the root application wrapper with persistent `filter` or `transform` effects using `forwards` fill mode. Keep entrance effects local and avoid blur on the full workspace tree.
+- Keep the WebGL canvas and full-screen modal overlays free of `backdrop-filter` and `filter: blur`. Prefer opaque or alpha-only surface backgrounds for floating controls and overlays.
+- Do not use CSS `transition: all` or Tailwind `transition-all`. Declare only the properties that actually change; include `width` or `box-shadow` only when the interaction changes them.
+- Preserve the shipped `.studio-cta-primary`, `.studio-progress-shimmer`, and `.studio-top-white-veil` classes and the existing `--primary` / `--surface-*` design tokens. Do not add a parallel theme or one-off color system.

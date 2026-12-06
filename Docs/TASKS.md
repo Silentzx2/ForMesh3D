@@ -9,6 +9,13 @@
 
 ---
 
+## Workspace CSS Performance — Manual Verification (PENDING)
+
+- [x] Code pass shipped on `dev`: F1, F2, F3, F5, and F6. F4 canvas alpha and F7 universal radius were intentionally left unchanged.
+- [ ] In Chrome DevTools, enable Rendering → Frame Rendering Stats, load a representative mesh, orbit for 10 seconds, and record FPS plus Layer Borders before/after the code pass.
+- [ ] Capture 5 seconds in Performance and inspect GPU versus Scripting lanes; confirm hardware acceleration in `chrome://gpu`.
+- [ ] Only consider F4 after measured GPU compositing evidence and separate approval. Keep F7 deferred until its visual/cascade impact is reviewed.
+
 ## Phase 0 — Full Audit & Plan Sync (DONE)
 - [x] **Code & dep audit:** Audited `Hi3Dv1.0/sparc3d/` and ForMesh3D backend/frontend registries + `modern-web-guidance` (`tabs`, `toolbar`).
 - [x] **Env & kernel probe:** Probed `3daigc-api` conda env (`Python 3.10.22`, `torch 2.6.0+cpu`, `huggingface_hub 2.6.0`, `accelerate 1.15.0`, `trimesh 4.12.0`, `sqlalchemy 2.0.23`, `pytest 9.0.3`, `sparc3d` top-level import OK; CUDA/GPU/`flash_attn`/`spconv`/`triton`/`transformers`/`pyfqmr`/`rembg` absent in this CPU Studio) + `bun`/`node v22.23.5`.

@@ -117,7 +117,7 @@ export function RecentJobsChip() {
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}
-        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-all duration-200"
+        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200"
         aria-label="Recent jobs"
         aria-expanded={open}
       >
@@ -223,7 +223,7 @@ export function RecentJobsChip() {
                     {isRun && job.progress !== undefined && (
                       <div className="w-full h-1 mt-1 rounded-full bg-white/[0.08] overflow-hidden">
                         <div
-                          className="h-full bg-primary transition-all"
+                          className="h-full bg-primary transition-[color,background-color,border-color,opacity,transform,box-shadow,width]"
                           style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
                         />
                       </div>

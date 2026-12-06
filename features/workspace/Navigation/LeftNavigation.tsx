@@ -127,7 +127,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                 type="button"
                 onClick={() => handleSelect(t.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
                     ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${idx === 0 ? 'border-b' : 'border-y'} border-black`
                     : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.04]'

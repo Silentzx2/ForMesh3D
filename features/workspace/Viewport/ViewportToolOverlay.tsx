@@ -1133,7 +1133,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             role="dialog"
             aria-label="Tool results"
             aria-hidden={!isOutputsOpen}
-            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))]/90 text-zinc-100 shadow-2xl backdrop-blur-xl transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))] text-zinc-100 shadow-2xl  transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
               isOutputsOpen
                 ? 'visible translate-y-0 scale-100 opacity-100'
                 : 'invisible pointer-events-none translate-y-1 scale-[0.98] opacity-0'
@@ -1254,7 +1254,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                             return (
                               <div
                                 key={out.asset_id}
-                                className={`group relative aspect-[3/4] rounded-lg overflow-hidden border transition-all bg-[hsl(var(--surface-0))] ${
+                                className={`group relative aspect-[3/4] rounded-lg overflow-hidden border transition-[color,background-color,border-color,opacity,transform,box-shadow] bg-[hsl(var(--surface-0))] ${
                                   isOutputActive
                                     ? 'ring-2 ring-primary border-primary'
                                     : 'border-white/[0.1] hover:border-white/[0.3]'
@@ -1338,7 +1338,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                         });
                                       }
                                     }}
-                                    className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                   >
                                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>

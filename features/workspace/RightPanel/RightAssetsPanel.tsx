@@ -322,7 +322,7 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`aspect-square group relative rounded-xl border border-dashed p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-all duration-300 cursor-pointer ${
+            className={`aspect-square group relative rounded-xl border border-dashed p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer ${
               isDragOver
                 ? 'border-[#5c54ed] bg-[#503be3]/15 shadow-[0_0_12px_rgba(80,59,227,0.3)]'
                 : 'border-white/20 bg-black/40 hover:border-[#5c54ed]/60 hover:bg-white/[0.05]'
@@ -367,7 +367,7 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-all duration-200 flex flex-col overflow-visible ${
+                className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex flex-col overflow-visible ${
                   isSelected
                     ? 'ring-2 ring-[#8c7cff] bg-[#503be3]/20 shadow-[0_0_12px_rgba(140,124,255,0.35)]'
                     : 'border border-white/[0.1] bg-[hsl(var(--surface-2))] hover:border-white/25 hover:bg-[hsl(var(--surface-3))]'
@@ -569,7 +569,7 @@ export const RightAssetsPanel: React.FC = () => {
               type="button"
               aria-label={`Page ${page}`}
               onClick={() => setActivePage(page)}
-              className={`w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-bold transition-all cursor-pointer ${
+              className={`w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-bold transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer ${
                 safePage === page ? 'bg-primary text-black shadow-sm font-extrabold' : 'hover:text-white hover:bg-[hsl(var(--surface-2))] text-zinc-400'
               }`}
             >
