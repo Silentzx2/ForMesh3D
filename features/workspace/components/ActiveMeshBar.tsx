@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Box } from '@/components/icons/hugeicons-components';
+import { Box, Sparkles } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, FolderOpenIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -37,6 +37,8 @@ export interface ActiveMeshBarProps {
   onResetUpload?: () => void;
   onUploadingChange?: (isUploading: boolean) => void;
   onMeshUploaded?: (asset: ModelAsset) => void;
+  /** Show a quick Refine pill that jumps to Model -> Refine with this active mesh */
+  showRefineAction?: boolean;
   className?: string;
 }
 
@@ -47,10 +49,11 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
   onResetUpload,
   onUploadingChange,
   onMeshUploaded,
+  showRefineAction = false,
   className = '',
 }) => {
   const { currentAsset } = useWorkspaceAssets();
-  const { setActiveRightTab, setIsRightPanelOpen } = useWorkspaceTool();
+  const { setActiveRightTab, setIsRightPanelOpen, openRefineWithActiveMesh } = useWorkspaceTool();
   const internalUpload = useMeshAssetUpload();
 
   const uploadState = externalUploadState ?? internalUpload.state;
@@ -210,6 +213,18 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
           </div>
 
           <div className="flex items-center gap-1 flex-shrink-0">
+            {showRefineAction && (
+              <SimpleTooltip label="Refine this active mesh with Hi3D">
+                <button
+                  type="button"
+                  onClick={openRefineWithActiveMesh}
+                  className="h-7 px-2 rounded-lg bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Refine</span>
+                </button>
+              </SimpleTooltip>
+            )}
             <SimpleTooltip label="Switch active mesh from Assets">
               <button
                 type="button"

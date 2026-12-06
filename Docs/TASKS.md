@@ -1,5 +1,5 @@
 # Active Task Tracker — Hi3D v1.0 Isolated Refinement Service
-> **Status:** PHASE 1 COMPLETE (ready for Phase 2) | **Target branch:** `feature/hi3d-isolated-service` | **Upstream:** `backend/thirdparty/Hi3Dv1.0` (`sparc3d`)
+> **Status:** PHASE 2 COMPLETE (ready for Phase 3) | **Target branch:** `feature/hi3d-isolated-service` | **Upstream:** `backend/thirdparty/Hi3Dv1.0` (`sparc3d`)
 > **Rules:** Follow `AGENTS.md` (Priority Rules, Lifecycle Gate, 10-check audit, `<=150` lines here). **Do NOT delete `Docs/TASKS.md` after completion** — keep updated with checked boxes.
 
 ## Guardrails (Do / Do Not)
@@ -33,10 +33,10 @@
 
 ---
 
-## Phase 2 — UI, `Refine` Pill & Workflow Wiring
-- [ ] **Types, API client & state:** Add `MeshRefinementRequest` (`types/api.ts`), `WorkspaceOutputCategory` `'refine'` + `refineMesh` (`services/apiClient.ts`, `features/workspace/lib/api.ts`), and `runMeshRefinement` + `requestedGenerateTab` (`WorkspaceContext.tsx`, `workspaceSlices.ts`).
-- [ ] **`Refine` pill (generated + uploaded meshes across all panels):** Add `Refine` pill to `GeneratePanel.tsx` (`Image` | `3D Mesh` | `Refine` using `tablist`/`aria-selected` accessibility) reusing its image uploader, `ActiveMeshBar`/current mesh, `Seed`, and `ModelAdvancedParams` (`resolution`, `num_inference_steps`, toggles); add `Refine` trigger pill on `ViewportToolOverlay.tsx` (`#viewport-material-dock` next to `Rig`, disabled when `!hasRenderableMesh`) jumping to `Model -> Refine`.
-- [ ] **Outputs, Archive & Workflows UI:** Add `'refine'` to `OUTPUT_CATEGORIES` (`ViewportToolOverlay.tsx` so UI fetches `<workspace_id>/refine/` via `/outputs?category=refine`), `OUTPUT_EXPORT_CATEGORIES` + `ARCHIVE_CATEGORIES` (`ExportModal.tsx`), and `STATIC_NODE_CATALOG` (`workflowCore.ts`) so `WorkflowEditorPage.tsx` renders `mesh_refinement` (`IMAGE` + `MESH` -> `MESH`) with live YAML parameters.
+## Phase 2 — UI, `Refine` Pill & Workflow Wiring (DONE)
+- [x] **Types, API client & state:** Added `MeshRefinementRequest` (`types/api.ts`), `WorkspaceOutputCategory` `'refine'` + `refineMesh` (`services/apiClient.ts`), `isDerivedWorkspaceAsset` `'refine_'`/`'mesh_refinement_'`/`refine/` guards, `requestedGenerateTab` + `openRefineWithActiveMesh` + synchronous-locked `runMeshRefinement` (`WorkspaceContext.tsx`, `workspaceSlices.ts`).
+- [x] **Refine UX (`ActiveMeshBar` + `GeneratePanel`):** Added `Refine` mode (`Image` | `3D Mesh` | `Refine`, `tablist`/`aria-selected` + keyboard arrow nav) in `GeneratePanel.tsx` switching model filter to `mesh_refinement`, preserving `Refine` tab on image drop, reusing `ActiveMeshBar` + `Seed` + `ModelAdvancedParams`; added shared `showRefineAction` `Refine` pill on `ActiveMeshBar` (`RemeshPanel`, `UVPanel`, `SegmentationPanel`, `TexturePanel`) jumping to `Model -> Refine`.
+- [x] **Outputs, Archive & Workflows UI:** Added `'refine'` to `OUTPUT_CATEGORIES` (`ViewportToolOverlay.tsx`), `OUTPUT_EXPORT_CATEGORIES` + `ARCHIVE_CATEGORIES` (`ExportModal.tsx`), `STATIC_NODE_CATALOG` (`workflowCore.ts`), and `features/workspace/refineUiWiring.test.ts`.
 
 ---
 

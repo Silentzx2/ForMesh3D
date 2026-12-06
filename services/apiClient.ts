@@ -32,13 +32,14 @@ import {
   MeshSegmentationRequest,
   AutoRiggingRequest,
   MeshRetopologyRequest,
+  MeshRefinementRequest,
   MeshUVUnwrappingRequest,
   FileUploadResponse,
   ApiError,
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'rigging' | 'segment' | 'texture';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture';
 
 export interface WorkspaceOperationOutputAsset {
   asset_id: string;
@@ -486,6 +487,14 @@ class ApiClient {
   async retopologizeMesh(request: MeshRetopologyRequest): Promise<BaseApiResponse> {
     const response = await this.client.post<BaseApiResponse>(
       '/api/v1/retopo',
+      request
+    );
+    return response.data;
+  }
+
+  async refineMesh(request: MeshRefinementRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/refine',
       request
     );
     return response.data;

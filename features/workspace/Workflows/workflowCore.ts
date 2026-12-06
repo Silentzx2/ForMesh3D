@@ -277,6 +277,46 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     ],
   },
   {
+    nodeType: 'mesh_refinement',
+    nodeVersion: 1,
+    category: 'mesh_processing',
+    label: 'Refine Geometry',
+    description: 'Image-conditioned sparse high-resolution geometry refinement (Hi3D v1.0).',
+    inputs: [
+      { id: 'mesh', label: 'Coarse Mesh', dataType: 'MESH', required: true },
+      { id: 'image', label: 'Reference Image', dataType: 'IMAGE', required: true },
+    ],
+    outputs: [{ id: 'mesh', label: 'Refined Mesh', dataType: 'MESH' }],
+    supportsModelSelection: true,
+    models: [
+      {
+        id: 'hi3d_v10_mesh_refinement',
+        name: 'Hi3D v1.0',
+        enabled: false,
+        ready: false,
+        unavailableReason: 'Disabled in models.yaml',
+        default_parameters: {
+          resolution: 1024,
+          num_inference_steps: 25,
+          remove_background: false,
+          sequential_cpu_offload: false,
+          preserve_transform: false,
+          output_format: 'glb',
+        },
+        capabilities: {
+          parameter_ui: {
+            resolution: { widget: 'pills', options: [512, 1024, 1536] },
+            num_inference_steps: { widget: 'slider', min: 1, max: 100, step: 1 },
+            remove_background: { widget: 'toggle' },
+            sequential_cpu_offload: { widget: 'toggle' },
+            preserve_transform: { widget: 'toggle' },
+            output_format: { widget: 'select', options: ['glb', 'obj'] },
+          },
+        },
+      },
+    ],
+  },
+  {
     nodeType: 'uv_unwrap',
     nodeVersion: 1,
     category: 'mesh_processing',

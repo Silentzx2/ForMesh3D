@@ -403,6 +403,26 @@ export interface MeshRetopologyRequest {
   model_parameters?: Record<string, any>;
 }
 
+export interface MeshRefinementRequest {
+  mesh_file_id?: string;
+  mesh_path?: string;
+  mesh_base64?: string;
+  image_file_id?: string;
+  image_path?: string;
+  image_base64?: string;
+  resolution?: 512 | 1024 | 1536;
+  num_inference_steps?: number;
+  seed?: number;
+  remove_background?: boolean;
+  sequential_cpu_offload?: boolean;
+  preserve_transform?: boolean;
+  output_format: 'glb' | 'obj';
+  model_preference?: string;
+  model_parameters?: Record<string, any>;
+  workspace_id?: string;
+  parent_operation_id?: string;
+}
+
 export interface RetopologyAvailableModels {
   available_models: string[];
   models_details: {

@@ -72,6 +72,7 @@ const SURROUNDING_PRESETS: readonly { id: LightTone; label: string }[] = [
 
 const OUTPUT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'retopology', label: 'Retopology' },
+  { id: 'refine', label: 'Refine' },
   { id: 'rigging', label: 'Rigging' },
   { id: 'segment', label: 'Segment' },
   { id: 'texture', label: 'Texture' },

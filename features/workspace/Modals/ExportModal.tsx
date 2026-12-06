@@ -33,6 +33,7 @@ import { downloadBlob, exportRiggedGlb } from '../utils/clientExporters';
 
 const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'retopology', label: 'Retopology' },
+  { id: 'refine', label: 'Refine' },
   { id: 'rigging', label: 'Rigging' },
   { id: 'segment', label: 'Segment' },
   { id: 'texture', label: 'Texture' },
@@ -53,6 +54,7 @@ const ARCHIVE_CATEGORIES = [
   { id: 'texture', label: 'Textures / PBR' },
   { id: 'segmentation', label: 'Segmentation' },
   { id: 'retopology', label: 'Retopology' },
+  { id: 'refine', label: 'Refine' },
   { id: 'uv', label: 'UV' },
   { id: 'rigging', label: 'Rigging' },
   { id: 'animation', label: 'Animation' },

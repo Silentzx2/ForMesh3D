@@ -341,6 +341,7 @@ export const TexturePanel: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
         {/* Compact Active-Mesh Strip */}
         <ActiveMeshBar
+          showRefineAction
           uploadState={meshUpload.state}
           onUploadFile={meshUpload.upload}
           onCancelUpload={meshUpload.cancel}

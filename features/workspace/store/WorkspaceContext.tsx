@@ -292,6 +292,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const pathname = usePathname();
 
   const [activeTool, setActiveToolState] = useState<ToolType>('model');
+  const [requestedGenerateTab, setRequestedGenerateTab] = useState<'image' | 'mesh' | 'refine' | null>(null);
+  const refineInFlightRef = useRef(false);
   const [mainNav, setMainNavState] = useState<MainNavRoute>('workspace');
   const [activeRightTab, setActiveRightTab] = useState<'assets' | 'property' | 'properties'>('assets');
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
@@ -2583,6 +2585,81 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
   }, [remeshSettings, currentAsset, startTask, bindBackendJob, parseApiError, parseApiData, addAsset, selectAsset, setViewportResetTrigger]);
 
+  const runMeshRefinement = useCallback(async (options?: {
+    imageUrl?: string | null;
+    imageFileId?: string | null;
+    modelPreference?: string;
+    modelParameters?: Record<string, any>;
+    seed?: number;
+  }) => {
+    const imageUrl = options?.imageUrl ?? generationSettings.image;
+    const imageFileId = options?.imageFileId ?? generationSettings.imageFileId;
+    if (!currentAsset) {
+      toast.error('Select or upload a coarse 3D mesh first.');
+      return;
+    }
+    if (!imageUrl && !imageFileId) {
+      toast.error('Upload a reference image first.');
+      return;
+    }
+    if (refineInFlightRef.current) return;
+    refineInFlightRef.current = true;
+
+    const modelPref = options?.modelPreference || 'hi3d_v10_mesh_refinement';
+    const localTaskId = startTask('refine', 'Geometry Refinement (Hi3D)', undefined, modelPref, imageUrl || undefined);
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const meshRef = await resolveMeshReference(currentAsset);
+      const params = options?.modelParameters ?? generationSettings.modelParameters ?? {};
+      const body: Record<string, unknown> = {
+        output_format: (typeof params.output_format === 'string' && params.output_format) || 'glb',
+        model_preference: modelPref,
+        workspace_id: currentAsset.workspace_id || workspaceIdRef.current || undefined,
+        ...meshRef,
+        ...(typeof options?.seed === 'number' ? { seed: options.seed } : typeof generationSettings.seed === 'number' ? { seed: generationSettings.seed } : {}),
+        ...(Object.keys(params).length > 0 ? { model_parameters: params } : {}),
+      };
+      if (imageFileId) {
+        body.image_file_id = imageFileId;
+      } else if (imageUrl?.startsWith('data:')) {
+        const sep = imageUrl.indexOf(',');
+        body.image_base64 = sep >= 0 ? imageUrl.slice(sep + 1) : imageUrl;
+      } else if (imageUrl) {
+        body.image_path = imageUrl;
+      }
+
+      const res = await fetch('/api/v1/refine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{ job_id?: string; id?: string; workspace_id?: string; operation_id?: string; route_path?: string }>(res);
+      const jobId = data.job_id ?? data.id;
+      if (!jobId) throw new Error('Backend did not return a refinement job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        { status: 'queued', currentStep: 'Queued on backend' },
+        { workspaceId: data.workspace_id, operationId: data.operation_id, routePath: data.route_path },
+      );
+      setExecutionStep('Refinement queued on backend');
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Mesh refinement submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('Mesh refinement failed', { description: message });
+    } finally {
+      refineInFlightRef.current = false;
+    }
+  }, [currentAsset, generationSettings.image, generationSettings.imageFileId, generationSettings.modelParameters, generationSettings.seed, startTask, setIsExecuting, resolveMeshReference, parseApiError, parseApiData, bindBackendJob]);
+
   const runTextureGeneration = useCallback(async () => {
     // Texture generation is standalone: operates on an existing mesh + reference image.
     // The mesh reference comes from the currently selected asset; the image reference
@@ -3238,6 +3315,14 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
   }, [pathname, router, setMainNav, setActiveTool, setIsLeftPanelOpen, isWorkspaceShellActive, setCurrentAsset, setWorkspaceId]);
 
+  const openRefineWithActiveMesh = useCallback(() => {
+    setRequestedGenerateTab('refine');
+    setIsLeftPanelOpen(true);
+    if (activeToolRef.current !== 'model') {
+      navigateToTool('model');
+    }
+  }, [setIsLeftPanelOpen, navigateToTool]);
+
   const navigateToMain = useCallback((nav: MainNavRoute) => {
     setMainNav(nav);
     mainNavRef.current = nav;
@@ -3287,6 +3372,8 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, navigateToMainNav: navigateToMain,
+    requestedGenerateTab, setRequestedGenerateTab,
+    openRefineWithActiveMesh,
   }), [activeTool, setActiveTool, mainNav, setMainNav,
     activeRightTab, setActiveRightTab,
     isLeftPanelOpen, setIsLeftPanelOpen,
@@ -3295,7 +3382,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     isRightPanelOpen, setIsRightPanelOpen,
     isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
-    navigateToTool, navigateToMain]);
+    navigateToTool, navigateToMain, requestedGenerateTab, openRefineWithActiveMesh]);
 
   const isAssetsLoading = (isHistoryLoading || isUploadedLoading) && assets.length === 0;
 
@@ -3356,6 +3443,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     const generationActionsValue = useMemo<WorkspaceGenerationActionsContextValue>(() => ({
       generate3DModel,
       runModelGeneration: generate3DModel,
+      runMeshRefinement,
       regenerateGeneration,
       runRemeshGeneration, runTextureGeneration,
       runUVUnwrapGeneration, runSegmentation,
@@ -3364,7 +3452,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems,
-    }), [generate3DModel, regenerateGeneration,
+    }), [generate3DModel, runMeshRefinement, regenerateGeneration,
       runRemeshGeneration, runTextureGeneration,
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
