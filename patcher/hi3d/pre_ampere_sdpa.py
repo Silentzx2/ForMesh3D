@@ -83,10 +83,23 @@ def apply_pre_ampere_patch(gpu_idx: Optional[int] = None) -> bool:
     """Install worker-local flash_attn SDPA shim only on pre-Ampere (sm < 80) GPUs."""
     if not _is_pre_ampere(torch, gpu_idx):
         return False
+    # Make flash_attn a package stub so transformers (which checks find_spec then
+    # tries from flash_attn.bert_padding import ...) does not crash with
+    # "'flash_attn' is not a package". Modern GPUs (sm >= 80) are untouched.
     shim = types.ModuleType("flash_attn")
     shim.__spec__ = importlib.machinery.ModuleSpec("flash_attn", None)
+    shim.__path__ = []  # package with no real submodules
     shim.flash_attn_varlen_qkvpacked_func = flash_attn_varlen_qkvpacked_func  # type: ignore[attr-defined]
     shim.flash_attn_varlen_kvpacked_func = flash_attn_varlen_kvpacked_func  # type: ignore[attr-defined]
+
+    # Stub for flash_attn.bert_padding used by transformers.modeling_flash_attention_utils
+    bert_padding = types.ModuleType("flash_attn.bert_padding")
+    bert_padding.__spec__ = importlib.machinery.ModuleSpec("flash_attn.bert_padding", None)
+    bert_padding.index_first_axis = lambda tensor, indices: tensor  # type: ignore[attr-defined]
+    bert_padding.pad_input = lambda tensor, indices, batch, seq_len: tensor  # type: ignore[attr-defined]
+    bert_padding.unpad_input = lambda tensor, indices, batch, seq_len: tensor  # type: ignore[attr-defined]
+
     sys.modules["flash_attn"] = shim
+    sys.modules["flash_attn.bert_padding"] = bert_padding
     logger.info("Hi3D pre-Ampere (sm < 80) SDPA flash_attn shim enabled for GPU %s", gpu_idx)
     return True
