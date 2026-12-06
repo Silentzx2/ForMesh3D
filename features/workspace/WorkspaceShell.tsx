@@ -61,6 +61,10 @@ const AnimationPanel = dynamic(() => import('./Panels/AnimationPanel').then(mod 
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod.RefinePanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
@@ -102,6 +106,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'segmentation': 'segment',
   'animate': 'animation',
   'rigging': 'rigging',
+  'refine': 'refine',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -354,6 +359,8 @@ export const WorkspaceShell: React.FC = () => {
         return <RiggingPanel />;
       case 'animation':
         return <AnimationPanel />;
+      case 'refine':
+        return <RefinePanel />;
       default:
         return <GeneratePanel />;
     }

@@ -139,6 +139,7 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   environment: '/workspace/generate',
   animation: '/workspace/animate',
   rigging: '/workspace/rigging',
+  refine: '/workspace/refine',
 };
 
 async function parseApiData<T>(response: Response): Promise<T> {
@@ -292,7 +293,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const pathname = usePathname();
 
   const [activeTool, setActiveToolState] = useState<ToolType>('model');
-  const [requestedGenerateTab, setRequestedGenerateTab] = useState<'image' | 'mesh' | 'refine' | null>(null);
   const refineInFlightRef = useRef(false);
   const [mainNav, setMainNavState] = useState<MainNavRoute>('workspace');
   const [activeRightTab, setActiveRightTab] = useState<'assets' | 'property' | 'properties'>('assets');
@@ -690,6 +690,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       case 'segment': return 'segment';
       case 'rigging': return 'rigging';
       case 'animation': return 'animation';
+      case 'refine': return 'refine';
       default: return 'model';
     }
   };
@@ -3316,10 +3317,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
   }, [pathname, router, setMainNav, setActiveTool, setIsLeftPanelOpen, isWorkspaceShellActive, setCurrentAsset, setWorkspaceId]);
 
   const openRefineWithActiveMesh = useCallback(() => {
-    setRequestedGenerateTab('refine');
     setIsLeftPanelOpen(true);
-    if (activeToolRef.current !== 'model') {
-      navigateToTool('model');
+    if (activeToolRef.current !== 'refine') {
+      navigateToTool('refine');
     }
   }, [setIsLeftPanelOpen, navigateToTool]);
 
@@ -3372,7 +3372,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, navigateToMainNav: navigateToMain,
-    requestedGenerateTab, setRequestedGenerateTab,
     openRefineWithActiveMesh,
   }), [activeTool, setActiveTool, mainNav, setMainNav,
     activeRightTab, setActiveRightTab,
@@ -3382,7 +3381,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     isRightPanelOpen, setIsRightPanelOpen,
     isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
-    navigateToTool, navigateToMain, requestedGenerateTab, openRefineWithActiveMesh]);
+    navigateToTool, navigateToMain, openRefineWithActiveMesh]);
 
   const isAssetsLoading = (isHistoryLoading || isUploadedLoading) && assets.length === 0;
 

@@ -153,8 +153,6 @@ export interface WorkspaceToolContextValue {
   navigateToTool: (tool: ToolType) => void;
   navigateToMain: (nav: MainNavRoute) => void;
   navigateToMainNav: (nav: MainNavRoute) => void;
-  requestedGenerateTab: 'image' | 'mesh' | 'refine' | null;
-  setRequestedGenerateTab: (tab: 'image' | 'mesh' | 'refine' | null) => void;
   openRefineWithActiveMesh: () => void;
 }
 

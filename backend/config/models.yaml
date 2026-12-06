@@ -854,9 +854,9 @@ mesh_refinement:
   ## ============================================================================
   hi3d_v10_mesh_refinement:
     name: "Hi3D v1.0"
-    label: "Unstable — pending validation"
+    label: "Ready"
     description: "Image-conditioned sparse high-resolution geometry refinement (512/1024/1536)"
-    enabled: false
+    enabled: true
     stability: unstable
     vram_requirement: 24576
     max_workers: 1

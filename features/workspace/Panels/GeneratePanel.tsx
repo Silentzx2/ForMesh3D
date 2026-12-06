@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
-  useWorkspaceAssets,
   useWorkspaceExecution,
   useWorkspaceGenerationSettings,
   useWorkspaceGenerationActions,
@@ -31,7 +30,7 @@ import { toast } from 'sonner';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
-import { ActiveMeshBar, GlowButton, JobProgressBar, JobProgressStage, isValidMeshAsset } from '../components';
+import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
 import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -51,10 +50,9 @@ export const GeneratePanel: React.FC = () => {
     activeTask,
     cancelExecution,
   } = useWorkspaceExecution();
-  const { currentAsset } = useWorkspaceAssets();
-  const { requestedGenerateTab, setRequestedGenerateTab } = useWorkspaceTool();
+  const { openRefineWithActiveMesh } = useWorkspaceTool();
   const { generationSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
-  const { generate3DModel, runMeshRefinement } = useWorkspaceGenerationActions();
+  const { generate3DModel } = useWorkspaceGenerationActions();
 
   const [isGeneralSettingsOpen, setIsGeneralSettingsOpen] = useState(false);
   const lowDefaultsAppliedFor = useRef<string | null>(null);
@@ -68,14 +66,7 @@ export const GeneratePanel: React.FC = () => {
     }
   }, [executionStatus]);
 
-  const [inputTab, setInputTab] = useState<'image' | 'mesh' | 'refine'>('image');
-  const isRefineMode = inputTab === 'refine';
-
-  useEffect(() => {
-    if (!requestedGenerateTab) return;
-    setInputTab(requestedGenerateTab);
-    setRequestedGenerateTab(null);
-  }, [requestedGenerateTab, setRequestedGenerateTab]);
+  const [inputTab, setInputTab] = useState<'image' | 'mesh'>('image');
 
   // ===== Dynamic model list from backend (weights-aware) =====
   const { modelDetails, weightsStatus, getModelsForFeature, loading: modelsLoading } = useFeatureAvailability();
@@ -87,9 +78,7 @@ export const GeneratePanel: React.FC = () => {
       if (!detail || detail.enabled === false) return false;
       const type = detail.model_type || '';
       const feat = detail.feature || '';
-      return isRefineMode
-        ? (type === 'refine' || feat === 'mesh_refinement')
-        : (type === 'mesh' || feat === 'image_to_3d');
+      return type === 'mesh' || feat === 'image_to_3d';
     });
     const uniqueCandidates = Array.from(new Set(candidatePool));
 
@@ -108,7 +97,7 @@ export const GeneratePanel: React.FC = () => {
           badge: detail?.ui_badge || (detail?.vram_requirement ? `${Math.round(detail.vram_requirement / 1024)}GB VRAM` : ''),
         };
       });
-  }, [modelDetails, weightsStatus, isRefineMode]);
+  }, [modelDetails, weightsStatus]);
 
   const defaultMeshModel = useMemo(() => {
     return meshModels[0]?.id || '';
@@ -302,7 +291,7 @@ export const GeneratePanel: React.FC = () => {
         image: result,
         imageName: file.name,
       }));
-      setInputTab((prev) => (prev === 'refine' ? 'refine' : 'image'));
+      setInputTab('image');
     };
     reader.readAsDataURL(file);
 
@@ -337,7 +326,7 @@ export const GeneratePanel: React.FC = () => {
     if (detected === 'mesh' && inputTab === 'image') {
       setInputTab('mesh');
     } else if (detected === 'image' && inputTab !== 'image') {
-      setInputTab((prev) => (prev === 'refine' ? 'refine' : 'image'));
+      setInputTab('image');
     }
   };
 
@@ -379,7 +368,7 @@ export const GeneratePanel: React.FC = () => {
     const file = e.target.files?.[0];
     if (file) {
       if (isImageFile(file)) {
-        setInputTab((prev) => (prev === 'refine' ? 'refine' : 'image'));
+        setInputTab('image');
         processImageFile(file);
       } else {
         setInputTab('mesh');
@@ -404,7 +393,7 @@ export const GeneratePanel: React.FC = () => {
       await uploadMesh(file);
       toast.success(`3D Mesh loaded: ${file.name}`);
     } else if (isImageFile(file)) {
-      setInputTab((prev) => (prev === 'refine' ? 'refine' : 'image'));
+      setInputTab('image');
       processImageFile(file);
     } else {
       if (inputTab === 'mesh') {
@@ -447,28 +436,14 @@ export const GeneratePanel: React.FC = () => {
   }, [selectedModel, modelDetails, setGenerationSettings]);
 
   const handleGenerate = async () => {
-    if (isRefineMode && !isValidMeshAsset(currentAsset)) {
-      toast.error('Select or upload a coarse 3D mesh first');
-      return;
-    }
     if (!generationSettings.image && !imagePreview) {
-      toast.error('Please upload or select a reference image first');
+      toast.error('Please upload or select an image first');
       return;
     }
     try {
-      if (isRefineMode) {
-        await runMeshRefinement({
-          imageUrl: imagePreview || generationSettings.image,
-          imageFileId: generationSettings.imageFileId,
-          modelPreference: selectedModel,
-          modelParameters: generationSettings.modelParameters,
-          seed: typeof seed === 'number' ? seed : generationSettings.seed,
-        });
-      } else {
-        await generate3DModel();
-      }
+      await generate3DModel();
     } catch (err: any) {
-      toast.error(`${isRefineMode ? 'Refinement' : 'Generation'} failed: ${err.message || 'Unknown error'}`);
+      toast.error(`Generation failed: ${err.message || 'Unknown error'}`);
     }
   };
 
@@ -483,12 +458,22 @@ export const GeneratePanel: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
-      {/* 1. Header: Left-aligned Generate (matching Tripo reference) */}
+      {/* 1. Header: Left-aligned Generate + isolated Refine switcher */}
       <div className="flex items-center justify-between p-3 pb-2 flex-shrink-0">
         <div className="flex items-center gap-2">
           <StudioCube className="w-4 h-4 text-[hsl(var(--primary))]" />
           <h2 className="text-xs font-medium text-[hsl(var(--foreground))]">Generate</h2>
         </div>
+        <SimpleTooltip label="Open Geometry Refine (/workspace/refine)">
+          <button
+            type="button"
+            onClick={openRefineWithActiveMesh}
+            className="h-6 px-2 rounded-full bg-white/[0.06] hover:bg-[hsl(var(--primary))]/20 border border-white/10 hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-zinc-200 hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Refine</span>
+          </button>
+        </SimpleTooltip>
       </div>
 
       {/* Fixed tool body — no internal scrolling (Flex column so Parameter Deck can anchor with mt-auto) */}
@@ -525,65 +510,53 @@ export const GeneratePanel: React.FC = () => {
           onDragLeave={handleCardDragLeave}
           onDrop={handleUnifiedDrop}
         >
-          {/* Top 3-Pill Mode Selector Bar: Image, 3D Mesh & Refine */}
-          <div
-            role="tablist"
-            aria-label="Generation input mode"
-            className="relative h-8 p-0.5 rounded-[25px] bg-black/30 flex items-center"
-            onKeyDown={(e) => {
-              const order: ('image' | 'mesh' | 'refine')[] = ['image', 'mesh', 'refine'];
-              const idx = order.indexOf(inputTab);
-              if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                setInputTab(order[(idx + 1) % order.length]);
-              } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                setInputTab(order[(idx - 1 + order.length) % order.length]);
-              }
-            }}
-          >
+          {/* Top 2-Pill Mode Selector Bar: Image & 3D Mesh (sliding white pill) */}
+          <div className="relative h-8 p-0.5 rounded-[25px] bg-black/30 flex items-center">
             <div
               aria-hidden="true"
-              className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] rounded-full bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
-              style={{ transform: `translateX(${(['image', 'mesh', 'refine'].indexOf(inputTab)) * 100}%)` }}
+              className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
+              style={{ transform: `translateX(${inputTab === 'image' ? '0%' : '100%'})` }}
             />
-            {([
-              { id: 'image' as const, label: 'Image', tip: 'Image to 3D', Icon: ImageIcon },
-              { id: 'mesh' as const, label: '3D Mesh', tip: 'Upload 3D Mesh', Icon: Box },
-              { id: 'refine' as const, label: 'Refine', tip: 'Refine active coarse mesh (Hi3D)', Icon: Sparkles },
-            ]).map(({ id, label, tip, Icon }) => {
-              const selected = inputTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setInputTab(id)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (inputTab !== id && id !== 'refine') setInputTab(id);
-                  }}
-                  className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
-                    selected
-                      ? 'text-[hsl(var(--background))]'
-                      : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <SimpleTooltip label={tip}>
-                    <Icon className={`w-3.5 h-3.5 transition-colors ${selected ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
-                    <span>{label}</span>
-                  </SimpleTooltip>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => setInputTab('image')}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (inputTab !== 'image') setInputTab('image');
+              }}
+              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
+                inputTab === 'image'
+                  ? 'text-[hsl(var(--background))]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+              }`}
+            >
+              <SimpleTooltip label="Image to 3D">
+                <ImageIcon className={`w-3.5 h-3.5 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
+                <span>Image</span>
+              </SimpleTooltip>
+            </button>
+            <button
+              type="button"
+              onClick={() => setInputTab('mesh')}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (inputTab !== 'mesh') setInputTab('mesh');
+              }}
+              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
+                inputTab === 'mesh'
+                  ? 'text-[hsl(var(--background))]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+              }`}
+            >
+              <SimpleTooltip label="Upload 3D Mesh">
+                <Box className={`w-3.5 h-3.5 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
+                <span>3D Mesh</span>
+              </SimpleTooltip>
+            </button>
           </div>
 
-          {isRefineMode && <ActiveMeshBar />}
-
           {/* Dropzone Container depending on Tab */}
-          {inputTab === 'image' || inputTab === 'refine' ? (
+          {inputTab === 'image' ? (
             imagePreview || generationSettings.image ? (
               <div className="relative w-full h-[195px] workspace-upload-preview rounded-xl overflow-hidden bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] flex items-center justify-center group/preview">
                 <img
@@ -1140,7 +1113,7 @@ export const GeneratePanel: React.FC = () => {
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
             <p className="text-[11px] font-semibold text-zinc-100">
-              Output: {activeTask?.type === 'refine' || isRefineMode ? 'Refined 3D geometry' : enableTexture ? 'Textured 3D model' : '3D model'}
+              Output: {enableTexture ? 'Textured 3D model' : '3D model'}
             </p>
             <JobProgressStage
               label={executionStatus === 'queued'
@@ -1170,12 +1143,10 @@ export const GeneratePanel: React.FC = () => {
             </SimpleTooltip>
           </button>
         ) : (
-          <SimpleTooltip label={hasFailedAttempt ? 'Retry with current settings' : isRefineMode ? 'Refine active coarse mesh with reference image' : 'Generate 3D model from the uploaded image'} side="top">
+          <SimpleTooltip label={hasFailedAttempt ? 'Retry generation with current settings' : 'Generate 3D model from the uploaded image'} side="top">
             <button
               type="button"
-              disabled={isRefineMode
-                ? !(Boolean(generationSettings.image || imagePreview) && isValidMeshAsset(currentAsset) && Boolean(selectedModel))
-                : !(generationSettings.image || imagePreview)}
+              disabled={!generationSettings.image && !imagePreview}
               onClick={handleGenerate}
               className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
@@ -1186,12 +1157,12 @@ export const GeneratePanel: React.FC = () => {
               {hasFailedAttempt ? (
                 <>
                   <RotateCw className="w-4 h-4 text-black" />
-                  <span>{isRefineMode ? 'Retry Refinement' : 'Retry Generation'}</span>
+                  <span>Retry Generation</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 fill-current text-black" />
-                  <span>{isRefineMode ? 'Refine Geometry' : 'Generate 3D Model'}</span>
+                  <span>Generate 3D Model</span>
                 </>
               )}
             </button>

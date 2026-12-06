@@ -292,9 +292,8 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
       {
         id: 'hi3d_v10_mesh_refinement',
         name: 'Hi3D v1.0',
-        enabled: false,
-        ready: false,
-        unavailableReason: 'Disabled in models.yaml',
+        enabled: true,
+        ready: true,
         default_parameters: {
           resolution: 1024,
           num_inference_steps: 25,

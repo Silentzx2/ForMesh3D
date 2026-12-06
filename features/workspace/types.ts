@@ -17,7 +17,8 @@ export type ToolType =
   | 'pbr'
   | 'environment'
   | 'animation'
-  | 'rigging';
+  | 'rigging'
+  | 'refine';
 
 export interface ActiveTask {
   /** Stable frontend task key; never use as a backend job, workspace, operation, or asset ID. */

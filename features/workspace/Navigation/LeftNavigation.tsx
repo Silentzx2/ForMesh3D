@@ -95,7 +95,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
 
   const isCurrentActive = (tool: ToolConfig) => {
     if (mainNav !== 'workspace') return false;
-    return activeTool === tool.id;
+    return activeTool === tool.id || (tool.id === 'model' && activeTool === 'refine');
   };
 
   return (
