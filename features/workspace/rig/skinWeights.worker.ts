@@ -1,4 +1,4 @@
-import { computeDistanceSkinWeights, type BoneSegment } from './skinWeights';
+import { computeDistanceSkinWeights, type BoneSegment } from './skinWeightsCore';
 
 interface SkinWorkerRequest {
   positionsBuffer: ArrayBuffer;
