@@ -15,6 +15,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   AlertCircle,
@@ -24,19 +25,22 @@ import {
   ShieldCheck,
   Trash2,
 } from '@hugeicons/core-free-icons';
-import { Copy, Download, FolderOpen, Image as ImageIcon, Maximize2, PanelLeft, Plus, Save, Search, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { Copy, Download, Eye, FilePlus2, FolderOpen, Image as ImageIcon, Loader2, Maximize2, PanelLeft, Plus, RotateCcw, Save, Search, SlidersHorizontal, Square, Upload, X } from 'lucide-react';
 import type { ModelRuntimeDetails } from '@/types/api';
 import { getApiClient } from '@/services/apiClient';
-import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { normalizeModelAsset } from '../types';
 import { useWorkspace } from '../store/WorkspaceContext';
 import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
 import {
   CATEGORY_LABELS,
   findOpenNodePosition,
+  fromCanonicalWorkflowJson,
   getCatalogEntry,
+  mapBackendCatalog,
   PORT_TYPE_META,
   STATIC_NODE_CATALOG,
+  toCanonicalWorkflowJson,
   validateConnection,
   validateWorkflowGraph,
   type NodeCatalogEntry,
@@ -44,19 +48,21 @@ import {
   type ValidationDiagnostic,
   type WorkflowFlowEdge,
   type WorkflowFlowNode,
+  type WorkflowNodeStatus,
 } from './workflowCore';
-import './workflow-canvas.css';
+import '@xyflow/react/dist/style.css';
 
 const NODE_TYPES: NodeTypes = {
   workflowNode: WorkflowNodeCard,
 };
 
-const CATEGORY_ORDER: NodeCategory[] = ['input', 'generation', 'mesh_processing'];
+const CATEGORY_ORDER: NodeCategory[] = ['input', 'generation', 'mesh_processing', 'output'];
 
-function createInitialNodes(): WorkflowFlowNode[] {
-  const imageSpec = getCatalogEntry('image_input')!;
-  const genSpec = getCatalogEntry('image_to_3d')!;
-  const firstModel = genSpec.models?.find((m) => m.enabled && m.ready);
+function createInitialNodes(catalog: NodeCatalogEntry[] = STATIC_NODE_CATALOG): WorkflowFlowNode[] {
+  const imageSpec = getCatalogEntry('image_input', catalog) ?? getCatalogEntry('image_input')!;
+  const genSpec = getCatalogEntry('image_to_3d', catalog) ?? getCatalogEntry('image_to_3d')!;
+  const outSpec = getCatalogEntry('output_mesh', catalog) ?? getCatalogEntry('output_mesh')!;
+  const firstModel = genSpec.models?.find((m) => m.enabled && m.ready) ?? genSpec.models?.[0];
 
   return [
     {
@@ -86,6 +92,19 @@ function createInitialNodes(): WorkflowFlowNode[] {
         inputBindings: {},
       },
     },
+    {
+      id: 'node-out-1',
+      type: 'workflowNode',
+      position: { x: 740, y: 140 },
+      data: {
+        nodeType: outSpec.nodeType,
+        nodeVersion: outSpec.nodeVersion,
+        label: outSpec.label,
+        category: outSpec.category,
+        parameters: { ...(outSpec.defaultParameters ?? { label: 'Final Output' }) },
+        inputBindings: {},
+      },
+    },
   ];
 }
 
@@ -99,15 +118,55 @@ const INITIAL_EDGES: WorkflowFlowEdge[] = [
     target: 'node-gen-1',
     targetHandle: 'image',
   },
+  {
+    id: 'edge-gen-1-out-1',
+    source: 'node-gen-1',
+    sourceHandle: 'mesh',
+    target: 'node-out-1',
+    targetHandle: 'mesh',
+  },
 ];
 
 const DRAFT_STORAGE_KEY = 'formesh.workflow.draft.v1';
 
 interface WorkflowDraftSnapshot {
+  workflowId?: string | null;
+  revision?: number;
+  activeRunId?: string | null;
+  activeRunStatus?: string | null;
   workflowName: string;
   nodes: WorkflowFlowNode[];
   edges: WorkflowFlowEdge[];
   isDirty: boolean;
+}
+
+interface WorkflowRunRecord {
+  run_id: string;
+  workflow_id?: string | null;
+  status: string;
+  error?: { code?: string; message?: string } | null;
+  created_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+}
+
+interface WorkflowAttemptRecord {
+  attempt_id: string;
+  node_id: string;
+  node_type: string;
+  status: string;
+  operation_id?: string | null;
+  job_id?: string | null;
+  output_asset_id?: string | null;
+  error?: { code?: string; message?: string } | null;
+}
+
+function mapAttemptStatusToNodeStatus(attemptStatus: string): WorkflowNodeStatus {
+  if (attemptStatus === 'queued' || attemptStatus === 'running') return 'running';
+  if (attemptStatus === 'completed') return 'completed';
+  if (attemptStatus === 'failed') return 'failed';
+  if (attemptStatus === 'cancelled' || attemptStatus === 'skipped') return 'cancelled';
+  return 'idle';
 }
 
 function loadWorkflowDraft(): WorkflowDraftSnapshot | null {
@@ -123,6 +182,10 @@ function loadWorkflowDraft(): WorkflowDraftSnapshot | null {
       Array.isArray(parsed.edges)
     ) {
       return {
+        workflowId: typeof parsed.workflowId === 'string' ? parsed.workflowId : null,
+        revision: typeof parsed.revision === 'number' ? parsed.revision : 1,
+        activeRunId: typeof parsed.activeRunId === 'string' ? parsed.activeRunId : null,
+        activeRunStatus: typeof parsed.activeRunStatus === 'string' ? parsed.activeRunStatus : null,
         workflowName: parsed.workflowName,
         nodes: parsed.nodes,
         edges: parsed.edges,
@@ -136,21 +199,47 @@ function loadWorkflowDraft(): WorkflowDraftSnapshot | null {
 }
 
 const WorkflowEditorInner: React.FC = () => {
-  const { fitView, screenToFlowPosition } = useReactFlow();
-  const { assets } = useWorkspace();
+  const { fitView, screenToFlowPosition, getViewport, setViewport } = useReactFlow();
+  const {
+    assets,
+    workspaceId: currentWorkspaceId,
+    setCurrentAsset,
+    navigateToMain,
+    refreshAssets,
+  } = useWorkspace();
+  const assetsRef = useRef(assets);
+  assetsRef.current = assets;
+  const queryClient = useQueryClient();
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const meshUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const importJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const isSubmittingRunRef = useRef(false);
+  const isMutatingRunRef = useRef(false);
+  const [isMutatingRun, setIsMutatingRun] = useState(false);
   const [isUploadingInput, setIsUploadingInput] = useState(false);
   const initialDraft = useMemo(() => loadWorkflowDraft(), []);
   const nextIdRef = useRef(
     Math.max(
-      2,
+      3,
       ...(initialDraft?.nodes ?? INITIAL_NODES).map((n) => Number(n.id.split('-').pop()) || 0),
     ),
   );
 
+  const [catalog, setCatalog] = useState<NodeCatalogEntry[]>(STATIC_NODE_CATALOG);
+  const [workflowId, setWorkflowId] = useState<string | null>(initialDraft?.workflowId ?? null);
+  const [revision, setRevision] = useState<number>(initialDraft?.revision ?? 1);
   const [workflowName, setWorkflowName] = useState(initialDraft?.workflowName ?? 'Untitled Workflow');
   const [isDirty, setIsDirty] = useState(initialDraft?.isDirty ?? false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadModalOpen, setLoadModalOpen] = useState(false);
+  const [savedWorkflows, setSavedWorkflows] = useState<any[]>([]);
+  const [isLoadingList, setIsLoadingList] = useState(false);
+  const [activeRun, setActiveRun] = useState<WorkflowRunRecord | null>(
+    initialDraft?.activeRunId
+      ? { run_id: initialDraft.activeRunId, status: initialDraft.activeRunStatus || 'running' }
+      : null,
+  );
+  const [runAttempts, setRunAttempts] = useState<WorkflowAttemptRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -164,11 +253,55 @@ const WorkflowEditorInner: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowFlowEdge>(initialDraft?.edges ?? INITIAL_EDGES);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
 
+  // Load live backend node catalog on mount (falls back to STATIC_NODE_CATALOG if backend is offline)
   useEffect(() => {
+    let cancelled = false;
+    getApiClient()
+      .getWorkflowCatalog()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.nodes)) {
+          const mapped = mapBackendCatalog(res.nodes);
+          setCatalog(mapped);
+          // Backfill YAML-derived default parameters onto existing nodes without overwriting user edits
+          setNodes((nds) =>
+            nds.map((n) => {
+              if (!n.data.modelId) return n;
+              const spec = getCatalogEntry(n.data.nodeType, mapped);
+              const model = spec?.models?.find((m) => m.id === n.data.modelId);
+              if (!model?.default_parameters) return n;
+              return {
+                ...n,
+                data: {
+                  ...n.data,
+                  parameters: {
+                    ...model.default_parameters,
+                    ...(n.data.parameters || {}),
+                  },
+                },
+              };
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        // Keep static catalog when backend is offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Debounce sessionStorage writes so 60fps node drags perform zero JSON serialization per frame
+  const persistDraftRef = useRef<() => void>(() => {});
+  persistDraftRef.current = () => {
     if (typeof window === 'undefined') return;
     try {
-      if (!isDirty) {
+      if (!isDirty && !workflowId && !activeRun?.run_id) {
         window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
         return;
       }
@@ -178,44 +311,181 @@ const WorkflowEditorInner: React.FC = () => {
           ? { ...n, data: { ...n.data, previewUrl: undefined } }
           : n,
       );
-      const snapshot: WorkflowDraftSnapshot = { workflowName, nodes: sanitizedNodes, edges, isDirty };
+      const snapshot: WorkflowDraftSnapshot = {
+        workflowId,
+        revision,
+        activeRunId: activeRun?.run_id ?? null,
+        activeRunStatus: activeRun?.status ?? null,
+        workflowName,
+        nodes: sanitizedNodes,
+        edges,
+        isDirty,
+      };
       window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
       // Ignore storage quota errors
     }
-  }, [workflowName, nodes, edges, isDirty]);
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = window.setTimeout(() => persistDraftRef.current(), 250);
+    return () => window.clearTimeout(timer);
+  }, [workflowId, revision, activeRun?.run_id, activeRun?.status, workflowName, nodes, edges, isDirty]);
+
+  // Flush latest draft once on unmount (e.g., switching tabs)
+  useEffect(() => {
+    return () => persistDraftRef.current();
+  }, []);
+
+  // Poll active workflow run until terminal and sync attempt statuses onto node cards
+  useEffect(() => {
+    const runId = activeRun?.run_id;
+    const isActive = activeRun?.status === 'queued' || activeRun?.status === 'running';
+    if (!runId || !isActive) return;
+
+    let cancelled = false;
+    let inFlight = false;
+    const syncRun = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const res = await getApiClient().getWorkflowRun(runId);
+        if (cancelled || !res?.run) return;
+        setActiveRun(res.run);
+        const attempts: WorkflowAttemptRecord[] = Array.isArray(res.attempts) ? res.attempts : [];
+        setRunAttempts(attempts);
+
+        const byNode = new Map(attempts.map((a) => [a.node_id, a]));
+        setNodes((nds) =>
+          nds.map((n) => {
+            const att = byNode.get(n.id);
+            if (!att) return n;
+            const nextOutId = att.output_asset_id ?? undefined;
+            const nextPreview =
+              n.data.nodeType === 'output_mesh'
+                ? (att.output_asset_id
+                    ? `/api/v1/system/jobs/${encodeURIComponent(att.output_asset_id)}/thumbnail`
+                    : undefined)
+                : n.data.previewUrl;
+            return {
+              ...n,
+              data: {
+                ...n.data,
+                status: mapAttemptStatusToNodeStatus(att.status),
+                hasError: att.status === 'failed',
+                errorMessage: att.error?.message || undefined,
+                outputAssetId: nextOutId,
+                previewUrl: nextPreview,
+              },
+            };
+          }),
+        );
+
+        if (res.run.status === 'completed') {
+          toast.success('Workflow run completed.');
+          void refreshAssets();
+          void queryClient.invalidateQueries({ queryKey: ['history-assets'] });
+        } else if (res.run.status === 'failed') {
+          toast.error(res.run.error?.message || 'Workflow run failed.');
+        } else if (res.run.status === 'cancelled') {
+          toast.info('Workflow run cancelled.');
+        }
+      } catch {
+        // Keep polling on transient network errors
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void syncRun();
+    const timer = window.setInterval(syncRun, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeRun?.run_id, activeRun?.status, queryClient, refreshAssets, setNodes]);
+
+  const revokeUnusedBlobUrls = useCallback(
+    (removedNodes: WorkflowFlowNode[], remainingNodes: WorkflowFlowNode[]) => {
+      const stillReferenced = new Set(
+        remainingNodes
+          .map((n) => n.data.previewUrl)
+          .filter((url): url is string => Boolean(url?.startsWith('blob:'))),
+      );
+      for (const n of removedNodes) {
+        const url = n.data.previewUrl;
+        if (url?.startsWith('blob:') && !stillReferenced.has(url)) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    },
+    [],
+  );
+
+  // Revoke any ephemeral blob: preview URLs when the editor unmounts
+  useEffect(() => {
+    return () => {
+      revokeUnusedBlobUrls(nodesRef.current, []);
+    };
+  }, [revokeUnusedBlobUrls]);
+
+  // Close Saved Workflows modal or mobile drawers with Escape
+  useEffect(() => {
+    if (!loadModalOpen && !mobilePaletteOpen && !mobileInspectorOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLoadModalOpen(false);
+        setMobilePaletteOpen(false);
+        setMobileInspectorOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [loadModalOpen, mobilePaletteOpen, mobileInspectorOpen]);
 
   const handleDeleteNode = useCallback(
     (nodeId: string) => {
-      setNodes((nds) => nds.filter((n) => n.id !== nodeId));
+      setNodes((nds) => {
+        const removed = nds.filter((n) => n.id === nodeId);
+        const remaining = nds.filter((n) => n.id !== nodeId);
+        revokeUnusedBlobUrls(removed, remaining);
+        return remaining;
+      });
       setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
       setSelectedNodeId((curr) => (curr === nodeId ? null : curr));
       setIsDirty(true);
     },
-    [setNodes, setEdges],
+    [setNodes, setEdges, revokeUnusedBlobUrls],
   );
 
   const handleDuplicateNode = useCallback(
     (nodeId: string) => {
+      let clonedId: string | null = null;
       setNodes((nds) => {
         const orig = nds.find((n) => n.id === nodeId);
         if (!orig) return nds;
         const newId = `node-${orig.data.nodeType}-${++nextIdRef.current}`;
+        clonedId = newId;
         const clone: WorkflowFlowNode = {
           ...orig,
           id: newId,
-          selected: false,
+          selected: true,
           position: { x: orig.position.x + 40, y: orig.position.y + 40 },
           data: {
             ...orig.data,
+            status: 'idle',
             hasError: false,
             errorMessage: undefined,
+            outputAssetId: undefined,
+            previewUrl: orig.data.nodeType === 'output_mesh' ? undefined : orig.data.previewUrl,
             parameters: { ...orig.data.parameters },
             inputBindings: { ...orig.data.inputBindings },
           },
         };
-        return [...nds, clone];
+        return [...nds.map((n) => (n.selected ? { ...n, selected: false } : n)), clone];
       });
+      if (clonedId) setSelectedNodeId(clonedId);
       setIsDirty(true);
     },
     [setNodes],
@@ -223,12 +493,16 @@ const WorkflowEditorInner: React.FC = () => {
 
   const addNodeFromCatalog = useCallback(
     (entry: NodeCatalogEntry, position?: { x: number; y: number }) => {
-      const firstReadyModel = entry.models?.find((m) => m.enabled && m.ready);
+      const firstReadyModel =
+        entry.models?.find((m) => m.enabled && m.ready) ??
+        entry.models?.find((m) => m.enabled) ??
+        entry.models?.[0];
       const id = `node-${entry.nodeType}-${++nextIdRef.current}`;
       setNodes((nds) => {
         const newNode: WorkflowFlowNode = {
           id,
           type: 'workflowNode',
+          selected: true,
           position: position ?? findOpenNodePosition(nds),
           data: {
             nodeType: entry.nodeType,
@@ -240,7 +514,7 @@ const WorkflowEditorInner: React.FC = () => {
             inputBindings: {},
           },
         };
-        return [...nds, newNode];
+        return [...nds.map((n) => (n.selected ? { ...n, selected: false } : n)), newNode];
       });
       setSelectedNodeId(id);
       setIsDirty(true);
@@ -254,13 +528,13 @@ const WorkflowEditorInner: React.FC = () => {
 
   const isValidConnection = useCallback(
     (conn: WorkflowFlowEdge | Connection) =>
-      validateConnection(conn, nodes, edges, STATIC_NODE_CATALOG).valid,
-    [nodes, edges],
+      validateConnection(conn, nodesRef.current, edgesRef.current, catalogRef.current).valid,
+    [],
   );
 
   const onConnect = useCallback(
     (conn: Connection) => {
-      const check = validateConnection(conn, nodes, edges, STATIC_NODE_CATALOG);
+      const check = validateConnection(conn, nodesRef.current, edgesRef.current, catalogRef.current);
       if (!check.valid) {
         toast.error(check.reason || 'Invalid connection.');
         return;
@@ -268,7 +542,7 @@ const WorkflowEditorInner: React.FC = () => {
       setEdges((eds) => addEdge(conn, eds));
       setIsDirty(true);
     },
-    [nodes, edges, setEdges],
+    [setEdges],
   );
 
   const onDrop = useCallback(
@@ -276,50 +550,97 @@ const WorkflowEditorInner: React.FC = () => {
       e.preventDefault();
       const nodeType = e.dataTransfer.getData('application/formesh-node-type');
       if (!nodeType) return;
-      const entry = getCatalogEntry(nodeType);
+      const entry = getCatalogEntry(nodeType, catalog);
       if (!entry) return;
       const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
       addNodeFromCatalog(entry, pos);
     },
-    [screenToFlowPosition, addNodeFromCatalog],
+    [screenToFlowPosition, addNodeFromCatalog, catalog],
   );
 
-  const handleValidate = useCallback(() => {
-    const results = validateWorkflowGraph(nodes, edges, STATIC_NODE_CATALOG);
-    setDiagnostics(results);
-    setDrawerOpen(true);
-    setDrawerTab('validation');
-
-    const errorsByNode = new Map<string, string>();
-    for (const d of results) {
-      if (d.severity === 'error' && d.nodeId && !errorsByNode.has(d.nodeId)) {
-        errorsByNode.set(d.nodeId, d.message);
+  const buildRuntimeInputs = useCallback(() => {
+    const runtimeInputs: Record<string, any> = {};
+    for (const n of nodes) {
+      if (n.data.nodeType === 'image_input' || n.data.nodeType === 'mesh_input') {
+        const assetId = n.data.inputBindings?.asset_id;
+        const fileId = n.data.inputBindings?.file_id;
+        if (assetId || fileId) {
+          runtimeInputs[n.id] = {
+            ...(assetId ? { asset_id: assetId } : {}),
+            ...(fileId ? { file_id: fileId } : {}),
+          };
+        }
+      } else if (n.data.nodeType === 'text_input') {
+        runtimeInputs[n.id] = { prompt: String(n.data.parameters?.prompt || '') };
       }
     }
-    setNodes((nds) =>
-      nds.map((n) => ({
-        ...n,
-        data: {
-          ...n.data,
-          hasError: errorsByNode.has(n.id),
-          errorMessage: errorsByNode.get(n.id),
-        },
-      })),
-    );
+    return runtimeInputs;
+  }, [nodes]);
 
-    const errorCount = results.filter((r) => r.severity === 'error').length;
-    if (errorCount === 0 && nodes.length > 0) {
-      toast.success('Graph structure and port types are valid (Phase 1 local check).');
-    } else if (errorCount > 0) {
-      toast.error(`Found ${errorCount} validation ${errorCount === 1 ? 'issue' : 'issues'}.`);
+  const applyValidationDiagnostics = useCallback(
+    (results: ValidationDiagnostic[]) => {
+      setDiagnostics(results);
+      setDrawerOpen(true);
+      setDrawerTab('validation');
+      const errorsByNode = new Map<string, string>();
+      for (const d of results) {
+        if (d.severity === 'error' && d.nodeId && !errorsByNode.has(d.nodeId)) {
+          errorsByNode.set(d.nodeId, d.message);
+        }
+      }
+      setNodes((nds) =>
+        nds.map((n) => ({
+          ...n,
+          data: {
+            ...n.data,
+            hasError: errorsByNode.has(n.id),
+            errorMessage: errorsByNode.get(n.id),
+          },
+        })),
+      );
+      const errorCount = results.filter((r) => r.severity === 'error').length;
+      if (errorCount === 0 && nodes.length > 0) {
+        toast.success('Graph structure and port types are valid.');
+      } else if (errorCount > 0) {
+        toast.error(`Found ${errorCount} validation ${errorCount === 1 ? 'issue' : 'issues'}.`);
+      }
+    },
+    [nodes.length, setNodes],
+  );
+
+  const handleValidate = useCallback(async () => {
+    const localResults = validateWorkflowGraph(nodes, edges, catalog);
+    try {
+      const canonical = toCanonicalWorkflowJson(workflowName, nodes, edges, getViewport());
+      const res = await getApiClient().validateWorkflow({
+        definition: canonical as unknown as Record<string, any>,
+        workspace_id: currentWorkspaceId || undefined,
+        runtime_inputs: buildRuntimeInputs(),
+      });
+      const backendResults: ValidationDiagnostic[] = (res.diagnostics || []).map((d) => ({
+        id: d.id,
+        severity: d.severity,
+        nodeId: d.node_id ?? undefined,
+        portId: d.port_id ?? undefined,
+        message: d.message,
+      }));
+      // Merge backend errors with local UX warnings (unbound inputs/prompts) without duplicates
+      const seen = new Set(backendResults.map((d) => `${d.nodeId || ''}:${d.message}`));
+      const merged = [
+        ...backendResults,
+        ...localResults.filter((d) => d.severity === 'warning' && !seen.has(`${d.nodeId || ''}:${d.message}`)),
+      ];
+      applyValidationDiagnostics(merged);
+    } catch {
+      applyValidationDiagnostics(localResults);
     }
-  }, [nodes, edges, setNodes]);
+  }, [nodes, edges, catalog, workflowName, getViewport, currentWorkspaceId, buildRuntimeInputs, applyValidationDiagnostics]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
   );
-  const selectedSpec = selectedNode ? getCatalogEntry(selectedNode.data.nodeType) : undefined;
+  const selectedSpec = selectedNode ? getCatalogEntry(selectedNode.data.nodeType, catalog) : undefined;
   const selectedModel = selectedSpec?.models?.find((m) => m.id === selectedNode?.data.modelId);
 
   const updateSelectedNodeData = useCallback(
@@ -335,14 +656,14 @@ const WorkflowEditorInner: React.FC = () => {
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return STATIC_NODE_CATALOG;
-    return STATIC_NODE_CATALOG.filter(
+    if (!q) return catalog;
+    return catalog.filter(
       (n) =>
         n.label.toLowerCase().includes(q) ||
         n.description.toLowerCase().includes(q) ||
         n.nodeType.toLowerCase().includes(q),
     );
-  }, [searchQuery]);
+  }, [searchQuery, catalog]);
 
   const clearNodeInput = useCallback(
     (nodeId: string) => {
@@ -393,12 +714,12 @@ const WorkflowEditorInner: React.FC = () => {
         if (isImageNode) {
           const res = await getApiClient().uploadImageFile(file);
           const localPreview = URL.createObjectURL(file);
+          let attached = false;
           setNodes((nds) =>
             nds.map((n) => {
               if (n.id !== nodeId) return n;
-              if (n.data.previewUrl?.startsWith('blob:')) {
-                URL.revokeObjectURL(n.data.previewUrl);
-              }
+              attached = true;
+              revokeUnusedBlobUrls([n], nds.filter((other) => other.id !== nodeId));
               return {
                 ...n,
                 data: {
@@ -414,6 +735,9 @@ const WorkflowEditorInner: React.FC = () => {
               };
             }),
           );
+          if (!attached) {
+            URL.revokeObjectURL(localPreview);
+          }
           toast.success(`Uploaded ${file.name}`);
         } else {
           const res = await getApiClient().uploadMeshFile(file);
@@ -454,16 +778,338 @@ const WorkflowEditorInner: React.FC = () => {
     [setNodes],
   );
 
-  const disabledPhase3Tip = 'Backend workflow API connects in Phase 3';
+  const handleSave = useCallback(async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const canonical = toCanonicalWorkflowJson(workflowName, nodes, edges, getViewport()) as unknown as Record<string, any>;
+      if (workflowId) {
+        const res = await getApiClient().updateWorkflow(workflowId, {
+          name: workflowName.trim() || 'Untitled Workflow',
+          expected_revision: revision,
+          definition: canonical,
+        });
+        setRevision(res.workflow.current_revision);
+        setIsDirty(false);
+        toast.success(`Saved revision v${res.workflow.current_revision}`);
+      } else {
+        const res = await getApiClient().createWorkflow({
+          name: workflowName.trim() || 'Untitled Workflow',
+          workspace_id: currentWorkspaceId || undefined,
+          definition: canonical,
+        });
+        setWorkflowId(res.workflow.workflow_id);
+        setRevision(res.workflow.current_revision);
+        setIsDirty(false);
+        toast.success(`Saved workflow (${res.workflow.workflow_id})`);
+      }
+    } catch (err: any) {
+      if (err?.status === 409) {
+        toast.error('Revision conflict: this workflow was updated elsewhere. Reload before saving.');
+      } else {
+        const detail = err?.response?.detail;
+        toast.error(detail?.message || (typeof detail === 'string' ? detail : err?.message) || 'Failed to save workflow.');
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  }, [isSaving, workflowName, nodes, edges, getViewport, workflowId, revision, currentWorkspaceId]);
+
+  const handleOpenLoadModal = useCallback(async () => {
+    setLoadModalOpen(true);
+    setIsLoadingList(true);
+    try {
+      const res = await getApiClient().listWorkflows();
+      setSavedWorkflows(Array.isArray(res.workflows) ? res.workflows : []);
+    } catch {
+      toast.error('Failed to load saved workflows.');
+    } finally {
+      setIsLoadingList(false);
+    }
+  }, []);
+
+  const handleLoadWorkflow = useCallback(
+    (wf: any) => {
+      const hydrated = fromCanonicalWorkflowJson(wf.definition || {}, catalog);
+      revokeUnusedBlobUrls(nodesRef.current, hydrated.nodes);
+      nextIdRef.current = Math.max(
+        nextIdRef.current,
+        ...hydrated.nodes.map((n) => Number(n.id.split('-').pop()) || 0),
+      );
+      setWorkflowId(wf.workflow_id);
+      setRevision(Number(wf.current_revision || 1));
+      setWorkflowName(wf.name || hydrated.name);
+      setNodes(hydrated.nodes);
+      setEdges(hydrated.edges);
+      setActiveRun(null);
+      setRunAttempts([]);
+      setDiagnostics([]);
+      setIsDirty(false);
+      setSelectedNodeId(null);
+      setLoadModalOpen(false);
+      requestAnimationFrame(() => {
+        void setViewport(hydrated.viewport, { duration: 200 });
+      });
+      toast.success(`Loaded "${wf.name}" (v${wf.current_revision})`);
+    },
+    [catalog, setNodes, setEdges, setViewport, revokeUnusedBlobUrls],
+  );
+
+  const handleDeleteSavedWorkflow = useCallback(async (id: string) => {
+    try {
+      await getApiClient().deleteWorkflow(id);
+      setSavedWorkflows((list) => list.filter((w) => w.workflow_id !== id));
+      if (workflowId === id) {
+        setWorkflowId(null);
+        setRevision(1);
+      }
+      toast.success('Workflow deleted.');
+    } catch {
+      toast.error('Failed to delete workflow.');
+    }
+  }, [workflowId]);
+
+  const handleImportJsonFile = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text) as Record<string, any>;
+        const res = await getApiClient().importWorkflow(parsed);
+        const hydrated = fromCanonicalWorkflowJson(res.definition, catalog);
+        revokeUnusedBlobUrls(nodesRef.current, hydrated.nodes);
+        nextIdRef.current = Math.max(
+          nextIdRef.current,
+          ...hydrated.nodes.map((n) => Number(n.id.split('-').pop()) || 0),
+        );
+        setWorkflowId(null);
+        setRevision(1);
+        setWorkflowName(hydrated.name);
+        setNodes(hydrated.nodes);
+        setEdges(hydrated.edges);
+        setActiveRun(null);
+        setRunAttempts([]);
+        setDiagnostics([]);
+        setIsDirty(true);
+        setSelectedNodeId(null);
+        requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }));
+        toast.success(`Imported "${hydrated.name}"`);
+      } catch (err: any) {
+        const detail = err?.response?.detail;
+        toast.error(detail?.message || (typeof detail === 'string' ? detail : err?.message) || 'Invalid workflow JSON file.');
+      }
+    },
+    [catalog, setNodes, setEdges, fitView, revokeUnusedBlobUrls],
+  );
+
+  const handleExportJson = useCallback(async () => {
+    try {
+      const payload =
+        workflowId && !isDirty
+          ? await getApiClient().exportWorkflow(workflowId)
+          : toCanonicalWorkflowJson(workflowName, nodes, edges, getViewport());
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = (workflowName.trim() || 'workflow').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+      a.download = `${slug}.workflow.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Failed to export workflow JSON.');
+    }
+  }, [workflowId, isDirty, workflowName, nodes, edges, getViewport]);
+
+  const clearCanvasRunState = useCallback(() => {
+    setNodes((nds) =>
+      nds.map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          status: 'idle',
+          hasError: false,
+          errorMessage: undefined,
+          outputAssetId: undefined,
+          previewUrl: n.data.nodeType === 'output_mesh' ? undefined : n.data.previewUrl,
+        },
+      })),
+    );
+  }, [setNodes]);
+
+  const handleRunError = useCallback(
+    (err: any, fallbackMessage: string) => {
+      const detail = err?.response?.detail;
+      if (Array.isArray(detail?.diagnostics)) {
+        applyValidationDiagnostics(
+          detail.diagnostics.map((d: any) => ({
+            id: d.id,
+            severity: d.severity,
+            nodeId: d.node_id ?? undefined,
+            portId: d.port_id ?? undefined,
+            message: d.message,
+          })),
+        );
+      } else {
+        toast.error(detail?.message || (typeof detail === 'string' ? detail : err?.message) || fallbackMessage);
+      }
+    },
+    [applyValidationDiagnostics],
+  );
+
+  const handleRun = useCallback(async () => {
+    if (isSubmittingRunRef.current) return;
+    if (!currentWorkspaceId) {
+      toast.error('Select or create a workspace before running a workflow.');
+      return;
+    }
+    isSubmittingRunRef.current = true;
+    try {
+      const canonical = toCanonicalWorkflowJson(workflowName, nodes, edges, getViewport()) as unknown as Record<string, any>;
+      const res = await getApiClient().startWorkflowRun({
+        workspace_id: currentWorkspaceId,
+        workflow_id: workflowId,
+        definition: canonical,
+        runtime_inputs: buildRuntimeInputs(),
+        idempotency_key: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `run_${Date.now()}`,
+        require_model_weights: true,
+      });
+      clearCanvasRunState();
+      setActiveRun(res.run);
+      setRunAttempts(res.attempts || []);
+      setDrawerOpen(true);
+      setDrawerTab('execution');
+      toast.success(`Started run ${res.run.run_id}`);
+    } catch (err: any) {
+      handleRunError(err, 'Failed to start workflow run.');
+    } finally {
+      isSubmittingRunRef.current = false;
+    }
+  }, [currentWorkspaceId, workflowName, nodes, edges, getViewport, workflowId, buildRuntimeInputs, clearCanvasRunState, handleRunError]);
+
+  const handleCancelRun = useCallback(async () => {
+    if (!activeRun?.run_id || isMutatingRunRef.current) return;
+    isMutatingRunRef.current = true;
+    setIsMutatingRun(true);
+    try {
+      const res = await getApiClient().cancelWorkflowRun(activeRun.run_id);
+      setActiveRun(res.run);
+      toast.info('Cancellation requested.');
+    } catch {
+      toast.error('Failed to cancel workflow run.');
+    } finally {
+      isMutatingRunRef.current = false;
+      setIsMutatingRun(false);
+    }
+  }, [activeRun?.run_id]);
+
+  const handleRetryRun = useCallback(async () => {
+    if (!activeRun?.run_id || isMutatingRunRef.current) return;
+    isMutatingRunRef.current = true;
+    setIsMutatingRun(true);
+    try {
+      const res = await getApiClient().retryWorkflowRun(activeRun.run_id);
+      clearCanvasRunState();
+      setActiveRun(res.run);
+      setRunAttempts(res.attempts || []);
+      setDrawerOpen(true);
+      setDrawerTab('execution');
+      toast.success(`Retrying as ${res.run.run_id}`);
+    } catch (err: any) {
+      handleRunError(err, 'Failed to retry workflow run.');
+    } finally {
+      isMutatingRunRef.current = false;
+      setIsMutatingRun(false);
+    }
+  }, [activeRun?.run_id, clearCanvasRunState, handleRunError]);
+
+  const handleNewWorkflow = useCallback(() => {
+    const freshNodes = createInitialNodes(catalogRef.current);
+    revokeUnusedBlobUrls(nodesRef.current, freshNodes);
+    nextIdRef.current = 3;
+    setWorkflowId(null);
+    setRevision(1);
+    setWorkflowName('Untitled Workflow');
+    setNodes(freshNodes);
+    setEdges(INITIAL_EDGES);
+    setActiveRun(null);
+    setRunAttempts([]);
+    setDiagnostics([]);
+    setSelectedNodeId(null);
+    setIsDirty(false);
+    requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }));
+  }, [revokeUnusedBlobUrls, setNodes, setEdges, fitView]);
+
+  const focusNode = useCallback(
+    (nodeId: string) => {
+      setSelectedNodeId(nodeId);
+      setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === nodeId })));
+      requestAnimationFrame(() => fitView({ nodes: [{ id: nodeId }], duration: 250, padding: 0.45 }));
+    },
+    [setNodes, fitView],
+  );
+
+  const miniMapNodeColor = useCallback((node: WorkflowFlowNode) => {
+    const d = node.data;
+    if (d?.hasError || d?.status === 'failed') return '#ef4444';
+    if (d?.status === 'running' || d?.status === 'uploading') return '#facc15';
+    if (d?.status === 'completed') return '#34d399';
+    const isMedia = d?.nodeType === 'image_input' || d?.nodeType === 'mesh_input';
+    const isBound = Boolean(d?.inputBindings?.asset_id || d?.inputBindings?.file_id);
+    const isEmptyPrompt =
+      d?.nodeType === 'text_input' && !String(d?.parameters?.prompt || '').trim();
+    if ((isMedia && !isBound) || isEmptyPrompt) return '#f59e0b';
+    return node.selected ? '#fde047' : 'hsl(var(--surface-3))';
+  }, []);
+
+  const isRunActive = activeRun?.status === 'queued' || activeRun?.status === 'running';
+
+  const handleOpenAssetInViewport = useCallback(
+    async (assetId: string) => {
+      const findMatch = () =>
+        assetsRef.current.find(
+          (a) =>
+            a.asset_id === assetId ||
+            a.id === assetId ||
+            a.id === `hist_${assetId}` ||
+            a.id === `local_${assetId}`,
+        );
+      let matched = findMatch();
+      if (!matched) {
+        await refreshAssets().catch(() => {});
+        matched = findMatch();
+      }
+      if (matched) {
+        setCurrentAsset(matched);
+      } else {
+        const encodedId = encodeURIComponent(assetId);
+        setCurrentAsset(
+          normalizeModelAsset({
+            id: assetId,
+            asset_id: assetId,
+            name: assetId,
+            category: 'mesh',
+            format: 'GLB',
+            modelUrl: `/api/v1/system/jobs/${encodedId}/download?artifact_format=glb`,
+            thumbnail: `/api/v1/system/jobs/${encodedId}/thumbnail`,
+            workspace_id: currentWorkspaceId || undefined,
+          }),
+        );
+      }
+      navigateToMain('workspace');
+    },
+    [currentWorkspaceId, navigateToMain, refreshAssets, setCurrentAsset],
+  );
 
   const nodeActions = useMemo(
     () => ({
+      catalog,
       onDuplicate: handleDuplicateNode,
       onDelete: handleDeleteNode,
       onUploadFile: uploadNodeInputFile,
       onClearInput: clearNodeInput,
+      onOpenAssetInViewport: handleOpenAssetInViewport,
     }),
-    [handleDuplicateNode, handleDeleteNode, uploadNodeInputFile, clearNodeInput],
+    [catalog, handleDuplicateNode, handleDeleteNode, uploadNodeInputFile, clearNodeInput, handleOpenAssetInViewport],
   );
 
   return (
@@ -483,7 +1129,7 @@ const WorkflowEditorInner: React.FC = () => {
             className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] w-44 sm:w-56"
           />
           <span className="px-2 py-0.5 rounded-full text-[10px] font-medium border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))]">
-            {isDirty ? 'Unsaved draft' : 'Phase 1 UI'}
+            {isDirty ? 'Unsaved draft' : workflowId ? `Saved v${revision}` : 'New draft'}
           </span>
         </div>
 
@@ -514,30 +1160,63 @@ const WorkflowEditorInner: React.FC = () => {
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
 
-          <SimpleTooltip label={disabledPhase3Tip}>
-            <button type="button" disabled className="h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-55 cursor-not-allowed">
-              <Save className="w-3.5 h-3.5" /> Save
-            </button>
-          </SimpleTooltip>
-          <SimpleTooltip label={disabledPhase3Tip}>
-            <button type="button" disabled className="h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-55 cursor-not-allowed">
-              <FolderOpen className="w-3.5 h-3.5" /> Load
-            </button>
-          </SimpleTooltip>
-          <SimpleTooltip label={disabledPhase3Tip}>
-            <button type="button" disabled className="h-8 px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-55 cursor-not-allowed">
-              <Upload className="w-3.5 h-3.5" /> Import
-            </button>
-          </SimpleTooltip>
-          <SimpleTooltip label={disabledPhase3Tip}>
-            <button type="button" disabled className="h-8 px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] opacity-55 cursor-not-allowed">
-              <Download className="w-3.5 h-3.5" /> Export
-            </button>
-          </SimpleTooltip>
+          <button
+            type="button"
+            onClick={handleNewWorkflow}
+            aria-label="New workflow"
+            className="h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer"
+          >
+            <FilePlus2 className="w-3.5 h-3.5" /> New
+          </button>
 
           <button
             type="button"
-            onClick={handleValidate}
+            disabled={isSaving}
+            onClick={() => void handleSave()}
+            className="h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer disabled:opacity-55"
+          >
+            {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            Save
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleOpenLoadModal()}
+            className="h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5" /> Load
+          </button>
+
+          <input
+            ref={importJsonInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void handleImportJsonFile(file);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => importJsonInputRef.current?.click()}
+            className="h-8 px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" /> Import
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleExportJson()}
+            className="h-8 px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" /> Export
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleValidate()}
             className="h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
           >
             <HugeiconsIcon icon={ShieldCheck} size={14} /> Validate
@@ -552,15 +1231,24 @@ const WorkflowEditorInner: React.FC = () => {
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
 
-          <SimpleTooltip label={disabledPhase3Tip}>
+          {isRunActive ? (
             <button
               type="button"
-              disabled
-              className="studio-cta-primary h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 opacity-55 cursor-not-allowed"
+              disabled={isMutatingRun}
+              onClick={() => void handleCancelRun()}
+              className="h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 bg-[hsl(var(--destructive))] text-white cursor-pointer disabled:opacity-55"
+            >
+              <Square className="w-3 h-3 fill-current" /> Cancel
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleRun()}
+              className="studio-cta-primary h-8 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <HugeiconsIcon icon={Play} size={13} /> Run
             </button>
-          </SimpleTooltip>
+          )}
         </div>
       </header>
 
@@ -677,6 +1365,14 @@ const WorkflowEditorInner: React.FC = () => {
               edges={edges}
               nodeTypes={NODE_TYPES}
               onNodesChange={(changes) => {
+                const removedIds = new Set(
+                  changes.filter((c) => c.type === 'remove').map((c) => c.id),
+                );
+                if (removedIds.size > 0) {
+                  const removed = nodesRef.current.filter((n) => removedIds.has(n.id));
+                  const remaining = nodesRef.current.filter((n) => !removedIds.has(n.id));
+                  revokeUnusedBlobUrls(removed, remaining);
+                }
                 onNodesChange(changes);
                 if (changes.some((c) => c.type === 'position' || c.type === 'remove')) setIsDirty(true);
               }}
@@ -690,6 +1386,8 @@ const WorkflowEditorInner: React.FC = () => {
                 setSelectedNodeId(selNodes[0]?.id ?? null);
               }}
               fitView
+              onlyRenderVisibleElements
+              deleteKeyCode={['Backspace', 'Delete']}
               colorMode="dark"
               proOptions={{ hideAttribution: true }}
             >
@@ -700,18 +1398,7 @@ const WorkflowEditorInner: React.FC = () => {
                 pannable
                 zoomable
                 nodeBorderRadius={6}
-                nodeColor={(node) => {
-                  const d = node.data as WorkflowFlowNode['data'] | undefined;
-                  if (d?.hasError || d?.status === 'failed') return '#ef4444';
-                  if (d?.status === 'running' || d?.status === 'uploading') return '#facc15';
-                  if (d?.status === 'completed') return '#34d399';
-                  const isMedia = d?.nodeType === 'image_input' || d?.nodeType === 'mesh_input';
-                  const isBound = Boolean(d?.inputBindings?.asset_id || d?.inputBindings?.file_id);
-                  const isEmptyPrompt =
-                    d?.nodeType === 'text_input' && !String(d?.parameters?.prompt || '').trim();
-                  if ((isMedia && !isBound) || isEmptyPrompt) return '#f59e0b';
-                  return node.selected ? '#fde047' : 'hsl(var(--surface-3))';
-                }}
+                nodeColor={miniMapNodeColor}
                 maskColor="rgba(0, 0, 0, 0.55)"
               />
             </ReactFlow>
@@ -760,7 +1447,7 @@ const WorkflowEditorInner: React.FC = () => {
                         : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
                     }`}
                   >
-                    Execution <span className="hidden sm:inline">(Phase 3)</span>
+                    Execution {activeRun ? `(${activeRun.status})` : ''}
                   </button>
                 </div>
               </div>
@@ -781,7 +1468,7 @@ const WorkflowEditorInner: React.FC = () => {
                       <button
                         key={d.id}
                         type="button"
-                        onClick={() => d.nodeId && setSelectedNodeId(d.nodeId)}
+                        onClick={() => d.nodeId && focusNode(d.nodeId)}
                         className="w-full text-left flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
                       >
                         <HugeiconsIcon
@@ -797,10 +1484,51 @@ const WorkflowEditorInner: React.FC = () => {
                       </button>
                     ))
                   )
-                ) : (
+                ) : !activeRun ? (
                   <p className="text-[hsl(var(--muted-foreground))]">
-                    Execution is not connected in Phase 1. In Phase 2/3, runs will dispatch real scheduler jobs and track distinct workflow_run_id, node_attempt_id, operation_id, job_id, and asset_id records.
+                    Click Run to execute this workflow sequentially via the scheduler and track per-node attempts, operations, jobs, and output assets.
                   </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
+                      <div className="flex items-center gap-2 min-w-0 font-mono text-[11px]">
+                        <span className="text-[hsl(var(--foreground))]">{activeRun.run_id}</span>
+                        <span className="text-[hsl(var(--muted-foreground))] uppercase">{activeRun.status}</span>
+                      </div>
+                      {(activeRun.status === 'failed' || activeRun.status === 'cancelled' || activeRun.status === 'interrupted') && (
+                        <button
+                          type="button"
+                          disabled={isMutatingRun}
+                          onClick={() => void handleRetryRun()}
+                          className="px-2 py-0.5 rounded bg-[hsl(var(--surface-3))] hover:bg-white/15 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-55"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Retry
+                        </button>
+                      )}
+                    </div>
+                    {runAttempts.map((att) => (
+                      <button
+                        key={att.attempt_id}
+                        type="button"
+                        onClick={() => focusNode(att.node_id)}
+                        className="w-full text-left flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
+                      >
+                        <span className="font-medium text-[hsl(var(--foreground))]">
+                          {att.node_id} ({att.node_type})
+                        </span>
+                        <span className="font-mono text-[10.5px] text-[hsl(var(--muted-foreground))]">
+                          {[
+                            att.status,
+                            att.operation_id ? `op:${att.operation_id}` : null,
+                            att.job_id ? `job:${att.job_id}` : null,
+                            att.output_asset_id ? `asset:${att.output_asset_id}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -907,6 +1635,7 @@ const WorkflowEditorInner: React.FC = () => {
                   <ModelAdvancedParams
                     modelDetails={selectedModel as ModelRuntimeDetails}
                     values={selectedNode.data.parameters}
+                    useDefaultSkipKeys={false}
                     onChange={(path, value) =>
                       updateSelectedNodeData((prev) => ({
                         ...prev,
@@ -914,6 +1643,58 @@ const WorkflowEditorInner: React.FC = () => {
                       }))
                     }
                   />
+                )}
+
+                {selectedNode.data.nodeType === 'output_mesh' && (
+                  <div className="space-y-2 pt-1 border-t border-[hsl(var(--border))]">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-[hsl(var(--foreground))]">
+                        Output Label
+                      </span>
+                      <input
+                        type="text"
+                        value={String(selectedNode.data.parameters?.label ?? 'Final Output')}
+                        onChange={(e) =>
+                          updateSelectedNodeData((prev) => ({
+                            ...prev,
+                            parameters: { ...prev.parameters, label: e.target.value },
+                          }))
+                        }
+                        placeholder="Final Output"
+                        className="w-full h-8 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                      />
+                    </label>
+                    {selectedNode.data.outputAssetId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectedNode.data.outputAssetId &&
+                          void handleOpenAssetInViewport(selectedNode.data.outputAssetId)
+                        }
+                        className="w-full h-8 rounded-lg px-2.5 text-xs font-semibold bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Open Result in 3D Viewport
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {selectedNode.data.nodeType !== 'output_mesh' && selectedNode.data.outputAssetId && (
+                  <div className="space-y-1.5 pt-1 border-t border-[hsl(var(--border))]">
+                    <div className="text-[10.5px] font-mono text-[hsl(var(--muted-foreground))] truncate">
+                      Output Asset: {selectedNode.data.outputAssetId}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        selectedNode.data.outputAssetId &&
+                        void handleOpenAssetInViewport(selectedNode.data.outputAssetId)
+                      }
+                      className="w-full h-7 rounded-lg px-2 text-[11px] font-medium bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" /> Inspect in 3D Viewport
+                    </button>
+                  </div>
                 )}
 
                 {selectedNode.data.nodeType === 'text_input' && (
@@ -1110,6 +1891,69 @@ const WorkflowEditorInner: React.FC = () => {
             )}
           </div>
         </aside>
+        {/* Load Saved Workflow Modal */}
+        {loadModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Load saved workflow"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setLoadModalOpen(false);
+            }}
+            className="absolute inset-0 z-40 bg-black/65 flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--border))]">
+                <h2 className="text-sm font-semibold text-[hsl(var(--foreground))]">Saved Workflows</h2>
+                <button
+                  type="button"
+                  aria-label="Close saved workflows"
+                  onClick={() => setLoadModalOpen(false)}
+                  className="p-1 rounded hover:bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto p-3 space-y-2 text-xs">
+                {isLoadingList ? (
+                  <div className="flex items-center justify-center py-6 text-[hsl(var(--muted-foreground))] gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Loading workflows...
+                  </div>
+                ) : savedWorkflows.length === 0 ? (
+                  <p className="text-center py-6 text-[hsl(var(--muted-foreground))]">
+                    No saved workflows yet. Click Save to store the current graph.
+                  </p>
+                ) : (
+                  savedWorkflows.map((wf) => (
+                    <div
+                      key={wf.workflow_id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleLoadWorkflow(wf)}
+                        className="flex-1 text-left min-w-0 cursor-pointer"
+                      >
+                        <div className="font-semibold text-[hsl(var(--foreground))] truncate">{wf.name}</div>
+                        <div className="text-[10.5px] font-mono text-[hsl(var(--muted-foreground))]">
+                          {wf.workflow_id} · v{wf.current_revision}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${wf.name}`}
+                        onClick={() => void handleDeleteSavedWorkflow(wf.workflow_id)}
+                        className="p-1.5 rounded hover:bg-[hsl(var(--destructive))]/20 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--destructive))] cursor-pointer"
+                      >
+                        <HugeiconsIcon icon={Trash2} size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
     </WorkflowNodeActionsContext.Provider>

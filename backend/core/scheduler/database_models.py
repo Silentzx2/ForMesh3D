@@ -507,7 +507,7 @@ class WorkflowRunModel(Base):
 
     __table_args__ = (
         Index("idx_workflow_runs_ws_created", "workspace_id", "created_at"),
-        Index("idx_workflow_runs_idem", "workspace_id", "idempotency_key"),
+        Index("idx_workflow_runs_idem", "workspace_id", "idempotency_key", unique=True),
     )
 
     def to_dict(self) -> Dict[str, Any]:

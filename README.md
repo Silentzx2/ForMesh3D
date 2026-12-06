@@ -49,6 +49,20 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
   <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
 </p>
 
+<h3 align="center">Node Workflow Editor (<code>/workspace/workflows</code>)</h3>
+
+<p align="center">
+  <img src="assets/workflows-screenshot.png" alt="ForMesh3D Node Workflow Editor with multi-stage 3D DAG pipeline, MiniMap, and dynamic YAML-driven Node Inspector" width="100%" />
+</p>
+
+<p align="center">
+  <em>Chain multi-stage AI 3D pipelines visually — from reference image &amp; prompt through 3D generation, PBR texturing, quad retopology, and terminal mesh preview.</em>
+</p>
+
+- **Typed DAG Canvas &amp; MiniMap:** Connect `IMAGE`, `MESH`, and `TEXT` ports across `Inputs` (`Image Input`, `Mesh Input`, `Text Prompt`), `Generation` (`Image to 3D`, `Texture / PBR`), `Mesh Processing` (`Retopology`, `UV Unwrap`, `Segmentation`, `Auto-Rig`), and `Output` (`Preview / Output Mesh`) with client &amp; server cycle/port validation and drag-and-drop uploads.
+- **Dynamic `models.yaml` Inspector:** Node parameters load live from the backend catalog and YAML capabilities, surfacing model-specific inference settings alongside `Seed`, `Output Format`, `Texture Resolution`, `Enable PBR`, `Delight`, `Material Style`, `Target Polycount`, and `Poly Type`.
+- **SQLite Runs &amp; 3D Viewport Handoff:** Workflows version as `formesh3d.workflow` v1 JSON, execute sequentially through the scheduler with cancel/retry, fail-fast, and idempotency tracking, and open terminal `Preview / Output Mesh` assets straight into the 3D Viewport.
+
 | Feature | What it provides |
 |---|---|
 | **Generate Panel** | Upload a reference image or mesh, pick an enabled model, tune parameters, and queue jobs. |
@@ -57,6 +71,7 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
 | **Texture & PBR tools** | Generate or paint image-guided textures and PBR maps directly onto workspace meshes. |
 | **Mesh processing** | Run TriFlow retopology, PartUV unwrapping, and PartField segmentation from dedicated panels. |
 | **Character workflow** | Auto-rig characters with SkinTokens or UniRig, generate motion with ARDY, preview clips live, and export animated GLBs. |
+| **Node Workflows** | Build, validate, save, import/export, and run sequential DAG pipelines (`Image Input`, `Mesh Input`, `Text Prompt`, `Image to 3D`, `Texture / PBR`, `Retopology`, `UV Unwrap`, `Segmentation`, `Auto-Rig`, `Preview / Output Mesh`) with dynamic `models.yaml` parameters. |
 | **Workspace assets** | Organize base and derived meshes per workspace, switch active assets, and share direct workspace URLs. |
 | **Tool Results** | Browse source-scoped Retopology, Rigging, Segment, and Texture outputs in a lazy-loaded rail with one-click load and download. |
 | **Export** | Export single meshes (`GLB`, `OBJ`, `STL`, `PLY`, `FBX`) with custom names, or download selected categories as a `.tar.gz` archive. |

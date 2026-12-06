@@ -2,7 +2,7 @@ import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { ModelRuntimeDetails } from '@/types/api';
 
 export type PortDataType = 'IMAGE' | 'MESH' | 'TEXT';
-export type NodeCategory = 'input' | 'generation' | 'mesh_processing';
+export type NodeCategory = 'input' | 'generation' | 'mesh_processing' | 'output';
 
 export interface PortDefinition {
   id: string;
@@ -54,12 +54,11 @@ export interface WorkflowNodeData extends Record<string, unknown> {
   inputBindings: Record<string, string>;
   previewUrl?: string;
   inputLabel?: string;
+  outputAssetId?: string;
   fileMeta?: { name: string; size?: number; ext?: string };
   status?: WorkflowNodeStatus;
   hasError?: boolean;
   errorMessage?: string;
-  onDuplicate?: (nodeId: string) => void;
-  onDelete?: (nodeId: string) => void;
 }
 
 export type WorkflowFlowNode = Node<WorkflowNodeData, 'workflowNode'>;
@@ -103,6 +102,7 @@ export const CATEGORY_LABELS: Record<NodeCategory, string> = {
   input: 'Inputs',
   generation: 'Generation',
   mesh_processing: 'Mesh Processing',
+  output: 'Output',
 };
 
 /** Phase 1 static fixture catalog (replaced by GET /api/v1/workflows/catalog in Phase 3). */
@@ -349,6 +349,17 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
       },
     ],
   },
+  {
+    nodeType: 'output_mesh',
+    nodeVersion: 1,
+    category: 'output',
+    label: 'Preview / Output Mesh',
+    description: 'Terminal mesh preview sink capturing the final pipeline result.',
+    inputs: [{ id: 'mesh', label: 'Mesh', dataType: 'MESH', required: true }],
+    outputs: [],
+    supportsModelSelection: false,
+    defaultParameters: { label: 'Final Output' },
+  },
 ];
 
 export function getCatalogEntry(
@@ -559,4 +570,133 @@ export function findOpenNodePosition(existing: WorkflowFlowNode[]): { x: number;
     guard += 1;
   }
   return candidate;
+}
+
+export function mapBackendCatalog(
+  apiNodes: any[],
+  fallbackCatalog: NodeCatalogEntry[] = STATIC_NODE_CATALOG,
+): NodeCatalogEntry[] {
+  if (!Array.isArray(apiNodes) || apiNodes.length === 0) return fallbackCatalog;
+  return apiNodes.map((raw) => {
+    const fb = fallbackCatalog.find((c) => c.nodeType === raw.node_type);
+    const models: CatalogModelOption[] | undefined = Array.isArray(raw.models)
+      ? raw.models.map((m: any) => {
+          const fbModel = fb?.models?.find((fm) => fm.id === m.id);
+          const enabled = Boolean(m.enabled);
+          const ready = Boolean(m.ready);
+          return {
+            id: String(m.id),
+            name: String(m.name || m.id),
+            enabled,
+            ready,
+            unavailableReason: !enabled
+              ? 'Disabled in models.yaml'
+              : !ready
+                ? 'Weights not installed'
+                : undefined,
+            vram_requirement: m.vram_requirement ?? fbModel?.vram_requirement,
+            default_parameters: {
+              ...(fbModel?.default_parameters ?? {}),
+              ...(m.default_parameters ?? {}),
+            },
+            capabilities: {
+              ...(fbModel?.capabilities ?? {}),
+              ...(m.capabilities ?? {}),
+            },
+          };
+        })
+      : fb?.models;
+
+    return {
+      nodeType: String(raw.node_type),
+      nodeVersion: Number(raw.node_version || 1),
+      category: (raw.category as NodeCategory) || fb?.category || 'mesh_processing',
+      label: String(raw.label || fb?.label || raw.node_type),
+      description: String(raw.description || fb?.description || ''),
+      inputs: Array.isArray(raw.inputs)
+        ? raw.inputs.map((p: any) => ({
+            id: String(p.id),
+            label: String(p.label),
+            dataType: p.data_type as PortDataType,
+            required: Boolean(p.required),
+            multiple: Boolean(p.multiple),
+          }))
+        : fb?.inputs ?? [],
+      outputs: Array.isArray(raw.outputs)
+        ? raw.outputs.map((p: any) => ({
+            id: String(p.id),
+            label: String(p.label),
+            dataType: p.data_type as PortDataType,
+            required: Boolean(p.required),
+            multiple: Boolean(p.multiple),
+          }))
+        : fb?.outputs ?? [],
+      supportsModelSelection: Boolean(raw.supports_model_selection),
+      models,
+      defaultParameters: raw.default_parameters ?? fb?.defaultParameters ?? {},
+    };
+  });
+}
+
+export function fromCanonicalWorkflowJson(
+  doc: Partial<WorkflowDefinitionV1>,
+  catalog: NodeCatalogEntry[] = STATIC_NODE_CATALOG,
+): {
+  name: string;
+  nodes: WorkflowFlowNode[];
+  edges: WorkflowFlowEdge[];
+  viewport: Viewport;
+} {
+  const nodes: WorkflowFlowNode[] = (Array.isArray(doc.nodes) ? doc.nodes : []).map((n, idx) => {
+    const spec = getCatalogEntry(n.type, catalog);
+    const paramsObj = (n.parameters && typeof n.parameters === 'object' ? n.parameters : {}) as Record<string, unknown>;
+    const modelId = typeof paramsObj.model_id === 'string' ? paramsObj.model_id : undefined;
+    const nestedParams =
+      paramsObj.model_parameters && typeof paramsObj.model_parameters === 'object'
+        ? (paramsObj.model_parameters as Record<string, unknown>)
+        : {};
+    const flatParams: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(paramsObj)) {
+      if (k !== 'model_id' && k !== 'model_parameters') flatParams[k] = v;
+    }
+
+    return {
+      id: String(n.id || `node-${idx + 1}`),
+      type: 'workflowNode',
+      position: {
+        x: Number(n.position?.x ?? 80 + idx * 280),
+        y: Number(n.position?.y ?? 120),
+      },
+      data: {
+        nodeType: String(n.type),
+        nodeVersion: Number(n.node_version || spec?.nodeVersion || 1),
+        label: spec?.label || String(n.type),
+        category: spec?.category || 'mesh_processing',
+        modelId,
+        parameters: { ...flatParams, ...nestedParams },
+        inputBindings: (n.input_bindings && typeof n.input_bindings === 'object'
+          ? n.input_bindings
+          : {}) as Record<string, string>,
+      },
+    };
+  });
+
+  const edges: WorkflowFlowEdge[] = (Array.isArray(doc.edges) ? doc.edges : []).map((e, idx) => ({
+    id: String(e.id || `edge-${idx + 1}`),
+    source: String(e.source?.node_id || ''),
+    sourceHandle: String(e.source?.port_id || 'output'),
+    target: String(e.target?.node_id || ''),
+    targetHandle: String(e.target?.port_id || 'input'),
+  }));
+
+  return {
+    name: doc.metadata?.name || 'Untitled Workflow',
+    nodes,
+    edges,
+    viewport: {
+      x: Number(doc.viewport?.x ?? 0),
+      y: Number(doc.viewport?.y ?? 0),
+      zoom: Number(doc.viewport?.zoom ?? 1),
+    },
+  };
 }

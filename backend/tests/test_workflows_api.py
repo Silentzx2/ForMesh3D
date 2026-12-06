@@ -21,7 +21,7 @@ _BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
-from api.dependencies import get_current_settings, get_database_manager, get_scheduler_or_queue, verify_api_key
+from api.dependencies import get_current_settings, get_database_manager, get_scheduler, verify_api_key
 from api.routers.workflows import get_workflow_runner, router as workflows_router
 from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import AssetModel, WorkspaceModel, generate_asset_id
@@ -332,6 +332,26 @@ def test_sequential_execution_handoff_fail_fast_and_recovery(tmp_path):
         assert fail_by_node["n-gen"]["status"] == "failed"
         assert fail_by_node["n-retopo"]["status"] == "skipped"
 
+        # 3. Uploaded file_id input resolution (image_input bound by file_id, not asset_id)
+        async def _fake_resolve_file(fid: str, file_store=None):
+            assert fid == "file_uploaded_img"
+            return "/tmp/fake_uploaded.png"
+
+        runner._resolve_uploaded_file_path = _fake_resolve_file  # type: ignore[method-assign]
+        file_sched = _FakeScheduler(db=db)
+        r_file, att_file, _ = await runner.start_run(
+            definition=defn,
+            execution_order=val.execution_order,
+            workspace_id=ws_id,
+            scheduler=file_sched,
+            catalog=catalog,
+            runtime_inputs={"n-img": {"file_id": "file_uploaded_img"}},
+            run_in_background=False,
+        )
+        assert r_file["status"] == "completed"
+        assert file_sched.scheduled_requests[0].inputs["image_file_id"] == "file_uploaded_img"
+        assert file_sched.scheduled_requests[0].inputs["image_path"] == "/tmp/fake_uploaded.png"
+
     asyncio.run(_run_all())
 
     # 3. Startup orphan recovery marks active runs interrupted
@@ -354,6 +374,7 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
     fake_scheduler = _FakeScheduler(db=db)
 
     app = FastAPI()
+    app.state.scheduler = fake_scheduler
     app.include_router(workflows_router, prefix="/api/v1")
     app.dependency_overrides[verify_api_key] = lambda: True
     app.dependency_overrides[get_current_settings] = lambda: fake_settings
@@ -362,82 +383,228 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
     async def _fake_sched(_req=None):
         return fake_scheduler
 
-    app.dependency_overrides[get_scheduler_or_queue] = _fake_sched
+    app.dependency_overrides[get_scheduler] = _fake_sched
 
-    client = TestClient(app)
+    with TestClient(app) as client:
+        # OpenAPI schema includes /api/v1/workflows routes
+        openapi = client.get("/openapi.json").json()
+        assert "/api/v1/workflows/catalog" in openapi["paths"]
+        assert "/api/v1/workflows/validate" in openapi["paths"]
+        assert "/api/v1/workflows/runs" in openapi["paths"]
 
-    # OpenAPI schema includes /api/v1/workflows routes
-    openapi = client.get("/openapi.json").json()
-    assert "/api/v1/workflows/catalog" in openapi["paths"]
-    assert "/api/v1/workflows/validate" in openapi["paths"]
-    assert "/api/v1/workflows/runs" in openapi["paths"]
+        # Catalog
+        cat_resp = client.get("/api/v1/workflows/catalog")
+        assert cat_resp.status_code == 200
+        assert len(cat_resp.json()["nodes"]) == 10
 
-    # Catalog
-    cat_resp = client.get("/api/v1/workflows/catalog")
-    assert cat_resp.status_code == 200
-    assert len(cat_resp.json()["nodes"]) == 9
+        # Create workflow
+        graph = _sample_valid_graph()
+        create_resp = client.post(
+            "/api/v1/workflows",
+            json={"name": "My Workflow", "workspace_id": ws_id, "definition": graph},
+        )
+        assert create_resp.status_code == 201
+        wf = create_resp.json()["workflow"]
+        wf_id = wf["workflow_id"]
+        assert wf["current_revision"] == 1
 
-    # Create workflow
-    graph = _sample_valid_graph()
-    create_resp = client.post(
-        "/api/v1/workflows",
-        json={"name": "My Workflow", "workspace_id": ws_id, "definition": graph},
+        # Optimistic revision update succeeds with expected_revision=1
+        graph["metadata"]["name"] = "My Workflow v2"
+        upd_ok = client.put(
+            f"/api/v1/workflows/{wf_id}",
+            json={"name": "My Workflow v2", "expected_revision": 1, "definition": graph},
+        )
+        assert upd_ok.status_code == 200
+        assert upd_ok.json()["workflow"]["current_revision"] == 2
+
+        # Stale revision returns 409 Conflict
+        upd_stale = client.put(
+            f"/api/v1/workflows/{wf_id}",
+            json={"name": "Stale", "expected_revision": 1, "definition": graph},
+        )
+        assert upd_stale.status_code == 409
+
+        # Revisions & export/import
+        revs = client.get(f"/api/v1/workflows/{wf_id}/revisions").json()["revisions"]
+        assert [r["revision_number"] for r in revs] == [2, 1]
+
+        exported = client.get(f"/api/v1/workflows/{wf_id}/export").json()
+        imp = client.post("/api/v1/workflows/import", json={"definition": exported})
+        assert imp.status_code == 200
+        assert imp.json()["validation"]["valid"] is True
+
+        # Soft delete
+        del_resp = client.delete(f"/api/v1/workflows/{wf_id}")
+        assert del_resp.status_code == 200
+        assert client.get(f"/api/v1/workflows/{wf_id}").status_code == 404
+
+        # Validate endpoint rejects missing workspace asset
+        val_bad = client.post(
+            "/api/v1/workflows/validate",
+            json={
+                "definition": graph,
+                "workspace_id": ws_id,
+                "runtime_inputs": {"n-img": {"asset_id": "ast_does_not_exist"}},
+            },
+        )
+        assert val_bad.status_code == 200
+        assert val_bad.json()["valid"] is False
+
+        # Validate endpoint accepts valid workspace asset
+        val_ok = client.post(
+            "/api/v1/workflows/validate",
+            json={
+                "definition": graph,
+                "workspace_id": ws_id,
+                "runtime_inputs": {"n-img": {"asset_id": img_asset_id}},
+            },
+        )
+        assert val_ok.status_code == 200
+        assert val_ok.json()["valid"] is True
+
+        # Start run via HTTP (with reserved key injection attempt in node parameters)
+        graph["nodes"][1]["parameters"]["image_path"] = "/etc/passwd"
+        run_resp = client.post(
+            "/api/v1/workflows/runs",
+            json={
+                "workspace_id": ws_id,
+                "definition": graph,
+                "runtime_inputs": {"n-img": {"asset_id": img_asset_id}},
+                "idempotency_key": "http-run-1",
+                "require_model_weights": False,
+            },
+        )
+        assert run_resp.status_code == 201
+        run_id = run_resp.json()["run"]["run_id"]
+
+        # Poll run status via HTTP until background task finishes (or check immediately)
+        import time as _time
+        for _ in range(20):
+            get_run = client.get(f"/api/v1/workflows/runs/{run_id}")
+            assert get_run.status_code == 200
+            if get_run.json()["run"]["status"] == "completed":
+                break
+            _time.sleep(0.05)
+        assert len(fake_scheduler.scheduled_requests) >= 1
+        # Reserved key /etc/passwd must never override resolved image_path
+        assert fake_scheduler.scheduled_requests[0].inputs["image_path"] != "/etc/passwd"
+
+        # Cancel run via HTTP (idempotent on completed/active runs)
+        cancel_resp = client.post(f"/api/v1/workflows/runs/{run_id}/cancel")
+        assert cancel_resp.status_code == 200
+
+        # List runs via HTTP
+        list_runs = client.get(f"/api/v1/workflows/runs?workspace_id={ws_id}")
+        assert list_runs.status_code == 200
+        assert any(r["run_id"] == run_id for r in list_runs.json()["runs"])
+
+
+def test_dynamic_yaml_params_and_output_mesh_node(tmp_path: Path):
+    """Workflow catalog synthesizes YAML extra params & runner executes terminal output_mesh."""
+    fake_settings = SimpleNamespace(
+        models={
+            "image_to_3d": {
+                "custom_yaml_model": SimpleNamespace(
+                    name="Custom YAML Model",
+                    enabled=True,
+                    supported_outputs=["glb", "obj", "glb"],
+                    vram_requirement=8192,
+                    default_parameters={"num_inference_steps": 24},
+                    capabilities={
+                        "supported_texture_resolutions": ["512", "1K", "2K", "2K"],
+                        "default_texture_resolution": "2K",
+                        "supports_pbr": True,
+                        "supports_delighting": True,
+                        "min_polycount": 1000,
+                        "max_polycount": 200000,
+                        "polycount_step": 1000,
+                        "supports_quad_topology": True,
+                        "parameter_ui": {
+                            "num_inference_steps": {"widget": "slider", "min": 5, "max": 50, "step": 1},
+                        },
+                    },
+                    model_path=None,
+                ),
+                "single_fmt_model": SimpleNamespace(
+                    name="Single Format Model",
+                    enabled=True,
+                    supported_outputs=["glb"],
+                    vram_requirement=4096,
+                    default_parameters={},
+                    capabilities={},
+                    model_path=None,
+                ),
+            }
+        }
     )
-    assert create_resp.status_code == 201
-    wf = create_resp.json()["workflow"]
-    wf_id = wf["workflow_id"]
-    assert wf["current_revision"] == 1
+    catalog = get_workflow_node_catalog(fake_settings)
+    by_type = {c.node_type: c for c in catalog}
 
-    # Optimistic revision update succeeds with expected_revision=1
-    graph["metadata"]["name"] = "My Workflow v2"
-    upd_ok = client.put(
-        f"/api/v1/workflows/{wf_id}",
-        json={"name": "My Workflow v2", "expected_revision": 1, "definition": graph},
+    # Single-output models omit output_format select from parameter_ui
+    single_fmt_ui = by_type["image_to_3d"].models[1].capabilities.get("parameter_ui", {})
+    assert "output_format" not in single_fmt_ui
+
+    # Terminal output_mesh node exists in output category
+    assert "output_mesh" in by_type
+    assert by_type["output_mesh"].category == "output"
+    assert [p.id for p in by_type["output_mesh"].inputs] == ["mesh"]
+    assert by_type["output_mesh"].outputs == []
+
+    # Dynamic YAML-driven parameter synthesis
+    model = by_type["image_to_3d"].models[0]
+    ui = model.capabilities["parameter_ui"]
+    assert ui["output_format"] == {"widget": "select", "options": ["glb", "obj"]}
+    assert model.default_parameters["output_format"] == "glb"
+    assert ui["seed"] == {"widget": "number", "min": 0}
+    assert model.default_parameters["seed"] == 42
+    assert ui["texture_resolution"] == {"widget": "pills", "options": [512, 1024, 2048]}
+    assert model.default_parameters["texture_resolution"] == 2048
+    assert ui["enable_pbr"] == {"widget": "toggle"}
+    assert ui["delight"] == {"widget": "toggle"}
+    assert ui["target_polycount"] == {"widget": "slider", "min": 1000, "max": 200000, "step": 1000}
+    assert ui["poly_type"] == {"widget": "pills", "options": ["triangle", "quad"]}
+
+    # Execute graph terminating in output_mesh and passing string texture_resolution
+    db = DatabaseManager(f"sqlite:///{tmp_path / 'out_node.db'}")
+    ws_id, img_asset_id = _seed_workspace_and_image(db)
+
+    graph = {
+        "format": "formesh3d.workflow",
+        "schema_version": 1,
+        "metadata": {"name": "With Output Mesh"},
+        "nodes": [
+            {"id": "n-img", "type": "image_input", "node_version": 1, "position": {"x": 0, "y": 0}, "parameters": {}, "input_bindings": {"asset_id": img_asset_id}},
+            {"id": "n-gen", "type": "image_to_3d", "node_version": 1, "position": {"x": 200, "y": 0}, "parameters": {"model_id": "custom_yaml_model", "texture_resolution": "2K", "seed": 99}, "input_bindings": {}},
+            {"id": "n-out", "type": "output_mesh", "node_version": 1, "position": {"x": 400, "y": 0}, "parameters": {"label": "Hero Mesh"}, "input_bindings": {}},
+        ],
+        "edges": [
+            {"id": "e1", "source": {"node_id": "n-img", "port_id": "image"}, "target": {"node_id": "n-gen", "port_id": "image"}},
+            {"id": "e2", "source": {"node_id": "n-gen", "port_id": "mesh"}, "target": {"node_id": "n-out", "port_id": "mesh"}},
+        ],
+        "viewport": {"x": 0, "y": 0, "zoom": 1},
+    }
+    defn = normalize_workflow_definition(graph)
+    val = validate_workflow_definition(defn, catalog, db=db, workspace_id=ws_id)
+    assert val.valid is True
+
+    runner = WorkflowRunnerService(db=db, poll_interval_s=0.01)
+    sched = _FakeScheduler(db=db)
+    run_row, attempts, _ = asyncio.run(
+        runner.start_run(
+            definition=defn,
+            execution_order=val.execution_order,
+            workspace_id=ws_id,
+            scheduler=sched,
+            catalog=catalog,
+            run_in_background=False,
+        )
     )
-    assert upd_ok.status_code == 200
-    assert upd_ok.json()["workflow"]["current_revision"] == 2
-
-    # Stale revision returns 409 Conflict
-    upd_stale = client.put(
-        f"/api/v1/workflows/{wf_id}",
-        json={"name": "Stale", "expected_revision": 1, "definition": graph},
-    )
-    assert upd_stale.status_code == 409
-
-    # Revisions & export/import
-    revs = client.get(f"/api/v1/workflows/{wf_id}/revisions").json()["revisions"]
-    assert [r["revision_number"] for r in revs] == [2, 1]
-
-    exported = client.get(f"/api/v1/workflows/{wf_id}/export").json()
-    imp = client.post("/api/v1/workflows/import", json={"definition": exported})
-    assert imp.status_code == 200
-    assert imp.json()["validation"]["valid"] is True
-
-    # Soft delete
-    del_resp = client.delete(f"/api/v1/workflows/{wf_id}")
-    assert del_resp.status_code == 200
-    assert client.get(f"/api/v1/workflows/{wf_id}").status_code == 404
-
-    # Validate endpoint rejects missing workspace asset
-    val_bad = client.post(
-        "/api/v1/workflows/validate",
-        json={
-            "definition": graph,
-            "workspace_id": ws_id,
-            "runtime_inputs": {"n-img": {"asset_id": "ast_does_not_exist"}},
-        },
-    )
-    assert val_bad.status_code == 200
-    assert val_bad.json()["valid"] is False
-
-    # Validate endpoint accepts valid workspace asset
-    val_ok = client.post(
-        "/api/v1/workflows/validate",
-        json={
-            "definition": graph,
-            "workspace_id": ws_id,
-            "runtime_inputs": {"n-img": {"asset_id": img_asset_id}},
-        },
-    )
-    assert val_ok.status_code == 200
-    assert val_ok.json()["valid"] is True
+    assert run_row["status"] == "completed"
+    # output_mesh completes using upstream generated asset without spawning a redundant GPU job
+    assert len(sched.scheduled_requests) == 1
+    assert sched.scheduled_requests[0].inputs["texture_resolution"] == 2048
+    assert sched.scheduled_requests[0].inputs["seed"] == 99
+    att_by_node = {a["node_id"]: a for a in attempts}
+    assert att_by_node["n-out"]["status"] == "completed"
+    assert att_by_node["n-out"]["output_asset_id"] == att_by_node["n-gen"]["output_asset_id"]
+    assert att_by_node["n-out"]["input_asset_ids"] == {"mesh": att_by_node["n-gen"]["output_asset_id"]}

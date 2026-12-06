@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from api.dependencies import (
     get_current_settings,
     get_database_manager,
-    get_scheduler_or_queue,
+    get_file_store,
+    get_scheduler,
     sanitize_error_message,
     verify_api_key,
 )
@@ -27,6 +28,7 @@ from services.workflows import (
     WorkflowValidationResult,
     get_workflow_node_catalog,
     normalize_workflow_definition,
+    validate_runtime_inputs,
     validate_workflow_definition,
 )
 
@@ -110,6 +112,8 @@ async def validate_workflow(
 ):
     try:
         definition = normalize_workflow_definition(payload.definition)
+        if getattr(payload, "runtime_inputs", None) is not None:
+            validate_runtime_inputs(getattr(payload, "runtime_inputs"))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 
@@ -135,6 +139,8 @@ async def import_workflow(
 ):
     try:
         definition = normalize_workflow_definition(payload.definition)
+        if getattr(payload, "runtime_inputs", None) is not None:
+            validate_runtime_inputs(getattr(payload, "runtime_inputs"))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 
@@ -165,13 +171,15 @@ async def create_workflow_run(
             raise HTTPException(status_code=404, detail=f"Workflow '{payload.workflow_id}' not found.")
         if raw_def is None:
             raw_def = wf["definition"]
-        revision_number = wf["current_revision"]
+            revision_number = wf["current_revision"]
 
     if raw_def is None:
         raise HTTPException(status_code=422, detail="Either workflow_id or definition must be provided.")
 
     try:
         definition = normalize_workflow_definition(raw_def)
+        if getattr(payload, "runtime_inputs", None) is not None:
+            validate_runtime_inputs(getattr(payload, "runtime_inputs"))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 
@@ -194,9 +202,13 @@ async def create_workflow_run(
         )
 
     try:
-        scheduler = await get_scheduler_or_queue(http_request)
+        scheduler = await get_scheduler(http_request)
     except HTTPException:
         scheduler = None
+    try:
+        file_store = await get_file_store(http_request)
+    except Exception:
+        file_store = None
 
     run_dict, attempts, is_new = await runner.start_run(
         definition=definition,
@@ -209,6 +221,7 @@ async def create_workflow_run(
         runtime_inputs=payload.runtime_inputs,
         idempotency_key=payload.idempotency_key,
         run_in_background=True,
+        file_store=file_store,
     )
     return {"run": run_dict, "attempts": attempts, "deduplicated": not is_new}
 
@@ -246,7 +259,7 @@ async def cancel_workflow_run(
     _: bool = Depends(verify_api_key),
 ):
     try:
-        scheduler = await get_scheduler_or_queue(http_request)
+        scheduler = await get_scheduler(http_request)
     except HTTPException:
         scheduler = None
     updated = await runner.cancel_run(run_id, scheduler=scheduler)
@@ -283,7 +296,7 @@ async def retry_workflow_run(
         db=db,
         workspace_id=prev_run["workspace_id"],
         runtime_inputs=snapshot.get("runtime_inputs"),
-        require_model_weights=False,
+        require_model_weights=True,
     )
     if not validation.valid:
         raise HTTPException(
@@ -295,9 +308,13 @@ async def retry_workflow_run(
         )
 
     try:
-        scheduler = await get_scheduler_or_queue(http_request)
+        scheduler = await get_scheduler(http_request)
     except HTTPException:
         scheduler = None
+    try:
+        file_store = await get_file_store(http_request)
+    except Exception:
+        file_store = None
 
     new_run, attempts, _ = await runner.start_run(
         definition=definition,
@@ -309,6 +326,7 @@ async def retry_workflow_run(
         revision_number=prev_run.get("revision_number"),
         runtime_inputs=snapshot.get("runtime_inputs"),
         run_in_background=True,
+        file_store=file_store,
     )
     return {"run": new_run, "attempts": attempts}
 
@@ -328,6 +346,8 @@ async def create_workflow(
         _assert_workspace_exists(db, payload.workspace_id)
     try:
         definition = normalize_workflow_definition(payload.definition)
+        if getattr(payload, "runtime_inputs", None) is not None:
+            validate_runtime_inputs(getattr(payload, "runtime_inputs"))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 
@@ -383,6 +403,8 @@ async def update_workflow(
 ):
     try:
         definition = normalize_workflow_definition(payload.definition)
+        if getattr(payload, "runtime_inputs", None) is not None:
+            validate_runtime_inputs(getattr(payload, "runtime_inputs"))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 

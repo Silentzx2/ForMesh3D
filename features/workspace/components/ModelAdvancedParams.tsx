@@ -8,6 +8,7 @@ export interface ModelAdvancedParamsProps {
   values: Record<string, unknown>;
   onChange: (path: string, value: string | number | boolean) => void;
   skipKeys?: string[];
+  useDefaultSkipKeys?: boolean;
 }
 
 const SKIP_KEYS = new Set([
@@ -25,7 +26,7 @@ export type ParamKind =
   | { kind: 'toggle' }
   | { kind: 'slider'; min: number; max: number; step: number }
   | { kind: 'select'; options: string[] }
-  | { kind: 'number' }
+  | { kind: 'number'; min?: number }
   | { kind: 'text' };
 
 export function resolveKind(key: string, value: unknown, caps: Record<string, any>): ParamKind | null {
@@ -40,7 +41,7 @@ export function resolveKind(key: string, value: unknown, caps: Record<string, an
   }
   if (ui?.widget === 'select' && Array.isArray(ui.options)) return { kind: 'select', options: ui.options.map(String) };
   if (ui?.widget === 'text') return { kind: 'text' };
-  if (ui?.widget === 'number') return { kind: 'number' };
+  if (ui?.widget === 'number') return { kind: 'number', min: typeof ui.min === 'number' ? ui.min : undefined };
 
   // Safe fallback from the value shape when no yaml metadata exists.
   if (typeof value === 'boolean') return { kind: 'toggle' };
@@ -61,9 +62,13 @@ export function lowestValue(key: string, defaultValue: unknown, caps: Record<str
 
 export interface FlatParam { path: string; label: string; value: string | number | boolean }
 
-export function flattenParams(defaults: Record<string, unknown>, extraSkipKeys?: string[]): FlatParam[] {
+export function flattenParams(
+  defaults: Record<string, unknown>,
+  extraSkipKeys?: string[],
+  useDefaultSkipKeys = true,
+): FlatParam[] {
   const out: FlatParam[] = [];
-  const skip = new Set(SKIP_KEYS);
+  const skip = useDefaultSkipKeys ? new Set(SKIP_KEYS) : new Set(['resolution_768_sampler_params']);
   if (extraSkipKeys) extraSkipKeys.forEach((k) => skip.add(k));
   for (const [key, value] of Object.entries(defaults)) {
     if (skip.has(key) || value === null || value === undefined) continue;
@@ -104,10 +109,16 @@ export function buildLowDefaults(modelDetails?: ModelRuntimeDetails): Record<str
   return out;
 }
 
-export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({ modelDetails, values, onChange, skipKeys }) => {
+export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
+  modelDetails,
+  values,
+  onChange,
+  skipKeys,
+  useDefaultSkipKeys = true,
+}) => {
   const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
   const caps = (modelDetails?.capabilities ?? {}) as Record<string, any>;
-  const entries = flattenParams(defaults, skipKeys);
+  const entries = flattenParams(defaults, skipKeys, useDefaultSkipKeys);
   const highKeys = entries.filter(({ path, value }) => {
     const low = lowestValue(path, value, caps);
     const current = getPathValue(values, path) ?? value;
@@ -196,7 +207,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({ modelD
           <label key={path} className="block space-y-1">
             <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
             <input type="number" value={Number(current)} step={Number.isInteger(defaultValue) ? 1 : 'any'}
-              min={typeof lowestValue(path, defaultValue, caps) === 'number' ? Math.max(0, Number(lowestValue(path, defaultValue, caps))) : undefined}
+              min={kind.kind === 'number' && kind.min !== undefined ? kind.min : (typeof lowestValue(path, defaultValue, caps) === 'number' ? Math.max(0, Number(lowestValue(path, defaultValue, caps))) : undefined)}
               onChange={(e) => { if (e.target.value !== '') onChange(path, Number(e.target.value)); }}
               className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
           </label>

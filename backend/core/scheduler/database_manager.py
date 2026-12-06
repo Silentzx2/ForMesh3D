@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import and_, asc, create_engine, desc, event, func, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -1698,7 +1698,28 @@ class DatabaseManager:
                 session.add(att)
                 attempt_rows.append(att)
 
-            session.commit()
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                if idempotency_key:
+                    existing = (
+                        session.query(WorkflowRunModel)
+                        .filter(
+                            WorkflowRunModel.workspace_id == workspace_id,
+                            WorkflowRunModel.idempotency_key == idempotency_key,
+                        )
+                        .first()
+                    )
+                    if existing:
+                        attempts = (
+                            session.query(WorkflowNodeAttemptModel)
+                            .filter(WorkflowNodeAttemptModel.run_id == existing.run_id)
+                            .order_by(asc(WorkflowNodeAttemptModel.created_at))
+                            .all()
+                        )
+                        return existing.to_dict(), [a.to_dict() for a in attempts], False
+                raise
             return run_row.to_dict(), [a.to_dict() for a in attempt_rows], True
 
     def get_workflow_run(self, run_id: str) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
@@ -1748,6 +1769,8 @@ class DatabaseManager:
             row = session.query(WorkflowRunModel).filter_by(run_id=run_id).first()
             if not row:
                 return None
+            if row.status in ("completed", "failed", "cancelled", "interrupted") and row.status != status:
+                return row.to_dict()
             row.status = status
             if error is not None:
                 row.error_json = error

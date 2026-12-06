@@ -9,6 +9,7 @@ Phase 2 Workflow Services:
 from __future__ import annotations
 
 import asyncio
+import copy
 import graphlib
 import json
 import logging
@@ -16,12 +17,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from core.utils.file_utils import get_storage_base_dir
 from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import (
     AssetModel,
+    ExecutionStatus,
     classify_operation_error,
     generate_operation_id,
 )
@@ -35,9 +37,120 @@ MAX_WORKFLOW_NODES = 50
 MAX_WORKFLOW_EDGES = 100
 MAX_WORKFLOW_JSON_BYTES = 262_144
 MAX_PARAM_DEPTH = 5
+RESERVED_JOB_INPUT_KEYS = frozenset({
+    "image_path",
+    "mesh_path",
+    "image_asset_id",
+    "mesh_asset_id",
+    "image_file_id",
+    "mesh_file_id",
+    "workspace_id",
+    "operation_id",
+    "output_dir",
+    "model_path",
+    "prompt",
+})
 
 PortDataType = Literal["IMAGE", "MESH", "TEXT"]
-NodeCategory = Literal["input", "generation", "mesh_processing"]
+NodeCategory = Literal["input", "generation", "mesh_processing", "output"]
+
+_TEXTURE_RES_PRESETS: Dict[str, int] = {
+    "512": 512,
+    "1K": 1024,
+    "2K": 2048,
+    "4K": 4096,
+    "8K": 8192,
+}
+_STOCHASTIC_SEED_FEATURES = frozenset({
+    "image_to_3d",
+    "image_mesh_painting",
+    "mesh_retopology",
+    "auto_rig",
+})
+
+
+def _normalize_texture_res_option(value: Any) -> Optional[int]:
+    """Convert YAML texture resolution labels ('1K', '2K', '512') to integer pixel sizes."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, str):
+        key = value.strip().upper()
+        if key in _TEXTURE_RES_PRESETS:
+            return _TEXTURE_RES_PRESETS[key]
+        if key.isdecimal():
+            parsed = int(key)
+            return parsed if parsed > 0 else None
+    return None
+
+
+def _enrich_workflow_model_params(feature: Optional[str], cfg: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Dynamically synthesize workflow parameter schemas & defaults from models.yaml capabilities."""
+    defaults = dict(getattr(cfg, "default_parameters", {}) or {})
+    caps = copy.deepcopy(dict(getattr(cfg, "capabilities", {}) or {}))
+    param_ui: Dict[str, Any] = dict(caps.get("parameter_ui") or {})
+
+    raw_outputs = getattr(cfg, "supported_outputs", None)
+    if isinstance(raw_outputs, list) and "output_format" not in param_ui:
+        fmt_options = list(dict.fromkeys(str(fmt).strip().lower() for fmt in raw_outputs if fmt))
+        if len(fmt_options) > 1:
+            param_ui["output_format"] = {"widget": "select", "options": fmt_options}
+            defaults.setdefault("output_format", fmt_options[0])
+
+    if feature in _STOCHASTIC_SEED_FEATURES and "seed" not in param_ui and "seed" not in defaults:
+        param_ui["seed"] = {"widget": "number", "min": 0}
+        defaults["seed"] = 42
+
+    raw_tex_res = caps.get("supported_texture_resolutions")
+    if isinstance(raw_tex_res, list) and "texture_resolution" not in param_ui:
+        tex_options = list(
+            dict.fromkeys(
+                res for res in (_normalize_texture_res_option(item) for item in raw_tex_res) if res is not None
+            )
+        )
+        if tex_options:
+            param_ui["texture_resolution"] = {"widget": "pills", "options": tex_options}
+            default_res = _normalize_texture_res_option(caps.get("default_texture_resolution"))
+            defaults.setdefault(
+                "texture_resolution",
+                default_res if default_res in tex_options else tex_options[0],
+            )
+
+    if caps.get("supports_pbr") is True and "enable_pbr" not in param_ui:
+        param_ui["enable_pbr"] = {"widget": "toggle"}
+        defaults.setdefault("enable_pbr", True)
+
+    if caps.get("supports_delighting") is True and "delight" not in param_ui:
+        param_ui["delight"] = {"widget": "toggle"}
+        defaults.setdefault("delight", True)
+
+    raw_styles = caps.get("supported_material_styles")
+    if isinstance(raw_styles, list) and "material_style" not in param_ui:
+        style_options = list(dict.fromkeys(str(s).strip() for s in raw_styles if s))
+        if style_options:
+            param_ui["material_style"] = {"widget": "select", "options": style_options}
+            defaults.setdefault("material_style", style_options[0])
+
+    has_poly_range = isinstance(caps.get("min_polycount"), (int, float)) and isinstance(
+        caps.get("max_polycount"), (int, float)
+    )
+    if (caps.get("target_polycount") is True or has_poly_range) and "target_polycount" not in param_ui:
+        p_min = int(caps.get("min_polycount") or 1000)
+        p_max = int(caps.get("max_polycount") or 300000)
+        p_step = max(1, int(caps.get("polycount_step") or 2500))
+        if p_max > p_min:
+            param_ui["target_polycount"] = {"widget": "slider", "min": p_min, "max": p_max, "step": p_step}
+            defaults.setdefault("target_polycount", min(max(50000, p_min), p_max))
+
+    if (caps.get("supports_quad_topology") is True or feature == "mesh_retopology") and "poly_type" not in param_ui:
+        poly_options = ["quad", "tri"] if feature == "mesh_retopology" else ["triangle", "quad"]
+        param_ui["poly_type"] = {"widget": "pills", "options": poly_options}
+        defaults.setdefault("poly_type", poly_options[0])
+
+    if param_ui:
+        caps["parameter_ui"] = param_ui
+    return defaults, caps
 
 
 class WorkflowPortSpec(BaseModel):
@@ -244,6 +357,17 @@ _BASE_NODE_DEFINITIONS: List[Dict[str, Any]] = [
         "inputs": [{"id": "mesh", "label": "Mesh", "data_type": "MESH", "required": True}],
         "outputs": [{"id": "mesh", "label": "Rigged Mesh", "data_type": "MESH"}],
     },
+    {
+        "node_type": "output_mesh",
+        "node_version": 1,
+        "label": "Preview / Output Mesh",
+        "category": "output",
+        "description": "Terminal mesh preview sink capturing the final pipeline result.",
+        "supports_model_selection": False,
+        "inputs": [{"id": "mesh", "label": "Mesh", "data_type": "MESH", "required": True}],
+        "outputs": [],
+        "default_parameters": {"label": "Final Output"},
+    },
 ]
 
 
@@ -274,6 +398,7 @@ def get_workflow_node_catalog(settings: Any) -> List[WorkflowNodeCatalogEntry]:
                     or getattr(cfg, "model_name", None)
                     or model_id
                 )
+                enriched_defaults, enriched_caps = _enrich_workflow_model_params(feature, cfg)
                 models.append(
                     WorkflowModelOption(
                         id=model_id,
@@ -282,8 +407,8 @@ def get_workflow_node_catalog(settings: Any) -> List[WorkflowNodeCatalogEntry]:
                         weights_available=weights_ok,
                         ready=enabled and weights_ok,
                         vram_requirement=getattr(cfg, "vram_requirement", None),
-                        default_parameters=dict(getattr(cfg, "default_parameters", {}) or {}),
-                        capabilities=dict(getattr(cfg, "capabilities", {}) or {}),
+                        default_parameters=enriched_defaults,
+                        capabilities=enriched_caps,
                     )
                 )
 
@@ -318,6 +443,14 @@ def _max_nesting_depth(value: Any, depth: int = 0) -> int:
             return depth
         return max(_max_nesting_depth(v, depth + 1) for v in value)
     return depth
+
+
+def validate_runtime_inputs(runtime_inputs: Dict[str, Any]) -> None:
+    """Enforce payload size and nesting depth limits on runtime_inputs."""
+    if len(json.dumps(runtime_inputs).encode("utf-8")) > MAX_WORKFLOW_JSON_BYTES:
+        raise ValueError(f"runtime_inputs exceeds {MAX_WORKFLOW_JSON_BYTES} byte limit.")
+    if _max_nesting_depth(runtime_inputs) > MAX_PARAM_DEPTH:
+        raise ValueError(f"runtime_inputs exceeds max nesting depth ({MAX_PARAM_DEPTH}).")
 
 
 def normalize_workflow_definition(raw_payload: Dict[str, Any]) -> WorkflowDefinitionV1:
@@ -588,7 +721,6 @@ class WorkflowRunnerService:
     def __init__(self, db: DatabaseManager, poll_interval_s: float = 0.25):
         self.db = db
         self.poll_interval_s = poll_interval_s
-        self._active_tasks: Dict[str, asyncio.Task] = {}
         self._cancelled_runs: Set[str] = set()
 
     def _resolve_workspace_asset(self, workspace_id: str, asset_id: str) -> Optional[Dict[str, Any]]:
@@ -632,6 +764,20 @@ class WorkflowRunnerService:
             )
             return asset.to_dict() if asset else None
 
+    async def _resolve_uploaded_file_path(self, file_id: str, file_store: Any = None) -> Optional[str]:
+        try:
+            from api.routers.file_upload import resolve_file_id_async
+            resolved = await resolve_file_id_async(file_id, file_store=file_store)
+        except Exception:
+            resolved = None
+        if not resolved:
+            return None
+        cand = Path(resolved).resolve()
+        storage_base = get_storage_base_dir().resolve()
+        if cand.is_file() and cand.is_relative_to(storage_base):
+            return str(cand)
+        return None
+
     async def start_run(
         self,
         definition: WorkflowDefinitionV1,
@@ -644,6 +790,7 @@ class WorkflowRunnerService:
         runtime_inputs: Optional[Dict[str, Any]] = None,
         idempotency_key: Optional[str] = None,
         run_in_background: bool = True,
+        file_store: Any = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
         """Create an immutable run snapshot and launch sequential execution."""
         node_map = {n.id: n for n in definition.nodes}
@@ -665,13 +812,11 @@ class WorkflowRunnerService:
             return run_dict, attempts, False
 
         if run_in_background:
-            task = asyncio.create_task(
-                self.execute_run(run_dict["run_id"], scheduler=scheduler, catalog=catalog)
+            asyncio.create_task(
+                self.execute_run(run_dict["run_id"], scheduler=scheduler, catalog=catalog, file_store=file_store)
             )
-            self._active_tasks[run_dict["run_id"]] = task
-            task.add_done_callback(lambda _t, rid=run_dict["run_id"]: self._active_tasks.pop(rid, None))
         else:
-            await self.execute_run(run_dict["run_id"], scheduler=scheduler, catalog=catalog)
+            await self.execute_run(run_dict["run_id"], scheduler=scheduler, catalog=catalog, file_store=file_store)
             refreshed = self.db.get_workflow_run(run_dict["run_id"])
             if refreshed:
                 return refreshed[0], refreshed[1], True
@@ -714,6 +859,7 @@ class WorkflowRunnerService:
         run_id: str,
         scheduler: Any,
         catalog: List[WorkflowNodeCatalogEntry],
+        file_store: Any = None,
     ) -> None:
         """Execute a run's DAG sequentially, handing off persisted asset IDs downstream."""
         loaded = self.db.get_workflow_run(run_id)
@@ -745,235 +891,333 @@ class WorkflowRunnerService:
         node_outputs: Dict[Tuple[str, str], Dict[str, Any]] = {}
         failed_or_cancelled = False
 
-        for idx, node_id in enumerate(execution_order):
-            if self._is_run_cancelled(run_id):
-                failed_or_cancelled = True
-                break
+        try:
+            for node_id in execution_order:
+                if self._is_run_cancelled(run_id):
+                    failed_or_cancelled = True
+                    break
 
-            node = node_map[node_id]
-            spec = catalog_map.get(node.type)
-            att = attempt_by_node[node_id]
-            now = datetime.utcnow()
+                node = node_map[node_id]
+                spec = catalog_map.get(node.type)
+                att = attempt_by_node[node_id]
+                now = datetime.utcnow()
 
-            if not spec:
-                err = classify_operation_error(f"VALIDATION_FAILED: Unknown node type '{node.type}'")
-                self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
-                self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
-                failed_or_cancelled = True
-                break
-
-            # Input-only nodes resolve bound workspace asset or text without scheduler jobs
-            if node.type in ("image_input", "mesh_input"):
-                bound = runtime_inputs.get(node_id) or node.input_bindings or {}
-                asset_id = bound.get("asset_id") if isinstance(bound, dict) else None
-                if not asset_id:
-                    err = classify_operation_error(f"INPUT_NOT_FOUND: {spec.label} '{node_id}' has no bound workspace asset_id.")
+                if not spec:
+                    err = classify_operation_error(f"VALIDATION_FAILED: Unknown node type '{node.type}'")
                     self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
                     self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
                     failed_or_cancelled = True
                     break
 
-                asset = self._resolve_workspace_asset(workspace_id, asset_id)
-                if not asset:
-                    err = classify_operation_error(f"INPUT_NOT_FOUND: Asset '{asset_id}' not found in workspace '{workspace_id}'.")
-                    self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
-                    self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
-                    failed_or_cancelled = True
-                    break
+                # Input-only nodes resolve bound workspace asset, uploaded file_id, or text
+                if node.type in ("image_input", "mesh_input"):
+                    bound = runtime_inputs.get(node_id) or node.input_bindings or {}
+                    asset_id = bound.get("asset_id") if isinstance(bound, dict) else None
+                    file_id = bound.get("file_id") if isinstance(bound, dict) else None
+                    if not asset_id and not file_id:
+                        err = classify_operation_error(f"INPUT_NOT_FOUND: {spec.label} '{node_id}' has no bound workspace asset_id or file_id.")
+                        self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
+                        self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
+                        failed_or_cancelled = True
+                        break
 
-                out_port = spec.outputs[0].id
-                node_outputs[(node_id, out_port)] = {"asset_id": asset["asset_id"], "relative_path": asset["relative_path"]}
-                self.db.update_workflow_node_attempt(
-                    att["attempt_id"],
-                    status="completed",
-                    output_asset_id=asset["asset_id"],
-                    started_at=now,
-                    completed_at=datetime.utcnow(),
-                )
-                continue
-
-            if node.type == "text_input":
-                prompt = str((runtime_inputs.get(node_id) or {}).get("prompt") or node.parameters.get("prompt") or "").strip()
-                node_outputs[(node_id, "text")] = {"text": prompt}
-                self.db.update_workflow_node_attempt(
-                    att["attempt_id"],
-                    status="completed",
-                    started_at=now,
-                    completed_at=datetime.utcnow(),
-                )
-                continue
-
-            # Gather upstream input assets
-            input_assets: Dict[str, str] = {}
-            resolved_inputs: Dict[str, Any] = {}
-            for in_port in spec.inputs:
-                src_pair = incoming_map.get((node_id, in_port.id))
-                if not src_pair:
+                    out_port = spec.outputs[0].id
+                    if asset_id:
+                        asset = self._resolve_workspace_asset(workspace_id, asset_id)
+                        if not asset:
+                            err = classify_operation_error(f"INPUT_NOT_FOUND: Asset '{asset_id}' not found in workspace '{workspace_id}'.")
+                            self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
+                            self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
+                            failed_or_cancelled = True
+                            break
+                        node_outputs[(node_id, out_port)] = {
+                            "asset_id": asset["asset_id"],
+                            "relative_path": asset["relative_path"],
+                        }
+                        self.db.update_workflow_node_attempt(
+                            att["attempt_id"],
+                            status="completed",
+                            output_asset_id=asset["asset_id"],
+                            started_at=now,
+                            completed_at=datetime.utcnow(),
+                        )
+                    else:
+                        resolved_path = await self._resolve_uploaded_file_path(str(file_id), file_store=file_store)
+                        if not resolved_path:
+                            err = classify_operation_error(f"INPUT_NOT_FOUND: Uploaded file '{file_id}' not found.")
+                            self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
+                            self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
+                            failed_or_cancelled = True
+                            break
+                        node_outputs[(node_id, out_port)] = {
+                            "file_id": str(file_id),
+                            "resolved_path": resolved_path,
+                        }
+                        self.db.update_workflow_node_attempt(
+                            att["attempt_id"],
+                            status="completed",
+                            started_at=now,
+                            completed_at=datetime.utcnow(),
+                        )
                     continue
-                src_val = node_outputs.get(src_pair, {})
-                if "asset_id" in src_val:
-                    input_assets[in_port.id] = src_val["asset_id"]
-                resolved_inputs[in_port.id] = src_val
 
-            primary_input_asset_id = input_assets.get("mesh") or input_assets.get("image")
-            model_id = node.parameters.get("model_id")
-            model_params = dict(node.parameters.get("model_parameters") or {})
-            # Allow flat parameter overrides stored directly on node.parameters
-            for k, v in node.parameters.items():
-                if k not in ("model_id", "model_parameters"):
-                    model_params.setdefault(k, v)
+                if node.type == "text_input":
+                    prompt = str((runtime_inputs.get(node_id) or {}).get("prompt") or node.parameters.get("prompt") or "").strip()
+                    node_outputs[(node_id, "text")] = {"text": prompt}
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="completed",
+                        started_at=now,
+                        completed_at=datetime.utcnow(),
+                    )
+                    continue
 
-            if scheduler is None:
-                err = classify_operation_error("WORKER_CRASHED: Scheduler is unavailable.")
-                self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
-                self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
-                failed_or_cancelled = True
-                break
+                if node.type == "output_mesh":
+                    src_pair = incoming_map.get((node_id, "mesh"))
+                    src_val = node_outputs.get(src_pair, {}) if src_pair else {}
+                    upstream_asset_id = src_val.get("asset_id")
+                    if not upstream_asset_id and not src_val.get("resolved_path"):
+                        err = classify_operation_error("INPUT_NOT_FOUND: Output node received no upstream mesh output.")
+                        self.db.update_workflow_node_attempt(
+                            att["attempt_id"],
+                            status="failed",
+                            error=err,
+                            started_at=now,
+                            completed_at=datetime.utcnow(),
+                        )
+                        self.db.update_workflow_run_status(
+                            run_id, status="failed", error=err, completed_at=datetime.utcnow()
+                        )
+                        failed_or_cancelled = True
+                        break
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="completed",
+                        input_asset_ids={"mesh": upstream_asset_id} if upstream_asset_id else {},
+                        output_asset_id=upstream_asset_id,
+                        started_at=now,
+                        completed_at=datetime.utcnow(),
+                    )
+                    continue
 
-            operation_id = generate_operation_id()
-            op_row, _ = self.db.enqueue_operation(
-                operation_id=operation_id,
-                workspace_id=workspace_id,
-                operation_type=spec.operation_type or node.type,
-                input_asset_id=primary_input_asset_id,
-                settings={"model_id": model_id, **model_params},
-            )
-            operation_id = op_row.operation_id
+                # Gather upstream input assets
+                input_assets: Dict[str, str] = {}
+                resolved_inputs: Dict[str, Any] = {}
+                for in_port in spec.inputs:
+                    src_pair = incoming_map.get((node_id, in_port.id))
+                    if not src_pair:
+                        continue
+                    src_val = node_outputs.get(src_pair, {})
+                    if src_val.get("asset_id"):
+                        input_assets[in_port.id] = src_val["asset_id"]
+                    resolved_inputs[in_port.id] = src_val
 
-            job_inputs: Dict[str, Any] = {
-                **model_params,
-                "workspace_id": workspace_id,
-                "operation_id": operation_id,
-            }
-            if "image" in resolved_inputs:
-                job_inputs["image_asset_id"] = resolved_inputs["image"].get("asset_id")
-                job_inputs["image_path"] = self._resolve_storage_asset_path(
-                    workspace_id, resolved_inputs["image"].get("relative_path")
+                primary_input_asset_id = input_assets.get("mesh") or input_assets.get("image")
+                model_id = node.parameters.get("model_id")
+                raw_nested_params = node.parameters.get("model_parameters")
+                model_params = dict(raw_nested_params) if isinstance(raw_nested_params, dict) else {}
+                # Allow flat parameter overrides stored directly on node.parameters, excluding reserved path/id keys
+                for k, v in node.parameters.items():
+                    if k not in ("model_id", "model_parameters") and k not in RESERVED_JOB_INPUT_KEYS:
+                        model_params.setdefault(k, v)
+                for reserved_k in RESERVED_JOB_INPUT_KEYS:
+                    model_params.pop(reserved_k, None)
+                if "texture_resolution" in model_params:
+                    norm_tex = _normalize_texture_res_option(model_params["texture_resolution"])
+                    if norm_tex is not None:
+                        model_params["texture_resolution"] = norm_tex
+
+                if scheduler is None:
+                    err = classify_operation_error("WORKER_CRASHED: Scheduler is unavailable.")
+                    self.db.update_workflow_node_attempt(att["attempt_id"], status="failed", error=err, started_at=now, completed_at=now)
+                    self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=now)
+                    failed_or_cancelled = True
+                    break
+
+                operation_id = generate_operation_id()
+                op_row, _ = self.db.enqueue_operation(
+                    operation_id=operation_id,
+                    workspace_id=workspace_id,
+                    operation_type=spec.operation_type or node.type,
+                    input_asset_id=primary_input_asset_id,
+                    settings={"model_id": model_id, **model_params},
+                    regenerate=True,
                 )
-            if "mesh" in resolved_inputs:
-                job_inputs["mesh_asset_id"] = resolved_inputs["mesh"].get("asset_id")
-                job_inputs["mesh_path"] = self._resolve_storage_asset_path(
-                    workspace_id, resolved_inputs["mesh"].get("relative_path")
-                )
-            if "text" in resolved_inputs and resolved_inputs["text"].get("text"):
-                job_inputs["prompt"] = resolved_inputs["text"]["text"]
+                operation_id = op_row.operation_id
 
-            job_request = JobRequest(
-                feature=spec.feature_type or node.type,
-                inputs=job_inputs,
-                model_preference=model_id,
-                priority=1,
-                metadata={
-                    "feature_type": spec.feature_type or node.type,
+                job_inputs: Dict[str, Any] = {
+                    **model_params,
                     "workspace_id": workspace_id,
                     "operation_id": operation_id,
-                    "workflow_run_id": run_id,
-                    "node_attempt_id": att["attempt_id"],
-                },
-            )
+                }
+                if "image" in resolved_inputs:
+                    if resolved_inputs["image"].get("asset_id"):
+                        job_inputs["image_asset_id"] = resolved_inputs["image"]["asset_id"]
+                    if resolved_inputs["image"].get("file_id"):
+                        job_inputs["image_file_id"] = resolved_inputs["image"]["file_id"]
+                    job_inputs["image_path"] = resolved_inputs["image"].get("resolved_path") or self._resolve_storage_asset_path(
+                        workspace_id, resolved_inputs["image"].get("relative_path")
+                    )
+                if "mesh" in resolved_inputs:
+                    if resolved_inputs["mesh"].get("asset_id"):
+                        job_inputs["mesh_asset_id"] = resolved_inputs["mesh"]["asset_id"]
+                    if resolved_inputs["mesh"].get("file_id"):
+                        job_inputs["mesh_file_id"] = resolved_inputs["mesh"]["file_id"]
+                    job_inputs["mesh_path"] = resolved_inputs["mesh"].get("resolved_path") or self._resolve_storage_asset_path(
+                        workspace_id, resolved_inputs["mesh"].get("relative_path")
+                    )
+                if "text" in resolved_inputs and resolved_inputs["text"].get("text"):
+                    job_inputs["prompt"] = resolved_inputs["text"]["text"]
 
-            try:
-                job_id = await scheduler.schedule_job(job_request)
-            except Exception as exc:
-                err = classify_operation_error(str(exc))
-                self.db.update_workflow_node_attempt(
-                    att["attempt_id"],
-                    status="failed",
-                    operation_id=operation_id,
-                    input_asset_ids=input_assets,
-                    error=err,
-                    started_at=now,
-                    completed_at=datetime.utcnow(),
+                job_request = JobRequest(
+                    feature=spec.feature_type or node.type,
+                    inputs=job_inputs,
+                    model_preference=model_id,
+                    priority=1,
+                    metadata={
+                        "feature_type": spec.feature_type or node.type,
+                        "workspace_id": workspace_id,
+                        "operation_id": operation_id,
+                        "workflow_run_id": run_id,
+                        "node_attempt_id": att["attempt_id"],
+                    },
                 )
-                self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=datetime.utcnow())
-                failed_or_cancelled = True
-                break
 
-            self.db.update_workflow_node_attempt(
-                att["attempt_id"],
-                status="running",
-                operation_id=operation_id,
-                job_id=job_id,
-                input_asset_ids=input_assets,
-                started_at=now,
-            )
-
-            # Poll scheduler job until terminal
-            terminal_status = None
-            job_info: Dict[str, Any] = {}
-            while True:
-                if self._is_run_cancelled(run_id):
+                try:
+                    job_id = await scheduler.schedule_job(job_request)
+                except Exception as exc:
+                    err = classify_operation_error(str(exc))
                     try:
-                        await scheduler.cancel_job(job_id)
+                        self.db.update_operation_execution_status(
+                            operation_id,
+                            ExecutionStatus.FAILED.value,
+                            error=err,
+                        )
                     except Exception:
                         pass
-                    terminal_status = "cancelled"
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="failed",
+                        operation_id=operation_id,
+                        input_asset_ids=input_assets,
+                        error=err,
+                        started_at=now,
+                        completed_at=datetime.utcnow(),
+                    )
+                    self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=datetime.utcnow())
+                    failed_or_cancelled = True
                     break
 
-                job_info = await scheduler.get_job_status(job_id) or {}
-                status_val = str(job_info.get("status") or "").lower()
-                if status_val in ("completed", "failed", "cancelled", "interrupted"):
-                    terminal_status = status_val
+                self.db.update_workflow_node_attempt(
+                    att["attempt_id"],
+                    status="running",
+                    operation_id=operation_id,
+                    job_id=job_id,
+                    input_asset_ids=input_assets,
+                    started_at=now,
+                )
+
+                # Poll scheduler job until terminal
+                terminal_status = None
+                job_info: Dict[str, Any] = {}
+                while True:
+                    if self._is_run_cancelled(run_id):
+                        try:
+                            await scheduler.cancel_job(job_id)
+                        except Exception:
+                            pass
+                        terminal_status = "cancelled"
+                        break
+
+                    job_info = await scheduler.get_job_status(job_id) or {}
+                    status_val = str(job_info.get("status") or "").lower()
+                    if status_val in ("completed", "failed", "cancelled", "interrupted"):
+                        terminal_status = status_val
+                        break
+                    await asyncio.sleep(self.poll_interval_s)
+
+                if terminal_status != "completed":
+                    err = classify_operation_error(job_info.get("error") or f"Job ended with status '{terminal_status}'")
+                    att_status = "cancelled" if terminal_status == "cancelled" else "failed"
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status=att_status,
+                        error=err,
+                        completed_at=datetime.utcnow(),
+                    )
+                    self.db.update_workflow_run_status(
+                        run_id,
+                        status=att_status,
+                        error=err,
+                        completed_at=datetime.utcnow(),
+                    )
+                    failed_or_cancelled = True
                     break
-                await asyncio.sleep(self.poll_interval_s)
 
-            if terminal_status != "completed":
-                err = classify_operation_error(job_info.get("error") or f"Job ended with status '{terminal_status}'")
-                att_status = "cancelled" if terminal_status == "cancelled" else "failed"
-                self.db.update_workflow_node_attempt(
-                    att["attempt_id"],
-                    status=att_status,
-                    error=err,
-                    completed_at=datetime.utcnow(),
-                )
-                self.db.update_workflow_run_status(
-                    run_id,
-                    status=att_status,
-                    error=err,
-                    completed_at=datetime.utcnow(),
-                )
-                failed_or_cancelled = True
-                break
+                # Resolve output asset persisted by the operation/job
+                out_asset = self._resolve_operation_output_asset(operation_id, workspace_id)
+                out_asset_id = out_asset["asset_id"] if out_asset else (job_info.get("result") or {}).get("asset_id")
+                out_rel_path = out_asset["relative_path"] if out_asset else (job_info.get("result") or {}).get("mesh_path")
 
-            # Resolve output asset persisted by the operation/job
-            out_asset = self._resolve_operation_output_asset(operation_id, workspace_id)
-            out_asset_id = out_asset["asset_id"] if out_asset else (job_info.get("result") or {}).get("asset_id")
-            out_rel_path = out_asset["relative_path"] if out_asset else (job_info.get("result") or {}).get("mesh_path")
+                if not out_asset_id and not out_rel_path:
+                    err = classify_operation_error("OPERATION_FAILED: Node completed without a persisted output asset.")
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="failed",
+                        error=err,
+                        completed_at=datetime.utcnow(),
+                    )
+                    self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=datetime.utcnow())
+                    failed_or_cancelled = True
+                    break
 
-            if not out_asset_id and not out_rel_path:
-                err = classify_operation_error("OPERATION_FAILED: Node completed without a persisted output asset.")
-                self.db.update_workflow_node_attempt(
-                    att["attempt_id"],
-                    status="failed",
-                    error=err,
-                    completed_at=datetime.utcnow(),
-                )
-                self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=datetime.utcnow())
-                failed_or_cancelled = True
-                break
+                if self._is_run_cancelled(run_id):
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="cancelled",
+                        completed_at=datetime.utcnow(),
+                    )
+                    failed_or_cancelled = True
+                    break
 
-            if spec.outputs:
-                node_outputs[(node_id, spec.outputs[0].id)] = {
-                    "asset_id": out_asset_id,
-                    "relative_path": out_rel_path,
-                }
-            self.db.update_workflow_node_attempt(
-                att["attempt_id"],
-                status="completed",
-                output_asset_id=out_asset_id,
-                completed_at=datetime.utcnow(),
-            )
+                if spec.outputs:
+                    out_payload: Dict[str, Any] = {}
+                    if out_asset_id:
+                        out_payload["asset_id"] = out_asset_id
+                    if out_rel_path:
+                        out_payload["relative_path"] = out_rel_path
+                    node_outputs[(node_id, spec.outputs[0].id)] = out_payload
+                    self.db.update_workflow_node_attempt(
+                        att["attempt_id"],
+                        status="completed",
+                        output_asset_id=out_asset_id,
+                        completed_at=datetime.utcnow(),
+                    )
 
-        # Fail-fast: mark remaining pending downstream attempts as skipped/cancelled
-        if failed_or_cancelled:
-            end_time = datetime.utcnow()
-            skip_status = "cancelled" if run_id in self._cancelled_runs else "skipped"
-            for att in attempts:
+            # Fail-fast: mark remaining pending downstream attempts as skipped/cancelled
+            if failed_or_cancelled:
+                end_time = datetime.utcnow()
+                skip_status = "cancelled" if self._is_run_cancelled(run_id) else "skipped"
                 refreshed = self.db.get_workflow_run(run_id)
                 if refreshed:
-                    curr = next((a for a in refreshed[1] if a["attempt_id"] == att["attempt_id"]), None)
-                    if curr and curr["status"] == "pending":
-                        self.db.update_workflow_node_attempt(att["attempt_id"], status=skip_status, completed_at=end_time)
-            return
+                    for curr in refreshed[1]:
+                        if curr["status"] == "pending":
+                            self.db.update_workflow_node_attempt(curr["attempt_id"], status=skip_status, completed_at=end_time)
+                return
 
-        self.db.update_workflow_run_status(run_id, status="completed", completed_at=datetime.utcnow())
+            if not self._is_run_cancelled(run_id):
+                self.db.update_workflow_run_status(run_id, status="completed", completed_at=datetime.utcnow())
+        except Exception as exc:
+            logger.exception("Unhandled error in workflow run %s: %s", run_id, exc)
+            err = classify_operation_error(str(exc))
+            end_time = datetime.utcnow()
+            refreshed = self.db.get_workflow_run(run_id)
+            if refreshed:
+                for curr in refreshed[1]:
+                    if curr["status"] == "running":
+                        self.db.update_workflow_node_attempt(curr["attempt_id"], status="failed", error=err, completed_at=end_time)
+                    elif curr["status"] == "pending":
+                        self.db.update_workflow_node_attempt(curr["attempt_id"], status="skipped", completed_at=end_time)
+            self.db.update_workflow_run_status(run_id, status="failed", error=err, completed_at=end_time)
+        finally:
+            self._cancelled_runs.discard(run_id)
