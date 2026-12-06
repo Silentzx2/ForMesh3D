@@ -25,7 +25,12 @@ def _is_pre_ampere(torch_module: Any = torch, gpu_idx: Optional[int] = None) -> 
     return major < 8
 
 
-def _varlen_sdpa(q_seq: torch.Tensor, k_seq: torch.Tensor, v_seq: torch.Tensor, cu_q: torch.Tensor, cu_k: torch.Tensor, scale: Optional[float]) -> torch.Tensor:
+def _varlen_sdpa(q_seq: torch.Tensor, k_seq: torch.Tensor, v_seq: torch.Tensor, cu_q: torch.Tensor, cu_k: torch.Tensor, scale: Optional[float], dropout_p: float = 0.0, causal: bool = False) -> torch.Tensor:
+    # shortcut: shim lacks dropout/causal support; raise rather than silently produce wrong attention -> upgrade: implement masked chunked SDPA or require flash_attn>=2
+    if dropout_p and dropout_p > 0:
+        raise ValueError("pre-Ampere SDPA shim does not support dropout_p > 0")
+    if causal:
+        raise ValueError("pre-Ampere SDPA shim does not support causal attention")
     outs = []
     for i in range(len(cu_q) - 1):
         qs, qe = int(cu_q[i]), int(cu_q[i + 1])
@@ -48,7 +53,11 @@ def flash_attn_varlen_qkvpacked_func(
     softmax_scale: Optional[float] = None,
     **kwargs: Any,
 ) -> torch.Tensor:
-    return _varlen_sdpa(qkv[:, 0], qkv[:, 1], qkv[:, 2], cu_seqlens, cu_seqlens, softmax_scale)
+    if dropout_p and dropout_p > 0:
+        raise ValueError("pre-Ampere SDPA shim does not support dropout_p > 0")
+    if kwargs.get("causal", False):
+        raise ValueError("pre-Ampere SDPA shim does not support causal attention")
+    return _varlen_sdpa(qkv[:, 0], qkv[:, 1], qkv[:, 2], cu_seqlens, cu_seqlens, softmax_scale, dropout_p=dropout_p, causal=False)
 
 
 def flash_attn_varlen_kvpacked_func(
@@ -62,7 +71,11 @@ def flash_attn_varlen_kvpacked_func(
     softmax_scale: Optional[float] = None,
     **kwargs: Any,
 ) -> torch.Tensor:
-    return _varlen_sdpa(q, kv[:, 0], kv[:, 1], cu_seqlens_q, cu_seqlens_k, softmax_scale)
+    if dropout_p and dropout_p > 0:
+        raise ValueError("pre-Ampere SDPA shim does not support dropout_p > 0")
+    if kwargs.get("causal", False):
+        raise ValueError("pre-Ampere SDPA shim does not support causal attention")
+    return _varlen_sdpa(q, kv[:, 0], kv[:, 1], cu_seqlens_q, cu_seqlens_k, softmax_scale, dropout_p=dropout_p, causal=False)
 
 
 def apply_pre_ampere_patch(gpu_idx: Optional[int] = None) -> bool:
