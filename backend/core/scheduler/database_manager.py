@@ -1060,6 +1060,51 @@ class DatabaseManager:
                 session.expunge(asset)
             return asset
 
+    def delete_asset(self, asset_id: str) -> bool:
+        """Delete an asset record and return True if a row was removed."""
+        with self.get_session() as session:
+            asset = session.query(AssetModel).filter_by(asset_id=asset_id).first()
+            if not asset:
+                return False
+            session.delete(asset)
+            session.commit()
+            return True
+
+    def clear_workspace_asset_references(self, asset_id: str) -> int:
+        """Null out active_mesh_asset_id and source_asset_id on workspaces
+        that reference the deleted asset, returning the count of rows touched."""
+        with self.get_session() as session:
+            rows = (
+                session.query(WorkspaceModel)
+                .filter(
+                    (WorkspaceModel.active_mesh_asset_id == asset_id)
+                    | (WorkspaceModel.source_asset_id == asset_id)
+                )
+                .all()
+            )
+            for ws in rows:
+                if ws.active_mesh_asset_id == asset_id:
+                    ws.active_mesh_asset_id = None
+                if ws.source_asset_id == asset_id:
+                    ws.source_asset_id = None
+                ws.updated_at = datetime.utcnow()
+            session.commit()
+            return len(rows)
+
+    def clear_operation_input_asset_references(self, asset_id: str) -> int:
+        """Null out input_asset_id on operations referencing the deleted asset,
+        returning the count of rows touched."""
+        with self.get_session() as session:
+            rows = (
+                session.query(OperationModel)
+                .filter(OperationModel.input_asset_id == asset_id)
+                .all()
+            )
+            for op in rows:
+                op.input_asset_id = None
+            session.commit()
+            return len(rows)
+
     def resolve_workspace_input_asset(
         self, workspace_id: Optional[str], asset_ref: Optional[str] = None
     ) -> Optional[AssetModel]:

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import {
   useWorkspaceViewport,
   useWorkspaceTool,
@@ -21,9 +22,14 @@ import {
   LayersIcon,
   SettingsIcon,
 } from '@hugeicons/core-free-icons';
-import { Download, RotateCcw } from '@/components/icons/hugeicons-components';
+import { Download, RotateCcw, StudioBone } from '@/components/icons/hugeicons-components';
 import type { LightTone, ModelAsset, ShadingMode } from '../types';
 import { useViewerStore, loadModelInViewer } from '@/stores/useViewerStore';
+import { useRigStore } from '@/stores/useRigStore';
+
+const RigPanel = dynamic(() => import('./RigPanel').then((mod) => mod.RigPanel), {
+  ssr: false,
+});
 import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
 import { requestMeshOrientation } from '../components/MeshOrientationModal';
 import { CameraTriad } from './CameraTriad';
@@ -129,6 +135,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
 
   const isRightPanelOpen = propRightPanelOpen ?? contextRightPanelOpen ?? false;
+  const isRigMode = useRigStore((s) => s.isRigMode);
+  const toggleRigMode = useRigStore((s) => s.toggleRigMode);
   const modelStats = useViewerStore((s) => s.modelStats);
   const hasRenderableMesh = Boolean(
     currentAsset &&
@@ -442,6 +450,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       id="viewport-tool-overlay"
       className="absolute inset-0 pointer-events-none z-10 overflow-hidden select-none"
     >
+      {isRigMode && <RigPanel hasRenderableMesh={hasRenderableMesh} />}
 
       {/* Top-Right Borderless Telemetry HUD + Interactive XYZ Triad */}
       <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-3.5 z-20">
@@ -870,25 +879,26 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       </div>
 
       {/* Bottom Stack: Floating Animation Player (when active) + Flat Action Bar */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 max-w-[calc(100%-2rem)]">
+      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 w-max max-w-[calc(100%-1.5rem)]">
         <AnimationPlayerBar />
+        <div className="relative max-w-full">
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button
             type="button"
             onClick={resetCamera}
             aria-label="Reset View"
-            className="h-7 px-2 rounded-lg flex items-center gap-1.5 text-[11px] font-medium text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+            className="h-7 shrink-0 whitespace-nowrap px-2 rounded-lg flex items-center gap-1.5 text-[11px] font-medium text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>
           </button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
 
         {/* Shading Modes */}
         <SimpleTooltip label="PBR Textured" side="top">
@@ -897,7 +907,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('textured')}
             aria-label="PBR Textured Shader"
             aria-pressed={shadingMode === 'textured'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'textured'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -913,7 +923,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('clay')}
             aria-label="Clay Matte Shader"
             aria-pressed={shadingMode === 'clay'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'clay'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -929,7 +939,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('normals')}
             aria-label="Surface Normals Shader"
             aria-pressed={shadingMode === 'normals' || shadingMode === 'matcap-normal'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'normals' || shadingMode === 'matcap-normal'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -945,7 +955,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('wireframe')}
             aria-label="Wireframe Topology Shader"
             aria-pressed={shadingMode === 'wireframe'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'wireframe'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -963,7 +973,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('matcap-gold')}
             aria-label="Gold MatCap Metallic"
             aria-pressed={shadingMode === 'matcap-gold'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'matcap-gold'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -979,7 +989,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('uv-checker')}
             aria-label="UV Checker Shader"
             aria-pressed={shadingMode === 'uv-checker'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
               shadingMode === 'uv-checker'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -1004,7 +1014,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('hologram')}
             aria-label="Hologram Shader"
             aria-pressed={shadingMode === 'hologram'}
-            className={`w-6 h-6 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'hologram'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -1014,7 +1024,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           </button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
 
         <SimpleTooltip label="Explode Parts" side="top">
           <button
@@ -1023,7 +1033,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             disabled={!hasRenderableMesh}
             aria-label="Explode mesh parts"
             aria-pressed={isExploded}
-            className={`h-7 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               isExploded
                 ? 'bg-accent text-accent-foreground font-semibold'
                 : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
@@ -1034,10 +1044,28 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           </button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
+        <SimpleTooltip label="Rig Mode" side="top">
+          <button
+            type="button"
+            onClick={toggleRigMode}
+            disabled={!hasRenderableMesh}
+            aria-label="Toggle Rig Mode"
+            aria-pressed={isRigMode}
+            className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isRigMode
+                ? 'bg-primary text-primary-foreground font-semibold'
+                : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+            }`}
+          >
+            <StudioBone className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">Rig</span>
+          </button>
+        </SimpleTooltip>
+
+        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
 
         {/* Source-aware operation outputs; category data is fetched only when expanded. */}
-        <div className="relative flex items-center">
+        <div className="relative flex shrink-0 items-center">
           <SimpleTooltip
             label={
               hasOperationOutputs
@@ -1058,7 +1086,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
-              className={`min-h-11 min-w-11 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow,opacity] duration-200 active:scale-95 cursor-pointer ${
+              className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow,opacity] duration-200 active:scale-95 cursor-pointer ${
                 isOutputsOpen
                   ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(249,207,0,0.28)]'
                   : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
@@ -1080,6 +1108,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               />
             </button>
           </SimpleTooltip>
+        </div>
+
+        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
+
+        {/* Export Button */}
+        <button
+          type="button"
+          onClick={() => setIsExportModalOpen(true)}
+          disabled={!hasRenderableMesh}
+          aria-label="Export model"
+          className="h-7 shrink-0 whitespace-nowrap px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] hover:bg-[#5c54ed] hover:shadow-[0_0_12px_rgba(80,59,227,0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Export</span>
+        </button>
+        </div>
 
           <div
             ref={outputsPopoverRef}
@@ -1323,21 +1367,6 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               </div>
             )}
           </div>
-        </div>
-
-        <div className="h-4 w-px bg-white/[0.08] mx-0.5" />
-
-        {/* Export Button */}
-        <button
-          type="button"
-          onClick={() => setIsExportModalOpen(true)}
-          disabled={!hasRenderableMesh}
-          aria-label="Export model"
-          className="h-7 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] hover:bg-[#5c54ed] hover:shadow-[0_0_12px_rgba(80,59,227,0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export</span>
-        </button>
         </div>
       </div>
     </div>

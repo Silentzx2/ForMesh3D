@@ -16,7 +16,7 @@ logging:
 security:
   rate_limit_enabled: false
   rate_limit_per_minute: 0
-  cors_origins: ["*"]
+  cors_origins: []  # require explicit origins; safe-by-default
   api_key_required: false
 
 # Environment settings

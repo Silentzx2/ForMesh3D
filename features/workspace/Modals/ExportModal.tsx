@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useWorkspaceTool, useWorkspaceAssets } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
+import { useRigStore } from '@/stores/useRigStore';
+import { type RigNamingPreset } from '../rig/skinWeights';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -27,7 +29,7 @@ import {
   type ExportAction,
 } from '../lib/exportUiState';
 import { resolveCanonicalSingleGlbExportUrl } from '../lib/meshReference';
-import { downloadBlob } from '../utils/clientExporters';
+import { downloadBlob, exportRiggedGlb } from '../utils/clientExporters';
 
 const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'retopology', label: 'Retopology' },
@@ -67,9 +69,13 @@ export const ExportModal: React.FC = () => {
   const viewerSelectedAsset = useViewerStore((state) => state.selectedAsset);
   const viewerLoadState = useViewerStore((state) => state.assetSelectionState);
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
+  const hasBoundRig = useRigStore((state) => state.hasBoundSkin);
+  const rigNeedsBind = useRigStore((state) => state.needsBind);
+  const rigBones = useRigStore((state) => state.bones);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
   const [exportTab, setExportTab] = useState<'individual' | 'archive'>('individual');
   const [exportFormat, setExportFormat] = useState<'glb' | 'obj' | 'stl' | 'ply' | 'fbx'>('glb');
+  const [rigNamingPreset, setRigNamingPreset] = useState<RigNamingPreset>('custom');
   const exportLockRef = useRef(false);
   const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
     () => ARCHIVE_CATEGORIES.map((category) => category.id),
@@ -259,9 +265,29 @@ export const ExportModal: React.FC = () => {
     }
   };
 
+  const isActiveCandidateSelected = Boolean(
+    selectedCandidate && exportCandidates[0] && selectedCandidate.id === exportCandidates[0].id,
+  );
+  const canExportBrowserRigGlb = Boolean(
+    hasBoundRig && activeModelObject && exportFormat === 'glb' && isActiveCandidateSelected,
+  );
+  const rigGlbStale = Boolean(hasBoundRig && rigNeedsBind && exportFormat === 'glb');
+
   const handleSingleMeshExport = () => runExport('single-glb', async () => {
     if (!currentAsset || !viewerMatchesCurrentAsset || !selectedCandidate) {
       throw new Error('Load the selected mesh in the viewport before exporting it.');
+    }
+    if (rigGlbStale) {
+      throw new Error('Re-bind in Rig Mode before exporting the updated skeleton.');
+    }
+    const safeName = sanitizeExportBaseName(exportFilename, sanitizeExportBaseName(selectedCandidate.name));
+    if (canExportBrowserRigGlb && activeModelObject) {
+      const rigBlob = await exportRiggedGlb(activeModelObject, rigBones, rigNamingPreset);
+      if (!rigBlob || !rigBlob.size) {
+        throw new Error('Failed to generate rigged GLB payload.');
+      }
+      downloadBlob(rigBlob, `${safeName}.glb`);
+      return;
     }
     let exportUrl = selectedCandidate.resolveUrl();
     const candidateNativeFormat = selectedCandidate.format.toLowerCase();
@@ -278,7 +304,6 @@ export const ExportModal: React.FC = () => {
     if (!blob || !blob.size) {
       throw new Error(`The server returned an empty ${exportFormat.toUpperCase()} file.`);
     }
-    const safeName = sanitizeExportBaseName(exportFilename, sanitizeExportBaseName(selectedCandidate.name));
     downloadBlob(blob, `${safeName}.${exportFormat}`);
   });
 
@@ -444,6 +469,41 @@ export const ExportModal: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Rigged skeleton bone naming preset when browser-bound GLB is active */}
+                {canExportBrowserRigGlb && (
+                  <div className="space-y-1.5 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-zinc-300">Rigged skeleton naming</span>
+                      <span className="text-[10px] text-emerald-400">Skin included</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([
+                        { id: 'custom', label: 'Custom (as typed)' },
+                        { id: 'mixamo', label: 'Mixamo (mixamorig*)' },
+                      ] as const).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={isExporting}
+                          onClick={() => setRigNamingPreset(preset.id)}
+                          className={`h-7 rounded-lg px-2 text-[10px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            rigNamingPreset === preset.id
+                              ? 'bg-primary text-black font-semibold'
+                              : 'bg-[hsl(var(--surface-0))] text-zinc-300 hover:text-white border border-white/[0.08]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    {rigNeedsBind && (
+                      <p className="text-[10px] text-amber-300">
+                        Bones changed since last bind. Re-bind in Rig Mode to update skin weights.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Mesh selector when generated + operation outputs exist */}
                 {exportCandidates.length > 1 && (
                   <div className="space-y-1">
@@ -517,7 +577,7 @@ export const ExportModal: React.FC = () => {
               size="sm"
               className="w-full h-11 rounded-full"
               onClick={() => void handleSingleMeshExport()}
-              disabled={!canExportSingleMesh || isExporting}
+              disabled={!canExportSingleMesh || rigGlbStale || isExporting}
               aria-busy={isSingleExporting}
             >
               {isSingleExporting ? (
@@ -535,6 +595,11 @@ export const ExportModal: React.FC = () => {
             {!canExportSingleMesh && (
               <p className="text-[10px] text-zinc-500" role="status">
                 Select a mesh and wait until it is loaded in the viewport to enable this action.
+              </p>
+            )}
+            {rigGlbStale && (
+              <p className="text-[10px] text-amber-300" role="status">
+                Re-bind in Rig Mode to export the current bone positions.
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'single-glb' && (

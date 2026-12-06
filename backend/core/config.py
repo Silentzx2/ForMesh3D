@@ -126,9 +126,9 @@ def _validate_log_stream_config(config: Optional[Dict[str, int]]) -> Dict[str, i
 
 
 class SecurityConfig(BaseSettings):
-    rate_limit_enabled: bool = False
+    rate_limit_enabled: bool = False  # rate limiting disabled by default per operator request
     rate_limit_per_minute: int = 0
-    cors_origins: List[str] = ["*"]
+    cors_origins: List[str] = []  # require explicit origins; safe-by-default
     api_key_required: bool = False
     # Optional privileged server credential; injected from P3D_API_KEY at runtime.
     api_key: Optional[str] = Field(default=None, repr=False, exclude=True)
@@ -227,10 +227,6 @@ class Settings(BaseSettings):
         P3D_USER_AUTH_ENABLED: Enable user authentication (default: False)
     """
     # Core configurations
-    # server: ServerConfig = ServerConfig()
-    # gpu: GPUConfig = GPUConfig()
-    # scheduler: SchedulerConfig = SchedulerConfig()
-    # storage: StorageConfig = StorageConfig()
     logging: LoggingConfig = LoggingConfig()
     security: SecurityConfig = SecurityConfig()
 
@@ -309,14 +305,6 @@ def load_config_from_file(config_path: str) -> Settings:
         settings = Settings()
 
         # Update configurations if they exist in the file
-        # if "server" in config_data:
-            # settings.server = ServerConfig(**config_data["server"])
-        # if "gpu" in config_data:
-            # settings.gpu = GPUConfig(**config_data["gpu"])
-        # if "scheduler" in config_data:
-            # settings.scheduler = SchedulerConfig(**config_data["scheduler"])
-        # if "storage" in config_data:
-            # settings.storage = StorageConfig(**config_data["storage"])
         if "logging" in config_data:
             settings.logging = LoggingConfig(**config_data["logging"])
         if "security" in config_data:

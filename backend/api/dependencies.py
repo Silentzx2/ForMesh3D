@@ -160,18 +160,6 @@ class SchedulerAdapter:
     
     @property
     def job_queue(self):
-        """
-        Get the underlying job queue.
-        
-        For compatibility with code that directly accesses scheduler.job_queue
-        """
-        if self._scheduler:
-            return self._scheduler.job_queue
-        else:
-            return self._job_queue
-    
-    @property
-    def job_queue(self):
         """Get the underlying job queue (for direct access when needed)"""
         if self._scheduler:
             return self._scheduler.job_queue
@@ -503,6 +491,9 @@ def sanitize_error_message(msg: Any) -> str:
         r"/tmp/[^\s\"'>]+",
         r"/var/[^\s\"'>]+",
         r"/etc/[^\s\"'>]+",
+        r"/app/[^\s\"'>]+",
+        r"/root/[^\s\"'>]+",
+        r"/usr/[^\s\"'>]+",
     ):
         text = re.sub(pattern, lambda m: Path(m.group(0)).name, text)
     return text

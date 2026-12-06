@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message
+from api.dependencies import get_file_store, get_scheduler, sanitize_error_message, verify_api_key
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -162,6 +162,7 @@ async def generate_rig(
     request: AutoRigRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate bone structure for a 3D mesh.

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.dependencies import get_scheduler, sanitize_error_message
+from api.dependencies import get_scheduler, sanitize_error_message, verify_api_key
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import generate_asset_id, generate_operation_id
 from core.scheduler.job_queue import JobRequest
@@ -95,6 +95,7 @@ class MotionGenerationResponse(BaseModel):
 async def generate_motion(
     request: MotionGenerationRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate character animation / motion from a text prompt using ARDY.
@@ -446,7 +447,7 @@ async def get_uploaded_motion_clips():
 
 
 @router.post("/uploads", response_model=MotionClipV1)
-async def upload_motion_clip(file: UploadFile = File(...)):
+async def upload_motion_clip(file: UploadFile = File(...), _: bool = Depends(verify_api_key)):
     """
     Validate and permanently save an uploaded NPZ in backend/storage/presets/.
     This is separate from bundled premade presets and workspace asset directories.
@@ -462,6 +463,7 @@ async def upload_motion_clip(file: UploadFile = File(...)):
 async def save_generated_motion_clip_to_library(
     clip_id: str,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """Copy a completed ARDY job/asset artifact into the persistent user preset library."""
     npz_path, source_name = await _resolve_job_or_asset_motion_npz(clip_id, scheduler)
@@ -476,7 +478,7 @@ async def save_generated_motion_clip_to_library(
 
 
 @router.delete("/uploads/{clip_id}")
-async def remove_uploaded_motion_clip(clip_id: str):
+async def remove_uploaded_motion_clip(clip_id: str, _: bool = Depends(verify_api_key)):
     """Delete a user-owned preset directory from backend/storage/presets/."""
     try:
         delete_uploaded_motion_clip(clip_id)
@@ -486,7 +488,7 @@ async def remove_uploaded_motion_clip(clip_id: str):
 
 
 @router.post("/clips/preview", response_model=MotionClipV1)
-async def preview_motion_clip(file: UploadFile = File(...)):
+async def preview_motion_clip(file: UploadFile = File(...), _: bool = Depends(verify_api_key)):
     """
     Validate and normalize an uploaded NPZ motion clip without persisting it
     to backend/storage/ or backend/motion_presets/.

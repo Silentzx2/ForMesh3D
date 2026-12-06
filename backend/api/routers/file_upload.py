@@ -28,7 +28,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from api.dependencies import get_file_store
+from api.dependencies import get_file_store, verify_api_key
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import (
@@ -920,6 +920,7 @@ async def upload_file_with_validation(
 async def upload_image(
     file: UploadFile = File(..., description="Image file to upload"),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Upload an image file.
@@ -1190,6 +1191,7 @@ async def upload_mesh(
     workspace_id: Optional[str] = Form(None, description="Existing workspace to update in place"),
     asset_id: Optional[str] = Form(None, description="Existing mesh asset to replace in place"),
     background_tasks: BackgroundTasks = None,
+    _: bool = Depends(verify_api_key),
 ):
     """
     Upload a mesh file.
@@ -1500,6 +1502,7 @@ async def get_file_metadata_endpoint(
 async def delete_file(
     file_id: str,
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Delete an uploaded file.
@@ -1551,6 +1554,19 @@ async def delete_file(
     deleted = await delete_file_metadata_impl(file_store, file_id) if cached_metadata else True
     if not deleted:
         raise HTTPException(status_code=404, detail="File metadata not found")
+
+    # Drop the orphaned SQLite asset row so resolution fallbacks never point
+    # at a file that no longer exists on disk. Also clear workspace and
+    # operation references so they never resolve to a missing asset.
+    asset_id = metadata.get("asset_id")
+    if asset_id:
+        try:
+            db = DatabaseManager()
+            db.delete_asset(asset_id)
+            db.clear_workspace_asset_references(asset_id)
+            db.clear_operation_input_asset_references(asset_id)
+        except Exception as exc:  # never let DB cleanup fail the delete
+            logger.warning("Failed to delete SQLite asset %s: %s", asset_id, exc)
 
     return {"message": f"File {file_id} deleted successfully"}
 

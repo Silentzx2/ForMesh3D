@@ -31,6 +31,9 @@ interface ToolConfig {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
+const RAIL_ICON_MOTION =
+  'transition-[transform,color,filter] duration-300 ease-out group-hover:-rotate-[28deg] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100';
+
 export const LeftNavigation: React.FC<LeftNavigationProps> = ({
   isMobileDrawer = false,
   onToolSelect,
@@ -126,7 +129,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                 <div className="relative mb-0.5">
                   <IconComp
                     strokeWidth={active ? 2.25 : 1.75}
-                    className={`w-[18px] h-[18px] transition-all duration-300 ease-out group-hover:-rotate-[28deg] group-hover:scale-110 ${
+                    className={`w-[18px] h-[18px] ${RAIL_ICON_MOTION} ${
                       active
                         ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                         : 'text-zinc-400 group-hover:text-zinc-100'
@@ -172,7 +175,14 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
             {mainNav === 'workflows' && (
               <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
             )}
-            <GitFork strokeWidth={1.75} className={`w-[18px] h-[18px] mb-0.5 ${mainNav === 'workflows' ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-100'}`} />
+            <GitFork
+              strokeWidth={1.75}
+              className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${
+                mainNav === 'workflows'
+                  ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                  : 'text-zinc-400 group-hover:text-zinc-100'
+              }`}
+            />
             <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'workflows' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
               Nodes
             </span>
@@ -195,7 +205,14 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
             {mainNav === 'assets' && (
               <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
             )}
-            <FolderOpen strokeWidth={1.75} className={`w-[18px] h-[18px] mb-0.5 ${mainNav === 'assets' ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-100'}`} />
+            <FolderOpen
+              strokeWidth={1.75}
+              className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${
+                mainNav === 'assets'
+                  ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                  : 'text-zinc-400 group-hover:text-zinc-100'
+              }`}
+            />
             <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'assets' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
               Assets
             </span>
@@ -215,7 +232,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                 : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.02]'
             }`}
           >
-            <StudioTerminal className={`w-[18px] h-[18px] mb-0.5 transition-all duration-300 ease-out group-hover:-rotate-[28deg] group-hover:scale-110 ${mainNav === 'logs' ? 'text-[hsl(var(--primary))] drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]' : 'text-[hsl(var(--foreground))]/80 group-hover:text-[hsl(var(--foreground))]'}`} />
+            <StudioTerminal className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${mainNav === 'logs' ? 'text-[hsl(var(--primary))] drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]' : 'text-[hsl(var(--foreground))]/80 group-hover:text-[hsl(var(--foreground))]'}`} />
             <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'logs' ? 'text-[hsl(var(--primary))] font-semibold' : 'text-[hsl(var(--foreground))]/80 group-hover:text-[hsl(var(--foreground))] font-medium'}`}>
               Logs
             </span>
@@ -228,7 +245,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
             aria-label="Open Studio Settings"
             className="group w-full py-2.5 flex flex-col items-center justify-center text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.02] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Settings2 strokeWidth={1.75} className="w-[18px] h-[18px] mb-0.5 text-zinc-400 group-hover:text-zinc-100 transition-colors" />
+            <Settings2 strokeWidth={1.75} className={`w-[18px] h-[18px] mb-0.5 text-zinc-400 group-hover:text-zinc-100 ${RAIL_ICON_MOTION}`} />
             <span className="text-[9.5px] leading-tight text-zinc-400 font-medium">Settings</span>
           </button>
         </SimpleTooltip>

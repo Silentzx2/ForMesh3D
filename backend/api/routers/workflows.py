@@ -37,13 +37,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workflows", tags=["Workflows"])
 
 _runner_instances: Dict[str, WorkflowRunnerService] = {}
+_RUNNER_INSTANCE_LIMIT = 64
 
 
 def get_workflow_runner(db: DatabaseManager = Depends(get_database_manager)) -> WorkflowRunnerService:
     """Return a process-scoped WorkflowRunnerService keyed by database URL."""
-    key = str(getattr(db, "database_url", id(db)))
+    key = str(getattr(db, "database_url", "default"))
     runner = _runner_instances.get(key)
     if runner is None:
+        if len(_runner_instances) >= _RUNNER_INSTANCE_LIMIT:
+            _runner_instances.pop(next(iter(_runner_instances)))
         runner = WorkflowRunnerService(db=db)
         _runner_instances[key] = runner
     return runner

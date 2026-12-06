@@ -2,3 +2,9 @@
 
 > **Purpose:** Records active Architectural Decision Records (ADRs) and binding system contracts.  
 > **Contents:** Active ADRs (`ADR-xxx`), rationale, boundaries, and decision rules; temporary tasks belong in `Docs/TASKS.md` and shipped logs in `Docs/CHANGELOG.md`.
+
+## ADR-RIG-001 — Browser-only Rig Mode with CPU basic weights (active)
+Frontend-only bone editor in `stores/useRigStore.ts` + `features/workspace/Viewport/RigPanel.tsx`; skin binding runs in `features/workspace/rig/skinWeights.ts` (main thread under 15k vertices, Web Worker above) with at most four normalized influences. No backend endpoint, persisted mesh mutation, GPU model, or new runtime dependency. GLB export stays in the Mesh Viewer Export modal; animated GLB export stays in the Animation workflow.
+
+## ADR-RIG-002 — CC0 Quaternius UAL bundled retarget (active)
+`public/animations/UAL1_Standard.glb` (43 clips, 65 joints, CC0) is a static asset loaded once by `features/workspace/rig/bundledLibrary.ts`. `features/workspace/rig/retarget.ts` maps Godot humanoid roles to UAL joint names and uses three.js `SkeletonUtils.retargetClip` to copy world orientation onto world-aligned user bones; v1 emits no hip translation track (fully in place). The EARLY GATE passed (`Docs/TASKS.md` §9.5), so Guardrail 12 was not applied. Live move/rename mirroring and hip-height root motion remain backlog.

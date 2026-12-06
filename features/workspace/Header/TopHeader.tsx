@@ -204,7 +204,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
               }`}
             />
             <span
-              className={`transition-colors duration-200 ${
+              className={`hidden sm:inline transition-colors duration-200 ${
                 systemStats.status === 'online' ? 'text-zinc-300 group-hover:text-emerald-300' : 'text-rose-400'
               }`}
             >

@@ -11,6 +11,9 @@ import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { ActiveMeshBar, isValidMeshAsset } from '../components';
 import { useAnimationStore } from '@/stores/useAnimationStore';
 import { useViewerStore } from '@/stores/useViewerStore';
+import { useRigStore } from '@/stores/useRigStore';
+import { loadBundledMotionLibrary } from '../rig/bundledLibrary';
+import { buildRoleSourceNameMap, retargetHumanoidClip } from '../rig/retarget';
 import { exportAnimatedModelAsGlb, exportMultiClipGlb } from '../dynamic/exportAnimatedGlb';
 import {
   listMotionPresets,
@@ -47,7 +50,7 @@ import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
 import { toast } from 'sonner';
 
-type LibraryTab = 'preset' | 'saved';
+type LibraryTab = 'preset' | 'saved' | 'bundled';
 type LoadStatus = 'loading' | 'ready' | 'empty' | 'error';
 
 const DURATION_MIN = 0.5;
@@ -130,12 +133,14 @@ export const AnimationPanel: React.FC = () => {
   const loadedSkeletonBoneNames = useAnimationStore((s) => s.loadedSkeletonBoneNames);
   const retargetMapping = useAnimationStore((s) => s.retargetMapping);
   const activeMotionClip = useAnimationStore((s) => s.activeMotionClip);
+  const activeThreeClip = useAnimationStore((s) => s.activeThreeClip);
   const clipState = useAnimationStore((s) => s.clipState);
   const isClipTransitioning = ['loading_clip', 'validating_clip', 'binding_clip'].includes(clipState);
   const hasRootMotion = useAnimationStore((s) => s.hasRootMotion);
   const setClipState = useAnimationStore((s) => s.setClipState);
   const setIsPlaying = useAnimationStore((s) => s.setIsPlaying);
   const bindMotionClip = useAnimationStore((s) => s.bindMotionClip);
+  const bindEmbeddedClip = useAnimationStore((s) => s.bindEmbeddedClip);
   const setClipError = useAnimationStore((s) => s.setClipError);
 
   const hasValidMesh = isValidMeshAsset(currentAsset);
@@ -176,6 +181,11 @@ export const AnimationPanel: React.FC = () => {
   const [savedClips, setSavedClips] = useState<SavedMotionClipRecord[]>([]);
   const [uploadedClips, setUploadedClips] = useState<MotionPresetItem[]>([]);
   const [savedError, setSavedError] = useState<string | null>(null);
+
+  // Bundled CC0 UAL clips (browser GLB, retargeted through humanoid roles)
+  const [bundledStatus, setBundledStatus] = useState<LoadStatus>('loading');
+  const [bundledClips, setBundledClips] = useState<THREE.AnimationClip[]>([]);
+  const [bundledError, setBundledError] = useState<string | null>(null);
 
   // NPZ preview upload
   const npzInputRef = useRef<HTMLInputElement>(null);
@@ -226,10 +236,27 @@ export const AnimationPanel: React.FC = () => {
     }
   }, []);
 
+  const loadBundled = useCallback(async () => {
+    setBundledStatus('loading');
+    setBundledError(null);
+    try {
+      const library = await loadBundledMotionLibrary();
+      setBundledClips(library.clips);
+      setBundledStatus(library.clips.length > 0 ? 'ready' : 'empty');
+    } catch (err: unknown) {
+      setBundledError(err instanceof Error ? err.message : 'Failed to load bundled clips.');
+      setBundledStatus('error');
+    }
+  }, []);
+
   useEffect(() => {
     void loadPresets();
     void loadSaved();
   }, [loadPresets, loadSaved]);
+
+  useEffect(() => {
+    if (activeTab === 'bundled') void loadBundled();
+  }, [activeTab, loadBundled]);
 
   useEffect(() => {
     if (activeMotionClip?.id) void loadSaved();
@@ -280,6 +307,35 @@ export const AnimationPanel: React.FC = () => {
       setClipError(msg);
       toast.error(msg);
     }
+  };
+
+  const handleSelectBundled = (clip: THREE.AnimationClip) => {
+    if (!hasRiggedMesh || !activeModelObject) {
+      toast.error('Select or upload a rigged 3D mesh first.');
+      return;
+    }
+    const skinnedMeshes: THREE.SkinnedMesh[] = [];
+    activeModelObject.traverse((node) => {
+      const skinned = node as THREE.SkinnedMesh;
+      if (skinned.isSkinnedMesh && skinned.skeleton) skinnedMeshes.push(skinned);
+    });
+    const bones = useRigStore.getState().bones;
+    if (!skinnedMeshes[0] || Object.keys(buildRoleSourceNameMap(bones)).length === 0) {
+      toast.error('Assign a humanoid role to at least one bone before playing bundled clips.');
+      return;
+    }
+    const reqId = ++clipRequestIdRef.current;
+    setClipState('binding_clip', null);
+    void loadBundledMotionLibrary().then((library) => {
+      if (clipRequestIdRef.current !== reqId) return;
+      const converted = retargetHumanoidClip(skinnedMeshes[0], library.sourceMesh, clip, bones);
+      bindEmbeddedClip(converted);
+    }).catch((err: unknown) => {
+      if (clipRequestIdRef.current !== reqId) return;
+      const msg = err instanceof Error ? err.message : 'Failed to retarget bundled clip.';
+      setClipError(msg);
+      toast.error(msg);
+    });
   };
 
   const toggleExportPreset = (presetId: string) => {
@@ -557,6 +613,9 @@ export const AnimationPanel: React.FC = () => {
   const filteredSaved = normalizedQuery
     ? mergedSavedItems.filter((c) => c.name.toLowerCase().includes(normalizedQuery))
     : mergedSavedItems;
+  const filteredBundled = normalizedQuery
+    ? bundledClips.filter((c) => c.name.toLowerCase().includes(normalizedQuery))
+    : bundledClips;
 
   const durationPct = Math.round(((duration - DURATION_MIN) / (DURATION_MAX - DURATION_MIN)) * 100);
 
@@ -796,11 +855,28 @@ export const AnimationPanel: React.FC = () => {
               >
                 My Presets ({mergedSavedItems.length})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'bundled'}
+                onClick={() => setActiveTab('bundled')}
+                className={`text-xs font-semibold pb-1 border-b-2 transition-colors cursor-pointer ${
+                  activeTab === 'bundled'
+                    ? 'text-white border-[hsl(var(--primary))]'
+                    : 'text-zinc-400 border-transparent hover:text-zinc-200'
+                }`}
+              >
+                Bundled
+              </button>
             </div>
 
             <button
               type="button"
-              onClick={() => (activeTab === 'preset' ? void loadPresets() : void loadSaved())}
+              onClick={() => (activeTab === 'preset'
+                ? void loadPresets()
+                : activeTab === 'saved'
+                  ? void loadSaved()
+                  : void loadBundled())}
               aria-label="Refresh motion list"
               className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
@@ -1014,6 +1090,68 @@ export const AnimationPanel: React.FC = () => {
                           </button>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab Panel: Bundled CC0 clips (Quaternius UAL) */}
+          {activeTab === 'bundled' && (
+            <div role="tabpanel" aria-label="Bundled CC0 motion clips" className="space-y-2">
+              <p className="text-[10px] leading-relaxed text-zinc-500">
+                Quaternius Universal Animation Library (CC0), retargeted in place through your bone roles.
+              </p>
+              {bundledStatus === 'loading' && (
+                <div className="space-y-1.5">
+                  {[0, 1, 2].map((idx) => (
+                    <div key={idx} className="h-10 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] animate-pulse" />
+                  ))}
+                </div>
+              )}
+              {bundledStatus === 'error' && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2">
+                  <p>{bundledError || 'Unable to load bundled clips.'}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadBundled()}
+                    className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {bundledStatus === 'empty' && (
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                  No clips are bundled in this build.
+                </div>
+              )}
+              {bundledStatus === 'ready' && filteredBundled.length === 0 && (
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                  No bundled clips match &quot;{searchQuery}&quot;.
+                </div>
+              )}
+              {bundledStatus === 'ready' && filteredBundled.length > 0 && (
+                <div className="space-y-1.5">
+                  {filteredBundled.map((clip) => {
+                    const isActive = activeThreeClip?.name === clip.name;
+                    return (
+                      <button
+                        key={clip.name}
+                        type="button"
+                        onClick={() => handleSelectBundled(clip)}
+                        disabled={isClipTransitioning}
+                        aria-pressed={isActive}
+                        className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                          isActive
+                            ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
+                            : 'bg-[hsl(var(--surface-2))] border-white/[0.08] hover:border-white/20 text-zinc-200'
+                        }`}
+                      >
+                        <span className="text-xs font-medium text-white truncate">{clip.name}</span>
+                        <span className="text-[11px] font-mono text-zinc-400 shrink-0">{clip.duration.toFixed(1)}s</span>
+                      </button>
                     );
                   })}
                 </div>

@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_current_settings, get_file_store, get_scheduler, sanitize_error_message
+from api.dependencies import get_current_settings, get_file_store, get_scheduler, sanitize_error_message, verify_api_key
 from api.routers.file_upload import resolve_file_id_async
 from api.utils.asset_name import resolve_asset_name
 from core.file_store import FileStore
@@ -950,6 +950,7 @@ async def image_to_3d(
     mesh_request: ImageTo3DRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate a 3D mesh from image.
@@ -1632,6 +1633,7 @@ async def texture_generation(
     mesh_request: Union[ImageMeshPaintingRequest, TextMeshPaintingRequest],
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """Paint an existing mesh from either a reference image or a text prompt."""
     if isinstance(mesh_request, ImageMeshPaintingRequest):

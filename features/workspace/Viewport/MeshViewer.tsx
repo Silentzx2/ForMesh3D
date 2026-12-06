@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -22,6 +23,8 @@ import {
 import type { ShadingMode } from '../types';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useAnimationStore } from '@/stores/useAnimationStore';
+import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/useRigStore';
+import { buildBoneSegments, computeSkinWeightsAsync } from '../rig/skinWeights';
 import { getApiClient } from '@/services/apiClient';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
@@ -382,6 +385,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const targetPixelRatioRef = useRef(1);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const rigTransformRef = useRef<TransformControls | null>(null);
+  const rigGroupRef = useRef<THREE.Group | null>(null);
   const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
   const isExploded = useViewerStore((state) => state.isExploded);
   const cameraProjection = useViewerStore((state) => state.cameraProjection);
@@ -737,6 +742,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         keepAnimating = true;
       }
 
+      if (rigGroupRef.current?.visible && modelGroupRef.current) {
+        rigGroupRef.current.position.copy(modelGroupRef.current.position);
+        rigGroupRef.current.quaternion.copy(modelGroupRef.current.quaternion);
+        rigGroupRef.current.scale.copy(modelGroupRef.current.scale);
+      }
+
       // ── Orientation state machine: smooth quaternion interpolation ──
       // No Euler angles → no gimbal lock. Interpolates current → target quaternion.
       if (isOrientingRef.current && modelGroupRef.current && cameraRef.current) {
@@ -887,6 +898,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     window.addEventListener('blur', handleWindowBlur);
 
     const handleDoubleClick = () => {
+      const rigState = useRigStore.getState();
+      if (rigState.isRigMode && rigState.mode === 'add') return;
       pendingZoomFactor = 1;
       const grp = modelGroupRef.current;
       if (grp && grp.children.length > 0) {
@@ -1704,9 +1717,690 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     }
     cameraRef.current = targetCam;
     controls.object = targetCam;
+    if (rigTransformRef.current) {
+      rigTransformRef.current.camera = targetCam;
+    }
     controls.update();
     invalidateRenderRef.current();
   }, [cameraProjection]);
+
+  // 3b. Rig Mode overlay: SkeletonHelper, InstancedMesh joint pickers, raycast add-bone, TransformControls
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const renderer = rendererRef.current;
+    const controls = controlsRef.current;
+    const modelGroup = modelGroupRef.current;
+    const activeCam = cameraRef.current;
+    if (!scene || !renderer || !controls || !modelGroup || !activeCam) return;
+
+    const rigGroup = new THREE.Group();
+    rigGroup.name = '__rigging_skeleton_helper';
+    rigGroup.visible = false;
+    scene.add(rigGroup);
+    rigGroupRef.current = rigGroup;
+
+    const bonesContainer = new THREE.Group();
+    bonesContainer.name = '__rigging_bones_root';
+    rigGroup.add(bonesContainer);
+
+    const jointGeom = new THREE.SphereGeometry(1, 12, 8);
+    const jointMat = new THREE.MeshBasicMaterial({
+      depthTest: false,
+      transparent: true,
+      opacity: 0.92,
+    });
+
+    let jointCapacity = 128;
+    let jointInstancedMesh = new THREE.InstancedMesh(jointGeom, jointMat, jointCapacity);
+    jointInstancedMesh.name = '__rigging_joints_instanced';
+    jointInstancedMesh.renderOrder = 999;
+    jointInstancedMesh.frustumCulled = false;
+    jointInstancedMesh.count = 0;
+    rigGroup.add(jointInstancedMesh);
+
+    const transform = new TransformControls(activeCam, renderer.domElement);
+    transform.setMode('translate');
+    transform.setSize(0.75);
+    const gizmoHelper = transform.getHelper();
+    gizmoHelper.name = '__rigging_skeleton_helper';
+    gizmoHelper.visible = false;
+    scene.add(gizmoHelper);
+    rigTransformRef.current = transform;
+
+    let boneLines: THREE.LineSegments | null = null;
+    let boneMap = new Map<string, THREE.Bone>();
+    let instanceBoneIds: string[] = [];
+    let lastStructureKey = '';
+    let isDraggingGizmo = false;
+    let justFinishedGizmoDrag = false;
+    let dragStartSnapshot: RigBone[] | null = null;
+    let cachedJointRadius = 0.025;
+    let boundArmatureGroup: THREE.Group | null = null;
+    let boundBoneMap = new Map<string, THREE.Bone>();
+    let boundOrderedIds: string[] = [];
+    let lastHandledBindReqId = useRigStore.getState().bindRequestId;
+    let activeBindAbort: AbortController | null = null;
+
+    const tmpVec = new THREE.Vector3();
+    const tmpScale = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpMat = new THREE.Matrix4();
+    const tmpColor = new THREE.Color();
+    const selectedColor = new THREE.Color(0xf9cf00);
+    const defaultJointColor = new THREE.Color(0xe4e4e7);
+    const modelBox = new THREE.Box3();
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const worldPoint = new THREE.Vector3();
+    const planeNormal = new THREE.Vector3();
+    const fallbackPlane = new THREE.Plane();
+
+    const refreshJointRadius = () => {
+      modelBox.setFromObject(modelGroup);
+      const size = modelBox.isEmpty() ? 1.5 : modelBox.getSize(tmpVec).length();
+      cachedJointRadius = Math.max(0.015, size * 0.014);
+    };
+
+    const ensureJointCapacity = (needed: number) => {
+      if (needed <= jointCapacity) return;
+      jointCapacity = Math.max(jointCapacity * 2, needed);
+      rigGroup.remove(jointInstancedMesh);
+      jointInstancedMesh.dispose();
+      jointInstancedMesh = new THREE.InstancedMesh(jointGeom, jointMat, jointCapacity);
+      jointInstancedMesh.name = '__rigging_joints_instanced';
+      jointInstancedMesh.renderOrder = 999;
+      jointInstancedMesh.frustumCulled = false;
+      rigGroup.add(jointInstancedMesh);
+    };
+
+    const updateJointInstances = (bones: readonly RigBone[], selectedId: string | null) => {
+      tmpScale.set(cachedJointRadius, cachedJointRadius, cachedJointRadius);
+      tmpQuat.identity();
+
+      ensureJointCapacity(bones.length);
+      instanceBoneIds = [];
+      let count = 0;
+
+      for (let i = 0; i < bones.length; i++) {
+        const b = bones[i];
+        if (!b.visible) continue;
+        const threeBone = boneMap.get(b.id);
+        if (!threeBone) continue;
+        threeBone.getWorldPosition(tmpVec);
+        tmpMat.compose(tmpVec, tmpQuat, tmpScale);
+        jointInstancedMesh.setMatrixAt(count, tmpMat);
+        tmpColor.copy(b.id === selectedId ? selectedColor : defaultJointColor);
+        jointInstancedMesh.setColorAt(count, tmpColor);
+        instanceBoneIds.push(b.id);
+        count += 1;
+      }
+
+      jointInstancedMesh.count = count;
+      jointInstancedMesh.instanceMatrix.needsUpdate = true;
+      if (jointInstancedMesh.instanceColor) {
+        jointInstancedMesh.instanceColor.needsUpdate = true;
+      }
+    };
+
+    /** Draw one segment per visible bone → visible parent; hidden bones drop their segment. */
+    const updateBoneLines = (bones: readonly RigBone[]) => {
+      if (!boneLines) return;
+      const position = boneLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const visibleIds = new Set(bones.filter((b) => b.visible).map((b) => b.id));
+      let cursor = 0;
+      for (const bone of bones) {
+        if (!bone.visible || !bone.parentId || !visibleIds.has(bone.parentId)) continue;
+        const child = boneMap.get(bone.id);
+        const parent = boneMap.get(bone.parentId);
+        if (!child || !parent) continue;
+        child.getWorldPosition(tmpVec);
+        bonesContainer.worldToLocal(tmpVec);
+        position.setXYZ(cursor++, tmpVec.x, tmpVec.y, tmpVec.z);
+        parent.getWorldPosition(tmpVec);
+        bonesContainer.worldToLocal(tmpVec);
+        position.setXYZ(cursor++, tmpVec.x, tmpVec.y, tmpVec.z);
+      }
+      boneLines.geometry.setDrawRange(0, cursor);
+      position.needsUpdate = true;
+    };
+
+    const syncBoundArmaturePositions = () => {
+      if (boundBoneMap.size === 0) return;
+      bonesContainer.updateMatrixWorld(true);
+      for (const id of boundOrderedIds) {
+        const previewBone = boneMap.get(id);
+        const boundBone = boundBoneMap.get(id);
+        if (!previewBone || !boundBone) continue;
+        previewBone.getWorldPosition(tmpVec);
+        const parent = boundBone.parent;
+        if (parent) {
+          parent.updateWorldMatrix(true, false);
+          parent.worldToLocal(tmpVec);
+        }
+        boundBone.position.copy(tmpVec);
+        boundBone.name = previewBone.name;
+      }
+      if (boundArmatureGroup) {
+        boundArmatureGroup.updateMatrixWorld(true);
+      } else {
+        useViewerStore.getState().activeModelObject?.updateMatrixWorld(true);
+      }
+    };
+
+    const adoptImportedBoundBones = () => {
+      if (boundBoneMap.size > 0) return;
+      const activeRoot = useViewerStore.getState().activeModelObject;
+      if (!activeRoot) return;
+      const imported = new Map<string, THREE.Bone>();
+      const ordered: string[] = [];
+      activeRoot.traverse((node) => {
+        if (node instanceof THREE.Bone && typeof node.userData?.__rigId === 'string') {
+          imported.set(node.userData.__rigId, node);
+          ordered.push(node.userData.__rigId);
+        }
+      });
+      if (imported.size > 0) {
+        boundBoneMap = imported;
+        boundOrderedIds = ordered;
+        boundArmatureGroup = activeRoot.getObjectByName('__rig_armature') as THREE.Group | null;
+      }
+    };
+
+    /** Detach a pre-existing imported skeleton before a Rig Mode bind replaces it. */
+    const removeImportedBones = (bones: readonly THREE.Bone[]) => {
+      const imported = new Set<THREE.Object3D>(bones);
+      const nearestKeptParent = (bone: THREE.Bone) => {
+        let parent = bone.parent;
+        while (parent && imported.has(parent)) parent = parent.parent;
+        return parent;
+      };
+      for (const bone of bones) {
+        const parent = nearestKeptParent(bone);
+        if (!parent) continue;
+        for (const child of [...bone.children]) {
+          if (!imported.has(child)) parent.attach(child);
+        }
+      }
+      for (const bone of bones) {
+        const parent = bone.parent;
+        if (parent && !imported.has(parent)) parent.remove(bone);
+      }
+    };
+
+    const executeBind = async (reqId: number) => {
+      activeBindAbort?.abort();
+      const abortController = new AbortController();
+      activeBindAbort = abortController;
+
+      try {
+        const state = useRigStore.getState();
+        const orderedBones = buildRigTree(state.bones).map((n) => n.bone);
+        let activeRoot = useViewerStore.getState().activeModelObject;
+        if (!activeRoot || orderedBones.length === 0) {
+          throw new Error('Load a mesh and add at least one bone before binding.');
+        }
+
+        rigGroup.position.copy(modelGroup.position);
+        rigGroup.quaternion.copy(modelGroup.quaternion);
+        rigGroup.scale.copy(modelGroup.scale);
+        rigGroup.updateMatrixWorld(true);
+        bonesContainer.updateMatrixWorld(true);
+        activeRoot.updateMatrixWorld(true);
+
+        const boneWorldPositions: [number, number, number][] = [];
+        for (const b of orderedBones) {
+          const previewBone = boneMap.get(b.id);
+          if (previewBone) {
+            previewBone.getWorldPosition(tmpVec);
+            boneWorldPositions.push([tmpVec.x, tmpVec.y, tmpVec.z]);
+          } else {
+            boneWorldPositions.push([b.position[0], b.position[1], b.position[2]]);
+          }
+        }
+        const segments = buildBoneSegments(orderedBones, boneWorldPositions);
+
+        const prevArmature = activeRoot.getObjectByName('__rig_armature');
+        const prevImportedBones = prevArmature ? [] : Array.from(boundBoneMap.values());
+        if (prevArmature) {
+          prevArmature.parent?.remove(prevArmature);
+        }
+
+        // Convert bare root Mesh (e.g. STL/PLY) into a Group wrapper before adding armature + SkinnedMesh
+        if (activeRoot instanceof THREE.Mesh && !(activeRoot instanceof THREE.SkinnedMesh)) {
+          const wrapper = new THREE.Group();
+          wrapper.name = activeRoot.name || 'RiggedModel';
+          wrapper.position.copy(activeRoot.position);
+          wrapper.quaternion.copy(activeRoot.quaternion);
+          wrapper.scale.copy(activeRoot.scale);
+          activeRoot.position.set(0, 0, 0);
+          activeRoot.quaternion.identity();
+          activeRoot.scale.set(1, 1, 1);
+          const parent = activeRoot.parent;
+          if (parent) {
+            parent.remove(activeRoot);
+            parent.add(wrapper);
+          }
+          wrapper.add(activeRoot);
+          activeRoot = wrapper;
+          activeRoot.updateMatrixWorld(true);
+          useViewerStore.getState().setActiveModelObject(activeRoot);
+        }
+
+        const armatureGroup = new THREE.Group();
+        armatureGroup.name = '__rig_armature';
+        activeRoot.add(armatureGroup);
+
+        const nextBoundMap = new Map<string, THREE.Bone>();
+        const nextBoundBones: THREE.Bone[] = [];
+        const nextOrderedIds: string[] = [];
+
+        for (let i = 0; i < orderedBones.length; i++) {
+          const b = orderedBones[i];
+          const [wx, wy, wz] = boneWorldPositions[i];
+          const threeBone = new THREE.Bone();
+          threeBone.name = b.name;
+          threeBone.userData.__rigId = b.id;
+          const parentObj: THREE.Object3D =
+            b.parentId && nextBoundMap.has(b.parentId) ? nextBoundMap.get(b.parentId)! : armatureGroup;
+          parentObj.add(threeBone);
+          parentObj.updateWorldMatrix(true, false);
+          tmpVec.set(wx, wy, wz);
+          parentObj.worldToLocal(tmpVec);
+          threeBone.position.copy(tmpVec);
+          nextBoundMap.set(b.id, threeBone);
+          nextBoundBones.push(threeBone);
+          nextOrderedIds.push(b.id);
+        }
+        armatureGroup.updateMatrixWorld(true);
+
+        const skeleton = new THREE.Skeleton(nextBoundBones);
+        skeleton.calculateInverses();
+
+        const targetMeshes: THREE.Mesh[] = [];
+        activeRoot.traverse((node) => {
+          if (
+            node instanceof THREE.Mesh &&
+            !node.userData?.__isWireframeOverlay &&
+            !node.userData?.__isSeamLine &&
+            node.name !== '__rigging_skeleton_helper'
+          ) {
+            targetMeshes.push(node);
+          }
+        });
+
+        if (targetMeshes.length === 0) {
+          throw new Error('No bindable mesh geometry found in active model.');
+        }
+
+        const totalVertices = targetMeshes.reduce(
+          (acc, m) => acc + (m.geometry.getAttribute('position')?.count ?? 0),
+          0,
+        );
+        let processedVertices = 0;
+
+        for (const srcMesh of targetMeshes) {
+          if (abortController.signal.aborted || useRigStore.getState().bindRequestId !== reqId) {
+            return;
+          }
+          const posAttr = srcMesh.geometry.getAttribute('position');
+          if (!posAttr || posAttr.count === 0) continue;
+
+          srcMesh.updateWorldMatrix(true, false);
+
+          // Transform vertex positions to world space using Three.js native
+          // applyMatrix4 (C++ backed) instead of a per-vertex JS loop, so
+          // binding large meshes does not block the main thread.
+          const vCount = posAttr.count;
+          const worldVerts = new Float32Array(vCount * 3);
+          const worldAttr = new THREE.BufferAttribute(worldVerts, 3);
+          worldAttr.copy(posAttr as THREE.BufferAttribute);
+          worldAttr.applyMatrix4(srcMesh.matrixWorld);
+
+          const { skinIndices, skinWeights } = await computeSkinWeightsAsync(worldVerts, segments, {
+            signal: abortController.signal,
+            onProgress: (p) => {
+              if (totalVertices > 0) {
+                const overall = (processedVertices + p * vCount) / totalVertices;
+                useRigStore.getState().setBindProgress(overall);
+              }
+            },
+          });
+          processedVertices += vCount;
+
+          if (abortController.signal.aborted || useRigStore.getState().bindRequestId !== reqId) {
+            return;
+          }
+
+          let skinned: THREE.SkinnedMesh;
+          if (srcMesh instanceof THREE.SkinnedMesh) {
+            skinned = srcMesh;
+          } else {
+            skinned = new THREE.SkinnedMesh(srcMesh.geometry, srcMesh.material);
+            skinned.name = srcMesh.name;
+            skinned.position.copy(srcMesh.position);
+            skinned.quaternion.copy(srcMesh.quaternion);
+            skinned.scale.copy(srcMesh.scale);
+            skinned.castShadow = srcMesh.castShadow;
+            skinned.receiveShadow = srcMesh.receiveShadow;
+            skinned.visible = srcMesh.visible;
+            skinned.frustumCulled = srcMesh.frustumCulled;
+            skinned.renderOrder = srcMesh.renderOrder;
+            skinned.userData = { ...srcMesh.userData };
+            while (srcMesh.children.length > 0) {
+              skinned.add(srcMesh.children[0]);
+            }
+            const parent = srcMesh.parent;
+            if (parent) {
+              parent.add(skinned);
+              parent.remove(srcMesh);
+            }
+          }
+
+          skinned.matrixAutoUpdate = true;
+          skinned.updateMatrixWorld(true);
+          skinned.geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+          skinned.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+          skinned.bind(skeleton, skinned.matrixWorld);
+        }
+
+        if (abortController.signal.aborted || useRigStore.getState().bindRequestId !== reqId) {
+          return;
+        }
+
+        if (prevImportedBones.length > 0) removeImportedBones(prevImportedBones);
+        boundArmatureGroup = armatureGroup;
+        boundBoneMap = nextBoundMap;
+        boundOrderedIds = nextOrderedIds;
+        useRigStore.getState().completeBind();
+        const animState = useAnimationStore.getState();
+        animState.setLoadedSkeletonBoneNames(orderedBones.map((b) => b.name));
+        if (animState.activeThreeClip) {
+          // The old mixer is bound to bones that were just replaced; force a rebind.
+          boundExternalClipRef.current = null;
+          animState.setCurrentTime(animState.currentTime);
+        }
+        invalidateRenderRef.current();
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (useRigStore.getState().bindRequestId === reqId) {
+          useRigStore.getState().failBind(err instanceof Error ? err.message : 'Skin binding failed.');
+        }
+      } finally {
+        if (activeBindAbort === abortController) {
+          activeBindAbort = null;
+        }
+      }
+    };
+
+    const syncRigScene = () => {
+      const state = useRigStore.getState();
+      if (state.bindStatus === 'binding' && state.bindRequestId !== lastHandledBindReqId) {
+        lastHandledBindReqId = state.bindRequestId;
+        void executeBind(state.bindRequestId);
+      } else if (state.bindStatus !== 'binding' && activeBindAbort) {
+        activeBindAbort.abort();
+        activeBindAbort = null;
+      }
+
+      if (state.bones.length === 0) {
+        boundArmatureGroup = null;
+        boundBoneMap.clear();
+        boundOrderedIds = [];
+      } else if (state.hasBoundSkin && boundBoneMap.size === 0) {
+        adoptImportedBoundBones();
+      }
+
+      renderer.domElement.style.cursor = state.isRigMode && state.mode === 'add' ? 'crosshair' : '';
+
+      if (!state.isRigMode) {
+        rigGroup.visible = false;
+        transform.detach();
+        gizmoHelper.visible = false;
+        invalidateRenderRef.current();
+        return;
+      }
+
+      const structureKey = state.bones.map((b) => `${b.id}:${b.parentId ?? ''}`).join('|');
+      if (structureKey !== lastStructureKey || !rigGroup.visible) {
+        refreshJointRadius();
+      }
+      rigGroup.position.copy(modelGroup.position);
+      rigGroup.quaternion.copy(modelGroup.quaternion);
+      rigGroup.scale.copy(modelGroup.scale);
+      rigGroup.visible = true;
+
+      if (structureKey !== lastStructureKey) {
+        lastStructureKey = structureKey;
+        transform.detach();
+        if (boneLines) {
+          boneLines.geometry.dispose();
+          (boneLines.material as THREE.Material).dispose();
+          boneLines = null;
+        }
+        bonesContainer.clear();
+        boneMap = new Map<string, THREE.Bone>();
+
+        for (const b of state.bones) {
+          const tb = new THREE.Bone();
+          tb.name = b.name;
+          tb.position.set(b.position[0], b.position[1], b.position[2]);
+          boneMap.set(b.id, tb);
+        }
+        for (const b of state.bones) {
+          const tb = boneMap.get(b.id);
+          if (!tb) continue;
+          const parent = b.parentId ? boneMap.get(b.parentId) : undefined;
+          if (parent && parent !== tb) parent.add(tb);
+          else bonesContainer.add(tb);
+        }
+        bonesContainer.updateMatrixWorld(true);
+
+        if (state.bones.length > 1) {
+          const lineGeometry = new THREE.BufferGeometry();
+          lineGeometry.setAttribute(
+            'position',
+            new THREE.BufferAttribute(new Float32Array(state.bones.length * 6), 3),
+          );
+          lineGeometry.setDrawRange(0, 0);
+          const lineMaterial = new THREE.LineBasicMaterial({
+            color: 0x9ca3af,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.85,
+          });
+          boneLines = new THREE.LineSegments(lineGeometry, lineMaterial);
+          boneLines.name = '__rigging_skeleton_helper';
+          boneLines.renderOrder = 998;
+          boneLines.frustumCulled = false;
+          bonesContainer.add(boneLines);
+        }
+      } else if (!isDraggingGizmo) {
+        for (const b of state.bones) {
+          const tb = boneMap.get(b.id);
+          if (tb) {
+            tb.name = b.name;
+            tb.position.set(b.position[0], b.position[1], b.position[2]);
+          }
+        }
+        bonesContainer.updateMatrixWorld(true);
+      }
+
+      updateJointInstances(state.bones, state.selectedId);
+      updateBoneLines(state.bones);
+      if (state.hasBoundSkin && !isDraggingGizmo) {
+        syncBoundArmaturePositions();
+      }
+
+      const selectedBone = state.selectedId ? boneMap.get(state.selectedId) : undefined;
+      if (selectedBone && state.mode !== 'add') {
+        if (transform.object !== selectedBone) {
+          transform.attach(selectedBone);
+        }
+        gizmoHelper.visible = true;
+      } else {
+        transform.detach();
+        gizmoHelper.visible = false;
+      }
+
+      invalidateRenderRef.current();
+    };
+
+    const onDraggingChanged = (event: { value: unknown }) => {
+      const dragging = Boolean(event.value);
+      isDraggingGizmo = dragging;
+      controls.enabled = !dragging;
+      if (dragging) {
+        justFinishedGizmoDrag = false;
+        dragStartSnapshot = useRigStore.getState().bones.map((b) => ({
+          ...b,
+          position: [b.position[0], b.position[1], b.position[2]],
+        }));
+      } else {
+        justFinishedGizmoDrag = true;
+        queueMicrotask(() => {
+          justFinishedGizmoDrag = false;
+        });
+        if (dragStartSnapshot) {
+          const currentBones = useRigStore.getState().bones;
+          const changed = currentBones.some((b, idx) => {
+            const prev = dragStartSnapshot?.[idx];
+            return (
+              !prev ||
+              prev.position[0] !== b.position[0] ||
+              prev.position[1] !== b.position[1] ||
+              prev.position[2] !== b.position[2]
+            );
+          });
+          if (changed) {
+            useRigStore.getState().pushUndoSnapshot(dragStartSnapshot);
+          }
+          dragStartSnapshot = null;
+        }
+        syncRigScene();
+      }
+    };
+
+    const onObjectChange = () => {
+      const attached = transform.object;
+      const state = useRigStore.getState();
+      if (!attached || !state.selectedId) return;
+      state.moveBone(
+        state.selectedId,
+        [attached.position.x, attached.position.y, attached.position.z],
+        false,
+      );
+      bonesContainer.updateMatrixWorld(true);
+      updateJointInstances(useRigStore.getState().bones, state.selectedId);
+      updateBoneLines(useRigStore.getState().bones);
+      if (state.hasBoundSkin) {
+        syncBoundArmaturePositions();
+      }
+      invalidateRenderRef.current();
+    };
+
+    transform.addEventListener('dragging-changed', onDraggingChanged);
+    transform.addEventListener('objectChange', onObjectChange);
+
+    let downX = 0;
+    let downY = 0;
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 0) {
+        downX = e.clientX;
+        downY = e.clientY;
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.button !== 0 || isDraggingGizmo || justFinishedGizmoDrag) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+
+      const state = useRigStore.getState();
+      const cam = cameraRef.current;
+      if (!state.isRigMode || !cam) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      ndc.set(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, cam);
+
+      if (state.mode === 'add') {
+        const meshTargets: THREE.Object3D[] = [];
+        modelGroup.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.name !== '__rigging_skeleton_helper') {
+            meshTargets.push(obj);
+          }
+        });
+        const hits = raycaster.intersectObjects(meshTargets, false);
+        if (hits.length > 0) {
+          worldPoint.copy(hits[0].point);
+        } else {
+          modelBox.setFromObject(modelGroup);
+          if (modelBox.isEmpty()) {
+            worldPoint.set(0, 0, 0);
+          } else {
+            modelBox.getCenter(tmpVec);
+            cam.getWorldDirection(planeNormal);
+            fallbackPlane.setFromNormalAndCoplanarPoint(planeNormal, tmpVec);
+            if (!raycaster.ray.intersectPlane(fallbackPlane, worldPoint)) {
+              worldPoint.copy(tmpVec);
+            }
+          }
+        }
+
+        const parentBone = state.selectedId ? boneMap.get(state.selectedId) : undefined;
+        if (parentBone) {
+          parentBone.updateWorldMatrix(true, false);
+          parentBone.worldToLocal(worldPoint);
+        } else {
+          rigGroup.updateWorldMatrix(true, false);
+          rigGroup.worldToLocal(worldPoint);
+        }
+        state.addBone([worldPoint.x, worldPoint.y, worldPoint.z]);
+      } else {
+        const jointHits = jointInstancedMesh.count > 0
+          ? raycaster.intersectObject(jointInstancedMesh, false)
+          : [];
+        const hitId = jointHits[0]?.instanceId !== undefined
+          ? instanceBoneIds[jointHits[0].instanceId]
+          : undefined;
+        if (hitId) state.selectBone(hitId);
+        else if (state.selectedId) state.selectBone(null);
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    const unsubscribe = useRigStore.subscribe(syncRigScene);
+    syncRigScene();
+
+    return () => {
+      unsubscribe();
+      activeBindAbort?.abort();
+      activeBindAbort = null;
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.style.cursor = '';
+      transform.removeEventListener('dragging-changed', onDraggingChanged);
+      transform.removeEventListener('objectChange', onObjectChange);
+      transform.detach();
+      transform.dispose();
+      scene.remove(gizmoHelper);
+      if (boneLines) {
+        boneLines.geometry.dispose();
+        (boneLines.material as THREE.Material).dispose();
+        boneLines = null;
+      }
+      scene.remove(rigGroup);
+      rigGroupRef.current = null;
+      jointInstancedMesh.dispose();
+      jointGeom.dispose();
+      jointMat.dispose();
+      rigTransformRef.current = null;
+    };
+  }, [webglInitKey]);
 
 
   useEffect(() => {
@@ -1762,6 +2456,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
       useViewerStore.getState().setActiveModelObject(null);
       useViewerStore.getState().setModelStats(null);
+      useRigStore.getState().clearRig();
       disposeMixer(true);
       invalidateRenderRef.current();
       return;
@@ -1780,6 +2475,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     }
     useViewerStore.getState().setActiveModelObject(null);
     useViewerStore.getState().setModelStats(null);
+    useRigStore.getState().clearRig();
     disposeMixer(true);
     invalidateRenderRef.current();
 
@@ -1870,8 +2566,49 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
 
       group.add(object);
+      group.updateMatrixWorld(true);
       useAnimationStore.getState().setLoadedSkeletonBoneNames(boneNames.length > 0 ? boneNames : null);
       useViewerStore.getState().setActiveModelObject(object);
+
+      const loadedBones: THREE.Bone[] = [];
+      let hasSkinnedMesh = false;
+      object.traverse((child) => {
+        if (child instanceof THREE.Bone) loadedBones.push(child);
+        if (child instanceof THREE.SkinnedMesh && child.skeleton) hasSkinnedMesh = true;
+      });
+      if (loadedBones.length > 0) {
+        const boneIdMap = new Map<THREE.Bone, string>();
+        const modelSpacePosMap = new Map<THREE.Bone, [number, number, number]>();
+        const worldVec = new THREE.Vector3();
+        for (const b of loadedBones) {
+          const id = createBoneId();
+          b.userData.__rigId = id;
+          boneIdMap.set(b, id);
+          b.getWorldPosition(worldVec);
+          group.worldToLocal(worldVec);
+          modelSpacePosMap.set(b, [worldVec.x, worldVec.y, worldVec.z]);
+        }
+        const extractedRigBones: RigBone[] = loadedBones.map((b, idx) => {
+          const id = boneIdMap.get(b)!;
+          const parentBone = b.parent instanceof THREE.Bone ? b.parent : null;
+          const parentId = parentBone ? boneIdMap.get(parentBone) ?? null : null;
+          const pos = modelSpacePosMap.get(b)!;
+          const parentPos = parentBone ? modelSpacePosMap.get(parentBone) : undefined;
+          const relPos: [number, number, number] = parentPos
+            ? [pos[0] - parentPos[0], pos[1] - parentPos[1], pos[2] - parentPos[2]]
+            : pos;
+          return {
+            id,
+            name: b.name || `Bone_${idx + 1}`,
+            parentId,
+            position: relPos,
+            role: null,
+            visible: true,
+          };
+        });
+        useRigStore.getState().loadExistingBones(extractedRigBones, hasSkinnedMesh);
+      }
+
       fitCameraToModel(object);
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });

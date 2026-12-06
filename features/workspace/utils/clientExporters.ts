@@ -4,8 +4,19 @@ import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { PLYExporter } from 'three/examples/jsm/exporters/PLYExporter.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { RigBone } from '@/stores/useRigStore';
+import { buildExportBoneNameMap, type RigNamingPreset } from '../rig/skinWeights';
 
 export type ClientSupportedExportFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'ply';
+
+function isViewportOnlyNode(node: THREE.Object3D): boolean {
+  return (
+    node.name === '__rigging_skeleton_helper' ||
+    node.name === '__preview_skeleton_helper' ||
+    Boolean(node.userData?.__isSeamLine) ||
+    Boolean(node.userData?.__isWireframeOverlay)
+  );
+}
 
 export function cloneObjectForExport(object: THREE.Object3D): THREE.Object3D {
   // SkeletonUtils keeps SkinnedMesh bindings intact; Object3D.clone alone can
@@ -21,12 +32,7 @@ export function cloneObjectForExport(object: THREE.Object3D): THREE.Object3D {
     const source = sourceNodes[index];
     if (!source) return;
 
-    if (
-      source.name === '__rigging_skeleton_helper' ||
-      source.name === '__preview_skeleton_helper' ||
-      source.userData?.__isSeamLine ||
-      source.userData?.__isWireframeOverlay
-    ) {
+    if (isViewportOnlyNode(source)) {
       toRemove.push(node);
       return;
     }
@@ -57,6 +63,7 @@ export function cloneObjectForExport(object: THREE.Object3D): THREE.Object3D {
       '__restRot',
       '__isWireframeOverlay',
       '__isSeamLine',
+      '__rigId',
     ].forEach((key) => delete node.userData[key]);
   });
 
@@ -161,4 +168,55 @@ export async function triggerClientExport(
 ): Promise<void> {
   const blob = await exportThreeObject(object, format);
   downloadBlob(blob, filename);
+}
+
+/**
+ * Export a browser-rigged Three.js Object3D (skeleton + SkinnedMesh) to binary GLB,
+ * applying the selected bone-naming preset on the cloned export graph only.
+ */
+export async function exportRiggedGlb(
+  object: THREE.Object3D,
+  bones: readonly Pick<RigBone, 'id' | 'name' | 'role'>[],
+  preset: RigNamingPreset = 'custom',
+): Promise<Blob> {
+  const nameMapByName = buildExportBoneNameMap(bones, preset);
+  const nameById = new Map<string, string>();
+  for (const b of bones) {
+    nameById.set(b.id, nameMapByName[b.name] ?? b.name);
+  }
+
+  const exportTarget = cloneObjectForExport(object);
+
+  // traverse source and clone in parallel (both depth-first, same structure)
+  // so each cloned bone can be renamed from its source's rigId
+  const sourceBones: THREE.Bone[] = [];
+  const cloneBones: THREE.Bone[] = [];
+  object.traverse((node) => {
+    if (node instanceof THREE.Bone) sourceBones.push(node);
+  });
+  exportTarget.traverse((node) => {
+    if (node instanceof THREE.Bone) cloneBones.push(node);
+  });
+  for (let i = 0; i < Math.min(sourceBones.length, cloneBones.length); i += 1) {
+    const sourceBone = sourceBones[i];
+    const cloneBone = cloneBones[i];
+    const rigId =
+      typeof sourceBone.userData?.__rigId === 'string'
+        ? sourceBone.userData.__rigId
+        : undefined;
+    if (rigId && nameById.has(rigId)) {
+      cloneBone.name = nameById.get(rigId)!;
+    } else if (nameMapByName[sourceBone.name]) {
+      cloneBone.name = nameMapByName[sourceBone.name];
+    }
+  }
+
+  exportTarget.updateMatrixWorld(true);
+
+  const exporter = new GLTFExporter();
+  const gltf = await exporter.parseAsync(exportTarget, { binary: true });
+  if (gltf instanceof ArrayBuffer) {
+    return new Blob([gltf], { type: 'model/gltf-binary' });
+  }
+  throw new Error('GLTFExporter failed to generate rigged GLB data.');
 }

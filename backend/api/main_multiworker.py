@@ -70,23 +70,27 @@ file_store = None
 
 # Configure CORS
 def configure_cors(app: FastAPI, settings):
-    """Configure CORS middleware"""
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.security.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-    )
+    """Configure CORS middleware. No origins allowed by default; operator must
+    explicitly list allowed origins in backend/config/system.yaml."""
+    origins = list(settings.security.cors_origins)
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["*"],
+        )
 
 
 # Configure security middleware
 def configure_security(app: FastAPI, settings):
-    """Configure security middleware"""
-    if settings.environment == "production":
+    """Configure security middleware. TrustedHost validation only when explicit
+    origins are configured; never allows all hosts by default."""
+    if settings.environment == "production" and settings.security.cors_origins:
         app.add_middleware(
             TrustedHostMiddleware,
-            allowed_hosts=["*"],
+            allowed_hosts=list(settings.security.cors_origins),
         )
 
 
@@ -136,7 +140,7 @@ async def lifespan(app: FastAPI):
         file_store = FileStore(
             redis_client=file_store_redis,
             key_prefix="3daigc",
-            default_ttl_seconds=None,  # use FILE_METADATA_TTL_SECONDS; default is persistent metadata
+            default_ttl_seconds=86400,  # 24 h; bounds Redis metadata growth
         )
         app.state.file_store = file_store
         logger.info("✓ File store initialized")

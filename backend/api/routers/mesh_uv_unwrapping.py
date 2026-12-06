@@ -11,7 +11,7 @@ from typing import Optional, Union
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message
+from api.dependencies import get_file_store, get_scheduler, sanitize_error_message, verify_api_key
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -160,6 +160,7 @@ async def unwrap_mesh(
     http_request: Request,
     background_tasks: BackgroundTasks,
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate UV coordinates for a 3D mesh.

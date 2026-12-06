@@ -71,6 +71,7 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
 | **Texture & PBR tools** | Generate or paint image-guided textures and PBR maps directly onto workspace meshes. |
 | **Mesh processing** | Run TriFlow retopology, PartUV unwrapping, and PartField segmentation from dedicated panels. |
 | **Character workflow** | Auto-rig characters with SkinTokens or UniRig, generate motion with ARDY, preview clips live, and export animated GLBs. |
+| **Rig Mode (browser-only)** | Place bones by clicking the viewport (left/right pairs mirror on add), assign humanoid roles, CPU-bind basic skin weights, retarget the bundled CC0 Quaternius animation library in place, and export rigged or animated GLBs — no Blender, GPU, or cloud service. |
 | **Node Workflows** | Build, validate, save, import/export, and run sequential DAG pipelines (`Image Input`, `Mesh Input`, `Text Prompt`, `Image to 3D`, `Texture / PBR`, `Retopology`, `UV Unwrap`, `Segmentation`, `Auto-Rig`, `Preview / Output Mesh`) with dynamic `models.yaml` parameters. |
 | **Workspace assets** | Organize base and derived meshes per workspace, switch active assets, and share direct workspace URLs. |
 | **Tool Results** | Browse source-scoped Retopology, Rigging, Segment, and Texture outputs in a lazy-loaded rail with one-click load and download. |
