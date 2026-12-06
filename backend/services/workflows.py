@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 
 from pydantic import BaseModel, Field
 
-from core.utils.file_utils import get_storage_base_dir
+from core.utils.file_utils import SUPPORTED_IMAGE_FORMATS, SUPPORTED_MESH_FORMATS, get_storage_base_dir
 from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import (
     AssetModel,
@@ -597,7 +597,19 @@ def validate_workflow_definition(
         if db and workspace_id and node.type in ("image_input", "mesh_input"):
             bound = (runtime_inputs or {}).get(node.id) or node.input_bindings or {}
             asset_id = bound.get("asset_id") if isinstance(bound, dict) else None
+            file_id = bound.get("file_id") if isinstance(bound, dict) else None
+            if not asset_id and not file_id:
+                diagnostics.append(
+                    WorkflowDiagnostic(
+                        id=f"missing-binding-{node.id}",
+                        severity="error",
+                        node_id=node.id,
+                        message=f"{spec.label}: bind a workspace asset or upload a file before running this workflow.",
+                    )
+                )
             if asset_id:
+                expected_file_type = "image" if node.type == "image_input" else "mesh"
+                expected_extensions = SUPPORTED_IMAGE_FORMATS if expected_file_type == "image" else SUPPORTED_MESH_FORMATS
                 with db.get_session() as session:
                     asset = (
                         session.query(AssetModel)
@@ -613,6 +625,17 @@ def validate_workflow_definition(
                                 message=f"{spec.label}: asset '{asset_id}' not found in workspace '{workspace_id}'.",
                             )
                         )
+                    else:
+                        asset_extension = Path(asset.relative_path or "").suffix.lower()
+                        if asset.file_type != expected_file_type and asset_extension not in expected_extensions:
+                            diagnostics.append(
+                                WorkflowDiagnostic(
+                                    id=f"asset-type-{node.id}",
+                                    severity="error",
+                                    node_id=node.id,
+                                    message=f"{spec.label}: expected a {expected_file_type} asset, received '{asset.file_type}'.",
+                                )
+                            )
 
     # Validate edges and build TopologicalSorter graph (target -> set of source predecessors)
     deps: Dict[str, Set[str]] = {nid: set() for nid in node_map}
@@ -904,11 +927,17 @@ class WorkflowRunnerService:
             )
 
         self.db.update_workflow_run_status(run_id, status="running", started_at=datetime.utcnow())
+        self.db.heartbeat_workflow_run(run_id)
+        last_heartbeat = asyncio.get_running_loop().time()
         node_outputs: Dict[Tuple[str, str], Dict[str, Any]] = {}
         failed_or_cancelled = False
 
         try:
             for node_id in execution_order:
+                loop_time = asyncio.get_running_loop().time()
+                if loop_time - last_heartbeat >= 10:
+                    self.db.heartbeat_workflow_run(run_id)
+                    last_heartbeat = loop_time
                 if self._is_run_cancelled(run_id):
                     failed_or_cancelled = True
                     break
@@ -1145,6 +1174,10 @@ class WorkflowRunnerService:
                         terminal_status = "cancelled"
                         break
 
+                    loop_time = asyncio.get_running_loop().time()
+                    if loop_time - last_heartbeat >= 10:
+                        self.db.heartbeat_workflow_run(run_id)
+                        last_heartbeat = loop_time
                     job_info = await scheduler.get_job_status(job_id) or {}
                     status_val = str(job_info.get("status") or "").lower()
                     if status_val in ("completed", "failed", "cancelled", "interrupted"):

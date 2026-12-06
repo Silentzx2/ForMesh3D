@@ -633,6 +633,7 @@ const WorkflowEditorInner: React.FC = () => {
         definition: canonical as unknown as Record<string, any>,
         workspace_id: currentWorkspaceId || undefined,
         runtime_inputs: buildRuntimeInputs(),
+        require_model_weights: true,
       });
       const backendResults: ValidationDiagnostic[] = (res.diagnostics || []).map((d) => ({
         id: d.id,
@@ -641,11 +642,11 @@ const WorkflowEditorInner: React.FC = () => {
         portId: d.port_id ?? undefined,
         message: d.message,
       }));
-      // Merge backend errors with local UX warnings (unbound inputs/prompts) without duplicates
+      // Keep local errors and warnings while treating server diagnostics as authoritative.
       const seen = new Set(backendResults.map((d) => `${d.nodeId || ''}:${d.message}`));
       const merged = [
         ...backendResults,
-        ...localResults.filter((d) => d.severity === 'warning' && !seen.has(`${d.nodeId || ''}:${d.message}`)),
+        ...localResults.filter((d) => !seen.has(`${d.nodeId || ''}:${d.message}`)),
       ];
       applyValidationDiagnostics(merged);
     } catch {
@@ -757,7 +758,10 @@ const WorkflowEditorInner: React.FC = () => {
           }
           toast.success(`Uploaded ${file.name}`);
         } else {
-          const res = await getApiClient().uploadMeshFile(file);
+          if (!currentWorkspaceId) {
+            throw new Error('Select a workspace before uploading a Mesh Input.');
+          }
+          const res = await getApiClient().uploadMeshFile(file, undefined, undefined, currentWorkspaceId);
           setNodes((nds) =>
             nds.map((n) =>
               n.id === nodeId
@@ -792,7 +796,7 @@ const WorkflowEditorInner: React.FC = () => {
         setIsUploadingInput(false);
       }
     },
-    [setNodes],
+    [setNodes, currentWorkspaceId],
   );
 
   const handleSave = useCallback(async () => {

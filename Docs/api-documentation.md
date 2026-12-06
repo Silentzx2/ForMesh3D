@@ -54,7 +54,7 @@ Prefix: `/api/v1/file-upload`.
 - `GET /download/{file_id}`
 - `GET /supported-formats`
 
-A regular mesh upload creates a workspace asset. The orientation-save flow can send an existing `workspace_id` and `asset_id` to replace that retained GLB while preserving its asset identity; consult the request schema before using this special path.
+A regular mesh upload creates a new workspace. A workflow Mesh Input upload can send an existing `workspace_id` without an `asset_id` to add a new mesh asset to that workspace without changing its active mesh. The orientation-save flow sends both `workspace_id` and `asset_id` to replace that retained GLB while preserving its asset identity.
 
 ### Generation and texture
 

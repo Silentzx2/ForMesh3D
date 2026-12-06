@@ -1,9 +1,20 @@
 # Changelog
 
 > **Purpose:** Concise log of recent meaningful shipped changes (keep the latest 3 dates only).  
+
+## 2026-12-06 — Node Workflow reliability fixes
+
+- Mesh Input uploads now attach new mesh assets directly to the selected workspace without creating a second workspace or replacing its active mesh.
+- Workflow validation checks required input bindings, workspace asset types, uploaded-file existence/type, and model-weight readiness before run creation.
+- Multi-worker orchestration refreshes a SQLite heartbeat lease and recovers only expired leases, avoiding blanket interruption of runs owned by other live API workers.
+- Runs retain their saved revision number when the submitted definition exactly matches that immutable revision; edited unsaved snapshots remain unpinned.
+- Added regression coverage for workspace-attached mesh uploads, invalid workflow inputs, model readiness, and stale-vs-live workflow recovery.
+
 > **Contents:** Summary of shipped features, fixes, and affected files; architectural decisions belong in `Docs/DECISIONS.md` and current facts in `Docs/MEMORY.md`.
 
 ## 2026-12-06
+
+- Mesh Viewer PBR/clarity tuning: raised default environment strength to `0.8`; standardized all quality tiers and lighting presets on `THREE.NeutralToneMapping`; retuned all six lighting presets and reduced hemisphere fill; applied device-supported anisotropy (capped at `8x`) once in the shared model-attachment path. Orbit/pan/wheel behavior and pixel-ratio caps remain unchanged. Files: `features/workspace/Viewport/MeshViewer.tsx`, `features/workspace/Viewport/meshOrientation.ts`, `features/workspace/store/WorkspaceContext.tsx`, `Docs/DESIGN.md`.
 
 - Workspace rendering/CSS performance pass: removed the three hidden decorative body layers and root-wide blur fade; replaced the report-listed viewport/modal backdrop blurs with opaque surfaces; removed 217 grep-verified unused CSS classes, 17 unreferenced keyframes, the orphaned header shine, unused custom backdrop-blur utilities, and an unused glass-tab blur selector; replaced all 56 TSX `transition-all` occurrences with explicit property lists and converted remaining live CSS `transition: all` rules. Updated `Docs/DESIGN.md` with rendering constraints. No browser FPS gain is claimed; F4 canvas alpha and F7 universal radius remain deferred pending measurement/approval.
 

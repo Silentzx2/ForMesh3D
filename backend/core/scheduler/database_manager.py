@@ -243,6 +243,7 @@ class DatabaseManager:
                 "ALTER TABLE assets ADD COLUMN source_asset_id VARCHAR(64)",
                 "ALTER TABLE assets ADD COLUMN motion_clip_id VARCHAR(128)",
                 "ALTER TABLE operations ADD COLUMN progress_logs_json TEXT",
+                "ALTER TABLE workflow_runs ADD COLUMN heartbeat_at TIMESTAMP",
             ):
                 try:
                     conn.execute(text(column_def))
@@ -1726,6 +1727,7 @@ class DatabaseManager:
                 idempotency_key=idempotency_key,
                 snapshot_json=snapshot,
                 created_at=now,
+                heartbeat_at=now,
             )
             session.add(run_row)
 
@@ -1817,6 +1819,7 @@ class DatabaseManager:
             if row.status in ("completed", "failed", "cancelled", "interrupted") and row.status != status:
                 return row.to_dict()
             row.status = status
+            row.heartbeat_at = datetime.utcnow()
             if error is not None:
                 row.error_json = error
             if started_at is not None and row.started_at is None:
@@ -1861,9 +1864,24 @@ class DatabaseManager:
             session.commit()
             return row.to_dict()
 
-    def recover_orphaned_workflow_runs(self) -> int:
-        """Mark active workflow runs as interrupted on process startup recovery."""
+    def heartbeat_workflow_run(self, run_id: str) -> bool:
+        """Refresh the orchestration lease for an active workflow run."""
+        with self.get_session() as session:
+            updated = (
+                session.query(WorkflowRunModel)
+                .filter(
+                    WorkflowRunModel.run_id == run_id,
+                    WorkflowRunModel.status.in_(["queued", "running"]),
+                )
+                .update({"heartbeat_at": datetime.utcnow()}, synchronize_session=False)
+            )
+            session.commit()
+            return bool(updated)
+
+    def recover_orphaned_workflow_runs(self, stale_after_seconds: Optional[int] = None) -> int:
+        """Interrupt orphaned runs; multi-worker callers recover only expired leases."""
         now = datetime.utcnow()
+        cutoff = now - timedelta(seconds=max(1, stale_after_seconds)) if stale_after_seconds is not None else None
         count = 0
         with self.get_session() as session:
             active_runs = (
@@ -1872,13 +1890,29 @@ class DatabaseManager:
                 .all()
             )
             for run in active_runs:
-                run.status = "interrupted"
-                run.completed_at = now
-                run.error_json = {
-                    "code": "WORKER_CRASHED",
-                    "message": "Workflow orchestrator restarted while run was active.",
-                    "retryable": True,
-                }
+                last_heartbeat = run.heartbeat_at or run.started_at or run.created_at
+                if cutoff is not None and last_heartbeat and last_heartbeat >= cutoff:
+                    continue
+                claim = session.query(WorkflowRunModel).filter(
+                    WorkflowRunModel.run_id == run.run_id,
+                    WorkflowRunModel.status.in_(["queued", "running"]),
+                    WorkflowRunModel.heartbeat_at == run.heartbeat_at,
+                )
+                updated = claim.update(
+                    {
+                        "status": "interrupted",
+                        "completed_at": now,
+                        "heartbeat_at": now,
+                        "error_json": {
+                            "code": "WORKER_CRASHED",
+                            "message": "Workflow orchestration heartbeat expired; the run can be retried.",
+                            "retryable": True,
+                        },
+                    },
+                    synchronize_session=False,
+                )
+                if not updated:
+                    continue
                 attempts = (
                     session.query(WorkflowNodeAttemptModel)
                     .filter(

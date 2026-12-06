@@ -37,3 +37,6 @@ jobs:
 
       - name: TypeScript type-check
         run: bun run tsc --noEmit
+
+      - name: Run workflow graph unit tests
+        run: bun test features/workspace/Workflows/workflowCore.test.ts

@@ -410,11 +410,9 @@ class ApiClient {
   ): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
-    if (workspaceId || assetId) {
-      if (!workspaceId || !assetId) throw new Error('workspaceId and assetId must be provided together');
-      formData.append('workspace_id', workspaceId);
-      formData.append('asset_id', assetId);
-    }
+    if (assetId && !workspaceId) throw new Error('workspaceId is required when replacing an asset');
+    if (workspaceId) formData.append('workspace_id', workspaceId);
+    if (assetId) formData.append('asset_id', assetId);
 
     const response = await this.client.post<FileUploadResponse>(
       '/api/v1/file-upload/mesh',

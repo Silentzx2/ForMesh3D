@@ -19,6 +19,7 @@ Key Differences from main.py:
     - Can safely run with multiple uvicorn workers
 """
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -99,6 +100,7 @@ def configure_security(app: FastAPI, settings):
 async def lifespan(app: FastAPI):
     """Application lifespan manager"""
     global redis_job_queue, file_store
+    workflow_recovery_task = None
 
     # Startup
     logger.info("Starting 3D Generative Models Backend (Multi-Worker Mode)...")
@@ -144,6 +146,21 @@ async def lifespan(app: FastAPI):
             default_ttl_seconds=86400,  # 24 h; bounds Redis metadata growth
         )
         app.state.file_store = file_store
+
+        async def _recover_stale_workflow_runs():
+            from core.scheduler.database_manager import DatabaseManager
+
+            recovery_db = DatabaseManager()
+            while True:
+                try:
+                    recovered = recovery_db.recover_orphaned_workflow_runs(stale_after_seconds=60)
+                    if recovered:
+                        logger.warning("Recovered %d stale workflow run(s) after orchestrator lease expiry", recovered)
+                except Exception:
+                    logger.exception("Multi-worker workflow recovery check failed")
+                await asyncio.sleep(30)
+
+        workflow_recovery_task = asyncio.create_task(_recover_stale_workflow_runs())
         logger.info("✓ File store initialized")
 
         logger.info("=" * 60)
@@ -163,6 +180,14 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         logger.info("Shutting down 3D Generative Models Backend...")
+
+        # Stop the stale-workflow recovery monitor before closing shared resources.
+        if workflow_recovery_task is not None:
+            workflow_recovery_task.cancel()
+            try:
+                await workflow_recovery_task
+            except asyncio.CancelledError:
+                pass
 
         # Cleanup resources
         if redis_job_queue:

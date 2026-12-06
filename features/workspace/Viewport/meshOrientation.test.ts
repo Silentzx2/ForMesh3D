@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   LIGHTING_PRESET_STUDIO,
+  LIGHTING_PRESETS,
+  QUALITY_CONFIGS,
+  applyTextureAnisotropy,
   getTargetPixelRatio,
   adaptPixelRatioForFrameTime,
   orientMeshAxisToView,
@@ -18,15 +21,87 @@ const AXES: Array<[MeshOrientationAxis, THREE.Vector3]> = [
   ['negative-z', new THREE.Vector3(0, 0, -1)],
 ];
 
-describe('studio lighting preset', () => {
-  it('keeps the combined direct lights below the former overexposed setup', () => {
-    const directLightTotal =
-      LIGHTING_PRESET_STUDIO.keyLightIntensity +
-      LIGHTING_PRESET_STUDIO.fillLightIntensity +
-      LIGHTING_PRESET_STUDIO.rimLightIntensity;
+describe('viewport lighting configuration', () => {
+  it('uses the tuned Studio balance and Neutral tone mapping', () => {
+    assert.equal(LIGHTING_PRESET_STUDIO.ambientIntensity, 0.06);
+    assert.equal(LIGHTING_PRESET_STUDIO.keyLightIntensity, 1.2);
+    assert.equal(LIGHTING_PRESET_STUDIO.fillLightIntensity, 0.48);
+    assert.equal(LIGHTING_PRESET_STUDIO.rimLightIntensity, 1.6);
+    assert.equal(LIGHTING_PRESET_STUDIO.exposure, 1.0);
+    assert.equal(LIGHTING_PRESET_STUDIO.toneMapping, THREE.NeutralToneMapping);
+  });
 
-    assert.ok(directLightTotal < 2.5);
-    assert.equal(LIGHTING_PRESET_STUDIO.exposure, 0.9);
+  it('uses Neutral tone mapping across all quality tiers and lighting presets', () => {
+    for (const config of Object.values(QUALITY_CONFIGS)) {
+      assert.equal(config.toneMapping, THREE.NeutralToneMapping);
+    }
+    for (const preset of Object.values(LIGHTING_PRESETS)) {
+      assert.equal(preset.toneMapping, THREE.NeutralToneMapping);
+    }
+  });
+
+  it('keeps all six preset intensities aligned with the documented tuning', () => {
+    const expected = {
+      studio: [1.2, 0.48, 1.6, 0.06, 1.0],
+      sunset: [1.3, 0.5, 1.7, 0.06, 1.0],
+      arctic: [1.25, 0.5, 1.6, 0.06, 1.0],
+      noir: [1.3, 0.25, 1.8, 0.04, 0.95],
+      cyberpunk: [1.1, 0.5, 1.5, 0.05, 1.0],
+      overcast: [1.0, 0.6, 0.9, 0.1, 1.0],
+    } as const;
+
+    for (const [mode, values] of Object.entries(expected)) {
+      const preset = LIGHTING_PRESETS[mode as keyof typeof LIGHTING_PRESETS];
+      assert.deepEqual(
+        [
+          preset.keyLightIntensity,
+          preset.fillLightIntensity,
+          preset.rimLightIntensity,
+          preset.ambientIntensity,
+          preset.exposure,
+        ],
+        values,
+      );
+    }
+  });
+});
+
+describe('PBR texture anisotropy', () => {
+  it('updates PBR maps on material arrays and only reuploads shared textures once', () => {
+    const textures = Array.from({ length: 6 }, () => new THREE.Texture());
+    const firstMaterial = new THREE.MeshStandardMaterial({
+      map: textures[0],
+      normalMap: textures[1],
+      roughnessMap: textures[2],
+    });
+    const secondMaterial = new THREE.MeshStandardMaterial({
+      metalnessMap: textures[3],
+      aoMap: textures[4],
+      emissiveMap: textures[5],
+    });
+    const sharedMaterial = new THREE.MeshStandardMaterial({ map: textures[0] });
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), [firstMaterial, secondMaterial]));
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), sharedMaterial));
+
+    applyTextureAnisotropy(root, 8);
+
+    for (const texture of textures) {
+      assert.equal(texture.anisotropy, 8);
+      assert.equal(texture.version, 1);
+    }
+
+    applyTextureAnisotropy(root, 8);
+    for (const texture of textures) {
+      assert.equal(texture.version, 1);
+      texture.dispose();
+    }
+    firstMaterial.dispose();
+    secondMaterial.dispose();
+    sharedMaterial.dispose();
+    root.traverse((child) => {
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    });
   });
 });
 

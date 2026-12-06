@@ -37,6 +37,7 @@ import {
   invalidateDracoPreview,
 } from '../lib/dracoPreview';
 import {
+  applyTextureAnisotropy,
   computeTargetQuaternion,
   resetMeshOrientation,
   applyQuaternionAroundCenter,
@@ -574,7 +575,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.24);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.1);
     hemiLight.position.set(0, 10, 0);
     hemiLight.matrixAutoUpdate = false;
     hemiLight.updateMatrix();
@@ -2501,6 +2502,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         disposeObject3D(object);
         return;
       }
+
+      const maxAnisotropy = Math.min(
+        8,
+        rendererRef.current?.capabilities.getMaxAnisotropy() ?? 1,
+      );
+      applyTextureAnisotropy(object, maxAnisotropy);
 
       if (
         ENABLE_BROWSER_DRACO_PREVIEW &&

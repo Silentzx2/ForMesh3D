@@ -7,6 +7,7 @@ import/export normalization, and sequential scheduler-backed run execution.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -24,6 +25,7 @@ from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import WorkspaceModel
 from services.workflows import (
     WorkflowDefinitionV1,
+    WorkflowDiagnostic,
     WorkflowRunnerService,
     WorkflowValidationResult,
     get_workflow_node_catalog,
@@ -59,11 +61,54 @@ def _assert_workspace_exists(db: DatabaseManager, workspace_id: str) -> None:
             raise HTTPException(status_code=404, detail=f"Workspace '{workspace_id}' not found.")
 
 
+async def _validate_uploaded_file_bindings(
+    definition: WorkflowDefinitionV1,
+    runtime_inputs: Optional[Dict[str, Any]],
+) -> List[WorkflowDiagnostic]:
+    """Reject stale or incorrectly typed uploaded-file references before run creation."""
+    from api.routers.file_upload import resolve_file_id_async
+    from core.utils.file_utils import SUPPORTED_IMAGE_FORMATS, SUPPORTED_MESH_FORMATS
+
+    diagnostics: List[WorkflowDiagnostic] = []
+    for node in definition.nodes:
+        if node.type not in ("image_input", "mesh_input"):
+            continue
+        bound = (runtime_inputs or {}).get(node.id) or node.input_bindings or {}
+        if not isinstance(bound, dict) or bound.get("asset_id"):
+            continue
+        file_id = bound.get("file_id")
+        if not file_id:
+            continue
+        resolved = await resolve_file_id_async(str(file_id))
+        expected_type = "image" if node.type == "image_input" else "mesh"
+        allowed_extensions = SUPPORTED_IMAGE_FORMATS if expected_type == "image" else SUPPORTED_MESH_FORMATS
+        suffix = Path(resolved).suffix.lower() if resolved else ""
+        if not resolved or not Path(resolved).is_file():
+            diagnostics.append(
+                WorkflowDiagnostic(
+                    id=f"missing-file-{node.id}",
+                    severity="error",
+                    node_id=node.id,
+                    message=f"{node.type.replace('_', ' ').title()}: uploaded file '{file_id}' is missing or expired.",
+                )
+            )
+        elif suffix not in allowed_extensions:
+            diagnostics.append(
+                WorkflowDiagnostic(
+                    id=f"file-type-{node.id}",
+                    severity="error",
+                    node_id=node.id,
+                    message=f"{node.type.replace('_', ' ').title()}: uploaded file type '{suffix or 'unknown'}' is not supported.",
+                )
+            )
+    return diagnostics
+
+
 class WorkflowValidateRequest(BaseModel):
     definition: Dict[str, Any]
     workspace_id: Optional[str] = None
     runtime_inputs: Optional[Dict[str, Any]] = None
-    require_model_weights: bool = False
+    require_model_weights: bool = True
 
 
 class WorkflowCreateRequest(BaseModel):
@@ -124,7 +169,7 @@ async def validate_workflow(
         _assert_workspace_exists(db, payload.workspace_id)
 
     catalog = get_workflow_node_catalog(settings)
-    return validate_workflow_definition(
+    validation = validate_workflow_definition(
         definition=definition,
         catalog=catalog,
         db=db,
@@ -132,6 +177,11 @@ async def validate_workflow(
         runtime_inputs=payload.runtime_inputs,
         require_model_weights=payload.require_model_weights,
     )
+    file_diagnostics = await _validate_uploaded_file_bindings(definition, payload.runtime_inputs)
+    if file_diagnostics:
+        validation.diagnostics.extend(file_diagnostics)
+        validation.valid = False
+    return validation
 
 
 @router.post("/import", summary="Normalize and validate an imported workflow JSON")
@@ -168,10 +218,12 @@ async def create_workflow_run(
 
     raw_def = payload.definition
     revision_number: Optional[int] = None
+    saved_workflow = None
     if payload.workflow_id:
         wf = db.get_workflow_definition(payload.workflow_id)
         if not wf:
             raise HTTPException(status_code=404, detail=f"Workflow '{payload.workflow_id}' not found.")
+        saved_workflow = wf
         if raw_def is None:
             raw_def = wf["definition"]
             revision_number = wf["current_revision"]
@@ -186,6 +238,14 @@ async def create_workflow_run(
     except Exception as exc:
         raise HTTPException(status_code=422, detail=sanitize_error_message(str(exc)))
 
+    if saved_workflow is not None and revision_number is None:
+        try:
+            saved_definition = normalize_workflow_definition(saved_workflow["definition"])
+            if saved_definition.model_dump() == definition.model_dump():
+                revision_number = saved_workflow["current_revision"]
+        except Exception:
+            revision_number = None
+
     catalog = get_workflow_node_catalog(settings)
     validation = validate_workflow_definition(
         definition=definition,
@@ -195,6 +255,10 @@ async def create_workflow_run(
         runtime_inputs=payload.runtime_inputs,
         require_model_weights=payload.require_model_weights,
     )
+    file_diagnostics = await _validate_uploaded_file_bindings(definition, payload.runtime_inputs)
+    if file_diagnostics:
+        validation.diagnostics.extend(file_diagnostics)
+        validation.valid = False
     if not validation.valid:
         raise HTTPException(
             status_code=422,
@@ -301,6 +365,10 @@ async def retry_workflow_run(
         runtime_inputs=snapshot.get("runtime_inputs"),
         require_model_weights=True,
     )
+    file_diagnostics = await _validate_uploaded_file_bindings(definition, snapshot.get("runtime_inputs"))
+    if file_diagnostics:
+        validation.diagnostics.extend(file_diagnostics)
+        validation.valid = False
     if not validation.valid:
         raise HTTPException(
             status_code=422,

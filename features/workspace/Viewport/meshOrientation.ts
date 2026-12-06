@@ -1,6 +1,38 @@
 import * as THREE from 'three';
 import type { MeshOrientationAxis } from './viewportEvents';
 
+/**
+ * Apply device-supported anisotropic filtering to PBR texture maps.
+ * The caller supplies the renderer capability, already capped for viewport cost.
+ * Shared textures are updated once even when referenced by multiple materials.
+ */
+export function applyTextureAnisotropy(object: THREE.Object3D, maxAnisotropy: number): void {
+  const updatedTextures = new Set<THREE.Texture>();
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    for (const material of materials) {
+      const pbrMaterial = material as THREE.MeshStandardMaterial;
+      const textures = [
+        pbrMaterial.map,
+        pbrMaterial.normalMap,
+        pbrMaterial.roughnessMap,
+        pbrMaterial.metalnessMap,
+        pbrMaterial.aoMap,
+        pbrMaterial.emissiveMap,
+      ];
+      for (const texture of textures) {
+        if (!texture || updatedTextures.has(texture)) continue;
+        updatedTextures.add(texture);
+        if (texture.anisotropy !== maxAnisotropy) {
+          texture.anisotropy = maxAnisotropy;
+          texture.needsUpdate = true;
+        }
+      }
+    }
+  });
+}
+
 const AXIS_DIRECTIONS: Record<MeshOrientationAxis, THREE.Vector3> = {
   'positive-x': new THREE.Vector3(1, 0, 0),
   'negative-x': new THREE.Vector3(-1, 0, 0),
@@ -104,15 +136,15 @@ export interface LightingPreset {
  */
 export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   mode: 'studio',
-  ambientIntensity: 0.2,
-  keyLightIntensity: 1.35,
+  ambientIntensity: 0.06,
+  keyLightIntensity: 1.2,
   keyLightColor: 0xffffff,
-  fillLightIntensity: 0.35,
+  fillLightIntensity: 0.48,
   fillLightColor: 0xe8e8e8,
-  rimLightIntensity: 0.65,
+  rimLightIntensity: 1.6,
   rimLightColor: 0xffffff,
-  exposure: 0.9,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 1.0,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -120,15 +152,15 @@ export const LIGHTING_PRESET_STUDIO: LightingPreset = {
  */
 export const LIGHTING_PRESET_SUNSET: LightingPreset = {
   mode: 'sunset',
-  ambientIntensity: 0.2,
-  keyLightIntensity: 1.48,
+  ambientIntensity: 0.06,
+  keyLightIntensity: 1.3,
   keyLightColor: 0xffcf87,
-  fillLightIntensity: 0.34,
+  fillLightIntensity: 0.5,
   fillLightColor: 0x7aa2f7,
-  rimLightIntensity: 0.95,
+  rimLightIntensity: 1.7,
   rimLightColor: 0xff9e64,
-  exposure: 0.92,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 1.0,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -136,15 +168,15 @@ export const LIGHTING_PRESET_SUNSET: LightingPreset = {
  */
 export const LIGHTING_PRESET_ARCTIC: LightingPreset = {
   mode: 'arctic',
-  ambientIntensity: 0.18,
-  keyLightIntensity: 1.4,
+  ambientIntensity: 0.06,
+  keyLightIntensity: 1.25,
   keyLightColor: 0xe8f6ff,
-  fillLightIntensity: 0.32,
+  fillLightIntensity: 0.5,
   fillLightColor: 0x9ad8ff,
-  rimLightIntensity: 0.95,
+  rimLightIntensity: 1.6,
   rimLightColor: 0x38bdf8,
-  exposure: 0.89,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 1.0,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -152,15 +184,15 @@ export const LIGHTING_PRESET_ARCTIC: LightingPreset = {
  */
 export const LIGHTING_PRESET_NOIR: LightingPreset = {
   mode: 'noir',
-  ambientIntensity: 0.12,
-  keyLightIntensity: 1.45,
+  ambientIntensity: 0.04,
+  keyLightIntensity: 1.3,
   keyLightColor: 0xf8fafc,
-  fillLightIntensity: 0.18,
+  fillLightIntensity: 0.25,
   fillLightColor: 0x94a3b8,
-  rimLightIntensity: 1.15,
+  rimLightIntensity: 1.8,
   rimLightColor: 0xffffff,
-  exposure: 0.88,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 0.95,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -168,15 +200,15 @@ export const LIGHTING_PRESET_NOIR: LightingPreset = {
  */
 export const LIGHTING_PRESET_CYBERPUNK: LightingPreset = {
   mode: 'cyberpunk',
-  ambientIntensity: 0.16,
-  keyLightIntensity: 1.25,
+  ambientIntensity: 0.05,
+  keyLightIntensity: 1.1,
   keyLightColor: 0x67e8f9,
-  fillLightIntensity: 0.42,
+  fillLightIntensity: 0.5,
   fillLightColor: 0xc084fc,
-  rimLightIntensity: 1.1,
+  rimLightIntensity: 1.5,
   rimLightColor: 0xf472b6,
-  exposure: 0.9,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 1.0,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -184,15 +216,15 @@ export const LIGHTING_PRESET_CYBERPUNK: LightingPreset = {
  */
 export const LIGHTING_PRESET_OVERCAST: LightingPreset = {
   mode: 'overcast',
-  ambientIntensity: 0.26,
-  keyLightIntensity: 1.22,
+  ambientIntensity: 0.1,
+  keyLightIntensity: 1.0,
   keyLightColor: 0xf8fafc,
-  fillLightIntensity: 0.48,
+  fillLightIntensity: 0.6,
   fillLightColor: 0xdbeafe,
-  rimLightIntensity: 0.55,
+  rimLightIntensity: 0.9,
   rimLightColor: 0xe2e8f0,
-  exposure: 0.91,
-  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 1.0,
+  toneMapping: THREE.NeutralToneMapping,
 };
 
 /**
@@ -209,7 +241,7 @@ export const LIGHTING_PRESETS: Record<LightingMode, LightingPreset> = {
 
 /**
  * Quality / performance tiers. Low-end devices use smaller shadow maps,
- * lower pixel ratio, and simpler tone mapping.
+ * lower pixel ratio while preserving color with Neutral tone mapping.
  */
 export type QualityTier = 'low' | 'medium' | 'high';
 
@@ -225,19 +257,19 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
     tier: 'low',
     pixelRatio: 1,
     antialias: false,
-    toneMapping: THREE.LinearToneMapping,
+    toneMapping: THREE.NeutralToneMapping,
   },
   medium: {
     tier: 'medium',
     pixelRatio: 1.5,
     antialias: true,
-    toneMapping: THREE.ACESFilmicToneMapping,
+    toneMapping: THREE.NeutralToneMapping,
   },
   high: {
     tier: 'high',
     pixelRatio: 1.5,
     antialias: true,
-    toneMapping: THREE.ACESFilmicToneMapping,
+    toneMapping: THREE.NeutralToneMapping,
   },
 };
 

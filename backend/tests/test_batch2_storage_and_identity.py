@@ -75,6 +75,33 @@ def sample_mesh_obj_bytes():
     )
 
 
+def test_upload_mesh_attaches_to_existing_workspace(sample_mesh_obj_bytes, tmp_path, monkeypatch):
+    db = DatabaseManager(f"sqlite:///{tmp_path / 'existing-workspace.db'}")
+    storage_root = tmp_path / "workspace-storage"
+    ws_manager = WorkspaceStorageManager(storage_root=storage_root)
+    workspace_id = "existing_workflow_workspace"
+    ws_manager.create_workspace_tree(workspace_id)
+    db.create_workspace(workspace_id=workspace_id, name="Existing workflow workspace")
+    monkeypatch.setattr(file_upload, "DatabaseManager", lambda: db)
+    monkeypatch.setattr(file_upload, "get_workspace_storage_manager", lambda: ws_manager)
+
+    response = TestClient(app).post(
+        "/api/v1/file-upload/mesh",
+        data={"workspace_id": workspace_id},
+        files={"file": ("workflow_input.obj", sample_mesh_obj_bytes, "application/wavefront-obj")},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["workspace_id"] == workspace_id
+    assert payload["file_id"] == payload["asset_id"]
+    asset = db.get_asset(payload["asset_id"])
+    assert asset is not None and asset.workspace_id == workspace_id and asset.file_type == "mesh"
+    saved_mesh = storage_root / workspace_id / "mesh" / "uploads" / f"{asset.asset_id}.obj"
+    assert saved_mesh.is_file() and saved_mesh.read_bytes() == sample_mesh_obj_bytes
+    workspace = db.get_workspace(workspace_id)
+    assert workspace is not None and workspace.active_mesh_asset_id is None
+
+
 # ==============================================================================
 # B2-T1 Tests: Identity & Database Models Migration
 # ==============================================================================

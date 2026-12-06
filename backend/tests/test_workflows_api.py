@@ -24,7 +24,7 @@ if str(_BACKEND_DIR) not in sys.path:
 from api.dependencies import get_current_settings, get_database_manager, get_scheduler, verify_api_key
 from api.routers.workflows import get_workflow_runner, router as workflows_router
 from core.scheduler.database_manager import DatabaseManager
-from core.scheduler.database_models import AssetModel, WorkspaceModel, generate_asset_id
+from core.scheduler.database_models import AssetModel, WorkflowRunModel, WorkspaceModel, generate_asset_id
 from services.workflows import (
     WorkflowRunnerService,
     get_workflow_node_catalog,
@@ -264,7 +264,10 @@ def test_sequential_execution_handoff_fail_fast_and_recovery(tmp_path):
         }
     )
     defn = normalize_workflow_definition(graph)
-    val = validate_workflow_definition(defn, catalog, db=db, workspace_id=ws_id)
+    val = validate_workflow_definition(
+        defn, catalog, db=db, workspace_id=ws_id,
+        runtime_inputs={"n-img": {"asset_id": img_asset_id}},
+    )
     assert val.valid is True
 
     runner = WorkflowRunnerService(db=db, poll_interval_s=0.01)
@@ -366,6 +369,24 @@ def test_sequential_execution_handoff_fail_fast_and_recovery(tmp_path):
     loaded = db.get_workflow_run(run_orphan["run_id"])
     assert loaded is not None and loaded[0]["status"] == "interrupted"
 
+    run_live, _, _ = db.create_workflow_run(
+        workspace_id=ws_id,
+        snapshot={"definition": defn.model_dump(), "execution_order": val.execution_order},
+        node_specs=[("n-img", "image_input")],
+    )
+    assert db.recover_orphaned_workflow_runs(stale_after_seconds=60) == 0
+    live = db.get_workflow_run(run_live["run_id"])
+    assert live is not None and live[0]["status"] == "queued"
+
+    from datetime import datetime, timedelta
+    with db.get_session() as session:
+        row = session.query(WorkflowRunModel).filter_by(run_id=run_live["run_id"]).first()
+        row.heartbeat_at = datetime.utcnow() - timedelta(seconds=120)
+        session.commit()
+    assert db.recover_orphaned_workflow_runs(stale_after_seconds=60) == 1
+    stale = db.get_workflow_run(run_live["run_id"])
+    assert stale is not None and stale[0]["status"] == "interrupted"
+
 
 def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
     db = DatabaseManager(f"sqlite:///{tmp_path / 'api.db'}")
@@ -447,6 +468,7 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
                 "definition": graph,
                 "workspace_id": ws_id,
                 "runtime_inputs": {"n-img": {"asset_id": "ast_does_not_exist"}},
+                "require_model_weights": False,
             },
         )
         assert val_bad.status_code == 200
@@ -459,10 +481,23 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
                 "definition": graph,
                 "workspace_id": ws_id,
                 "runtime_inputs": {"n-img": {"asset_id": img_asset_id}},
+                "require_model_weights": False,
             },
         )
         assert val_ok.status_code == 200
         assert val_ok.json()["valid"] is True
+
+        val_weights = client.post(
+            "/api/v1/workflows/validate",
+            json={
+                "definition": graph,
+                "workspace_id": ws_id,
+                "runtime_inputs": {"n-img": {"asset_id": img_asset_id}},
+            },
+        )
+        assert val_weights.status_code == 200
+        assert val_weights.json()["valid"] is False
+        assert any(d["id"].startswith("weights-missing-") for d in val_weights.json()["diagnostics"])
 
         # Start run via HTTP (with reserved key injection attempt in node parameters)
         graph["nodes"][1]["parameters"]["image_path"] = "/etc/passwd"
@@ -499,6 +534,43 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
         list_runs = client.get(f"/api/v1/workflows/runs?workspace_id={ws_id}")
         assert list_runs.status_code == 200
         assert any(r["run_id"] == run_id for r in list_runs.json()["runs"])
+
+
+def test_workflow_validation_rejects_unbound_and_wrong_type_assets(tmp_path):
+    db = DatabaseManager(f"sqlite:///{tmp_path / 'input-validation.db'}")
+    ws_id, _ = _seed_workspace_and_image(db)
+    catalog = get_workflow_node_catalog(_make_fake_settings())
+    graph = _sample_valid_graph()
+    image_node = next(node for node in graph["nodes"] if node["id"] == "n-img")
+    image_node["input_bindings"] = {}
+    definition = normalize_workflow_definition(graph)
+    unbound = validate_workflow_definition(
+        definition, catalog, db=db, workspace_id=ws_id, runtime_inputs={}
+    )
+    assert unbound.valid is False
+    assert any(d.id == "missing-binding-n-img" for d in unbound.diagnostics)
+
+    mesh_asset_id = generate_asset_id()
+    with db.get_session() as session:
+        session.add(
+            AssetModel(
+                asset_id=mesh_asset_id,
+                workspace_id=ws_id,
+                file_type="mesh",
+                relative_path=f"workspaces/{ws_id}/wrong-type.glb",
+                original_filename="wrong-type.glb",
+                byte_size=32,
+                sha256="c" * 64,
+                status="available",
+            )
+        )
+        session.commit()
+    wrong_type = validate_workflow_definition(
+        definition, catalog, db=db, workspace_id=ws_id,
+        runtime_inputs={"n-img": {"asset_id": mesh_asset_id}},
+    )
+    assert wrong_type.valid is False
+    assert any(d.id == "asset-type-n-img" for d in wrong_type.diagnostics)
 
 
 def test_dynamic_yaml_params_and_output_mesh_node(tmp_path: Path):
