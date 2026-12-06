@@ -346,6 +346,10 @@ def _is_model_weights_available(model_config: Any) -> bool:
             if item_lower in model_descriptors:
                 has_descriptor = True
 
+        if getattr(model_config, "model_id", None) == "hi3d_v10_mesh_refinement" or path.name == "Hi3D":
+            if not all((path.parent / enc / "config.json").is_file() for enc in ("dinov2-large", "clip-vit-large-patch14")):
+                return False
+
         if has_known_model_file and has_checkpoint:
             return True
         if has_checkpoint and has_descriptor:
@@ -361,7 +365,7 @@ def _model_supports_download(model_id: str) -> bool:
         for token in (
             "trellis", "triposg", "hunyuan",
             "taoflowforge", "pixal3d",
-            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2"
+            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2", "hi3d"
         )
     )
 
@@ -1676,6 +1680,7 @@ def get_source_operation_outputs(
 
     category_types = {
         "retopology": {"retopology", "mesh_retopology", "remesh"},
+        "refine": {"refine", "mesh_refinement"},
         "rigging": {"rigging", "rig", "auto_rig"},
         "segment": {"segmentation", "mesh_segmentation", "segment"},
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
@@ -2610,7 +2615,7 @@ def download_workspace_archive(
     workspace_id: str,
     include: Optional[str] = Query(
         None,
-        description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata",
+        description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata",
     ),
     _: bool = Depends(verify_api_key),
 ):
@@ -2621,7 +2626,7 @@ def download_workspace_archive(
         workspace_id: The workspace ID to archive.
         include: Comma-separated list of categories to include.
                  Defaults to: mesh, texture.
-                 Valid values: mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata.
+                 Valid values: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata.
 
     Returns:
         FileResponse with the tar.gz archive.
@@ -2663,7 +2668,7 @@ def download_workspace_archive(
         include_set = {"mesh", "texture"}
 
     valid_categories = {
-        "mesh", "texture", "segmentation", "retopology", "uv", "rigging", "animation",
+        "mesh", "texture", "segmentation", "retopology", "refine", "uv", "rigging", "animation",
         "thumbnails", "metadata",
     }
     invalid = include_set - valid_categories
@@ -2695,6 +2700,7 @@ def download_workspace_archive(
         "texture": "texture/pbr",
         "segmentation": "segmentation",
         "retopology": "retopology",
+        "refine": "refine",
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",

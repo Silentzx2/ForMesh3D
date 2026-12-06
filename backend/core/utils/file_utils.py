@@ -832,6 +832,7 @@ class WorkspaceStorageManager:
         "texture": "texture/pbr",
         "segmentation": "segmentation",
         "retopology": "retopology",
+        "refine": "refine",
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",

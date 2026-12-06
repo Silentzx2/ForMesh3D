@@ -143,6 +143,11 @@ class ModelFactory:
             "module": "adapters.triposr_adapter",
             "class": "TripoSRAdapter",
         },
+        # Hi3D v1.0 (Sparc3D) geometry refinement adapter
+        "hi3d_v10_mesh_refinement": {
+            "module": "adapters.hi3d_adapter",
+            "class": "Hi3DMeshRefinementAdapter",
+        },
     }
 
 

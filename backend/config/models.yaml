@@ -846,3 +846,53 @@ motion_generation:
       num_denoising_steps: 10
       cfg_weight: 2.0
       checkpoint: "ARDY-Core-RP-20FPS-Horizon40"
+
+mesh_refinement:
+
+  ## ============================================================================
+  ## Hi3D v1.0 (Sparc3D High-Resolution Geometry Refinement — Disabled Until Validated)
+  ## ============================================================================
+  hi3d_v10_mesh_refinement:
+    name: "Hi3D v1.0"
+    label: "Unstable — pending validation"
+    description: "Image-conditioned sparse high-resolution geometry refinement (512/1024/1536)"
+    enabled: false
+    stability: unstable
+    vram_requirement: 24576
+    max_workers: 1
+    supported_inputs:
+      - mesh
+      - image
+    supported_outputs:
+      - glb
+      - obj
+    model_path: backend/pretrained/Hi3D
+    capabilities:
+      mesh_refinement: true
+      raw_mesh: true
+      texture_generation: false
+      high_fidelity_geometry: true
+      cpu_offload: true
+      supported_geometry_resolutions:
+        - 512
+        - 1024
+        - 1536
+      parameter_ui:
+        resolution: { widget: pills, options: [512, 1024, 1536] }
+        num_inference_steps: { widget: slider, min: 1, max: 100, step: 1 }
+        remove_background: { widget: toggle }
+        sequential_cpu_offload: { widget: toggle }
+        preserve_transform: { widget: toggle }
+        output_format: { widget: select, options: [glb, obj] }
+    model_type: refine
+    default_parameters:
+      resolution: 1024
+      num_inference_steps: 25
+      remove_background: false
+      sequential_cpu_offload: false
+      preserve_transform: false
+      output_format: "glb"
+    vram_requirements_per_resolution:
+      "512": 12288
+      "1024": 24576
+      "1536": 49152

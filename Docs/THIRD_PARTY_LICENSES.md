@@ -105,6 +105,7 @@ its output format is read by Rig Mode (per `AGENTS.md` Section 3.4).
 |---|---|---|---|---|
 | ARDY (NVIDIA) | `backend/thirdparty/ardy/` | Apache-2.0 | NVIDIA CORPORATION & AFFILIATES (2026) | Motion generation adapter; includes `llm2vec` Llama architecture code (MIT + Apache-2.0, McGill NLP / NVIDIA). See `ardy/LICENSE` and `ardy/ATTRIBUTIONS.MD` |
 | Direct3D-S2 | `backend/thirdparty/Direct3D-S2/` | MIT | DreamTechAI (2025) | — |
+| Hi3Dv1.0 | `backend/thirdparty/Hi3Dv1.0/` | Hi3D Open License Agreement v1.0 | OCEANO HK HOLDING LIMITED / SPARC3D Authors (2026) | Commercial use permitted <200k MAU and <$1M/month revenue; commercial UI/API must display `"Powered by Hi3D 1.0"`. Bundles MIT/Apache-2.0 components (`THIRD_PARTY_LICENSES.md`); `dinov2-large` (Apache-2.0) & `clip-vit-large-patch14` (MIT) separate. |
 | Hunyuan3D-2.1 | `backend/thirdparty/Hunyuan3D-2.1/` | Tencent Hunyuan 3D 2.1 Community License Agreement | Tencent | Territory-restricted; not valid in EU/UK/South Korea |
 | hunyuan3d-2 | `backend/thirdparty/hunyuan3d-2/` | Tencent Hunyuan 3D 2.0 Community License Agreement | Tencent | Territory-restricted; not valid in EU/UK/South Korea |
 | PartField | `backend/thirdparty/PartField/` | NVIDIA License | NVIDIA | — |

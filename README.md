@@ -34,7 +34,7 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
 | Text to motion | ARDY |
 
 - **Temporarily unstable:** Direct3D-S2 stays in the repo but is disabled in `models.yaml` while its full inference, refiner, and VAE-to-mesh path is unreliable.
-- **Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are hidden from selection. Having a model configured does not mean its weights are downloaded or validated on your GPU.
+- **Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, TRELLIS Text Paint, and Hi3D v1.0 (`mesh_refinement`, backend-wired pending UI and GPU validation) are hidden from selection. Having a model configured does not mean its weights are downloaded or validated on your GPU.
 
 ## Features
 
@@ -232,6 +232,7 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 - [Changelog](Docs/CHANGELOG.md): recent implementation changes.
 - [Project memory](Docs/MEMORY.md): concise current implementation facts.
 - [Task tracker](Docs/TASKS.md): active limitations and follow-up work.
+- [Third-party licenses](Docs/THIRD_PARTY_LICENSES.md): upstream model licenses and attribution notices (including `Powered by Hi3D 1.0` notice for Hi3D v1.0).
 - [Contributing](CONTRIBUTING.md) and [agent rules](AGENTS.md).
 
 ForMesh3D is a personal self-hosted project. When docs and runtime disagree, trust the current code, `backend/config/models.yaml`, and the live OpenAPI schema.

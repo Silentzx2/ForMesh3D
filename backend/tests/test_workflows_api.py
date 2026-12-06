@@ -395,7 +395,9 @@ def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
         # Catalog
         cat_resp = client.get("/api/v1/workflows/catalog")
         assert cat_resp.status_code == 200
-        assert len(cat_resp.json()["nodes"]) == 10
+        catalog_nodes = cat_resp.json()["nodes"]
+        assert len(catalog_nodes) == 11
+        assert any(n["node_type"] == "mesh_refinement" for n in catalog_nodes)
 
         # Create workflow
         graph = _sample_valid_graph()

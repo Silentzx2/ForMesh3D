@@ -200,6 +200,7 @@ _FEATURE_TO_OP_TYPE = {
     "text_mesh_painting": "texture",
     "uv_unwrapping": "uv",
     "mesh_retopology": "retopology",
+    "mesh_refinement": "refine",
     "mesh_segmentation": "segmentation",
     "auto_rig": "rigging",
     "motion_generation": "animation",

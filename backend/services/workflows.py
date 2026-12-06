@@ -65,6 +65,7 @@ _STOCHASTIC_SEED_FEATURES = frozenset({
     "image_to_3d",
     "image_mesh_painting",
     "mesh_retopology",
+    "mesh_refinement",
     "auto_rig",
 })
 
@@ -320,6 +321,21 @@ _BASE_NODE_DEFINITIONS: List[Dict[str, Any]] = [
         "supports_model_selection": True,
         "inputs": [{"id": "mesh", "label": "Mesh", "data_type": "MESH", "required": True}],
         "outputs": [{"id": "mesh", "label": "Mesh", "data_type": "MESH"}],
+    },
+    {
+        "node_type": "mesh_refinement",
+        "node_version": 1,
+        "label": "Refine Geometry",
+        "category": "mesh_processing",
+        "description": "Image-conditioned sparse high-resolution geometry refinement (Hi3D v1.0).",
+        "feature_type": "mesh_refinement",
+        "operation_type": "refine",
+        "supports_model_selection": True,
+        "inputs": [
+            {"id": "mesh", "label": "Coarse Mesh", "data_type": "MESH", "required": True},
+            {"id": "image", "label": "Reference Image", "data_type": "IMAGE", "required": True},
+        ],
+        "outputs": [{"id": "mesh", "label": "Refined Mesh", "data_type": "MESH"}],
     },
     {
         "node_type": "uv_unwrap",

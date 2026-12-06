@@ -235,6 +235,7 @@ cmd_models() {
         printf "  ${CYAN}[17]${NC} TripoSR                   - Image to mesh + optional base-color texture\n"
         printf "  ${CYAN}[18]${NC} UniRig                    - Unified skeleton & skinning auto-rigging\n"
         printf "  ${CYAN}[19]${NC} Direct3D-S2               - Sparse SDF image-to-3D (NeurIPS 2025, MIT)\n"
+        printf "  ${CYAN}[20]${NC} Hi3D v1.0                 - High-res image-conditioned geometry refinement\n"
         printf "\n"
         printf "  ${CYAN}[a]${NC}  Download ALL models\n"
         printf "  ${CYAN}[v]${NC}  Verify existing models only\n"
@@ -288,6 +289,7 @@ cmd_models() {
                         17) models_csv="${models_csv}triposr," ;;
                         18) models_csv="${models_csv}unirig," ;;
                         19) models_csv="${models_csv}direct3d_s2," ;;
+                        20) models_csv="${models_csv}hi3d," ;;
                         *)
                             echo -e "${RED}[✗]${NC} Invalid selection: $num"
                             sleep 1

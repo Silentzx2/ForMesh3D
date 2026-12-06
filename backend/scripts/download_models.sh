@@ -119,7 +119,7 @@ VERIFY_ONLY=false
 FORCE_DOWNLOAD=false
 
 # Available models
-AVAILABLE_MODELS=("hunyuan21" "hunyuan2mini" "hunyuan3d_v20_paint" "stable_fast_3d" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "direct3d_s2" "pixal3d" "taoflowforge" "misc" "all")
+AVAILABLE_MODELS=("hunyuan21" "hunyuan2mini" "hunyuan3d_v20_paint" "stable_fast_3d" "trellis" "trellis-text" "trellis2" "skintokens" "unirig" "partuv" "triflow" "partfield" "triposg" "triposr" "ardy" "direct3d_s2" "pixal3d" "taoflowforge" "hi3d" "misc" "all")
 
 show_help() {
     cat << EOF
@@ -144,6 +144,7 @@ Available models:
     unirig             - UniRig model for skeleton & skinning auto-rigging
     partuv             - PartUV model
     triflow            - TriFlow neural quad-dominant retopology model
+    hi3d               - Hi3D v1.0 sparse geometry refinement + DINOv2-Large + CLIP-L/14
     triposg            - TripoSG and RMBG models
     triposr            - TripoSR geometry + optional base-color atlas
     ardy               - ARDY motion generation models
@@ -783,6 +784,56 @@ download_triflow() {
     fi
 }
 
+# Function to download Hi3D v1.0 (Sparc3D) refinement bundle + local conditioners
+download_hi3d() {
+    print_info "========================================"
+    print_info "Downloading Hi3D v1.0 (Geometry Refinement + DINOv2 + CLIP)"
+    print_info "========================================"
+
+    local hi3d_dir="$PRETRAINED_DIR/Hi3D"
+    local dino_dir="$PRETRAINED_DIR/dinov2-large"
+    local clip_dir="$PRETRAINED_DIR/clip-vit-large-patch14"
+    mkdir -p "$hi3d_dir" "$dino_dir" "$clip_dir"
+
+    if [ "$FORCE_DOWNLOAD" = false ] && \
+       [ -s "$hi3d_dir/model_index.json" ] && \
+       [ -s "$hi3d_dir/scheduler/scheduler_config.json" ] && \
+       [ -s "$hi3d_dir/vae/config.json" ] && [ -s "$hi3d_dir/vae/model.safetensors" ] && \
+       [ -s "$hi3d_dir/transformer_512/config.json" ] && [ -s "$hi3d_dir/transformer_512/model.safetensors" ] && \
+       [ -s "$hi3d_dir/transformer_1024/config.json" ] && [ -s "$hi3d_dir/transformer_1024/model.safetensors" ] && \
+       [ -s "$dino_dir/config.json" ] && ([ -s "$dino_dir/model.safetensors" ] || [ -s "$dino_dir/pytorch_model.bin" ]) && \
+       [ -s "$clip_dir/config.json" ] && ([ -s "$clip_dir/model.safetensors" ] || [ -s "$clip_dir/pytorch_model.bin" ]); then
+        print_info "Hi3D v1.0 bundle already exists and verified"
+        return 0
+    fi
+
+    print_info "Downloading hi3d-official/Hi3Dv1.0 to $hi3d_dir..."
+    if ! hf_download hi3d-official/Hi3Dv1.0 \
+        model_index.json \
+        scheduler/scheduler_config.json \
+        vae/config.json vae/model.safetensors \
+        transformer_512/config.json transformer_512/model.safetensors \
+        transformer_1024/config.json transformer_1024/model.safetensors \
+        --local-dir "$hi3d_dir"; then
+        print_error "Failed to download Hi3D v1.0 checkpoints"
+        return 1
+    fi
+
+    print_info "Downloading facebook/dinov2-large to $dino_dir..."
+    if ! hf_download facebook/dinov2-large --local-dir "$dino_dir" --exclude "*.h5" --exclude "*.msgpack"; then
+        print_error "Failed to download facebook/dinov2-large"
+        return 1
+    fi
+
+    print_info "Downloading openai/clip-vit-large-patch14 to $clip_dir..."
+    if ! hf_download openai/clip-vit-large-patch14 --local-dir "$clip_dir" --exclude "*.h5" --exclude "*.msgpack"; then
+        print_error "Failed to download openai/clip-vit-large-patch14"
+        return 1
+    fi
+
+    print_success "Hi3D v1.0 bundle downloaded successfully"
+}
+
 # Function to download PartField models (NVIDIA 3D Part Segmentation)
 download_partfield() {
     print_info "========================================"
@@ -1310,6 +1361,19 @@ verify_all_models() {
         print_warning "DINOv3 weights missing — will be auto-downloaded at first TaoFlowForge inference."
     fi
 
+    print_info "Checking Hi3D v1.0 (Geometry Refinement + DINOv2 + CLIP)..."
+    if [ -s "$PRETRAINED_DIR/Hi3D/model_index.json" ] && \
+       [ -s "$PRETRAINED_DIR/Hi3D/scheduler/scheduler_config.json" ] && \
+       [ -s "$PRETRAINED_DIR/Hi3D/vae/config.json" ] && [ -s "$PRETRAINED_DIR/Hi3D/vae/model.safetensors" ] && \
+       [ -s "$PRETRAINED_DIR/Hi3D/transformer_512/config.json" ] && [ -s "$PRETRAINED_DIR/Hi3D/transformer_512/model.safetensors" ] && \
+       [ -s "$PRETRAINED_DIR/Hi3D/transformer_1024/config.json" ] && [ -s "$PRETRAINED_DIR/Hi3D/transformer_1024/model.safetensors" ] && \
+       [ -s "$PRETRAINED_DIR/dinov2-large/config.json" ] && \
+       [ -s "$PRETRAINED_DIR/clip-vit-large-patch14/config.json" ]; then
+        print_success "✓ Hi3D v1.0 bundle verified ($PRETRAINED_DIR/Hi3D + dinov2-large + clip-vit-large-patch14)"
+    else
+        print_warning "Hi3D v1.0 bundle missing/incomplete (can be downloaded via -m hi3d)"
+    fi
+
     if [ "$all_verified" = true ]; then
         print_success "All required models are present and verified!"
     else
@@ -1411,6 +1475,9 @@ for model in "${MODELS_ARRAY[@]}"; do
         "taoflowforge")
             download_taoflowforge
             ;;
+        "hi3d")
+            download_hi3d
+            ;;
         "misc")
             download_misc
             ;;
@@ -1432,6 +1499,7 @@ for model in "${MODELS_ARRAY[@]}"; do
             download_ardy
             download_direct3d_s2
             download_pixal3d
+            download_hi3d
             ;;
         *)
             print_error "Unknown model: $model"
