@@ -5,6 +5,7 @@ Modern GPUs (sm >= 80) are completely untouched and use native flash_attn.
 
 from __future__ import annotations
 
+import importlib.machinery
 import logging
 import sys
 import types
@@ -83,6 +84,7 @@ def apply_pre_ampere_patch(gpu_idx: Optional[int] = None) -> bool:
     if not _is_pre_ampere(torch, gpu_idx):
         return False
     shim = types.ModuleType("flash_attn")
+    shim.__spec__ = importlib.machinery.ModuleSpec("flash_attn", None)
     shim.flash_attn_varlen_qkvpacked_func = flash_attn_varlen_qkvpacked_func  # type: ignore[attr-defined]
     shim.flash_attn_varlen_kvpacked_func = flash_attn_varlen_kvpacked_func  # type: ignore[attr-defined]
     sys.modules["flash_attn"] = shim

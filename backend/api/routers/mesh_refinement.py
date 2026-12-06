@@ -206,7 +206,7 @@ async def refine_mesh(
 
         return MeshRefinementResponse(
             job_id=job_id, status="queued", message="Mesh refinement job queued successfully",
-            workspace_id=ws_id, operation_id=op_id, route_path=f"/workspace/generate/{ws_id}" if ws_id else None,
+            workspace_id=ws_id, operation_id=op_id, route_path=f"/workspace/refine/{ws_id}" if ws_id else None,
         )
     except Exception as exc:
         for td in tracked_temp_dirs:

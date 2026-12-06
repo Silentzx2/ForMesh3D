@@ -11,6 +11,7 @@ import {
   StudioAnimate,
   StudioBone,
   StudioCube,
+  Sparkles,
   StudioPaintbrush,
   StudioRetopo,
   StudioSegment,
@@ -85,6 +86,12 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       tooltip: '3D Character Animation',
       icon: StudioAnimate,
     },
+    {
+      id: 'refine',
+      label: 'Refine',
+      tooltip: 'Image-conditioned Geometry Refinement (Hi3D)',
+      icon: Sparkles,
+    },
   ];
 
   const handleSelect = (toolId: ToolType) => {
@@ -95,7 +102,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
 
   const isCurrentActive = (tool: ToolConfig) => {
     if (mainNav !== 'workspace') return false;
-    return activeTool === tool.id || (tool.id === 'model' && activeTool === 'refine');
+    return activeTool === tool.id;
   };
 
   return (

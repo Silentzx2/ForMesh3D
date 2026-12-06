@@ -102,6 +102,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   const {
     isRightPanelOpen: contextRightPanelOpen,
     setIsExportModalOpen,
+    activeTool,
   } = useWorkspaceTool();
   const {
     currentAsset,
@@ -879,9 +880,9 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         </SimpleTooltip>
       </div>
 
-      {/* Bottom Stack: Floating Animation Player (when active) + Flat Action Bar */}
+      {/* Bottom Stack: Floating Animation Player (only in Animation panel) + Flat Action Bar */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 w-max max-w-[calc(100%-1.5rem)]">
-        <AnimationPlayerBar />
+        {activeTool === 'animation' && <AnimationPlayerBar />}
         <div className="relative max-w-full">
         <div
           id="viewport-material-dock"

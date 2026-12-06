@@ -10,6 +10,7 @@ import {
 } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { getApiClient } from '@/services/apiClient';
+import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import {
   Dices,
   Edit2,
@@ -37,11 +38,15 @@ export const RefinePanel: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lowDefaultsAppliedFor = useRef<string | null>(null);
   const uploadSeqRef = useRef(0);
+  const dragCounterRef = useRef(0);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(generationSettings.image ?? null);
   const [isUploadingImg, setIsUploadingImg] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [modelParameters, setModelParameters] = useState<Record<string, unknown>>({});
   const [seed, setSeed] = useState<number | ''>(typeof generationSettings.seed === 'number' ? generationSettings.seed : '');
+  const { state: meshUploadState, upload: uploadMesh } = useMeshAssetUpload();
+  const isMeshUploading = meshUploadState.status === 'uploading' || meshUploadState.status === 'verifying';
 
   useEffect(() => {
     if (generationSettings.image && generationSettings.image !== imagePreview) {
@@ -120,6 +125,72 @@ export const RefinePanel: React.FC = () => {
     }
   };
 
+  const isMeshFile = (file: File) => {
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    return ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'].includes(ext);
+  };
+
+  const isImageFile = (file: File) => {
+    return (
+      file.type.startsWith('image/') ||
+      ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.svg'].some((ext) =>
+        file.name.toLowerCase().endsWith(ext)
+      )
+    );
+  };
+
+  const detectDraggedFileType = (e: React.DragEvent): 'image' | 'mesh' | null => {
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      for (let i = 0; i < e.dataTransfer.files.length; i++) {
+        const file = e.dataTransfer.files[i];
+        if (isMeshFile(file)) return 'mesh';
+        if (isImageFile(file)) return 'image';
+      }
+    }
+    return null;
+  };
+
+  const handleCardDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(true);
+    const detected = detectDraggedFileType(e);
+  };
+
+  const handleCardDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    handleCardDragOver(e);
+  };
+
+  const handleCardDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    const related = e.relatedTarget as Node | null;
+    if (!related || !e.currentTarget.contains(related) || dragCounterRef.current <= 0) {
+      dragCounterRef.current = 0;
+      setIsDragOver(false);
+    }
+  };
+
+  const handleUnifiedDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = 0;
+    setIsDragOver(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+
+    if (isMeshFile(file)) {
+      await uploadMesh(file);
+      return;
+    }
+    if (isImageFile(file)) {
+      void handleImageFile(file);
+      return;
+    }
+  };
+
   const hasValidMesh = isValidMeshAsset(currentAsset);
   const hasImage = Boolean(imagePreview || generationSettings.image);
   const canRefine = hasValidMesh && hasImage && Boolean(selectedModel) && !isUploadingImg;
@@ -155,7 +226,13 @@ export const RefinePanel: React.FC = () => {
         </SimpleTooltip>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 min-h-0 workspace-tool-body">
+      <div
+        className="flex-1 overflow-y-auto p-2.5 space-y-2.5 min-h-0 workspace-tool-body"
+        onDragOver={handleCardDragOver}
+        onDragEnter={handleCardDragEnter}
+        onDragLeave={handleCardDragLeave}
+        onDrop={handleUnifiedDrop}
+      >
         <ActiveMeshBar />
 
         <input
