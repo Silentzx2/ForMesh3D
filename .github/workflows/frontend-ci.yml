@@ -40,3 +40,6 @@ jobs:
 
       - name: Run workflow graph unit tests
         run: bun test features/workspace/Workflows/workflowCore.test.ts
+
+      - name: Run model-driven generation parameter tests
+        run: bun test features/workspace/utils/buildGenerationParameters.test.ts

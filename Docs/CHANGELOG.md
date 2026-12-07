@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-07 — Canonical model manifest cleanup
+
+- Moved all 23 model-to-adapter import targets into `backend/config/models.yaml`; removed the parallel Python `ADAPTER_REGISTRY` and derived `_ADAPTER_MAP`. The model factory now dynamically imports each manifest-declared adapter and rejects incomplete enabled entries.
+- Removed the duplicate multi-worker model registry/cache from `SchedulerAdapter`; API validation, model listings, scheduler configuration and runtime inventory now read the same parsed settings.
+- Moved model-specific downloadable-weight flags, adapter-owned inference-profile selection, and native triangle-target mappings into YAML. Frontend generation controls now interpret generic mapping strategies from API-delivered capabilities.
+- Removed an empty scheduler quality-profile map and its dead branch. Updated model-contract tests, runtime-probe tests, frontend native-target tests, architecture/contributor docs and project memory.
+- Removed the remaining Hi3D-specific weight-readiness branch by declaring its required encoder configs in YAML; manifest parsing now rejects duplicate IDs, malformed features, unresolved aliases and invalid adapter targets. Added focused model-manifest tests to backend CI. Moved the auto-rig default provider from scheduler literals to a validated YAML `default_for_feature` marker and now records the selected model ID in job metadata.
+
 > **Purpose:** Concise log of recent meaningful shipped changes (keep the latest 3 dates only).  
 
 ## 2026-12-06 — Node Workflow reliability fixes
@@ -34,7 +42,3 @@
 - Workflows (Phase 2): added isolated backend workflow services (`backend/services/workflows.py`), SQLite tables/repositories (`WorkflowDefinitionModel`, `WorkflowRevisionModel`, `WorkflowRunModel`, `WorkflowNodeAttemptModel` in `database_models.py`/`database_manager.py`), `/api/v1/workflows` router (`backend/api/routers/workflows.py`) registered in both single-worker and multi-worker apps with startup orphan recovery, `graphlib.TopologicalSorter` DAG validation, `TEXT` prompt handoff, sequential scheduler-backed execution with fail-fast/cancel/retry, `backend/tests/test_workflows_api.py`, plus interactive `Image`/`Mesh`/`Text` input cards, drag-and-drop upload, and state-colored `MiniMap` in `WorkflowEditorPage.tsx`/`WorkflowNodeCard.tsx`.
 - Workflows (Phase 1): added the `/workspace/workflows` node graph editor skeleton (`features/workspace/Workflows/WorkflowEditorPage.tsx`, `WorkflowNodeCard.tsx`, `workflowCore.ts`, `workflow-canvas.css`), `Nodes` item in `LeftNavigation.tsx`, route allowlist in `workspaceRouteContract.ts`, `WorkflowEditorPage` overlay in `WorkspaceShell.tsx`, and dark-theme Sonner `<Toaster>` in `components/Providers.tsx` using existing `@xyflow/react@12.12.0` with non-overlapping node spawn, responsive mobile/tablet drawers, `sessionStorage` draft persistence, and hidden attribution (static Phase 1 catalog; backend wiring deferred to Phase 2/3).
 - Docker: reordered `Dockerfile` and `Dockerfile.runpod` to install system, frontend (`package.json`/`bun.lock`), and backend/CUDA dependencies before `COPY . .`, followed by the production Next.js build so app-code/addon rebuilds reuse cached environment layers.
-
-## 2026-12-04
-
-- Setup: added explicit `base` (default), `--cpu`, and `--cuda` modes; removed hardware-driven install selection and obsolete `--auto`/`--gpu` behavior; added fail-closed required-wheel handling, `manager.sh` default `--cuda` forwarding, and `scripts/build.sh` manual source-build fallback. Docker now selects CUDA mode explicitly on a CUDA 12.4 devel image without requiring a physical build-host GPU. Files: `scripts/setup.sh`, `scripts/build.sh`, `scripts/lib/compute_mode.sh`, `backend/scripts/install.sh`, `manager.sh`, `Dockerfile`, `Dockerfile.runpod`, `docker-compose.yml`, `.github/workflows/docker-ci.yml`, `.github/workflows/backend-runtime-ci.yml`, `backend/scripts/build_docker.sh`, `README.md`, `Docs/ARCHITECTURE.md`.

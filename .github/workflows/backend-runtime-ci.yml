@@ -93,3 +93,14 @@ jobs:
           pytest -q
           backend/tests/test_workflows_api.py
           backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace
+
+      - name: Run canonical model manifest regression tests
+        env:
+          PYTHONPATH: backend
+        run: >-
+          pytest -q
+          backend/tests/test_model_manifest_contract.py
+          backend/tests/test_default_parameters_injection.py
+          backend/tests/test_model_param_precedence.py
+          backend/tests/test_batch1_regressions.py::test_scheduler_adapter_uses_manifest_settings_without_a_second_registry
+          backend/tests/test_batch1_regressions.py::test_runtime_probe_inventory_includes_enabled_specialist_adapters

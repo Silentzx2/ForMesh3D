@@ -105,7 +105,7 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 
 ## Model parameter contract
 
-`GET /api/v1/system/models` returns available model IDs, weight/readiness information, capabilities, and `default_parameters`. The workspace uses these values to render model-aware controls. The scheduler preserves request values for model-owned keys and fills missing values from manifest defaults; adapter fallback values are last in precedence.
+`GET /api/v1/system/models` returns available model IDs, weight/readiness information, capabilities, `default_parameters`, and the optional `default_for_feature` marker. The marker identifies a feature's default model (for example, the auto-rig provider); it is metadata, not a forced user selection. Auxiliary checkpoint requirements remain internal manifest metadata and contribute to `weights_available`. The workspace uses the response to render model-aware controls. The scheduler preserves request values for model-owned keys and fills missing values from manifest defaults; adapter fallback values are last in precedence.
 
 ## Compatibility and safety notes
 

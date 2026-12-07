@@ -243,7 +243,7 @@ async def get_model_parameters(
     - Descriptions and validation rules
     
     Args:
-        model_id: The model identifier (e.g., "trellis2_image_to_3d")
+        model_id: The canonical model identifier from models.yaml
     
     Returns:
         Parameter schema dictionary with parameter specifications
@@ -313,10 +313,25 @@ def _is_model_weights_available(model_config: Any) -> bool:
     if path is None:
         return False
     try:
+        required_paths = getattr(model_config, "required_weight_paths", []) or []
         if path.is_file():
-            return path.stat().st_size > 0
-        if not path.is_dir():
+            if path.stat().st_size <= 0:
+                return False
+            weight_root = path.parent
+        elif path.is_dir():
+            weight_root = path
+        else:
             return False
+
+        for relative_path in required_paths:
+            required_path = Path(relative_path)
+            if not required_path.is_absolute():
+                required_path = weight_root / required_path
+            if not required_path.is_file() or required_path.stat().st_size <= 0:
+                return False
+
+        if path.is_file():
+            return True
 
         checkpoint_suffixes = {
             ".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".onnx", ".engine"
@@ -346,10 +361,6 @@ def _is_model_weights_available(model_config: Any) -> bool:
             if item_lower in model_descriptors:
                 has_descriptor = True
 
-        if getattr(model_config, "model_id", None) == "hi3d_v10_mesh_refinement" or path.name == "Hi3D":
-            if not all((path.parent / enc / "config.json").is_file() for enc in ("dinov2-large", "clip-vit-large-patch14")):
-                return False
-
         if has_known_model_file and has_checkpoint:
             return True
         if has_checkpoint and has_descriptor:
@@ -357,17 +368,6 @@ def _is_model_weights_available(model_config: Any) -> bool:
         return False
     except OSError:
         return False
-
-
-def _model_supports_download(model_id: str) -> bool:
-    return any(
-        token in model_id
-        for token in (
-            "trellis", "triposg", "hunyuan",
-            "taoflowforge", "pixal3d",
-            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2", "hi3d"
-        )
-    )
 
 
 @router.get("/models", summary="List available models")
@@ -392,7 +392,7 @@ async def list_models(
             cfg = settings.models.get(feat, {}).get(mid)
             weights_ok = bool(cfg and _is_model_weights_available(cfg))
             weights_status[mid] = weights_ok
-            downloadable = _model_supports_download(mid)
+            downloadable = bool(getattr(cfg, "weights_downloadable", False))
             display_name = getattr(cfg, "name", None) or getattr(cfg, "ui_label", None) or getattr(cfg, "model_name", None) or mid
             display_label = getattr(cfg, "label", None) or getattr(cfg, "ui_tag", None) or "Ready"
             display_desc = getattr(cfg, "description", None) or getattr(cfg, "ui_note", None) or ""
@@ -411,6 +411,7 @@ async def list_models(
                 "ui_note": display_desc,
                 "ui_badge": vram_badge,
                 "enabled": getattr(cfg, "enabled", True) if cfg else True,
+                "default_for_feature": getattr(cfg, "default_for_feature", False) if cfg else False,
                 "status": (
                     "weights_missing" if not weights_ok
                     else "gpu_unavailable" if not cuda_available

@@ -42,11 +42,11 @@ CPU setup does not enable GPU-only model inference. Third-party source is pinned
 - Model adapters: backend/adapters/.
 - FastAPI entrypoints and routers: backend/api/.
 - Scheduler, resource planner, factory, and persistence: backend/core/scheduler/.
-- Model configuration: backend/config/models.yaml.
+- Model configuration and adapter import targets: backend/config/models.yaml (the only model registry).
 - Upstream source/checkpoint loading: backend/core/utils/upstream.py.
 - GPU Doctor and worker-scoped model patches: patcher/.
 
-Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. Reuse the canonical model manifest and registry rather than creating parallel registration paths.
+Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. Declare each model's import target and model-specific metadata in `backend/config/models.yaml`; do not add Python or TypeScript model registries. Declare auxiliary checkpoint requirements there as `required_weight_paths`; keep weight-readiness logic generic. When a feature has multiple enabled models and needs a default, mark exactly one with `default_for_feature: true`.
 
 ### Frontend
 
@@ -57,7 +57,7 @@ Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. 
 - Workspace state: features/workspace/store/.
 - Design tokens: app/globals.css.
 
-Use existing CSS tokens and shared components. Keep model controls driven by manifest capabilities/defaults rather than hardcoded model IDs.
+Use existing CSS tokens and shared components. Keep model controls driven by API-delivered manifest capabilities/defaults rather than hardcoded model IDs.
 
 ## Verification
 
@@ -73,7 +73,7 @@ bun test
 bun run build
 ~~~
 
-Backend: use the exact commands in .github/workflows/backend-runtime-ci.yml. That workflow compiles first-party code and runs selected workspace, motion, adapter, and shell contract suites.
+Backend: use the exact commands in .github/workflows/backend-runtime-ci.yml. The backend workflow also runs canonical model-manifest, adapter-target, runtime-probe, and parameter-precedence regression tests. Keep the YAML manifest contract covered when changing model registration.
 
 A passing CPU CI run does not prove full GPU inference, model quality, or performance. Record actual hardware/runtime/checkpoint details for model validation.
 

@@ -26,11 +26,27 @@ class DefaultParametersTest(unittest.TestCase):
         manifest = Path(_BACKEND_ROOT) / "config" / "models.yaml"
         parsed = load_models_config(str(manifest))
         hy21 = parsed["image_to_3d"]["hunyuan3d_shape_v21_image_to_3d"]
+        sf3d = parsed["image_to_3d"]["stable_fast_3d_image_to_3d"]
+        direct3d = parsed["image_to_3d"]["direct3d_s2_image_to_3d"]
+        self.assertEqual(sf3d.adapter, {
+            "module": "adapters.stable_fast_3d_adapter",
+            "class": "StableFast3DAdapter",
+        })
+        self.assertTrue(hy21.weights_downloadable)
+        self.assertFalse(sf3d.weights_downloadable)
+        self.assertEqual(
+            sf3d.capabilities["native_target"]["value_mapping"]["strategy"],
+            "floor_divide",
+        )
+        self.assertTrue(hy21.capabilities["adapter_owned_inference_profile"])
+        self.assertFalse(direct3d.capabilities.get("adapter_owned_inference_profile", False))
         self.assertEqual(hy21.default_parameters["octree_resolution"], 512)
         self.assertEqual(hy21.default_parameters["num_inference_steps"], 50)
 
         for models in parsed.values():
             for model_id, cfg in models.items():
+                self.assertTrue(cfg.adapter["module"])
+                self.assertTrue(cfg.adapter["class"])
                 if not cfg.enabled:
                     continue
                 dp = cfg.default_parameters or {}

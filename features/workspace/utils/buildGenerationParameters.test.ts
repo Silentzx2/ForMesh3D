@@ -5,6 +5,57 @@ import {
   getNativeTargetCapability,
 } from './buildGenerationParameters';
 import type { GenerationSettings } from '../types';
+import type { NativeTargetSpec } from './buildGenerationParameters';
+
+const nativeTargetSpecs: Record<string, NativeTargetSpec> = {
+  stable_fast_3d_image_to_3d: {
+    capability: 'NATIVE_INDIRECT_CONTROL', parameter_name: 'vertex_count', parameter_unit: 'vertices',
+    semantics: 'Indirect triangle budget via vertex_count; upstream treats it as a resolution hint, exact triangle output not guaranteed.',
+    reaches_upstream: true, evidence: 'SF3D adapter passes derived vertex_count into its generation pipeline.',
+    value_mapping: { strategy: 'floor_divide', divisor: 2, minimum: 100 },
+  },
+  triposg_image_to_3d: {
+    capability: 'NATIVE_MAX_LIMIT', parameter_name: 'faces', parameter_unit: 'faces',
+    semantics: 'Upstream faces is a post-generation decimation cap, not a generation-time triangle target.',
+    reaches_upstream: false, evidence: 'TripoSG only maps this to faces when postprocessing is enabled.',
+    value_mapping: { strategy: 'identity' },
+  },
+  hunyuan3d_shape_v21_image_to_3d: {
+    capability: 'NATIVE_INDIRECT_CONTROL', parameter_name: 'octree_resolution', parameter_unit: 'resolution',
+    semantics: 'Indirect detail control via octree_resolution; does not specify a final triangle count.',
+    reaches_upstream: true, evidence: 'Hunyuan3D-2.1 uses octree_resolution as a generation-time hint.',
+    value_mapping: { strategy: 'sqrt_scaled_step', divisor: 1000, minimum: 160, maximum: 512, step: 16 },
+  },
+  hunyuan3d_dit_v2_mini_turbo_image_to_3d: {
+    capability: 'NATIVE_INDIRECT_CONTROL', parameter_name: 'octree_resolution', parameter_unit: 'resolution',
+    semantics: 'Indirect detail control via octree_resolution; does not specify a final triangle count.',
+    reaches_upstream: true, evidence: 'Hunyuan3D Mini Turbo uses octree_resolution as a generation-time hint.',
+    value_mapping: { strategy: 'sqrt_scaled_step', divisor: 1000, minimum: 160, maximum: 512, step: 16 },
+  },
+  pixal3d_image_to_3d: {
+    capability: 'NATIVE_INDIRECT_CONTROL', parameter_name: 'pipeline_type', parameter_unit: null,
+    semantics: 'Indirect detail control via pipeline_type preset; does not specify a final triangle count.',
+    reaches_upstream: true, evidence: 'Pixal3D uses pipeline_type presets as indirect resolution controls.',
+    value_mapping: { strategy: 'constant', value: '1536_cascade' },
+  },
+  trellis_image_to_3d: {
+    capability: 'UNSUPPORTED', parameter_name: null, parameter_unit: null,
+    semantics: 'No native face-count parameter; target is logged only, never enforced.',
+    reaches_upstream: false, evidence: 'TRELLIS upstream has no direct generation-time face-count control.',
+  },
+  trellis2_image_to_3d: {
+    capability: 'UNSUPPORTED', parameter_name: null, parameter_unit: null,
+    semantics: 'No native face-count parameter; target is logged only, never enforced.',
+    reaches_upstream: false, evidence: 'TRELLIS.2 upstream has no direct generation-time face-count control.',
+  },
+  taoflowforge_image_to_3d: {
+    capability: 'UNVERIFIED', parameter_name: null, parameter_unit: null,
+    semantics: 'target_num_vertices is unwired; capability not yet verified.',
+    reaches_upstream: false, evidence: 'TaoFlowForge target_num_vertices is not connected to generation.',
+  },
+};
+
+
 
 describe('buildGenerationParameters', () => {
   const baseSettings: GenerationSettings = {
@@ -173,7 +224,7 @@ describe('buildGenerationParameters', () => {
       enablePostprocess: false,
       generateTexture: true,
     };
-    const result = buildGenerationParameters(settings, { supports_texture: true });
+    const result = buildGenerationParameters(settings, { supports_texture: true, native_target: nativeTargetSpecs.stable_fast_3d_image_to_3d });
     assert.equal(result.endpoint, '/api/v1/generate');
     assert.equal(result.body.texture_enabled, true);
     assert.equal(result.body.model_preference, 'stable_fast_3d_image_to_3d');
@@ -206,7 +257,7 @@ describe('buildGenerationParameters', () => {
 
   describe('getNativeTargetCapability', () => {
     it('classifies SF3D as NATIVE_INDIRECT_CONTROL with vertex_count', () => {
-      const cap = getNativeTargetCapability('stable_fast_3d_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.stable_fast_3d_image_to_3d);
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'vertex_count');
       assert.equal(cap.reachesUpstream, true);
@@ -214,52 +265,52 @@ describe('buildGenerationParameters', () => {
     });
 
     it('classifies TripoSG as NATIVE_MAX_LIMIT with faces (post-process only)', () => {
-      const cap = getNativeTargetCapability('triposg_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.triposg_image_to_3d);
       assert.equal(cap.capability, 'NATIVE_MAX_LIMIT');
       assert.equal(cap.parameterName, 'faces');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies Hunyuan3D v2.1 as NATIVE_INDIRECT_CONTROL with octree_resolution', () => {
-      const cap = getNativeTargetCapability('hunyuan3d_shape_v21_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.hunyuan3d_shape_v21_image_to_3d);
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'octree_resolution');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies Hunyuan3D Mini Turbo as NATIVE_INDIRECT_CONTROL with octree_resolution', () => {
-      const cap = getNativeTargetCapability('hunyuan3d_dit_v2_mini_turbo_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.hunyuan3d_dit_v2_mini_turbo_image_to_3d);
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.parameterName, 'octree_resolution');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies TRELLIS as UNSUPPORTED (no native face count)', () => {
-      const cap = getNativeTargetCapability('trellis_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.trellis_image_to_3d);
       assert.equal(cap.capability, 'UNSUPPORTED');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies TRELLIS.2 as UNSUPPORTED', () => {
-      const cap = getNativeTargetCapability('trellis2_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.trellis2_image_to_3d);
       assert.equal(cap.capability, 'UNSUPPORTED');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies Pixal3D as NATIVE_INDIRECT_CONTROL', () => {
-      const cap = getNativeTargetCapability('pixal3d_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.pixal3d_image_to_3d);
       assert.equal(cap.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(cap.reachesUpstream, true);
     });
 
     it('classifies TaoFlowForge as UNVERIFIED (target_num_vertices unwired)', () => {
-      const cap = getNativeTargetCapability('taoflowforge_image_to_3d');
+      const cap = getNativeTargetCapability(nativeTargetSpecs.taoflowforge_image_to_3d);
       assert.equal(cap.capability, 'UNVERIFIED');
       assert.equal(cap.reachesUpstream, false);
     });
 
     it('classifies unknown model as UNVERIFIED', () => {
-      const cap = getNativeTargetCapability('nonexistent_model');
+      const cap = getNativeTargetCapability(undefined);
       assert.equal(cap.capability, 'UNVERIFIED');
       assert.equal(cap.reachesUpstream, false);
     });
@@ -272,7 +323,10 @@ describe('buildGenerationParameters', () => {
         enablePostprocess: false,
         generateTexture: false,
       };
-      const result = buildGenerationParameters(settings, { supports_texture: true });
+      const result = buildGenerationParameters(settings, {
+        supports_texture: true,
+        native_target: nativeTargetSpecs.stable_fast_3d_image_to_3d,
+      });
       assert.equal(result.nativeTargetMapping.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(result.modelParameters.vertex_count, 50000); // 100000 / 2
     });
@@ -284,7 +338,7 @@ describe('buildGenerationParameters', () => {
         polycount: 200000,
         enablePostprocess: false,
       };
-      const result = buildGenerationParameters(settings);
+      const result = buildGenerationParameters(settings, { native_target: nativeTargetSpecs.triposg_image_to_3d });
       assert.equal(result.nativeTargetMapping.capability, 'NATIVE_MAX_LIMIT');
       assert.equal(result.modelParameters.faces, 200000);
     });
@@ -296,7 +350,7 @@ describe('buildGenerationParameters', () => {
         polycount: 150000,
         enablePostprocess: false,
       };
-      const result = buildGenerationParameters(settings);
+      const result = buildGenerationParameters(settings, { native_target: nativeTargetSpecs.pixal3d_image_to_3d });
       assert.equal(result.nativeTargetMapping.capability, 'NATIVE_INDIRECT_CONTROL');
       assert.equal(result.modelParameters.pipeline_type, '1536_cascade');
     });

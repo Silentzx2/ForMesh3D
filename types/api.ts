@@ -226,6 +226,7 @@ export interface ModelRuntimeDetails {
   ui_note?: string;
   ui_badge?: string;
   enabled?: boolean;
+  default_for_feature?: boolean;
   status: 'ready' | 'weights_missing' | 'gpu_unavailable' | string;
   weights_available: boolean;
   weights_downloadable: boolean;

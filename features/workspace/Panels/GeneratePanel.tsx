@@ -8,7 +8,7 @@ import {
   useWorkspaceTool,
 } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
-import { getNativeTargetCapability, type NativeTargetCapability } from '../utils/buildGenerationParameters';
+import { getNativeTargetCapability, type NativeTargetCapability, type NativeTargetSpec } from '../utils/buildGenerationParameters';
 import {
   Sparkles,
   ImageIcon,
@@ -1045,9 +1045,9 @@ export const GeneratePanel: React.FC = () => {
                 </div>
               ) : (
                 meshModels.map((m) => {
-                  const baseCap = getNativeTargetCapability(m.id);
-                  const yamlCap = modelDetails[m.id]?.capabilities?.native_target_capability as NativeTargetCapability | undefined;
-                  const capability = yamlCap ? { ...baseCap, capability: yamlCap } : baseCap;
+                  const capability = getNativeTargetCapability(
+                    modelDetails[m.id]?.capabilities?.native_target as NativeTargetSpec | undefined,
+                  );
                   const capabilityColors: Record<NativeTargetCapability, string> = {
                     NATIVE_EXACT_TARGET: 'text-emerald-400',
                     NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',

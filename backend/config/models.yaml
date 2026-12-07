@@ -7,7 +7,9 @@
 #   before inference whenever a key is omitted or None (UI values never overwritten).
 # - UI-owned parameters (`seed`, `texture_resolution`, `poly_type`, `remesh_option`,
 #   `target_polycount`, `target_vertex_count`) stay out of `default_parameters`.
-# - Keep model IDs in sync with ModelFactory.ADAPTER_REGISTRY & backend.adapters.
+# - Adapter targets, download-readiness flags, native-target mappings, and model-specific
+#   scheduler parameter ownership live in each model entry below.
+# - Do not duplicate model IDs or model-specific metadata in Python/TypeScript registries.
 # ==============================================================================
 
 image_to_3d:
@@ -15,6 +17,10 @@ image_to_3d:
   ## HY 2.1 (Shape + Optional PBR)
   ## ============================================================================
   hunyuan3d_shape_v21_image_to_3d:
+    adapter:
+      module: "adapters.hunyuan3d_21_unified"
+      class: "Hunyuan3D21UnifiedAdapter"
+    weights_downloadable: true
     name: "HY 2.1"
     label: "Shape + PBR"
     description: "High-detail 3D shape generation with optional PBR texture"
@@ -28,6 +34,20 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/tencent/Hunyuan3D-2.1
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "NATIVE_INDIRECT_CONTROL"
+        parameter_name: "octree_resolution"
+        parameter_unit: "resolution"
+        semantics: "Indirect detail control via octree_resolution; does not specify a final triangle count."
+        reaches_upstream: true
+        evidence: "Hunyuan3D-2.1 uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists."
+        value_mapping:
+          strategy: "sqrt_scaled_step"
+          divisor: 1000
+          minimum: 160
+          maximum: 512
+          step: 16
       raw_mesh: true
       texture_generation: true
       image_to_3d: true
@@ -78,6 +98,10 @@ image_to_3d:
   ## HY 2.0 Mini Turbo (Fast Low-VRAM Shape)
   ## ============================================================================
   hunyuan3d_dit_v2_mini_turbo_image_to_3d:
+    adapter:
+      module: "adapters.hunyuan3d_dit_v2_mini_turbo"
+      class: "Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter"
+    weights_downloadable: true
     name: "HY 2.0 Mini"
     label: "Fast Shape"
     description: "Fast 0.6B turbo geometry generation for low VRAM"
@@ -91,6 +115,20 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/tencent/Hunyuan3D-2mini
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "NATIVE_INDIRECT_CONTROL"
+        parameter_name: "octree_resolution"
+        parameter_unit: "resolution"
+        semantics: "Indirect detail control via octree_resolution; does not specify a final triangle count."
+        reaches_upstream: true
+        evidence: "Hunyuan3D Mini Turbo uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists."
+        value_mapping:
+          strategy: "sqrt_scaled_step"
+          divisor: 1000
+          minimum: 160
+          maximum: 512
+          step: 16
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -118,6 +156,9 @@ image_to_3d:
   ## TripoSR (Fast Single-Image Mesh)
   ## ============================================================================
   triposr_image_to_3d:
+    adapter:
+      module: "adapters.triposr_adapter"
+      class: "TripoSRAdapter"
     name: "TripoSR"
     label: "Fast Shape"
     description: "Fast single-image 3D mesh reconstruction"
@@ -159,6 +200,10 @@ image_to_3d:
   ## TripoSG (Hierarchical SDF Shape)
   ## ============================================================================
   triposg_image_to_3d:
+    adapter:
+      module: "adapters.triposg_adapter"
+      class: "TripoSGImageToRawMeshAdapter"
+    weights_downloadable: true
     name: "TripoSG"
     label: "Sharp Shape"
     description: "Hierarchical SDF geometry reconstruction"
@@ -172,6 +217,16 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/TripoSG
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "NATIVE_MAX_LIMIT"
+        parameter_name: "faces"
+        parameter_unit: "faces"
+        semantics: "Upstream `faces` is a decimation cap / maximum face limit applied post-generation, not a native generation-time triangle target."
+        reaches_upstream: false
+        evidence: "TripoSG adapter maps native_target_polycount to upstream `faces` only when enable_postprocess is true; count forcing removed from the raw path."
+        value_mapping:
+          strategy: "identity"
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -198,6 +253,10 @@ image_to_3d:
   ## TRELLIS (Structured Latent 3D)
   ## ============================================================================
   trellis_image_to_3d:
+    adapter:
+      module: "adapters.trellis_adapter"
+      class: "TrellisImageTo3DAdapter"
+    weights_downloadable: true
     name: "TRELLIS"
     label: "Structured 3D"
     description: "Structured latent 3D mesh and appearance generation"
@@ -211,6 +270,14 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/TRELLIS
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "UNSUPPORTED"
+        parameter_name: null
+        parameter_unit: null
+        semantics: "No native face-count parameter; target is logged only, never enforced."
+        reaches_upstream: false
+        evidence: "TRELLIS upstream path exposes no direct generation-time face-count control."
       raw_mesh: true
       texture_generation: true
       image_to_3d: true
@@ -247,6 +314,10 @@ image_to_3d:
   ## Direct3D-S2 (NeurIPS 2025, sparse SDF image-to-3D)
   ## ============================================================================
   direct3d_s2_image_to_3d:
+    adapter:
+      module: "adapters.direct3d_s2_adapter"
+      class: "Direct3DS2ImageToRawMeshAdapter"
+    weights_downloadable: true
     name: "Direct3D-S2"
     label: "Unstable — temporarily disabled"
     description: "UNSTABLE: temporarily disabled until the full refiner, VAE decode, and mesh extraction path is verified."
@@ -300,6 +371,10 @@ image_to_3d:
   ## Pixal3D (Disabled)
   ## ============================================================================
   pixal3d_image_to_3d:
+    adapter:
+      module: "adapters.pixal3d_adapter"
+      class: "Pixal3DImageToRawMeshAdapter"
+    weights_downloadable: true
     name: "Pixal3D"
     label: "Camera-Aware Shape"
     description: "Camera-aware single-image 3D shape generation"
@@ -313,6 +388,17 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/Pixal3D
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "NATIVE_INDIRECT_CONTROL"
+        parameter_name: "pipeline_type"
+        parameter_unit: null
+        semantics: "Indirect detail control via pipeline_type preset; does not specify a final triangle count."
+        reaches_upstream: true
+        evidence: "Pixal3D exposes pipeline_type presets as indirect resolution controls; no direct face-count parameter exists."
+        value_mapping:
+          strategy: "constant"
+          value: "1536_cascade"
       parameter_ui:
         resolution: { widget: slider, min: 64, max: 1024, step: 64 }
       raw_mesh: true
@@ -326,6 +412,10 @@ image_to_3d:
   ## TRELLIS.2 (Disabled)
   ## ============================================================================
   trellis2_image_to_3d:
+    adapter:
+      module: "adapters.trellis2_adapter"
+      class: "Trellis2ImageTo3DAdapter"
+    weights_downloadable: true
     name: "TRELLIS.2"
     label: "Cascade 3D"
     description: "Cascaded FlexiDualGrid 3D geometry and texture generation"
@@ -339,6 +429,14 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "UNSUPPORTED"
+        parameter_name: null
+        parameter_unit: null
+        semantics: "No native face-count parameter; target is logged only, never enforced."
+        reaches_upstream: false
+        evidence: "TRELLIS.2 upstream path exposes no direct generation-time face-count control."
       parameter_ui:
         pipeline_type: { widget: text }
       raw_mesh: true
@@ -352,6 +450,10 @@ image_to_3d:
   ## TaoFlowForge (Disabled)
   ## ============================================================================
   taoflowforge_image_to_3d:
+    adapter:
+      module: "adapters.taoflowforge_adapter"
+      class: "TaoFlowForgeImageToRawMeshAdapter"
+    weights_downloadable: true
     name: "TaoFlowForge"
     label: "Flow-Matching"
     description: "Progressive flow-matching native 3D mesh generation"
@@ -365,6 +467,14 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/Taobao3D/TaoFlowForge
     capabilities:
+      adapter_owned_inference_profile: true
+      native_target:
+        capability: "UNVERIFIED"
+        parameter_name: null
+        parameter_unit: null
+        semantics: "target_num_vertices is unwired; capability not yet verified."
+        reaches_upstream: false
+        evidence: "TaoFlowForge target_num_vertices exists but is not connected to generation."
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -375,6 +485,9 @@ image_to_3d:
   ## Stable Fast 3D (Instant PBR Mesh)
   ## ============================================================================
   stable_fast_3d_image_to_3d:
+    adapter:
+      module: "adapters.stable_fast_3d_adapter"
+      class: "StableFast3DAdapter"
     name: "Stable Fast 3D"
     label: "Instant PBR"
     description: "Sub-second single-image textured mesh generation"
@@ -388,6 +501,17 @@ image_to_3d:
       - obj
     model_path: backend/pretrained/stable-fast-3d
     capabilities:
+      native_target:
+        capability: "NATIVE_INDIRECT_CONTROL"
+        parameter_name: "vertex_count"
+        parameter_unit: "vertices"
+        semantics: "Indirect triangle budget via vertex_count; upstream treats it as a resolution hint, exact triangle output not guaranteed."
+        reaches_upstream: true
+        evidence: "Adapter derives vertex_count = native_target_polycount // 2 and passes to upstream SF3D generation pipeline (target_vertex_count)."
+        value_mapping:
+          strategy: "floor_divide"
+          divisor: 2
+          minimum: 100
       raw_mesh: false
       texture_generation: true
       image_to_3d: true
@@ -420,6 +544,10 @@ image_mesh_painting:
   ## HY 2.1 Paint (Multi-View PBR)
   ## ============================================================================
   hunyuan3d_paint_v21_image_mesh_painting:
+    adapter:
+      module: "adapters.hunyuan3d_21_unified"
+      class: "Hunyuan3D21UnifiedAdapter"
+    weights_downloadable: true
     name: "HY 2.1 Paint"
     label: "PBR Texture"
     description: "Multi-view PBR texture painting for existing meshes"
@@ -434,6 +562,7 @@ image_mesh_painting:
       - obj
     model_path: backend/pretrained/tencent/Hunyuan3D-2.1
     capabilities:
+      adapter_owned_inference_profile: true
       texture_generation: true
       texture_refine: true
       supports_pbr: true
@@ -458,6 +587,10 @@ image_mesh_painting:
   ## HY 2.0 Paint (Lightweight Texture)
   ## ============================================================================
   hunyuan3d_v20_paint_image_mesh_painting:
+    adapter:
+      module: "adapters.hunyuan3d_v20_paint_adapter"
+      class: "Hunyuan3DV20PaintImageMeshPaintingAdapter"
+    weights_downloadable: true
     name: "HY 2.0 Paint"
     label: "Fast Texture"
     description: "Lightweight multi-view texture painting"
@@ -497,6 +630,9 @@ image_mesh_painting:
   ## TripoSR Paint (UV Base Color)
   ## ============================================================================
   triposr_image_mesh_painting:
+    adapter:
+      module: "adapters.triposr_adapter"
+      class: "TripoSRAdapter"
     name: "TripoSR Paint"
     label: "Base Color"
     description: "Fast UV base-color baking from reference image"
@@ -536,6 +672,10 @@ image_mesh_painting:
   ## TRELLIS Paint (Structured Texture)
   ## ============================================================================
   trellis_image_mesh_painting:
+    adapter:
+      module: "adapters.trellis_adapter"
+      class: "TrellisImageMeshPaintingAdapter"
+    weights_downloadable: true
     name: "TRELLIS Paint"
     label: "Sharp Texture"
     description: "Image-guided structured texture painting"
@@ -550,6 +690,7 @@ image_mesh_painting:
       - obj
     model_path: backend/pretrained/TRELLIS
     capabilities:
+      adapter_owned_inference_profile: true
       parameter_ui:
         ss_sampling_steps: { widget: slider, min: 1, max: 50, step: 1 }
         ss_guidance_strength: { widget: slider, min: 0, max: 20, step: 0.5 }
@@ -576,6 +717,10 @@ image_mesh_painting:
   ## TRELLIS.2 Paint (Disabled)
   ## ============================================================================
   trellis2_image_mesh_painting:
+    adapter:
+      module: "adapters.trellis2_adapter"
+      class: "Trellis2ImageMeshPaintingAdapter"
+    weights_downloadable: true
     name: "TRELLIS.2 Paint"
     label: "Cascade Texture"
     description: "Cascaded FlexiDualGrid PBR texture painting for existing meshes"
@@ -590,6 +735,7 @@ image_mesh_painting:
       - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
+      adapter_owned_inference_profile: true
       parameter_ui:
         pipeline_type: { widget: text }
       texture_generation: true
@@ -604,6 +750,10 @@ text_mesh_painting:
   ## TRELLIS Text Paint (Prompt Material)
   ## ============================================================================
   trellis_text_mesh_painting:
+    adapter:
+      module: "adapters.trellis_adapter"
+      class: "TrellisTextMeshPaintingAdapter"
+    weights_downloadable: true
     alias_of: trellis_image_mesh_painting
     name: "TRELLIS Text Paint (Unsupported)"
     label: "Unsupported"
@@ -622,6 +772,9 @@ mesh_segmentation:
   ## PartField (AI 3D Part Segmentation)
   ## ============================================================================
   partfield_segmentation:
+    adapter:
+      module: "adapters.partfield_adapter"
+      class: "PartFieldSegmentationAdapter"
     name: "PartField"
     label: "Segmentation"
     description: "AI 3D part feature clustering and segmentation"
@@ -663,6 +816,11 @@ auto_rig:
   ## SkinTokens (Autoregressive Auto-Rig)
   ## ============================================================================
   skintokens_auto_rigging:
+    default_for_feature: true
+    adapter:
+      module: "adapters.skintokens_adapter"
+      class: "SkinTokensAdapter"
+    weights_downloadable: true
     name: "SkinTokens"
     label: "Auto-Rig"
     description: "Autoregressive skeleton and skinning weight prediction"
@@ -707,6 +865,10 @@ auto_rig:
   ## UniRig (Unified Skeleton + Skinning Auto-Rig)
   ## ============================================================================
   unirig_auto_rigging:
+    adapter:
+      module: "adapters.unirig_adapter"
+      class: "UniRigAdapter"
+    weights_downloadable: true
     name: "UniRig"
     label: "Auto-Rig"
     description: "Unified skeleton and skinning weight prediction (SIGGRAPH '25)"
@@ -738,6 +900,9 @@ mesh_retopology:
   ## TriFlow (Quad-Dominant Retopology)
   ## ============================================================================
   triflow_retopology:
+    adapter:
+      module: "adapters.triflow_adapter"
+      class: "TriFlowRetopologyAdapter"
     name: "TriFlow"
     label: "Retopology"
     description: "Quad-dominant neural retopology"
@@ -785,6 +950,10 @@ uv_unwrapping:
   ## PartUV (Low-Distortion UV Unwrap)
   ## ============================================================================
   partuv_uv_unwrapping:
+    adapter:
+      module: "adapters.partuv_adapter"
+      class: "PartUVUnwrappingAdapter"
+    weights_downloadable: true
     name: "PartUV"
     label: "UV Unwrap"
     description: "Low-distortion part-aware UV unwrapping"
@@ -818,6 +987,10 @@ motion_generation:
   ## ARDY (CPU Motion Core + CUDA NF4 Text Encoder)
   ## ============================================================================
   ardy_motion_generation:
+    adapter:
+      module: "adapters.ardy_adapter"
+      class: "ArdyMotionGenerationAdapter"
+    weights_downloadable: true
     name: "ARDY"
     label: "Motion"
     description: "Prompt-conditioned motion synthesis with a CPU motion core and 4-bit NF4 CUDA text encoder"
@@ -853,6 +1026,10 @@ mesh_refinement:
   ## Hi3D v1.0 (Sparc3D High-Resolution Geometry Refinement — Disabled Until Validated)
   ## ============================================================================
   hi3d_v10_mesh_refinement:
+    adapter:
+      module: "adapters.hi3d_adapter"
+      class: "Hi3DMeshRefinementAdapter"
+    weights_downloadable: true
     name: "Hi3D v1.0"
     label: "Ready"
     description: "Image-conditioned sparse high-resolution geometry refinement (512/1024/1536)"
@@ -867,6 +1044,9 @@ mesh_refinement:
       - glb
       - obj
     model_path: backend/pretrained/Hi3D
+    required_weight_paths:
+      - ../dinov2-large/config.json
+      - ../clip-vit-large-patch14/config.json
     capabilities:
       mesh_refinement: true
       raw_mesh: true

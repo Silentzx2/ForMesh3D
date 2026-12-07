@@ -61,14 +61,20 @@ Both entrypoints mount the system router under /api/v1/system and retain direct 
 
 ## 5. Model registration and execution
 
-backend/config/models.yaml is the canonical runtime manifest. It defines:
+`backend/config/models.yaml` is the only model metadata and registration source. Each model entry owns:
 
-- enabled, display name/label/description, and model path.
-- vram_requirement, worker limits, supported inputs and outputs.
-- capabilities, including tool support and parameter_ui metadata.
-- default_parameters, which define model-owned inference settings.
+- enabled state, display metadata, model path, downloadable-weight flag, VRAM and worker limits. Required auxiliary checkpoint files (for example, Hi3D's encoders) are declared as relative `required_weight_paths` in the same model entry.
+- supported inputs/outputs, capabilities, parameter UI metadata and default parameters.
+- `adapter.module` and `adapter.class`, the import target used by the model factory.
+- Optional per-model native-target mappings and adapter-owned inference-profile flags. The `default_for_feature` marker selects a feature's default model (for example, the auto-rig provider) without a model-ID branch in scheduler code.
 
-ModelFactory.ADAPTER_REGISTRY maps registered model IDs to adapter module/class pairs. backend/adapters/__init__.py derives its adapter map from the factory registry. The scheduler injects missing model defaults while preserving UI values for model-owned parameters. Effective precedence is:
+The validated manifest is parsed by `backend/core/config.py` into `ModelConfig`. The API catalog, runtime probe and scheduler consume that parsed model configuration. The scheduler factory creates a runtime view from the same manifest; it does not maintain a second list of model IDs. `ModelFactory` dynamically imports the adapter named by the selected entry. An enabled model with an invalid or missing adapter declaration fails configuration validation instead of appearing in the UI while being silently omitted from execution. `backend/adapters/__init__.py` is only a package marker; there is no second adapter map.
+
+Historical aliases in database migrations and API compatibility handlers are intentionally retained to translate old persisted/request IDs to canonical IDs; they are not model registrations.
+
+The frontend receives model capabilities from `GET /api/v1/system/models`. Native-target controls are described in the model's YAML `capabilities.native_target` block; frontend code interprets a small set of generic value-mapping strategies, not per-model IDs. The scheduler's generic parameter allowlists remain code-level behavior, while the per-model `adapter_owned_inference_profile` decision is YAML metadata. Download readiness is likewise declared as `weights_downloadable`, not inferred from model-name substrings.
+
+The scheduler injects missing model defaults while preserving explicit UI values. Effective precedence is:
 
 ~~~text
 request/UI value → manifest default → adapter fallback
