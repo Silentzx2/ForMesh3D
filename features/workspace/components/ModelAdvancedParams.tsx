@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ModelRuntimeDetails } from '@/types/api';
 
 export interface ModelAdvancedParamsProps {
@@ -135,8 +135,6 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         .map(({ path }) => path),
     [entries, values, caps],
   );
-  if (entries.length === 0) return null;
-
   // Debounce onChange so rapid slider/text input changes don't trigger a full
   // page re-render on every keystroke or pixel movement (PC freeze protection).
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -147,6 +145,12 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
     },
     [onChange],
   );
+
+  useEffect(() => () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+  }, []);
+
+  if (entries.length === 0) return null;
 
   return (
     <div className="space-y-2.5">

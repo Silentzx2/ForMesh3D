@@ -107,7 +107,7 @@ Current workspace route ownership is implemented in WorkspaceShell.tsx and the A
 - /workspace/retopology, /workspace/smart-uv, /workspace/segmentation
 - /workspace/rigging, /workspace/animate
 - /workspace/assets, /workspace/jobs, /workspace/logs
-- /workspace/workflows (Node Workflow Editor via `WorkflowEditorPage.tsx` and `WorkflowNodeCard.tsx`, using `@xyflow/react` and project surface/gold tokens, wired to `/api/v1/workflows`, including `Output` preview sink nodes with `Open in 3D` viewport handoff and full `models.yaml`-derived parameters)
+- /workspace/workflows (Node Workflow Editor via `WorkflowEditorPage.tsx` and `WorkflowNodeCard.tsx`, using `@xyflow/react` and project surface/gold tokens, wired to `/api/v1/workflows`, including `Output` preview sink nodes with `Open in 3D` viewport handoff, full `models.yaml`-derived parameters, and an accessible Radix model picker rendered in a portal rather than the browser-native select popup)
 
 Workspace deep links carry workspace identity in the route. The bare /workspace entry redirects to Generate. Consult route implementation before adding aliases.
 

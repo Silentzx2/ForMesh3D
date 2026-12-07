@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Select from '@radix-ui/react-select';
 import {
   addEdge,
   Background,
@@ -1640,10 +1641,10 @@ const WorkflowEditorInner: React.FC = () => {
                     <span className="text-[11px] font-medium text-[hsl(var(--foreground))]">
                       Model
                     </span>
-                    <select
+                    <Select.Root
                       value={selectedNode.data.modelId || ''}
-                      onChange={(e) => {
-                        const nextModel = selectedSpec.models?.find((m) => m.id === e.target.value);
+                      onValueChange={(modelId) => {
+                        const nextModel = selectedSpec.models?.find((m) => m.id === modelId);
                         if (!nextModel) return;
                         updateSelectedNodeData((prev) => ({
                           ...prev,
@@ -1651,15 +1652,40 @@ const WorkflowEditorInner: React.FC = () => {
                           parameters: { ...(nextModel.default_parameters ?? {}) },
                         }));
                       }}
-                      className="w-full h-8 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
                     >
-                      {selectedSpec.models.map((m) => (
-                        <option key={m.id} value={m.id} disabled={!m.enabled || !m.ready}>
-                          {m.name}
-                          {!m.enabled || !m.ready ? ` (Unavailable: ${m.unavailableReason || 'disabled'})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      <Select.Trigger
+                        aria-label="Model"
+                        className="w-full h-8 inline-flex items-center justify-between gap-2 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                      >
+                        <Select.Value placeholder="Select model" />
+                        <Select.Icon><HugeiconsIcon icon={ChevronDown} size={14} /></Select.Icon>
+                      </Select.Trigger>
+                      <Select.Portal>
+                        <Select.Content
+                          position="popper"
+                          side="bottom"
+                          align="start"
+                          sideOffset={4}
+                          className="z-[100] w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
+                        >
+                          <Select.Viewport className="max-h-60 overflow-y-auto p-1">
+                            {selectedSpec.models.map((m) => (
+                              <Select.Item
+                                key={m.id}
+                                value={m.id}
+                                disabled={!m.enabled || !m.ready}
+                                className="relative flex min-h-8 select-none items-center rounded-md px-2 py-1.5 text-xs outline-none data-[highlighted]:bg-[hsl(var(--surface-3))] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45"
+                              >
+                                <Select.ItemText>
+                                  {m.name}
+                                  {!m.enabled || !m.ready ? ` (Unavailable: ${m.unavailableReason || 'disabled'})` : ''}
+                                </Select.ItemText>
+                              </Select.Item>
+                            ))}
+                          </Select.Viewport>
+                        </Select.Content>
+                      </Select.Portal>
+                    </Select.Root>
                   </label>
                 )}
 
