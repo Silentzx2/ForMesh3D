@@ -5,7 +5,7 @@ parameters:
   "resolution":
     type: integer
     default: 1024
+    options: [1024, 1536]
     widget: pills
     owner: model
     visibility: visible
-    options: [1024, 1536]

@@ -5,28 +5,28 @@ parameters:
   "num_parts":
     type: integer
     default: 8
-    widget: slider
-    owner: model
-    visibility: visible
     min: 2
     max: 32
     step: 1
-  "method":
-    type: string
-    default: "semantic"
-    widget: select
-    owner: model
-    visibility: visible
-    options: [semantic, agglomerative]
-  "min_face_island_threshold":
-    type: integer
-    default: 50
     widget: slider
     owner: model
     visibility: visible
-    min: 1
+  "method":
+    type: string
+    default: "semantic"
+    options: [semantic, agglomerative]
+    widget: select
+    owner: model
+    visibility: visible
+  "min_face_island_threshold":
+    type: integer
+    default: 50
+    min: 0
     max: 500
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "colorize_preview":
     type: boolean
     default: true
@@ -49,23 +49,23 @@ parameters:
   "output_format":
     type: string
     default: "glb"
+    options: [glb, obj]
     widget: select
     owner: platform
     visibility: visible
-    options: [glb, obj]
   "sample_on_faces":
     type: integer
     default: 10
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 64
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "sample_batch_size":
     type: integer
     default: 8192
-    widget: number
+    options: [4096, 8192, 16384]
+    widget: pills
     owner: model
     visibility: visible
-    min: 1

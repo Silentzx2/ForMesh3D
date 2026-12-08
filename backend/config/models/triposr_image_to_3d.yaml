@@ -5,16 +5,16 @@ parameters:
   "mc_resolution":
     type: integer
     default: 512
-    widget: number
+    options: [128, 256, 512]
+    widget: pills
     owner: model
     visibility: visible
-    min: 64
   "foreground_ratio":
     type: number
     default: 0.85
+    min: 0.0
+    max: 1.0
+    step: 0.05
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 1
-    step: 0.05

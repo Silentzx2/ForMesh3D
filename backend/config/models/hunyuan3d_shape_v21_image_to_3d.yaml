@@ -5,35 +5,35 @@ parameters:
   "num_inference_steps":
     type: integer
     default: 50
+    min: 1
+    max: 60
+    step: 1
     widget: slider
     owner: model
     visibility: visible
-    min: 20
-    max: 60
-    step: 5
   "guidance_scale":
     type: number
     default: 7.5
+    min: 1.0
+    max: 12.0
+    step: 0.5
     widget: slider
     owner: model
     visibility: visible
-    min: 3.0
-    max: 12.0
-    step: 0.5
   "octree_resolution":
     type: integer
     default: 512
+    options: [256, 384, 512]
     widget: pills
     owner: model
     visibility: visible
-    options: [256, 384, 512]
   "num_chunks":
     type: integer
     default: 8000
-    widget: number
+    options: [4000, 8000, 16000]
+    widget: pills
     owner: model
     visibility: visible
-    min: 1
   "enable_flashvdm":
     type: boolean
     default: true

@@ -5,10 +5,10 @@ parameters:
   "sdf_resolution":
     type: integer
     default: 1024
+    options: [512, 1024]
     widget: pills
     owner: model
     visibility: visible
-    options: [512, 1024]
   "remove_interior":
     type: boolean
     default: false
@@ -18,57 +18,57 @@ parameters:
   "dense_sampler_params.num_inference_steps":
     type: integer
     default: 50
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 100
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "dense_sampler_params.guidance_scale":
     type: number
     default: 7.0
+    min: 1.0
+    max: 20.0
+    step: 0.5
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 20
-    step: 0.5
   "sparse_512_sampler_params.num_inference_steps":
     type: integer
     default: 30
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 100
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "sparse_512_sampler_params.guidance_scale":
     type: number
     default: 7.0
+    min: 1.0
+    max: 20.0
+    step: 0.5
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 20
-    step: 0.5
   "sparse_1024_sampler_params.num_inference_steps":
     type: integer
     default: 15
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 100
     step: 1
-  "sparse_1024_sampler_params.guidance_scale":
-    type: number
-    default: 7.0
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 20
+  "sparse_1024_sampler_params.guidance_scale":
+    type: number
+    default: 7.0
+    min: 1.0
+    max: 20.0
     step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible
   "cpu_offload":
     type: boolean
     default: false

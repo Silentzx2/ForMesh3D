@@ -5,9 +5,9 @@ parameters:
   "faces_target_count":
     type: integer
     default: 50000
-    widget: slider
-    owner: model
-    visibility: visible
     min: 5000
     max: 100000
     step: 5000
+    widget: slider
+    owner: model
+    visibility: visible

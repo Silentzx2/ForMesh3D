@@ -11,8 +11,6 @@ import {
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import { getApiClient } from '@/services/apiClient';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { HelpCircleIcon } from '@hugeicons/core-free-icons';
 import {
   Dices,
   Edit2,
@@ -26,7 +24,7 @@ import {
 import { toast } from 'sonner';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { ActiveMeshBar, JobProgressBar, JobProgressStage, isValidMeshAsset } from '../components';
-import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 
 export const RefinePanel: React.FC = () => {
@@ -49,7 +47,6 @@ export const RefinePanel: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [modelParameters, setModelParameters] = useState<Record<string, unknown>>({});
   const [seed, setSeed] = useState<number | ''>(typeof generationSettings.seed === 'number' ? generationSettings.seed : '');
-  const [sequentialCpuOffload, setSequentialCpuOffload] = useState<boolean>(false);
   const { state: meshUploadState, upload: uploadMesh } = useMeshAssetUpload();
   const isMeshUploading = meshUploadState.status === 'uploading' || meshUploadState.status === 'verifying';
 
@@ -109,7 +106,7 @@ export const RefinePanel: React.FC = () => {
     if (!selectedModel || lowDefaultsAppliedFor.current === selectedModel) return;
     if (!selectedModelDetail?.default_parameters) return;
     lowDefaultsAppliedFor.current = selectedModel;
-    setModelParameters(buildLowDefaults(selectedModelDetail));
+    setModelParameters(mergeSchemaDefaults(selectedModelDetail.default_parameters ?? {}, {}));
   }, [selectedModel, selectedModelDetail]);
 
   const isMeshFile = (file: File) => {
@@ -219,9 +216,9 @@ export const RefinePanel: React.FC = () => {
 
   const handleModelSelect = (modelId: string) => {
     setSelectedModel(modelId);
-    const low = buildLowDefaults(modelDetails[modelId]);
+    const defaults = mergeSchemaDefaults(modelDetails[modelId]?.default_parameters ?? {}, {});
     lowDefaultsAppliedFor.current = modelId;
-    setModelParameters(low);
+    setModelParameters(defaults);
     setIsSettingsOpen(false);
   };
 
@@ -237,7 +234,6 @@ export const RefinePanel: React.FC = () => {
       imageFileId: generationSettings.imageFileId,
       modelPreference: selectedModel,
       modelParameters,
-      sequential_cpu_offload: sequentialCpuOffload,
       seed: typeof seed === 'number' ? seed : undefined,
     });
   };
@@ -519,35 +515,6 @@ export const RefinePanel: React.FC = () => {
                   <RotateCw className="w-2.5 h-2.5" />
                   <span>New</span>
                 </SimpleTooltip>
-              </button>
-            </div>
-          </div>
-
-          {/* CPU Offload toggle (low-VRAM / T4) */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between py-0.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-zinc-200 font-medium">Sequential CPU Offload</span>
-                <SimpleTooltip label="Offload model layers to CPU to fit on low-VRAM cards (T4). Slower but avoids OOM.">
-                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                  </span>
-                </SimpleTooltip>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sequentialCpuOffload}
-                onClick={() => setSequentialCpuOffload(!sequentialCpuOffload)}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
-                  sequentialCpuOffload ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
-                } cursor-pointer`}
-              >
-                <div
-                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                    sequentialCpuOffload ? 'translate-x-3.5' : 'translate-x-0'
-                  }`}
-                />
               </button>
             </div>
           </div>

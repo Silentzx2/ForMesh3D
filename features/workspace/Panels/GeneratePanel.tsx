@@ -31,7 +31,7 @@ import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
 import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
-import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
@@ -419,20 +419,23 @@ export const GeneratePanel: React.FC = () => {
   const handleModelSelect = (modelId: string) => {
     setHasFailedAttempt(false);
     setSelectedModel(modelId);
-    const low = buildLowDefaults(modelDetails[modelId]);
+    const defaults = mergeSchemaDefaults(modelDetails[modelId]?.default_parameters ?? {}, {});
     lowDefaultsAppliedFor.current = modelId;
-    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId, modelParameters: low }));
+    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId, modelParameters: defaults }));
     setIsGeneralSettingsOpen(false);
     setIsModelDropdownOpen(false);
   };
 
-  // Initial default model also starts at its lowest profile. No persistence across hard refresh.
+  // Seed official YAML defaults when a model is selected without persisted overrides.
   useEffect(() => {
     if (!selectedModel || lowDefaultsAppliedFor.current === selectedModel) return;
     const detail = modelDetails[selectedModel];
     if (!detail?.default_parameters) return;
     lowDefaultsAppliedFor.current = selectedModel;
-    setGenerationSettings((prev) => ({ ...prev, modelParameters: buildLowDefaults(detail) }));
+    setGenerationSettings((prev) => ({
+      ...prev,
+      modelParameters: mergeSchemaDefaults(detail.default_parameters ?? {}, {}),
+    }));
   }, [selectedModel, modelDetails, setGenerationSettings]);
 
   const handleGenerate = async () => {

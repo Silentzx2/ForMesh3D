@@ -5,19 +5,19 @@ parameters:
   "resolution":
     type: integer
     default: 1024
+    options: [512, 1024, 1536]
     widget: pills
     owner: model
     visibility: visible
-    options: [512, 1024, 1536]
   "num_inference_steps":
     type: integer
     default: 25
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 100
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "remove_background":
     type: boolean
     default: false
@@ -39,7 +39,7 @@ parameters:
   "output_format":
     type: string
     default: "glb"
+    options: [glb, obj]
     widget: select
     owner: platform
     visibility: visible
-    options: [glb, obj]

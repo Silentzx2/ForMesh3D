@@ -5,39 +5,39 @@ parameters:
   "distortion_threshold":
     type: number
     default: 1.25
+    min: 1.0
+    max: 3.0
+    step: 0.05
     widget: slider
     owner: model
     visibility: visible
-    min: 1
-    max: 3
-    step: 0.05
   "output_format":
     type: string
     default: "glb"
+    options: [glb, obj]
     widget: select
     owner: platform
     visibility: visible
-    options: [glb, obj]
   "pack_method":
     type: string
     default: "blender"
+    options: [blender, auto, xatlas]
     widget: select
     owner: platform
     visibility: visible
-    options: [blender, auto, xatlas]
   "sample_on_faces":
     type: integer
     default: 10
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 64
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "sample_batch_size":
     type: integer
     default: 100000
-    widget: number
+    options: [50000, 100000, 200000]
+    widget: pills
     owner: model
     visibility: visible
-    min: 1

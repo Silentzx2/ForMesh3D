@@ -5,21 +5,21 @@ parameters:
   "quad_ratio":
     type: number
     default: 0.95
+    min: 0.0
+    max: 1.0
+    step: 0.05
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 1
-    step: 0.05
   "qem_threshold":
     type: number
     default: 12.0
+    min: 0.0
+    max: 50.0
+    step: 0.5
     widget: slider
     owner: model
     visibility: visible
-    min: 0
-    max: 50
-    step: 0.5
   "preserve_features":
     type: boolean
     default: true
@@ -41,16 +41,16 @@ parameters:
   "num_inference_steps":
     type: integer
     default: 50
-    widget: slider
-    owner: model
-    visibility: visible
     min: 1
     max: 100
     step: 1
+    widget: slider
+    owner: model
+    visibility: visible
   "output_format":
     type: string
     default: "obj"
+    options: [glb, obj]
     widget: select
     owner: platform
     visibility: visible
-    options: [glb, obj]
