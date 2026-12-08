@@ -5,7 +5,8 @@
 - Added the Python 3.10 FastMCP 3.4.13 service under `mcp/formesh-mcp/`, with one personal Bearer token, bounded HTTP client, model/workspace/job discovery, workflow tools, and limited image/asset transfer.
 - Hardened MCP transport with exact-origin CORS, a 2 MiB upload ceiling compatible with the pinned transport body limit, bounded backend responses, and startup health identity checks.
 - Enforced idempotency-key payload consistency at the SQLite transaction boundary; a reused key with a different workflow request now returns HTTP 409.
-- Added opt-in same-container process supervision, a loopback-only Compose port mapping, and a header connection guide. The MCP listener is disabled by default and remote access requires HTTPS via a trusted reverse proxy.
+- Added separately supervised same-container process management, a loopback-only Compose port mapping, and a header connection guide. The MCP token gate is disabled by default; unauthenticated `/mcp` requests return 404. Remote access requires HTTPS via a trusted reverse proxy.
+- Added one-time header token generation/copy/rotation with atomic mode-0600 `.env` persistence, no secret in status responses/logs, immediate old-token invalidation through file-backed verification, and an explicit private-UI deployment warning.
 - Direct generation, unverified direct mesh mutation, large-file handoff, and browser viewport snapshot remain deferred; dependency resolution, Docker build, and runtime tests still require execution in the project environment.
 
 ## 2026-12-08 — Upstream parameter exposure & conditional adapter forwarding

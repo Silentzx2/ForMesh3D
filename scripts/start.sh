@@ -256,15 +256,9 @@ start_mcp() {
   local mcp_enabled_status=0
   formesh_mcp_enabled_state "${FORMESH_MCP_ENABLED:-false}" || mcp_enabled_status=$?
   if (( mcp_enabled_status == 1 )); then
-    info "MCP is disabled; no MCP listener will be started."
-    return 0
+    info "MCP listener will start in locked mode; /mcp returns 404 until a token is generated."
   elif (( mcp_enabled_status != 0 )); then
     warn "Invalid FORMESH_MCP_ENABLED value. MCP remains stopped; API and UI continue."
-    return 0
-  fi
-  local mcp_token="${FORMESH_MCP_TOKEN:-}"
-  if (( ${#mcp_token} < 32 )); then
-    warn "FORMESH_MCP_TOKEN is missing or shorter than 32 characters. MCP remains stopped."
     return 0
   fi
   local mcp_port="${FORMESH_MCP_PORT:-8765}"

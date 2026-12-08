@@ -15,8 +15,19 @@
 - Commit 1: Python 3.10 FastMCP 3.4.13 skeleton, simple personal Bearer-token verifier, environment validation and dependency declarations.
 - Commit 2: allowlisted discovery, workspace/job status, workflow validation/run/cancel and bounded asset tools.
 - Commit 3: process lifecycle hooks, same-container Compose/Docker exposure, header connection guide and documentation synchronization.
+- Commit 4 (current `dev`): header Generate/Copy/Rotate, atomic mode-0600 `.env` persistence, immediate verifier reload, and 404 masking for missing/invalid MCP credentials.
 - Explicitly deferred: direct image-to-3D submission and direct mesh mutation until idempotency is verified; large-file signed handoff; browser viewport snapshot.
 - Not yet verified in the project runtime: package resolution, test suite, client interoperability, clean Docker build, start/stop/restart behavior and GPU/backend regression tests. Do not mark the service production-ready based only on source review.
+
+
+## Current implementation overrides — 2026-12-08
+
+The following decisions supersede older proposal/acceptance statements elsewhere in this handoff where they conflict:
+
+- `FORMESH_MCP_ENABLED=false` is an **access lock**, not a process-stop flag. The supervised MCP listener starts in locked mode so an unauthenticated request to `/mcp` receives HTTP 404. Generate Token writes `true` and the new token; disabling it rejects all callers while leaving the small listener available to return 404.
+- The header MCP card generates or rotates one 256-bit personal Bearer token. Plaintext is returned only by the mutation response and cleared when the dialog closes; status never returns it. The MCP verifier reads root `.env` for every auth check so the previous token stops working on the next request.
+- This personal-use deployment intentionally has no user-login system. The token-manager endpoint's same-origin checks are CSRF mitigation, not authentication; anyone who can reach the ForMesh3D UI can rotate the token. Keep the web UI private. This is not a public multi-user deployment design.
+- CI on the parent `dev` commit already failed the two `safe_error` redaction assertions in `mcp/formesh-mcp/tests/test_discovery.py`; those failures are baseline issues and are not caused by token management. The changed token/auth tests must still pass on the final commit.
 
 ## 0. How the next agent must use this document
 

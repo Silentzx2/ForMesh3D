@@ -92,7 +92,20 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                     json=initialize,
                     headers={"Accept": accept},
                 )
-                assert unauthorized.status_code == 401
+                assert unauthorized.status_code == 404
+
+                unauthorized_get = await client.get(
+                    "/mcp",
+                    headers={"Accept": "text/event-stream"},
+                )
+                assert unauthorized_get.status_code == 404
+
+                invalid_token = await client.post(
+                    "/mcp",
+                    json=initialize,
+                    headers={"Accept": accept, "Authorization": "Bearer " + "x" * 43},
+                )
+                assert invalid_token.status_code == 404
 
                 initialized = await client.post(
                     "/mcp",
@@ -122,5 +135,44 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                     item["name"] for item in _rpc_result(listed)["result"]["tools"]
                 }
                 assert {"backend_health", "upload_image", "run_workflow"} <= tool_names
+
+    asyncio.run(_run())
+
+
+
+def test_locked_mcp_listener_returns_404_without_a_token() -> None:
+    config = MCPConfig(
+        enabled=False,
+        token=None,
+        allowed_hosts=("localhost",),
+    )
+    app = build_http_app(build_server(config), config)
+    initialize = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "locked-mcp-test", "version": "1.0"},
+        },
+    }
+
+    async def _run() -> None:
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://localhost",
+            ) as client:
+                response = await client.post(
+                    "/mcp",
+                    json=initialize,
+                    headers={"Accept": "application/json, text/event-stream"},
+                )
+                assert response.status_code == 404
+                assert response.json() == {"detail": "Not Found"}
+
+                health = await client.get("/health")
+                assert health.status_code == 200
 
     asyncio.run(_run())

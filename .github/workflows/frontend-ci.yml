@@ -43,3 +43,6 @@ jobs:
 
       - name: Run model-driven generation parameter tests
         run: bun test features/workspace/utils/buildGenerationParameters.test.ts
+
+      - name: Run MCP token-management route tests
+        run: bun test app/api/mcp/token/route.test.mjs

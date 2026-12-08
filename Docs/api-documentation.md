@@ -119,11 +119,11 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 
 ## Optional MCP tool surface
 
-The Streamable HTTP MCP endpoint is `/mcp` on the separate optional process (default port 8765). It is not a generic FastAPI proxy. Its allowlisted tools map to the existing API contracts:
+The Streamable HTTP MCP endpoint is `/mcp` on the separately supervised process (default port 8765). It is not a generic FastAPI proxy. Its allowlisted tools map to the existing API contracts:
 
 - Discovery: `GET /api/v1/models`, `GET /api/v1/models/{model_id}/parameters`, and `GET /api/v1/features`.
 - Workspace/job state: `GET /api/v1/system/workspace/{workspace_id}`, `GET /api/v1/system/jobs/{job_id}`, and `GET /api/v1/system/workspace/operations/{operation_id}`.
 - Workflows: `/api/v1/workflows/catalog`, `/validate`, `/runs`, and `/runs/{run_id}` read/run/cancel contracts.
 - Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}` with MCP-side payload limits.
 
-The remote caller authenticates to MCP using a single Bearer token. The internal FastAPI key, when configured, is separate. Exact exposed tool fields and current size limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.
+The remote caller authenticates to MCP using one Bearer token. Requests to `/mcp` with a missing or invalid token, or while `FORMESH_MCP_ENABLED=false`, return HTTP 404. The internal FastAPI key, when configured, is separate. The header token manager uses `GET /api/mcp/token` to return only a configured boolean and `POST /api/mcp/token` with `{"action":"generate"}` or `{"action":"rotate"}` to return the new plaintext token once. Mutations require a same-origin browser request and atomically replace the root `.env`; this is CSRF protection, not user authentication. Anyone who can reach the ForMesh3D web UI can invoke token generation/rotation, so keep the web UI private. The MCP verifier reads the file on each request so the old token is invalidated without restart. Exact exposed tool fields and current size limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.

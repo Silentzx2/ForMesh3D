@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlsplit
 
 
 class ConfigurationError(ValueError):
-    """Raised when enabled MCP configuration is invalid."""
+    """Raised when MCP configuration is invalid."""
 
 
 def _default_host() -> str:
@@ -47,6 +48,7 @@ class MCPConfig:
     port: int = 8765
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
     allowed_origins: tuple[str, ...] = ()
+    env_file: Path | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls) -> "MCPConfig":
@@ -84,44 +86,39 @@ class MCPConfig:
             raise ConfigurationError("FORMESH_MCP_PORT must be an integer") from exc
         if not 1 <= port <= 65535:
             raise ConfigurationError("FORMESH_MCP_PORT must be between 1 and 65535")
-        if enabled and (token is None or len(token) < 32):
-            raise ConfigurationError(
-                "FORMESH_MCP_TOKEN is required and must contain at least 32 characters"
-            )
 
         allowed_hosts = _csv_env(
             "FORMESH_MCP_ALLOWED_HOSTS", ("localhost", "127.0.0.1")
         )
         allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS")
-        if enabled:
-            if not allowed_hosts or any(
-                "*" in item or "/" in item or any(ch.isspace() for ch in item)
-                for item in allowed_hosts
+        if not allowed_hosts or any(
+            "*" in item or "/" in item or any(ch.isspace() for ch in item)
+            for item in allowed_hosts
+        ):
+            raise ConfigurationError(
+                "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names; wildcards are not allowed"
+            )
+        for origin in allowed_origins:
+            parsed_origin = urlsplit(origin)
+            try:
+                parsed_origin.port
+            except ValueError as exc:
+                raise ConfigurationError(
+                    "FORMESH_MCP_ALLOWED_ORIGINS must contain valid HTTP(S) origins"
+                ) from exc
+            if (
+                parsed_origin.scheme not in {"http", "https"}
+                or not parsed_origin.hostname
+                or parsed_origin.username
+                or parsed_origin.password
+                or parsed_origin.path
+                or parsed_origin.query
+                or parsed_origin.fragment
+                or "*" in origin
             ):
                 raise ConfigurationError(
-                    "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names; wildcards are not allowed"
+                    "FORMESH_MCP_ALLOWED_ORIGINS must contain exact HTTP(S) origins without paths or wildcards"
                 )
-            for origin in allowed_origins:
-                parsed_origin = urlsplit(origin)
-                try:
-                    parsed_origin.port
-                except ValueError as exc:
-                    raise ConfigurationError(
-                        "FORMESH_MCP_ALLOWED_ORIGINS must contain valid HTTP(S) origins"
-                    ) from exc
-                if (
-                    parsed_origin.scheme not in {"http", "https"}
-                    or not parsed_origin.hostname
-                    or parsed_origin.username
-                    or parsed_origin.password
-                    or parsed_origin.path
-                    or parsed_origin.query
-                    or parsed_origin.fragment
-                    or "*" in origin
-                ):
-                    raise ConfigurationError(
-                        "FORMESH_MCP_ALLOWED_ORIGINS must contain exact HTTP(S) origins without paths or wildcards"
-                    )
 
         return cls(
             enabled=enabled,
@@ -132,4 +129,5 @@ class MCPConfig:
             port=port,
             allowed_hosts=allowed_hosts,
             allowed_origins=allowed_origins,
+            env_file=Path(__file__).resolve().parents[3] / ".env",
         )

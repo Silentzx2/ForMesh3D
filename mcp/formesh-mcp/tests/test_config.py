@@ -13,9 +13,17 @@ def test_disabled_is_safe_without_token(monkeypatch: pytest.MonkeyPatch) -> None
     assert config.token is None
 
 
-def test_enabled_requires_strong_token(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_enabled_server_can_start_before_ui_token_generation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_ENABLED", "true")
     monkeypatch.setenv("FORMESH_MCP_TOKEN", "too-short")
+    config = MCPConfig.from_env()
+    assert config.enabled is True
+    assert config.token == "too-short"
+
+
+def test_host_policy_is_validated_while_token_gate_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ENABLED", "false")
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_HOSTS", "*")
     with pytest.raises(ConfigurationError):
         MCPConfig.from_env()
 

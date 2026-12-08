@@ -8,6 +8,11 @@
 - `ModelFactory` imports `adapter.module/class` from the parsed manifest (no parameter policy); API routers (`validate_router_model_parameters`), `validate_workflow_definition`, and scheduler workers validate against the same YAML schema. Enabled models missing adapter metadata fail validation rather than being silently skipped.
 - Adapters under `backend/adapters/<model>/` conditionally (`is not None`) forward schema-validated optional upstream parameters to `backend/thirdparty/` pipelines so omitted keys preserve upstream defaults, and report resolved runtime values (such as `max_num_tokens`) in `generation_info`.
 
+## MCP Server (personal Bearer token)
+- Separate supervised Python FastMCP process: `mcp/formesh-mcp/src/server.py`; auth reads root `.env` on each verification via `mcp/formesh-mcp/src/auth.py` so token rotation applies without restart. `FORMESH_MCP_ENABLED=false` locks `/mcp` with HTTP 404; the listener remains up to serve that response.
+- Header manager: `features/workspace/Header/MCPConnectionManager.tsx`; token route/store: `app/api/mcp/token/route.ts` and `token-store.ts`. The UI shows generated/rotated plaintext once, clears it on close, and status returns only `{configured}`. Persisted token is `FORMESH_MCP_TOKEN` in root `.env`.
+- Token-management same-origin checks are CSRF mitigation, not user identity. This personal-use setup requires the web UI itself to remain private; `/mcp` requires the Bearer token.
+
 ## Rig Mode (browser-only, CPU)
 - State/pure helpers: `stores/useRigStore.ts` (bones, add/delete, humanoid roles, add-time left/right mirroring, undo/redo, bind FSM). Overlay + bind + mixer hand-off: `features/workspace/Viewport/MeshViewer.tsx`.
 - Weights: `features/workspace/rig/skinWeights.ts` + `skinWeights.worker.ts` (<=4 normalized influences, worker >=15k vertices). Role naming: `MIXAMO_ROLE_MAP` + `UAL_ROLE_MAP` in `features/workspace/rig/retarget.ts`.

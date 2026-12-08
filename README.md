@@ -20,7 +20,7 @@
 
 ## Optional MCP Server
 
-ForMesh3D includes an optional Python 3.10 FastMCP server using Streamable HTTP. It runs as a separate process in the existing container and is disabled by default. Connect an MCP-compatible client using the server URL and one personal Bearer token. Remote access requires HTTPS through a trusted reverse proxy.
+ForMesh3D includes a Python 3.10 FastMCP server using Streamable HTTP. Its listener is supervised as a separate process in the existing container. Until a personal Bearer token is generated and enabled, requests to `/mcp` return HTTP 404; missing or invalid tokens never receive an authentication challenge. Generate or rotate the one-time token from the header's **MCP** card. Remote access requires HTTPS through a trusted reverse proxy.
 
 The current allowlisted tools cover model/feature discovery, workspace and job/operation status, validated workflows, and bounded image/asset transfer. Direct generation and direct mesh-operation submission remain deferred until retry-safe backend idempotency is verified. See [MCP setup](mcp/formesh-mcp/README.md), [client guide](mcp/formesh-mcp/docs/CLIENT_SETUP.md), and [capability matrix](mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md).
 

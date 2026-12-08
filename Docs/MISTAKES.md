@@ -22,7 +22,7 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-02] [USER-BAN] Never display workspace Operation IDs as Job IDs in the job HUD or queue -> show only the canonical scheduler Job ID; keep operation IDs internal.
 - [2026-12-02] [USER-BAN] Do not introduce parallel or AI-template UI/icon systems for workspace features -> reuse existing project components and icon set; create new components only when existing primitives cannot meet the requirement.
 - [2026-12-02] [MISTAKE] A PR diff review does not replace the task lifecycle or 10-check audit -> verify the baseline, all checklist items, and executable checks before marking work complete.
-- [2026-12-02] [MISTAKE] Task plans and implementation changes must be committed to the task's feature branch, not the shared integration branch -> verify the target ref and compare its file diff before every repository write.
+- [2026-12-02] [MISTAKE] Repository changes must target the branch explicitly requested for the task -> verify the selected ref and expected head before every repository write.
 - [2026-12-02] [MISTAKE] Wiring a viewer action without tracing the active MeshViewer selection path can update only a parallel store -> verify the actual model URL source and use the canonical WorkspaceContext selection lifecycle.
 - [2026-12-02] [MISTAKE] Derived asset thumbnails must not fall back to a workspace-level primary-mesh preview -> resolve previews relative to the asset and use a placeholder when no asset-specific image exists.
 - [2026-12-02] [MISTAKE] Viewer eligibility must account for multi-file formats and external sidecar resolution -> normalize glTF to a self-contained GLB before using the single-URL viewer loader.
@@ -52,3 +52,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-08] [MISTAKE] Bottom-anchored alerts and full-screen phone overlays can cover the action dock or trap the user with no exit -> place transient alerts clear of docks/flyouts and give every full-screen overlay an explicit close control.
 
 - [2026-12-08] [USER-BAN] Keep personal MCP authentication proportionate; do not add OAuth, users, RBAC, scopes, token dashboards or enterprise security workflows -> use one server-configured Bearer token with only basic transport, host/origin and secret-redaction protections.
+- [2026-12-08] [USER-BAN] When the user explicitly instructs work directly on `dev`, do not create or switch to a task branch -> inspect and update `dev` with expected-SHA protection.

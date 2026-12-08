@@ -9,6 +9,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 import uvicorn
@@ -27,10 +28,21 @@ def _raise_tool_error(error: BackendError) -> None:
     raise ToolError(error.message) from error
 
 
-def build_server(config: MCPConfig) -> FastMCP:
-    if not config.enabled or not config.token:
-        raise ValueError("MCP server is disabled or its token is missing")
+class HideMCPAuthFailuresMiddleware(BaseHTTPMiddleware):
+    """Return an indistinguishable 404 for unauthenticated MCP transport requests."""
 
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.rstrip("/") == "/mcp" and response.status_code in {401, 403, 421}:
+            return JSONResponse(
+                {"detail": "Not Found"},
+                status_code=404,
+                headers={"Cache-Control": "no-store"},
+            )
+        return response
+
+
+def build_server(config: MCPConfig) -> FastMCP:
     backend = BackendClient(
         base_url=config.backend_url,
         api_key=config.backend_api_key,
@@ -50,7 +62,7 @@ def build_server(config: MCPConfig) -> FastMCP:
             "Use canonical IDs returned by tools. Generation jobs are asynchronous."
         ),
         version=__version__,
-        auth=PersonalTokenVerifier(config.token),
+        auth=PersonalTokenVerifier(config.token, config.enabled, config.env_file),
         lifespan=lifespan,
         mask_error_details=True,
     )
@@ -74,7 +86,7 @@ def build_server(config: MCPConfig) -> FastMCP:
 
 def build_http_app(server: FastMCP, config: MCPConfig):
     """Build the Streamable HTTP ASGI app with exact-origin browser CORS when configured."""
-    middleware = []
+    middleware = [Middleware(HideMCPAuthFailuresMiddleware)]
     if config.allowed_origins:
         middleware.append(
             Middleware(
@@ -106,8 +118,7 @@ def build_http_app(server: FastMCP, config: MCPConfig):
 def main() -> int:
     config = MCPConfig.from_env()
     if not config.enabled:
-        logger.info("MCP is disabled; no listener will be started")
-        return 0
+        logger.info("MCP listener is locked; /mcp returns 404 until a token is generated")
 
     server = build_server(config)
     logger.info(
