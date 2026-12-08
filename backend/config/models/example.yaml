@@ -1,0 +1,83 @@
+# ==============================================================================
+# Example Per-Model Parameter Schema (ILLUSTRATIVE ONLY — NOT REAL DEFAULTS)
+# ==============================================================================
+# Copy this file to backend/config/models/<model_id>.yaml and reference it from
+# backend/config/models.yaml via:
+#   parameter_file: "models/<model_id>.yaml"
+#
+# Rules:
+# - Every value below is illustrative. Verify real parameter names, types,
+#   defaults, bounds, and options against the pinned upstream source and the
+#   existing adapter's _process_request() contract before adding them.
+# - Keep all backend validation and UI metadata in this single `parameters` map.
+# - Models with no exposed parameters must declare: parameters: {}
+# ==============================================================================
+
+schema_version: 1
+upstream_revision: "<pinned-thirdparty-commit-sha>"
+audit_status: "illustrative_example"
+
+parameters:
+  inference_steps:
+    type: integer
+    default: 30
+    min: 1
+    max: 100
+    step: 1
+    widget: slider
+    owner: model          # forwarded to upstream model inference
+    visibility: visible
+    description: "Number of denoising/sampling steps."
+
+  guidance_scale:
+    type: number
+    default: 7.5
+    min: 0.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Classifier-free guidance scale."
+
+  enable_fast_mode:
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+
+  quality_preset:
+    type: string
+    default: "standard"
+    options: ["draft", "standard", "high"]
+    widget: select
+    owner: model
+    visibility: visible
+
+  "sampler.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: number
+    owner: model
+    visibility: visible
+    # Optional: override where the value is written in JobRequest.inputs
+    adapter_path: "sampler.steps"
+
+  output_format:
+    type: string
+    default: "glb"
+    options: ["glb", "obj"]
+    widget: select
+    owner: platform       # platform/export option, not an upstream model hyperparameter
+    visibility: visible
+
+  internal_compat_flag:
+    type: boolean
+    default: false
+    widget: hidden
+    owner: adapter_internal  # hidden from UI when not user-editable
+    visibility: hidden

@@ -24,7 +24,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export const UVPanel: React.FC = () => {
   const {
@@ -362,7 +362,7 @@ export const UVPanel: React.FC = () => {
             modelDetails={partUvDetail}
             values={modelAdvancedParams}
             onChange={(path, value) => {
-              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+              setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={['distortion_threshold', 'output_format']}
           />

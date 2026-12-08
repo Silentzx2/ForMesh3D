@@ -24,7 +24,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export const SegmentationPanel: React.FC = () => {
   const {
@@ -326,7 +326,7 @@ export const SegmentationPanel: React.FC = () => {
             modelDetails={partFieldDetail}
             values={modelAdvancedParams}
             onChange={(path, value) => {
-              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+              setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={[
               'num_parts', 'method', 'min_face_island_threshold',

@@ -11,7 +11,13 @@ from typing import Optional, Union
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message, verify_api_key
+from api.dependencies import (
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -265,6 +271,9 @@ async def unwrap_mesh(
                 )
         assert request.model_preference is not None
         validate_model_preference(request.model_preference, "uv_unwrapping", scheduler)
+        validated_model_params = validate_router_model_parameters(
+            "uv_unwrapping", request.model_preference, request.model_parameters, scheduler
+        )
 
         operation_id = None
         if target_ws_id:
@@ -285,7 +294,7 @@ async def unwrap_mesh(
                     "island_margin": request.island_margin,
                     "unwrap_strategy": request.unwrap_strategy,
                     "max_cone_deg": request.max_cone_deg,
-                    **(request.model_parameters or {}),
+                    **validated_model_params,
                 },
             )
             operation_id = op_row.operation_id
@@ -308,7 +317,7 @@ async def unwrap_mesh(
                 "workspace_id": target_ws_id,
                 "operation_id": operation_id,
                 "parent_operation_id": request.parent_operation_id,
-                **(request.model_parameters or {}),
+                **validated_model_params,
             },
             model_preference=request.model_preference,
             user_id=user_id,

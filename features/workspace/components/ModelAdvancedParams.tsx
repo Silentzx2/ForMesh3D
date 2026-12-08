@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { ModelRuntimeDetails } from '@/types/api';
+import type { ModelParameterSpec, ModelRuntimeDetails } from '@/types/api';
 
 export interface ModelAdvancedParamsProps {
   modelDetails?: ModelRuntimeDetails;
@@ -16,9 +16,13 @@ const SKIP_KEYS = new Set([
   'poly_type', 'remesh_option', 'resolution_768_sampler_params',
 ]);
 
-const SKIP_WIDGETS = new Set(['skip']);
+const SKIP_WIDGETS = new Set(['skip', 'hidden']);
 function friendlyLabel(part: string): string {
   return part.replace(/^enable_|^use_/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function friendlyPathLabel(path: string): string {
+  return path.split('.').map(friendlyLabel).join(' ');
 }
 
 export type ParamKind =
@@ -26,13 +30,18 @@ export type ParamKind =
   | { kind: 'toggle' }
   | { kind: 'slider'; min: number; max: number; step: number }
   | { kind: 'select'; options: string[] }
-  | { kind: 'number'; min?: number }
+  | { kind: 'number'; min?: number; max?: number; step?: number }
   | { kind: 'text' };
 
-export function resolveKind(key: string, value: unknown, caps: Record<string, any>): ParamKind | null {
+export function resolveKind(
+  key: string,
+  value: unknown,
+  caps: Record<string, any>,
+  spec?: Partial<ModelParameterSpec>,
+): ParamKind | null {
   const leaf = key.split('.').pop() ?? key;
-  const ui = (caps.parameter_ui ?? {})[key] ?? (caps.parameter_ui ?? {})[leaf];
-  if (ui?.widget && SKIP_WIDGETS.has(ui.widget)) return null;
+  const ui = spec ?? (caps.parameter_ui ?? {})[key] ?? (caps.parameter_ui ?? {})[leaf];
+  if (ui?.visibility === 'hidden' || (ui?.widget && SKIP_WIDGETS.has(ui.widget))) return null;
 
   if (ui?.widget === 'toggle') return { kind: 'toggle' };
   if (ui?.widget === 'pills' && Array.isArray(ui.options)) return { kind: 'pills', options: ui.options };
@@ -41,7 +50,14 @@ export function resolveKind(key: string, value: unknown, caps: Record<string, an
   }
   if (ui?.widget === 'select' && Array.isArray(ui.options)) return { kind: 'select', options: ui.options.map(String) };
   if (ui?.widget === 'text') return { kind: 'text' };
-  if (ui?.widget === 'number') return { kind: 'number', min: typeof ui.min === 'number' ? ui.min : undefined };
+  if (ui?.widget === 'number') {
+    return {
+      kind: 'number',
+      min: typeof ui.min === 'number' ? ui.min : undefined,
+      max: typeof ui.max === 'number' ? ui.max : undefined,
+      step: typeof ui.step === 'number' ? ui.step : undefined,
+    };
+  }
 
   // Safe fallback from the value shape when no yaml metadata exists.
   if (typeof value === 'boolean') return { kind: 'toggle' };
@@ -50,8 +66,13 @@ export function resolveKind(key: string, value: unknown, caps: Record<string, an
   return null;
 }
 
-export function lowestValue(key: string, defaultValue: unknown, caps: Record<string, any>): unknown {
-  const kind = resolveKind(key, defaultValue, caps);
+export function lowestValue(
+  key: string,
+  defaultValue: unknown,
+  caps: Record<string, any>,
+  spec?: Partial<ModelParameterSpec>,
+): unknown {
+  const kind = resolveKind(key, defaultValue, caps, spec);
   if (!kind) return defaultValue;
   if (kind.kind === 'pills') return kind.options[0];
   if (kind.kind === 'slider') return kind.min;
@@ -60,7 +81,12 @@ export function lowestValue(key: string, defaultValue: unknown, caps: Record<str
   return defaultValue;
 }
 
-export interface FlatParam { path: string; label: string; value: string | number | boolean }
+export interface FlatParam {
+  path: string;
+  label: string;
+  value: string | number | boolean;
+  spec?: ModelParameterSpec;
+}
 
 export function flattenParams(
   defaults: Record<string, unknown>,
@@ -70,42 +96,99 @@ export function flattenParams(
   const out: FlatParam[] = [];
   const skip = useDefaultSkipKeys ? new Set(SKIP_KEYS) : new Set(['resolution_768_sampler_params']);
   if (extraSkipKeys) extraSkipKeys.forEach((k) => skip.add(k));
-  for (const [key, value] of Object.entries(defaults)) {
-    if (skip.has(key) || value === null || value === undefined) continue;
-    if (typeof value === 'object' && !Array.isArray(value)) {
-      for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
-        if (typeof childValue === 'string' || typeof childValue === 'number' || typeof childValue === 'boolean') {
-          out.push({ path: `${key}.${childKey}`, label: `${friendlyLabel(key)} ${friendlyLabel(childKey)}`, value: childValue });
-        }
+  const walk = (obj: Record<string, unknown>, prefix: string) => {
+    for (const [key, value] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      const head = path.split('.')[0];
+      if (skip.has(key) || skip.has(path) || skip.has(head) || value === null || value === undefined) continue;
+      if (typeof value === 'object' && !Array.isArray(value)) {
+        walk(value as Record<string, unknown>, path);
+        continue;
       }
-      continue;
+      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        out.push({ path, label: friendlyPathLabel(path), value });
+      }
     }
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-      out.push({ path: key, label: friendlyLabel(key), value });
+  };
+  walk(defaults, '');
+  return out;
+}
+
+export function buildSchemaEntries(
+  modelDetails?: ModelRuntimeDetails,
+  extraSkipKeys?: string[],
+  useDefaultSkipKeys = true,
+): FlatParam[] {
+  const skip = useDefaultSkipKeys ? new Set(SKIP_KEYS) : new Set(['resolution_768_sampler_params']);
+  if (extraSkipKeys) extraSkipKeys.forEach((k) => skip.add(k));
+  const out: FlatParam[] = [];
+  const seen = new Set<string>();
+  const schemaParams = modelDetails?.parameters;
+  if (schemaParams && typeof schemaParams === 'object') {
+    for (const [path, spec] of Object.entries(schemaParams)) {
+      const head = path.split('.')[0];
+      if (skip.has(path) || skip.has(head)) continue;
+      if (!spec || spec.visibility === 'hidden' || spec.widget === 'hidden') continue;
+      seen.add(path);
+      out.push({ path, label: friendlyPathLabel(path), value: spec.default, spec });
     }
+  }
+  const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
+  for (const item of flattenParams(defaults, extraSkipKeys, useDefaultSkipKeys)) {
+    const schemaSpec = schemaParams?.[item.path];
+    if (seen.has(item.path) || schemaSpec?.visibility === 'hidden' || schemaSpec?.widget === 'hidden') continue;
+    out.push(item);
   }
   return out;
 }
 
 export function getPathValue(values: Record<string, unknown>, path: string): unknown {
-  const [head, child] = path.split('.');
-  const value = values[head];
-  if (child && typeof value === 'object' && value !== null) return (value as Record<string, unknown>)[child];
-  return value;
+  if (Object.prototype.hasOwnProperty.call(values, path)) return values[path];
+  let current: unknown = values;
+  for (const part of path.split('.')) {
+    if (typeof current !== 'object' || current === null || Array.isArray(current)) return undefined;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
 }
 
 export function setPathValue(values: Record<string, unknown>, path: string, value: string | number | boolean): Record<string, unknown> {
-  const [head, child] = path.split('.');
-  if (!child) return { ...values, [head]: value };
-  const parent = (values[head] && typeof values[head] === 'object') ? values[head] as Record<string, unknown> : {};
-  return { ...values, [head]: { ...parent, [child]: value } };
+  const parts = path.split('.');
+  const write = (obj: Record<string, unknown>, idx: number): Record<string, unknown> => {
+    const key = parts[idx];
+    if (idx === parts.length - 1) return { ...obj, [key]: value };
+    const child = obj[key];
+    const next = (child && typeof child === 'object' && !Array.isArray(child)) ? (child as Record<string, unknown>) : {};
+    return { ...obj, [key]: write(next, idx + 1) };
+  };
+  return write(values, 0);
+}
+
+export function mergeSchemaDefaults(
+  defaults: Record<string, unknown>,
+  existing: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existing };
+  for (const [key, defVal] of Object.entries(defaults)) {
+    const curVal = merged[key];
+    if (defVal && typeof defVal === 'object' && !Array.isArray(defVal)) {
+      const curObj = (curVal && typeof curVal === 'object' && !Array.isArray(curVal))
+        ? (curVal as Record<string, unknown>)
+        : {};
+      merged[key] = mergeSchemaDefaults(defVal as Record<string, unknown>, curObj);
+    } else if (curVal === undefined || curVal === null) {
+      merged[key] = defVal;
+    }
+  }
+  return merged;
 }
 
 export function buildLowDefaults(modelDetails?: ModelRuntimeDetails): Record<string, unknown> {
-  const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
   const caps = (modelDetails?.capabilities ?? {}) as Record<string, any>;
   const out: Record<string, unknown> = {};
-  for (const item of flattenParams(defaults)) out[item.path] = lowestValue(item.path, item.value, caps);
+  for (const item of buildSchemaEntries(modelDetails)) {
+    out[item.path] = lowestValue(item.path, item.value, caps, item.spec);
+  }
   return out;
 }
 
@@ -116,17 +199,16 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
   skipKeys,
   useDefaultSkipKeys = true,
 }) => {
-  const defaults = (modelDetails?.default_parameters ?? {}) as Record<string, unknown>;
   const caps = (modelDetails?.capabilities ?? {}) as Record<string, any>;
   const entries = useMemo(
-    () => flattenParams(defaults, skipKeys, useDefaultSkipKeys),
-    [defaults, skipKeys, useDefaultSkipKeys],
+    () => buildSchemaEntries(modelDetails, skipKeys, useDefaultSkipKeys),
+    [modelDetails, skipKeys, useDefaultSkipKeys],
   );
   const highKeys = useMemo(
     () =>
       entries
-        .filter(({ path, value }) => {
-          const low = lowestValue(path, value, caps);
+        .filter(({ path, value, spec }) => {
+          const low = lowestValue(path, value, caps, spec);
           const current = getPathValue(values, path) ?? value;
           if (typeof low === 'number' && typeof current === 'number') return current > low;
           if (typeof low === 'boolean') return current === true && low === false;
@@ -157,14 +239,15 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
       <p className="text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
         {modelDetails?.name || 'Model'} parameters
       </p>
-      {entries.map(({ path, label, value: defaultValue }) => {
+      {entries.map(({ path, label, value: defaultValue, spec }) => {
         const current = getPathValue(values, path) ?? defaultValue;
-        const kind = resolveKind(path, current, caps);
+        const kind = resolveKind(path, current, caps, spec);
         if (!kind) return null;
+        const description = spec?.description;
 
         if (kind.kind === 'toggle') {
           return (
-            <label key={path} className="flex items-center justify-between gap-2 text-xs text-[hsl(var(--foreground))] cursor-pointer">
+            <label key={path} title={description} className="flex items-center justify-between gap-2 text-xs text-[hsl(var(--foreground))] cursor-pointer">
               <span>{label}</span>
               <input type="checkbox" role="switch" aria-checked={Boolean(current)} checked={Boolean(current)}
                 onChange={(e) => doChange(path, e.target.checked)}
@@ -176,7 +259,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         if (kind.kind === 'pills') {
           const labelId = `param-label-${path.replace(/\./g, '-')}`;
           return (
-            <div key={path} className="space-y-1">
+            <div key={path} title={description} className="space-y-1">
               <span id={labelId} className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
               <div role="group" aria-labelledby={labelId} className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
                 {Array.from(new Set(kind.options)).map((opt) => (
@@ -193,7 +276,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
 
         if (kind.kind === 'slider') {
           return (
-            <label key={path} className="block space-y-1">
+            <label key={path} title={description} className="block space-y-1">
               <span className="flex items-center justify-between text-[11px] text-[hsl(var(--foreground))] font-medium">
                 <span>{label}</span>
                 <span className="font-mono tabular-nums text-[hsl(var(--muted-foreground))]">{String(current)}</span>
@@ -207,7 +290,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
 
         if (kind.kind === 'select' && kind.options.length > 0) {
           return (
-            <label key={path} className="block space-y-1">
+            <label key={path} title={description} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
               <select value={String(current)} onChange={(e) => doChange(path, e.target.value)}
                 className="w-full h-7 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]">
@@ -219,7 +302,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
 
         if (kind.kind === 'text') {
           return (
-            <label key={path} className="block space-y-1">
+            <label key={path} title={description} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
               <input type="text" value={String(current)} onChange={(e) => doChange(path, e.target.value)}
                 className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
@@ -227,12 +310,20 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           );
         }
 
+        const isInteger = spec ? spec.type === 'integer' : Number.isInteger(defaultValue);
+        const lowNum = lowestValue(path, defaultValue, caps, spec);
         return (
-          <label key={path} className="block space-y-1">
+          <label key={path} title={description} className="block space-y-1">
             <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-            <input type="number" value={Number(current)} step={Number.isInteger(defaultValue) ? 1 : 'any'}
-              min={kind.kind === 'number' && kind.min !== undefined ? kind.min : (typeof lowestValue(path, defaultValue, caps) === 'number' ? Math.max(0, Number(lowestValue(path, defaultValue, caps))) : undefined)}
-              onChange={(e) => { if (e.target.value !== '') doChange(path, Number(e.target.value)); }}
+            <input type="number" value={Number(current)} step={kind.step ?? (isInteger ? 1 : 'any')}
+              min={kind.min !== undefined ? kind.min : (typeof lowNum === 'number' ? Math.max(0, Number(lowNum)) : undefined)}
+              max={kind.max}
+              onChange={(e) => {
+                if (e.target.value === '') return;
+                const parsed = Number(e.target.value);
+                if (!Number.isFinite(parsed)) return;
+                doChange(path, isInteger ? Math.trunc(parsed) : parsed);
+              }}
               className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
           </label>
         );

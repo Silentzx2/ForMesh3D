@@ -10,7 +10,13 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message, verify_api_key
+from api.dependencies import (
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.mesh_generation import process_file_input
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -159,7 +165,8 @@ async def refine_mesh(
             if Path(mesh_path).suffix.lower() not in _ALLOWED_MESH_EXTS:
                 raise HTTPException(status_code=400, detail=f"Unsupported mesh format {Path(mesh_path).suffix.lower()}")
 
-            extra = {k: v for k, v in (request.model_parameters or {}).items() if v is not None and k not in _RESERVED_KEYS}
+            extra = {k: v for k, v in (request.model_parameters or {}).items() if k not in _RESERVED_KEYS}
+            extra = validate_router_model_parameters("mesh_refinement", model_pref, extra, scheduler)
             settings: Dict[str, Any] = {"model_preference": model_pref, "output_format": request.output_format, **extra}
             for k in ("resolution", "num_inference_steps", "seed", "remove_background", "sequential_cpu_offload", "preserve_transform"):
                 if getattr(request, k) is not None:

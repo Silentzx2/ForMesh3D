@@ -5,6 +5,7 @@ not import the heavy scheduler module (which needs sqlalchemy/redis in env).
 """
 
 import ast
+import copy
 import sys
 import unittest
 from pathlib import Path
@@ -26,7 +27,12 @@ _wanted = [n for n in _tree.body if (isinstance(n, (ast.Assign, ast.AnnAssign)) 
 
 _module = ast.Module(body=_wanted, type_ignores=[])
 ast.fix_missing_locations(_module)
-_ns: dict = {"Optional": __import__("typing").Optional, "Dict": __import__("typing").Dict, "Any": __import__("typing").Any}
+_ns: dict = {
+    "copy": copy,
+    "Optional": __import__("typing").Optional,
+    "Dict": __import__("typing").Dict,
+    "Any": __import__("typing").Any,
+}
 exec(compile(_module, str(_SRC), "exec"), _ns)
 _build_model_inference_inputs = _ns["_build_model_inference_inputs"]
 _inject_default_parameters = _ns["_inject_default_parameters"]

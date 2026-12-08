@@ -3,9 +3,9 @@
 > **Purpose:** Compact, current implementation reference (canonical files, routes, persistence, and runtime rules). Source code and live OpenAPI schema take precedence.  
 > **Contents:** Active tech stack, canonical source paths, enabled workflows, storage/UI architecture, and verification commands (`<= 100` lines).
 
-## Model registry
-- Canonical model definitions live in `backend/config/models.yaml`: adapter import targets, enablement, display metadata, supported I/O, VRAM, weight-download flags, defaults, native-target mappings, and per-model inference-profile ownership. Do not recreate model-ID registries in Python or TypeScript. Required auxiliary weight files are also manifest-owned; invalid or duplicate model definitions fail manifest loading. A single optional `default_for_feature` marker per feature drives scheduler defaults.
-- `ModelFactory` imports `adapter.module/class` from the parsed manifest; API catalog, runtime probe, and scheduler derive from the same validated settings. Enabled models missing adapter metadata must fail validation rather than be silently skipped.
+## Model registry & parameter schemas
+- Canonical model definitions live in `backend/config/models.yaml` and per-model parameter schemas live in `backend/config/models/<model_id>.yaml` (validated by `backend/core/model_parameters.py` and `backend/core/config.py`). Each parameter YAML has one top-level `parameters` section co-locating runtime validation and UI metadata; `default_parameters` and `capabilities.parameter_ui` are runtime projections only. Do not recreate model-ID or parameter registries in Python or TypeScript. Required auxiliary weight files are also manifest-owned; invalid, duplicate, or symlinked schema entries fail manifest loading. A single optional `default_for_feature` marker per feature drives scheduler defaults.
+- `ModelFactory` imports `adapter.module/class` from the parsed manifest (no parameter policy); API routers (`validate_router_model_parameters`), `validate_workflow_definition`, and scheduler workers validate against the same YAML schema. Enabled models missing adapter metadata fail validation rather than being silently skipped.
 
 ## Rig Mode (browser-only, CPU)
 - State/pure helpers: `stores/useRigStore.ts` (bones, add/delete, humanoid roles, add-time left/right mirroring, undo/redo, bind FSM). Overlay + bind + mixer hand-off: `features/workspace/Viewport/MeshViewer.tsx`.

@@ -9,8 +9,8 @@
 | Studio UI | app/, features/workspace/, components/ | Next.js/React application, workspace navigation, panels, viewport, and user interaction. |
 | Frontend API | services/apiClient.ts, features/workspace/lib/api.ts | Typed HTTP requests to FastAPI. |
 | API | backend/api/main_singleworker.py, main_multiworker.py, backend/api/routers/ | Request validation, authentication hooks, route handling, and response serialization. |
-| Model manifest | backend/config/models.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and default parameters. |
-| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes. |
+| Model manifest | backend/config/models.yaml, backend/config/models/*.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and per-model parameter schemas. |
+| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes (no parameter defaults or schema policy). |
 | Scheduler and queue | backend/core/scheduler/ | Operation/job lifecycle, resource planning, worker dispatch, and persistence. |
 | Adapters | backend/adapters/ | Model-specific input preparation, upstream invocation, and output handling. |
 | Upstream loader | backend/core/utils/upstream.py | Resolve pinned third-party source and local checkpoints; load upstream code in the intended environment. |
@@ -61,23 +61,19 @@ Both entrypoints mount the system router under /api/v1/system and retain direct 
 
 ## 5. Model registration and execution
 
-`backend/config/models.yaml` is the only model metadata and registration source. Each model entry owns:
+`backend/config/models.yaml` is the sole model catalog, referencing one isolated schema file per model (`backend/config/models/<model_id>.yaml`). Each model entry in `models.yaml` owns:
 
-- enabled state, display metadata, model path, downloadable-weight flag, VRAM and worker limits. Required auxiliary checkpoint files (for example, Hi3D's encoders) are declared as relative `required_weight_paths` in the same model entry.
-- supported inputs/outputs, capabilities, parameter UI metadata and default parameters.
-- `adapter.module` and `adapter.class`, the import target used by the model factory.
-- Optional per-model native-target mappings and adapter-owned inference-profile flags. The `default_for_feature` marker selects a feature's default model (for example, the auto-rig provider) without a model-ID branch in scheduler code.
+- `parameter_file` (validated inside `backend/config/models/`, rejecting traversal/symlinks/duplicate keys), enabled state, display metadata, model path, downloadable-weight flag, VRAM and worker limits, and optional `required_weight_paths`.
+- supported inputs/outputs, non-parameter capabilities, `adapter.module` / `adapter.class`, and optional `default_for_feature` / `native_target` / `adapter_owned_inference_profile`.
 
-The validated manifest is parsed by `backend/core/config.py` into `ModelConfig`. The API catalog, runtime probe and scheduler consume that parsed model configuration. The scheduler factory creates a runtime view from the same manifest; it does not maintain a second list of model IDs. `ModelFactory` dynamically imports the adapter named by the selected entry. An enabled model with an invalid or missing adapter declaration fails configuration validation instead of appearing in the UI while being silently omitted from execution. `backend/adapters/__init__.py` is only a package marker; there is no second adapter map.
+Each per-model YAML owns one unified `parameters` mapping containing runtime contract (`type`, `default`, `min`, `max`, `step`, `options`, `owner`, `adapter_path`) and UI metadata (`widget`, `visibility`, `description`) together. `backend/core/config.py` and `backend/core/model_parameters.py` validate schemas at load time and derive `default_parameters` and `capabilities.parameter_ui` strictly as runtime projections. `ModelFactory` only resolves and instantiates the adapter; `backend/adapters/__init__.py` is a package marker only.
 
 Historical aliases in database migrations and API compatibility handlers are intentionally retained to translate old persisted/request IDs to canonical IDs; they are not model registrations.
 
-The frontend receives model capabilities from `GET /api/v1/system/models`. Native-target controls are described in the model's YAML `capabilities.native_target` block; frontend code interprets a small set of generic value-mapping strategies, not per-model IDs. The scheduler's generic parameter allowlists remain code-level behavior, while the per-model `adapter_owned_inference_profile` decision is YAML metadata. Download readiness is likewise declared as `weights_downloadable`, not inferred from model-name substrings.
-
-The scheduler injects missing model defaults while preserving explicit UI values. Effective precedence is:
+The frontend receives `parameters`, `default_parameters`, and `capabilities` from `GET /api/v1/system/models` and `GET /api/v1/workflows/catalog`. Feature routers (`api.dependencies.validate_router_model_parameters`), `validate_workflow_definition`, and `_process_job_in_worker` validate explicit parameter inputs against the same YAML schema before execution (failing fast with HTTP 422 on invalid values/unknown keys). Effective precedence is:
 
 ~~~text
-request/UI value → manifest default → adapter fallback
+request/UI value → per-model YAML default → adapter fallback
 ~~~
 
 Adapters should stay thin: resolve required local weights, enter the pinned upstream source context, apply only their own worker-scoped patch when required, call the upstream pipeline, and persist the result through the existing workspace lifecycle.

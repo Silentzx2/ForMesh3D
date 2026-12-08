@@ -75,7 +75,7 @@ if torch is not None and torch.cuda.is_available():
 import yaml
 from core.logging_filters import JobContextFilter
 from pydantic import Field, field_validator
-from .model_parameters import load_parameter_schema, build_parameter_defaults, build_parameter_ui
+from .model_parameters import load_parameter_document, build_parameter_defaults, build_parameter_ui
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except ImportError:
@@ -390,7 +390,6 @@ def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConf
                 raise ValueError(f"Invalid model feature key: {feature!r}")
             if not isinstance(models, dict) or not models:
                 raise ValueError(f"Feature '{feature}' must contain a non-empty model mapping")
-            parsed_models[feature] = {}
             for model_id, config in models.items():
                 if not isinstance(model_id, str) or not model_id.strip():
                     raise ValueError(f"Feature '{feature}' contains an invalid model ID")
@@ -402,8 +401,14 @@ def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConf
                 model_features[model_id] = feature
                 if not isinstance(config, dict):
                     raise ValueError(f"Model '{model_id}' configuration must be a mapping")
+
+        for feature, models in models_data.items():
+            parsed_models[feature] = {}
+            for model_id, config in models.items():
                 if "alias_of" in config:
                     target_id = config["alias_of"]
+                    if target_id == model_id:
+                        raise ValueError(f"Model '{model_id}' cannot alias itself")
                     target_cfg = None
                     for other_models in models_data.values():
                         if isinstance(other_models, dict) and target_id in other_models:
@@ -411,6 +416,8 @@ def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConf
                             break
                     if not isinstance(target_cfg, dict):
                         raise ValueError(f"Model '{model_id}' aliases unknown model '{target_id}'")
+                    if "alias_of" in target_cfg:
+                        raise ValueError(f"Model '{model_id}' cannot alias another alias '{target_id}'")
                     merged = dict(target_cfg)
                     merged.update(config)
                     config = merged
@@ -420,10 +427,10 @@ def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConf
                 capabilities = dict(config.get("capabilities") or {})
                 if "parameter_ui" in capabilities:
                     raise ValueError(f"Model '{model_id}' must move capabilities.parameter_ui into its isolated parameter YAML")
-                parameters = load_parameter_schema(config_file.parent, model_id, config.get("parameter_file"))
+                schema_version, parameters = load_parameter_document(config_file.parent, model_id, config.get("parameter_file"))
                 config = dict(config)
                 config["parameters"] = parameters
-                config["parameter_schema_version"] = 1
+                config["parameter_schema_version"] = schema_version
                 config["default_parameters"] = build_parameter_defaults(parameters)
                 capabilities["parameter_ui"] = build_parameter_ui(parameters)
                 config["capabilities"] = capabilities

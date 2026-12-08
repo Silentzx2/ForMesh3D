@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'bun:test';
-import { resolveKind, buildLowDefaults, lowestValue, setPathValue } from './ModelAdvancedParams';
+import {
+  buildLowDefaults,
+  buildSchemaEntries,
+  getPathValue,
+  lowestValue,
+  mergeSchemaDefaults,
+  resolveKind,
+  setPathValue,
+} from './ModelAdvancedParams';
 
 const uiCaps = (parameter_ui: Record<string, unknown>) => ({ parameter_ui });
 
@@ -67,6 +75,65 @@ describe('resolveKind', () => {
   it('writes nested params without flattening the object', () => {
     expect(setPathValue({}, 'sparse_1024_sampler_params.num_inference_steps', 8)).toEqual({
       sparse_1024_sampler_params: { num_inference_steps: 8 },
+    });
+    expect(setPathValue({}, 'a.b.c', true)).toEqual({ a: { b: { c: true } } });
+  });
+
+  it('reads canonical YAML parameters, hides hidden params, and merges nested defaults safely', () => {
+    const entries = buildSchemaEntries({
+      id: 'm',
+      feature: 'image_to_3d',
+      status: 'ready',
+      weights_available: true,
+      weights_downloadable: false,
+      readiness_reason: '',
+      cuda_available: true,
+      parameters: {
+        num_inference_steps: {
+          type: 'integer',
+          default: 50,
+          min: 20,
+          max: 60,
+          step: 5,
+          widget: 'slider',
+          owner: 'model',
+          visibility: 'visible',
+        },
+        internal_flag: {
+          type: 'boolean',
+          default: false,
+          widget: 'hidden',
+          owner: 'adapter_internal',
+          visibility: 'hidden',
+        },
+      },
+      default_parameters: { num_inference_steps: 50, internal_flag: false },
+    });
+    expect(entries.map((e) => e.path)).toEqual(['num_inference_steps']);
+
+    const low = buildLowDefaults({
+      id: 'm',
+      feature: 'image_to_3d',
+      status: 'ready',
+      weights_available: true,
+      weights_downloadable: false,
+      readiness_reason: '',
+      cuda_available: true,
+      default_parameters: { sampler: { steps: 30 } },
+      capabilities: { parameter_ui: { 'sampler.steps': { widget: 'slider', min: 5, max: 50, step: 1 } } },
+    });
+    expect(getPathValue(low, 'sampler.steps')).toBe(5);
+
+    expect(
+      mergeSchemaDefaults(
+        { steps: 50, enabled: true, label: 'def', nested: { a: 1, b: 2 } },
+        { steps: 0, enabled: false, label: '', nested: { a: 9 } },
+      ),
+    ).toEqual({
+      steps: 0,
+      enabled: false,
+      label: '',
+      nested: { a: 9, b: 2 },
     });
   });
 });

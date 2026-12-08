@@ -47,7 +47,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, SearchIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { toast } from 'sonner';
 
 type LibraryTab = 'preset' | 'saved' | 'bundled';
@@ -778,7 +778,7 @@ export const AnimationPanel: React.FC = () => {
                 modelDetails={ardyDetail}
                 values={modelAdvancedParams}
                 onChange={(path, value) => {
-                  setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+                  setModelAdvancedParams((prev) => setPathValue(prev, path, value));
                 }}
                 skipKeys={['checkpoint']}
               />

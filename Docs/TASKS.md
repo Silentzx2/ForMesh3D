@@ -794,3 +794,11 @@ Before touching implementation:
 **Handoff status:** implementation is NOT COMPLETE. This addendum is a guide for the next agent, not evidence that any remaining work has been performed.
 
 **End of handoff amendment.**
+
+---
+
+## 14. 2026-12-08 Execution Update (Phases A–C)
+
+- **Phase A (Completed):** Fixed `backend/config/models.yaml` syntax/duplicates, aligned `partfield_segmentation.yaml`, `partuv_uv_unwrapping.yaml`, and `ardy_motion_generation.yaml`, hardened `backend/core/model_parameters.py` and `backend/core/config.py`, fixed `test_model_param_precedence.py`, and wired fail-fast 422 `validate_router_model_parameters` across all 7 feature routers. All `backend/adapters/*.py` files remain unmodified.
+- **Phase B (Completed):** Exposed `parameters` & `parameter_schema_version` in `/api/v1/workflows/catalog` and `types/api.ts`, added workflow node parameter validation in `backend/services/workflows.py`, updated `ModelAdvancedParams.tsx` to read canonical `parameters` with deep `getPathValue`/`setPathValue`/`mergeSchemaDefaults`, updated workspace panels to use `setPathValue`, and removed hardcoded parameter defaults/UI schemas from `workflowCore.ts`.
+- **Phase C (Completed except blocked checks):** Created `backend/config/models/example.yaml`, `backend/config/models/README.md`, and `backend/adapters/README.md`; updated maintained docs (`README.md`, `ARCHITECTURE.md`, `DESIGN.md`, `DECISIONS.md`, `MEMORY.md`, `api-documentation.md`, `CHANGELOG.md`, `MISTAKES.md`). Left `.github/workflows/*.yml` unchanged per §13.6 (no specific CI test paths given to remove). Local verification: `compileall` exit 0, `pytest` backend CI suite **64 passed**, `bun test features/workspace/utils/buildGenerationParameters.test.ts` **25 passed**; frontend `tsc` / React-importing `bun test` and live GPU inference remain blocked locally (`node_modules` and GPU/weights unavailable in this workspace).

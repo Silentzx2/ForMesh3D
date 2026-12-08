@@ -25,7 +25,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -398,7 +398,7 @@ export const RemeshPanel: React.FC = () => {
             modelDetails={triFlowDetail}
             values={modelAdvancedParams}
             onChange={(path, value) => {
-              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+              setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={[
               'quad_ratio', 'preserve_features', 'watertight', 'adaptive', 'output_format',

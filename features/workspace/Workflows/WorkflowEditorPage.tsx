@@ -31,7 +31,7 @@ import type { ModelRuntimeDetails } from '@/types/api';
 import { getApiClient } from '@/services/apiClient';
 import { normalizeModelAsset } from '../types';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
-import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
+import { mergeSchemaDefaults, ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
 import {
   CATEGORY_LABELS,
@@ -91,7 +91,7 @@ function createInitialNodes(catalog: NodeCatalogEntry[] = STATIC_NODE_CATALOG): 
         label: genSpec.label,
         category: genSpec.category,
         modelId: firstModel?.id,
-        parameters: { ...(firstModel?.default_parameters ?? {}) },
+        parameters: mergeSchemaDefaults(firstModel?.default_parameters ?? {}, {}),
         inputBindings: {},
       },
     },
@@ -281,10 +281,10 @@ const WorkflowEditorInner: React.FC = () => {
                 ...n,
                 data: {
                   ...n.data,
-                  parameters: {
-                    ...model.default_parameters,
-                    ...(n.data.parameters || {}),
-                  },
+                  parameters: mergeSchemaDefaults(
+                    model.default_parameters,
+                    n.data.parameters || {},
+                  ),
                 },
               };
             }),
@@ -528,7 +528,7 @@ const WorkflowEditorInner: React.FC = () => {
             label: entry.label,
             category: entry.category,
             modelId: firstReadyModel?.id,
-            parameters: { ...(firstReadyModel?.default_parameters ?? entry.defaultParameters ?? {}) },
+            parameters: mergeSchemaDefaults(firstReadyModel?.default_parameters ?? entry.defaultParameters ?? {}, {}),
             inputBindings: {},
           },
         };
@@ -1649,7 +1649,7 @@ const WorkflowEditorInner: React.FC = () => {
                         updateSelectedNodeData((prev) => ({
                           ...prev,
                           modelId: nextModel.id,
-                          parameters: { ...(nextModel.default_parameters ?? {}) },
+                          parameters: mergeSchemaDefaults(nextModel.default_parameters ?? {}, {}),
                         }));
                       }}
                     >

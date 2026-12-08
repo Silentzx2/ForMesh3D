@@ -90,7 +90,7 @@ The Generate panel supports image input and mesh input, upload progress, model s
 ## 6. Advanced controls and interaction
 
 - Use the existing .workspace-advanced-flyout and ModelAdvancedParams.tsx; do not add model-specific inline controls to GeneratePanel.
-- Controls are derived from capabilities.parameter_ui and model defaults.
+- Controls are derived from the model's canonical YAML `parameters` schema (with `capabilities.parameter_ui` / `default_parameters` runtime fallback for compatibility) and share the same generic renderer, nested-path helpers (`setPathValue`/`getPathValue`), and safe `mergeSchemaDefaults` backfill across normal panels and the Workflow Editor.
 - Reuse existing CSS tokens for surfaces, borders, focus, and action states.
 - Keep flyouts height-bounded and internally scrollable.
 - Use semantic labels and controls. Icon-only actions need accessible names.

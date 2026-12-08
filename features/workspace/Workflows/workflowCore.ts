@@ -153,66 +153,12 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'hunyuan3d_shape_v21_image_to_3d',
-        name: 'Hunyuan3D Shape v2.1',
-        enabled: true,
-        ready: true,
-        default_parameters: { num_inference_steps: 30, guidance_scale: 5.5, octree_resolution: 256, seed: 42 },
-        capabilities: {
-          parameter_ui: {
-            num_inference_steps: { widget: 'slider', min: 10, max: 50, step: 5 },
-            guidance_scale: { widget: 'slider', min: 1, max: 12, step: 0.5 },
-            octree_resolution: { widget: 'pills', options: [128, 256, 384] },
-          },
-        },
-      },
-      {
-        id: 'hunyuan3d_dit_v2_mini_turbo_image_to_3d',
-        name: 'Hunyuan3D Mini Turbo',
-        enabled: true,
-        ready: true,
-        default_parameters: { num_inference_steps: 15, guidance_scale: 5.0 },
-        capabilities: {
-          parameter_ui: {
-            num_inference_steps: { widget: 'slider', min: 5, max: 30, step: 5 },
-            guidance_scale: { widget: 'slider', min: 1, max: 10, step: 0.5 },
-          },
-        },
-      },
-      {
-        id: 'stable_fast_3d_image_to_3d',
-        name: 'Stable Fast 3D',
-        enabled: true,
-        ready: true,
-        default_parameters: { remesh_option: 'none', texture_resolution: 1024 },
-        capabilities: {},
-      },
-      {
-        id: 'trellis_image_to_3d',
-        name: 'TRELLIS',
-        enabled: true,
-        ready: true,
-        default_parameters: { seed: 42 },
-        capabilities: {},
-      },
-      {
-        id: 'triposr_image_to_3d',
-        name: 'TripoSR',
-        enabled: true,
-        ready: true,
-        default_parameters: { mc_resolution: 256 },
-        capabilities: { parameter_ui: { mc_resolution: { widget: 'pills', options: [128, 256, 384] } } },
-      },
-      {
-        id: 'direct3d_s2_image_to_3d',
-        name: 'Direct3D-S2',
-        enabled: false,
-        ready: false,
-        unavailableReason: 'Disabled in models.yaml (unstable)',
-        default_parameters: {},
-        capabilities: {},
-      },
+      { id: 'hunyuan3d_shape_v21_image_to_3d', name: 'Hunyuan3D Shape v2.1', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'hunyuan3d_dit_v2_mini_turbo_image_to_3d', name: 'Hunyuan3D Mini Turbo', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'stable_fast_3d_image_to_3d', name: 'Stable Fast 3D', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'trellis_image_to_3d', name: 'TRELLIS', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'triposr_image_to_3d', name: 'TripoSR', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'direct3d_s2_image_to_3d', name: 'Direct3D-S2', enabled: false, ready: false, unavailableReason: 'Disabled in models.yaml (unstable)', default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -229,31 +175,9 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Textured Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'hunyuan3d_paint_v21_image_mesh_painting',
-        name: 'Hunyuan3D Paint v2.1',
-        enabled: true,
-        ready: true,
-        default_parameters: { texture_resolution: 1024, max_num_view: 6 },
-        capabilities: { parameter_ui: { max_num_view: { widget: 'slider', min: 4, max: 8, step: 1 } } },
-      },
-      {
-        id: 'trellis_image_mesh_painting',
-        name: 'TRELLIS Paint',
-        enabled: true,
-        ready: true,
-        default_parameters: { seed: 42 },
-        capabilities: {},
-      },
-      {
-        id: 'trellis_text_mesh_painting',
-        name: 'TRELLIS Text Paint',
-        enabled: false,
-        ready: false,
-        unavailableReason: 'Disabled in models.yaml',
-        default_parameters: {},
-        capabilities: {},
-      },
+      { id: 'hunyuan3d_paint_v21_image_mesh_painting', name: 'Hunyuan3D Paint v2.1', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'trellis_image_mesh_painting', name: 'TRELLIS Paint', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'trellis_text_mesh_painting', name: 'TRELLIS Text Paint', enabled: false, ready: false, unavailableReason: 'Disabled in models.yaml', default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -266,14 +190,7 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'triflow_retopology',
-        name: 'TriFlow Retopology',
-        enabled: true,
-        ready: true,
-        default_parameters: { target_polycount: 10000, preserve_sharp_edges: true },
-        capabilities: { parameter_ui: { preserve_sharp_edges: { widget: 'toggle' } } },
-      },
+      { id: 'triflow_retopology', name: 'TriFlow Retopology', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -289,30 +206,7 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Refined Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'hi3d_v10_mesh_refinement',
-        name: 'Hi3D v1.0',
-        enabled: true,
-        ready: true,
-        default_parameters: {
-          resolution: 1024,
-          num_inference_steps: 25,
-          remove_background: false,
-          sequential_cpu_offload: false,
-          preserve_transform: false,
-          output_format: 'glb',
-        },
-        capabilities: {
-          parameter_ui: {
-            resolution: { widget: 'pills', options: [512, 1024, 1536] },
-            num_inference_steps: { widget: 'slider', min: 1, max: 100, step: 1 },
-            remove_background: { widget: 'toggle' },
-            sequential_cpu_offload: { widget: 'toggle' },
-            preserve_transform: { widget: 'toggle' },
-            output_format: { widget: 'select', options: ['glb', 'obj'] },
-          },
-        },
-      },
+      { id: 'hi3d_v10_mesh_refinement', name: 'Hi3D v1.0', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -325,19 +219,7 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'UV Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'partuv_uv_unwrapping',
-        name: 'PartUV',
-        enabled: true,
-        ready: true,
-        default_parameters: { pack_method: 'xatlas', island_margin: 0.02 },
-        capabilities: {
-          parameter_ui: {
-            pack_method: { widget: 'select', options: ['xatlas', 'blender', 'none'] },
-            island_margin: { widget: 'slider', min: 0.005, max: 0.1, step: 0.005 },
-          },
-        },
-      },
+      { id: 'partuv_uv_unwrapping', name: 'PartUV', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -350,14 +232,7 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Segmented Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'partfield_segmentation',
-        name: 'PartField',
-        enabled: true,
-        ready: true,
-        default_parameters: { num_parts: 8 },
-        capabilities: { parameter_ui: { num_parts: { widget: 'slider', min: 2, max: 24, step: 1 } } },
-      },
+      { id: 'partfield_segmentation', name: 'PartField', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -370,22 +245,8 @@ export const STATIC_NODE_CATALOG: NodeCatalogEntry[] = [
     outputs: [{ id: 'mesh', label: 'Rigged Mesh', dataType: 'MESH' }],
     supportsModelSelection: true,
     models: [
-      {
-        id: 'skintokens_auto_rigging',
-        name: 'SkinTokens',
-        enabled: true,
-        ready: true,
-        default_parameters: { rig_type: 'humanoid' },
-        capabilities: { parameter_ui: { rig_type: { widget: 'pills', options: ['humanoid', 'quadruped', 'auto'] } } },
-      },
-      {
-        id: 'unirig_auto_rigging',
-        name: 'UniRig',
-        enabled: true,
-        ready: true,
-        default_parameters: {},
-        capabilities: {},
-      },
+      { id: 'skintokens_auto_rigging', name: 'SkinTokens', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
+      { id: 'unirig_auto_rigging', name: 'UniRig', enabled: true, ready: true, default_parameters: {}, capabilities: {} },
     ],
   },
   {
@@ -634,14 +495,10 @@ export function mapBackendCatalog(
                 ? 'Weights not installed'
                 : undefined,
             vram_requirement: m.vram_requirement ?? fbModel?.vram_requirement,
-            default_parameters: {
-              ...(fbModel?.default_parameters ?? {}),
-              ...(m.default_parameters ?? {}),
-            },
-            capabilities: {
-              ...(fbModel?.capabilities ?? {}),
-              ...(m.capabilities ?? {}),
-            },
+            parameter_schema_version: m.parameter_schema_version ?? 1,
+            parameters: m.parameters ?? {},
+            default_parameters: m.default_parameters ?? {},
+            capabilities: m.capabilities ?? {},
           };
         })
       : fb?.models;

@@ -212,6 +212,20 @@ export interface SystemStatus {
   }>;
 }
 
+export interface ModelParameterSpec {
+  type: 'integer' | 'number' | 'boolean' | 'string';
+  default: string | number | boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: Array<string | number | boolean>;
+  widget: 'slider' | 'number' | 'toggle' | 'select' | 'pills' | 'text' | 'hidden';
+  owner: 'model' | 'platform' | 'post_processing' | 'adapter_internal';
+  visibility: 'visible' | 'hidden';
+  description?: string;
+  adapter_path?: string;
+}
+
 // Available Models Types
 export interface ModelRuntimeDetails {
   id: string;
@@ -238,6 +252,8 @@ export interface ModelRuntimeDetails {
   supported_outputs?: string[];
   model_path?: string | null;
   capabilities?: Record<string, any>;
+  parameter_schema_version?: number;
+  parameters?: Record<string, ModelParameterSpec>;
   default_parameters?: Record<string, unknown>;
 }
 

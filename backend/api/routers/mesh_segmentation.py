@@ -15,7 +15,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message, verify_api_key
+from api.dependencies import (
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -181,6 +187,9 @@ async def segment_mesh(
                 )
         assert request.model_preference is not None
         validate_model_preference(request.model_preference, "mesh_segmentation", scheduler)
+        validated_model_params = validate_router_model_parameters(
+            "mesh_segmentation", request.model_preference, request.model_parameters, scheduler
+        )
 
         db = DatabaseManager()
         ws_storage = get_workspace_storage_manager()
@@ -323,7 +332,7 @@ async def segment_mesh(
                     "colorize_preview": request.colorize_preview,
                     "save_individual_parts": request.save_individual_parts,
                     "output_format": request.output_format,
-                    **(request.model_parameters or {}),
+                    **validated_model_params,
                 },
             )
             operation_id = op_row.operation_id
@@ -332,7 +341,7 @@ async def segment_mesh(
         job_request = JobRequest(
             feature="mesh_segmentation",
             inputs={
-                **(request.model_parameters or {}),
+                **validated_model_params,
                 "mesh_path": mesh_file_path,
                 "num_parts": request.num_parts,
                 "method": request.method,

@@ -32,7 +32,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -731,7 +731,7 @@ export const TexturePanel: React.FC = () => {
             onChange={(path, value) => {
               setTextureSettings((prev) => ({
                 ...prev,
-                modelParameters: { ...(prev.modelParameters ?? {}), [path]: value },
+                modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
               }));
             }}
           />

@@ -18,7 +18,14 @@ from typing import Any, Dict, List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_current_settings, get_file_store, get_scheduler, sanitize_error_message, verify_api_key
+from api.dependencies import (
+    get_current_settings,
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.file_upload import resolve_file_id_async
 from api.utils.asset_name import resolve_asset_name
 from core.file_store import FileStore
@@ -860,6 +867,12 @@ async def _schedule_text_mesh_painting(
             },
         )
 
+        cleaned_paint_params = validate_router_model_parameters(
+            "text_mesh_painting",
+            mesh_request.model_preference,
+            _clean_paint_parameters(mesh_request.model_parameters),
+            scheduler,
+        )
         job_request = JobRequest(
             feature="text_mesh_painting",
             inputs={
@@ -871,7 +884,7 @@ async def _schedule_text_mesh_painting(
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
-                **_clean_paint_parameters(mesh_request.model_parameters),
+                **cleaned_paint_params,
             },
             model_preference=mesh_request.model_preference,
             priority=1,
@@ -1031,37 +1044,7 @@ async def image_to_3d(
             image_file_path,
             mesh_request.image_file_id,
         )
-        # Filter out None values and coerce values to the yaml default's type so a
-        # string "false" cannot become True in an adapter and bad numbers fail here.
-        params = {k: v for k, v in (mesh_request.model_parameters or {}).items() if v is not None}
-        bool_model_params = {
-            "enable_flashvdm", "enable_realesrgan", "colorize_preview",
-            "save_individual_parts", "hierarchical", "use_skeleton", "use_transfer",
-            "use_postprocess", "preserve_features", "watertight", "adaptive",
-            "estimate_illumination", "remove_interior",
-        }
-        float_model_params = {
-            "guidance_scale", "cfg_weight", "temperature", "top_p",
-            "repetition_penalty", "quad_ratio", "qem_threshold",
-            "distortion_threshold", "simplify", "foreground_ratio",
-            "ss_guidance_strength", "slat_guidance_strength", "duration",
-        }
-        int_model_params = {
-            "num_inference_steps", "num_chunks", "mc_resolution", "chunk_size",
-            "faces", "octree_resolution", "ss_sampling_steps", "slat_sampling_steps",
-            "num_parts", "min_face_island_threshold", "sample_on_faces",
-            "sample_batch_size", "top_k", "num_beams", "num_denoising_steps",
-            "faces_target_count", "sdf_resolution",
-        }
-        for key in bool_model_params.intersection(params):
-            raw = params[key]
-            params[key] = raw.strip().lower() in {"1", "true", "yes", "on"} if isinstance(raw, str) else bool(raw)
-        for keys, cast in ((int_model_params, int), (float_model_params, float)):
-            for key in keys.intersection(params):
-                try:
-                    params[key] = cast(params[key])
-                except (TypeError, ValueError) as exc:
-                    raise HTTPException(status_code=422, detail=f"Invalid value for model parameter '{key}'") from exc
+        params = dict(mesh_request.model_parameters or {})
         # Top-level seed takes precedence; preserve legacy model_parameters.seed
         # only when the explicit request field is omitted.
         model_parameter_seed = params.pop("seed", None)
@@ -1133,7 +1116,8 @@ async def image_to_3d(
             auto_uv = bool(preset["auto_uv"])
             params.pop("auto_uv", None)
         else:
-            auto_uv = bool(params.pop("auto_uv", True))
+            raw_auto_uv = params.pop("auto_uv", None)
+            auto_uv = bool(True if raw_auto_uv is None else raw_auto_uv)
 
         # Resolve quality: cinematic intent or target >= 150k uses "ultra", others default to "high"
         if getattr(mesh_request, "intent", None) == "cinematic" or (target_polycount is not None and target_polycount >= 150_000):
@@ -1143,12 +1127,20 @@ async def image_to_3d(
         elif mesh_request.quality_mode and mesh_request.quality_mode != "high":
             quality = str(mesh_request.quality_mode)
         else:
-            quality = str(params.pop("quality", mesh_request.quality_mode or "high"))
+            raw_quality = params.pop("quality", None)
+            quality = str(raw_quality if raw_quality is not None else (mesh_request.quality_mode or "high"))
         params.pop("quality", None)
 
         params.pop("enable_printability_check", None)
         params.pop("enable_auto_repair", None)
         params.pop("enable_auto_rig", None)
+        param_low_vram = params.pop("low_vram", None)
+        native_target_param = (model_capabilities.get("native_target") or {}).get("parameter_name")
+        native_target_extra = {}
+        if native_target_param in {"vertex_count", "pipeline_type"} and native_target_param in params:
+            native_target_extra[native_target_param] = params.pop(native_target_param)
+        params = validate_router_model_parameters(feature, model_id, params, scheduler)
+        params.update(native_target_extra)
         enable_printability = bool(
             _resolve_preset_option(mesh_request.enable_printability_check, preset, "enable_printability_check", False)
         )
@@ -1380,7 +1372,7 @@ async def image_to_3d(
                 "rig_type": rig_type,
                 "export_formats": export_formats,
                 "slicer_handoff": slicer_handoff,
-                "low_vram": mesh_request.low_vram if mesh_request.low_vram is not None else params.get("low_vram"),
+                "low_vram": mesh_request.low_vram if mesh_request.low_vram is not None else param_low_vram,
                 **params,
                 **({"seed": request_seed} if request_seed is not None else {}),
             },
@@ -1564,6 +1556,12 @@ async def _schedule_image_mesh_painting(
             },
         )
 
+        cleaned_paint_params = validate_router_model_parameters(
+            "image_mesh_painting",
+            model_preference,
+            _clean_paint_parameters(mesh_request.model_parameters),
+            scheduler,
+        )
         job_request = JobRequest(
             feature="image_mesh_painting",
             inputs={
@@ -1576,19 +1574,16 @@ async def _schedule_image_mesh_painting(
                 "topology_mode": "quad" if mesh_request.quad_topology or mesh_request.topology_mode == "quad" else mesh_request.topology_mode,
                 "quad_topology": bool(mesh_request.quad_topology or mesh_request.topology_mode == "quad"),
                 "resolution": (
-                    (mesh_request.model_parameters or {}).get("resolution")
-                    or (
-                        768 if "paint_v21" in model_preference
-                        and mesh_request.texture_resolution >= 8192
-                        else 512 if "paint_v21" in model_preference
-                        else mesh_request.texture_resolution
-                    )
+                    768 if "paint_v21" in model_preference
+                    and mesh_request.texture_resolution >= 8192
+                    else 512 if "paint_v21" in model_preference
+                    else mesh_request.texture_resolution
                 ),
                 **({"prompt": mesh_request.text_prompt.strip()} if mesh_request.text_prompt and "paint_v21" not in model_preference else {}),
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",
                 **({"workspace_id": target_ws_id, "operation_id": operation_id} if target_ws_id and operation_id else {}),
-                **_clean_paint_parameters(mesh_request.model_parameters),
+                **cleaned_paint_params,
             },
             model_preference=model_preference,
             priority=1,

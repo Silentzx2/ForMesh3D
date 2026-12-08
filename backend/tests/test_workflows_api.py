@@ -682,3 +682,57 @@ def test_dynamic_yaml_params_and_output_mesh_node(tmp_path: Path):
     assert att_by_node["n-out"]["status"] == "completed"
     assert att_by_node["n-out"]["output_asset_id"] == att_by_node["n-gen"]["output_asset_id"]
     assert att_by_node["n-out"]["input_asset_ids"] == {"mesh": att_by_node["n-gen"]["output_asset_id"]}
+
+
+def test_workflow_catalog_exposes_yaml_parameters_and_validates_node_values(tmp_path: Path):
+    from core.model_parameters import validate_parameter_schema
+
+    schema = validate_parameter_schema({
+        "num_inference_steps": {
+            "type": "integer",
+            "default": 50,
+            "min": 20,
+            "max": 60,
+            "step": 5,
+            "widget": "slider",
+            "owner": "model",
+            "visibility": "visible",
+        }
+    })
+    fake_settings = SimpleNamespace(
+        models={
+            "image_to_3d": {
+                "yaml_model": SimpleNamespace(
+                    name="YAML Model",
+                    enabled=True,
+                    supported_outputs=["glb"],
+                    vram_requirement=8192,
+                    parameter_schema_version=1,
+                    parameters=schema,
+                    default_parameters={"num_inference_steps": 50},
+                    capabilities={},
+                    model_path=None,
+                )
+            }
+        }
+    )
+    catalog = get_workflow_node_catalog(fake_settings)
+    gen_entry = next(c for c in catalog if c.node_type == "image_to_3d")
+    assert gen_entry.models[0].parameters["num_inference_steps"]["default"] == 50
+
+    db = DatabaseManager(f"sqlite:///{tmp_path / 'val_params.db'}")
+    ws_id, img_asset_id = _seed_workspace_and_image(db)
+    bad_graph = normalize_workflow_definition({
+        "format": "formesh3d.workflow",
+        "schema_version": 1,
+        "metadata": {"name": "Bad Params"},
+        "nodes": [
+            {"id": "n-img", "type": "image_input", "node_version": 1, "position": {"x": 0, "y": 0}, "parameters": {}, "input_bindings": {"asset_id": img_asset_id}},
+            {"id": "n-gen", "type": "image_to_3d", "node_version": 1, "position": {"x": 200, "y": 0}, "parameters": {"model_id": "yaml_model", "model_parameters": {"num_inference_steps": 999}}, "input_bindings": {}},
+        ],
+        "edges": [{"id": "e1", "source": {"node_id": "n-img", "port_id": "image"}, "target": {"node_id": "n-gen", "port_id": "image"}}],
+        "viewport": {"x": 0, "y": 0, "zoom": 1},
+    })
+    res = validate_workflow_definition(bad_graph, catalog, db=db, workspace_id=ws_id)
+    assert res.valid is False
+    assert any(d.id == "invalid-params-n-gen" for d in res.diagnostics)

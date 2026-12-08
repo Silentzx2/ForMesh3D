@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, Optional
 
 from core.config import get_settings
+from core.model_parameters import validate_explicit_model_parameters
 from core.scheduler.job_queue import JobRequest
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -114,6 +115,31 @@ class SchedulerAdapter:
 async def get_current_settings():
     """Get current application settings"""
     return get_settings()
+
+
+def validate_router_model_parameters(
+    feature: str,
+    model_id: Optional[str],
+    model_parameters: Optional[Dict[str, Any]],
+    scheduler: Any = None,
+) -> Dict[str, Any]:
+    """Validate explicit model_parameters against the selected model's YAML schema."""
+    if not model_id:
+        return dict(model_parameters or {})
+    parameters = None
+    model_configs = getattr(scheduler, "model_configs", None)
+    if isinstance(model_configs, dict) and isinstance(model_configs.get(model_id), dict):
+        parameters = model_configs[model_id].get("parameters")
+    if parameters is None:
+        cfg = get_settings().get_model_config(feature, model_id)
+        if cfg is not None:
+            parameters = getattr(cfg, "parameters", None)
+    if parameters is None:
+        return dict(model_parameters or {})
+    try:
+        return validate_explicit_model_parameters(model_parameters, parameters, model_id, map_to_adapter_path=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 async def get_scheduler(request: Request):
     """

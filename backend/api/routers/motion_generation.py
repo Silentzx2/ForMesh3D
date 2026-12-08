@@ -17,7 +17,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.dependencies import get_scheduler, sanitize_error_message, verify_api_key
+from api.dependencies import (
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import generate_asset_id, generate_operation_id
 from core.scheduler.job_queue import JobRequest
@@ -133,6 +138,9 @@ async def generate_motion(
             detail=f"Model '{model_preference}' is not available for feature '{feature}'. "
             f"Available models: {feature_models}",
         )
+    validated_model_params = validate_router_model_parameters(
+        feature, model_preference, request.model_parameters, scheduler
+    )
 
     try:
         db = DatabaseManager()
@@ -174,7 +182,7 @@ async def generate_motion(
             "workspace_id": target_ws_id,
             "input_asset_id": request.input_asset_id,
             "operation_id": operation_id,
-            **(request.model_parameters or {}),
+            **validated_model_params,
         }
         if request.cfg_weight is not None:
             job_inputs["cfg_weight"] = float(request.cfg_weight)

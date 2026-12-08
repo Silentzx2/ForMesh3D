@@ -18,6 +18,13 @@ parameters:
     owner: platform
     visibility: visible
     options: [glb, obj]
+  "pack_method":
+    type: string
+    default: "blender"
+    widget: select
+    owner: platform
+    visibility: visible
+    options: [blender, auto, xatlas]
   "sample_on_faces":
     type: integer
     default: 10

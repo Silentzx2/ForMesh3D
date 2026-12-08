@@ -57,17 +57,6 @@ image_to_3d:
       max_polycount: 1000000
       polycount_step: 2500
       output_resolution: 512
-        min: 20
-        max: 60
-        default: 50
-        step: 5
-        min: 3.0
-        max: 12.0
-        default: 7.5
-        step: 0.5
-        - 256
-        - 384
-        - 512
       high_fidelity_geometry: true
       multi_gpu: true
       multi_gpu_strategy: accelerate_component_dispatch
@@ -249,7 +238,6 @@ image_to_3d:
         - '512'
         - 1K
         - 2K
-        - 4K
         - 4K
       default_texture_resolution: 2K
       multi_gpu: true
@@ -672,7 +660,7 @@ mesh_segmentation:
     supported_outputs:
       - glb
       - obj
-    capabilities:
+    capabilities: {}
 auto_rig:
 
   ## ============================================================================

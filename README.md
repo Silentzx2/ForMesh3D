@@ -225,6 +225,7 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md): system boundaries and execution flow.
+- [Model YAML authoring guide](backend/config/models/README.md) & [example schema](backend/config/models/example.yaml): per-model parameter schema contract (`backend/config/models/<model_id>.yaml`).
 - [API route guide](Docs/api-documentation.md): route groups and compatibility notes.
 - [UI design system](Docs/DESIGN.md): workspace layout and interaction rules.
 - [Product requirements](Docs/PRD.md): product scope and supported workflows.

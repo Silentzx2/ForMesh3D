@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 from pydantic import BaseModel, Field
 
 from core.utils.file_utils import SUPPORTED_IMAGE_FORMATS, SUPPORTED_MESH_FORMATS, get_storage_base_dir
+from core.model_parameters import validate_explicit_model_parameters
 from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import (
     AssetModel,
@@ -169,6 +170,8 @@ class WorkflowModelOption(BaseModel):
     weights_available: bool = False
     ready: bool = False
     vram_requirement: Optional[int] = None
+    parameter_schema_version: int = 1
+    parameters: Dict[str, Any] = Field(default_factory=dict)
     default_parameters: Dict[str, Any] = Field(default_factory=dict)
     capabilities: Dict[str, Any] = Field(default_factory=dict)
 
@@ -423,6 +426,8 @@ def get_workflow_node_catalog(settings: Any) -> List[WorkflowNodeCatalogEntry]:
                         weights_available=weights_ok,
                         ready=enabled and weights_ok,
                         vram_requirement=getattr(cfg, "vram_requirement", None),
+                        parameter_schema_version=int(getattr(cfg, "parameter_schema_version", 1) or 1),
+                        parameters=copy.deepcopy(dict(getattr(cfg, "parameters", {}) or {})),
                         default_parameters=enriched_defaults,
                         capabilities=enriched_caps,
                     )
@@ -592,6 +597,38 @@ def validate_workflow_definition(
                             message=f"{spec.label}: model '{model_opt.name}' weights are not installed.",
                         )
                     )
+                if model_opt and model_opt.enabled:
+                    raw_nested = node.parameters.get("model_parameters")
+                    candidate_params = dict(raw_nested) if isinstance(raw_nested, dict) else {}
+                    for k, v in node.parameters.items():
+                        if k not in ("model_id", "model_parameters") and k not in RESERVED_JOB_INPUT_KEYS:
+                            candidate_params.setdefault(k, v)
+                    synthesized_ui = (model_opt.capabilities or {}).get("parameter_ui") or {}
+                    schema_params = model_opt.parameters or {}
+                    for k in list(candidate_params.keys()):
+                        if k not in schema_params and k in synthesized_ui:
+                            candidate_params.pop(k, None)
+                    if raw_nested is not None and not isinstance(raw_nested, dict):
+                        diagnostics.append(
+                            WorkflowDiagnostic(
+                                id=f"invalid-params-{node.id}",
+                                severity="error",
+                                node_id=node.id,
+                                message=f"{spec.label}: model_parameters must be an object.",
+                            )
+                        )
+                    elif candidate_params:
+                        try:
+                            validate_explicit_model_parameters(candidate_params, schema_params, model_opt.id)
+                        except ValueError as exc:
+                            diagnostics.append(
+                                WorkflowDiagnostic(
+                                    id=f"invalid-params-{node.id}",
+                                    severity="error",
+                                    node_id=node.id,
+                                    message=f"{spec.label}: {exc}",
+                                )
+                            )
 
         # Validate bound workspace assets if db + workspace_id are provided
         if db and workspace_id and node.type in ("image_input", "mesh_input"):

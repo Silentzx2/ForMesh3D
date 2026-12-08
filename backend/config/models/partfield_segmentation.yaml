@@ -8,15 +8,16 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
-    min: 1
+    min: 2
     max: 32
     step: 1
   "method":
     type: string
     default: "semantic"
-    widget: text
+    widget: select
     owner: model
     visibility: visible
+    options: [semantic, agglomerative]
   "min_face_island_threshold":
     type: integer
     default: 50
@@ -41,9 +42,10 @@ parameters:
   "hierarchical":
     type: boolean
     default: false
-    widget: toggle
-    owner: model
-    visibility: visible
+    widget: hidden
+    owner: adapter_internal
+    visibility: hidden
+    description: "Unsupported by current PartField adapter boundary"
   "output_format":
     type: string
     default: "glb"
