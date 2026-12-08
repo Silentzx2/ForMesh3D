@@ -1,0 +1,13 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "faces_target_count":
+    type: integer
+    default: 50000
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 5000
+    max: 100000
+    step: 5000

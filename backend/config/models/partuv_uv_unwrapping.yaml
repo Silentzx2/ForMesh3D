@@ -1,0 +1,36 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "distortion_threshold":
+    type: number
+    default: 1.25
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 3
+    step: 0.05
+  "output_format":
+    type: string
+    default: "glb"
+    widget: select
+    owner: platform
+    visibility: visible
+    options: [glb, obj]
+  "sample_on_faces":
+    type: integer
+    default: 10
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 64
+    step: 1
+  "sample_batch_size":
+    type: integer
+    default: 100000
+    widget: number
+    owner: model
+    visibility: visible
+    min: 1

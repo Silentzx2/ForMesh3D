@@ -75,6 +75,7 @@ if torch is not None and torch.cuda.is_available():
 import yaml
 from core.logging_filters import JobContextFilter
 from pydantic import Field, field_validator
+from .model_parameters import load_parameter_schema, build_parameter_defaults, build_parameter_ui
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except ImportError:
@@ -166,7 +167,11 @@ class ModelConfig(BaseSettings):
     enabled: bool = True
     model_parameters: Optional[Dict] = None
     init_params: Dict[str, Any] = Field(default_factory=dict)
-    default_parameters: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    parameter_file: Optional[str] = None
+    parameters: Dict[str, Any] = Field(default_factory=dict)
+    parameter_schema_version: int = 1
+    # Runtime compatibility projection generated exclusively from the model YAML.
+    default_parameters: Dict[str, Any] = Field(default_factory=dict)
     capabilities: Dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("adapter")
@@ -409,6 +414,19 @@ def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConf
                     merged = dict(target_cfg)
                     merged.update(config)
                     config = merged
+
+                if "default_parameters" in config:
+                    raise ValueError(f"Model '{model_id}' must move default_parameters into its isolated parameter YAML")
+                capabilities = dict(config.get("capabilities") or {})
+                if "parameter_ui" in capabilities:
+                    raise ValueError(f"Model '{model_id}' must move capabilities.parameter_ui into its isolated parameter YAML")
+                parameters = load_parameter_schema(config_file.parent, model_id, config.get("parameter_file"))
+                config = dict(config)
+                config["parameters"] = parameters
+                config["parameter_schema_version"] = 1
+                config["default_parameters"] = build_parameter_defaults(parameters)
+                capabilities["parameter_ui"] = build_parameter_ui(parameters)
+                config["capabilities"] = capabilities
                 parsed_models[feature][model_id] = normalize_model_capabilities(
                     feature, model_id, ModelConfig(**config)
                 )

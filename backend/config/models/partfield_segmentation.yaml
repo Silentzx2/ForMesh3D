@@ -1,0 +1,69 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "num_parts":
+    type: integer
+    default: 8
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 32
+    step: 1
+  "method":
+    type: string
+    default: "semantic"
+    widget: text
+    owner: model
+    visibility: visible
+  "min_face_island_threshold":
+    type: integer
+    default: 50
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 500
+    step: 1
+  "colorize_preview":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: platform
+    visibility: visible
+  "save_individual_parts":
+    type: boolean
+    default: false
+    widget: toggle
+    owner: platform
+    visibility: visible
+  "hierarchical":
+    type: boolean
+    default: false
+    widget: toggle
+    owner: model
+    visibility: visible
+  "output_format":
+    type: string
+    default: "glb"
+    widget: select
+    owner: platform
+    visibility: visible
+    options: [glb, obj]
+  "sample_on_faces":
+    type: integer
+    default: 10
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 64
+    step: 1
+  "sample_batch_size":
+    type: integer
+    default: 8192
+    widget: number
+    owner: model
+    visibility: visible
+    min: 1

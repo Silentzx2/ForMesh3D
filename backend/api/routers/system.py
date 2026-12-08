@@ -260,32 +260,17 @@ async def get_model_parameters(
         
         model_config = model_configs[model_id]
         
-        # Instantiate model temporarily to get schema
-        from core.scheduler.model_factory import ModelFactory
-        
-        try:
-            model_instance = ModelFactory.create_model_from_config(model_config)
-            schema = model_instance.get_parameter_schema()
-            
-            return {
-                "model_id": model_id,
-                "feature_type": model_config.get("feature_type"),
-                "vram_requirement": model_config.get("vram_requirement"),
-                "schema": schema,
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
-        except ImportError as e:
-            logger.error(f"Model adapter not found for {model_id}: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Model adapter not found: {str(e)}"
-            )
-        except Exception as e:
-            logger.error(f"Failed to get parameters for model {model_id}: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to get parameters for model: {str(e)}"
-            )
+        schema = {
+            "schema_version": model_config.get("parameter_schema_version", 1),
+            "parameters": model_config.get("parameters") or {},
+        }
+        return {
+            "model_id": model_id,
+            "feature_type": model_config.get("feature_type"),
+            "vram_requirement": model_config.get("vram_requirement"),
+            "schema": schema,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
     except HTTPException:
         raise
     except KeyError as e:
@@ -431,6 +416,7 @@ async def list_models(
                 "supported_outputs": getattr(cfg, "supported_outputs", []) if cfg else [],
                 "model_path": getattr(cfg, "model_path", None) if cfg else None,
                 "capabilities": getattr(cfg, "capabilities", {}) if cfg else {},
+                "parameters": getattr(cfg, "parameters", {}) if cfg else {},
                 "default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {},
             }
 

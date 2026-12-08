@@ -42,6 +42,7 @@ DEPLOYMENT NOTE:
 """
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -75,6 +76,7 @@ from ..models.base import BaseModel
 from .gpu_monitor import GPUMonitor
 from .job_queue import JobQueue, JobRequest, JobStatus
 from .resource_planner import ResourcePlan, ResourcePlanner, configure_cpu_runtime
+from ..model_parameters import validate_model_parameter_inputs
 from .model_factory import get_default_model_id_for_feature
 
 logger = logging.getLogger(__name__)
@@ -222,8 +224,14 @@ def _inject_default_parameters(
 ) -> None:
     """Fill missing/None model-owned params from models.yaml; UI values stay untouched."""
     for key, value in (default_params or {}).items():
-        if model_inputs.get(key) is None:
-            model_inputs[key] = value
+        current = model_inputs.get(key)
+        if isinstance(value, dict):
+            if not isinstance(current, dict):
+                current = {}
+                model_inputs[key] = current
+            _inject_default_parameters(current, value)
+        elif current is None:
+            model_inputs[key] = copy.deepcopy(value)
 
 
 def _resolve_seed_plan(
@@ -888,6 +896,23 @@ def _process_job_in_worker(
                 {
                     "success": False,
                     "error": f"Worker is busy processing job {processing_job}",
+                    "job_id": job_id,
+                },
+                loaded_model,
+                processing_job,
+            )
+        try:
+            job_request.inputs = validate_model_parameter_inputs(
+                job_request.inputs or {},
+                model_config.get("parameters") or {},
+                model_id,
+            )
+        except ValueError as exc:
+            return (
+                {
+                    "success": False,
+                    "error": f"VALIDATION_FAILED: Invalid parameters for model '{model_id}': {exc}",
+                    "code": "VALIDATION_FAILED",
                     "job_id": job_id,
                 },
                 loaded_model,

@@ -212,6 +212,8 @@ def get_model_configs_from_settings(
                 init_params = dict(value("init_params", {}) or {})
                 capabilities = dict(value("capabilities", {}) or {})
                 default_parameters = dict(value("default_parameters", {}) or {})
+                parameters = dict(value("parameters", {}) or {})
+                parameter_schema_version = value("parameter_schema_version", 1)
                 adapter = value("adapter")
                 weights_downloadable = value("weights_downloadable", False)
                 model_type = value("model_type")
@@ -227,6 +229,8 @@ def get_model_configs_from_settings(
                 init_params = dict(value("init_params", {}) or {})
                 capabilities = dict(value("capabilities", {}) or {})
                 default_parameters = dict(value("default_parameters", {}) or {})
+                parameters = dict(value("parameters", {}) or {})
+                parameter_schema_version = value("parameter_schema_version", 1)
                 adapter = value("adapter")
                 weights_downloadable = value("weights_downloadable", False)
                 model_type = value("model_type")
@@ -256,8 +260,9 @@ def get_model_configs_from_settings(
                 config["supported_inputs"] = list(supported_inputs)
             if supported_outputs:
                 config["supported_outputs"] = list(supported_outputs)
-            if default_parameters:
-                config["default_parameters"] = default_parameters
+            config["parameters"] = parameters
+            config["parameter_schema_version"] = parameter_schema_version
+            config["default_parameters"] = default_parameters
             config["weights_downloadable"] = bool(weights_downloadable)
             if model_type:
                 config["model_type"] = model_type

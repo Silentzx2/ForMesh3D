@@ -1,0 +1,29 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "num_inference_steps":
+    type: integer
+    default: 50
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 1
+    max: 100
+    step: 1
+  "guidance_scale":
+    type: number
+    default: 7.0
+    widget: slider
+    owner: model
+    visibility: visible
+    min: 0
+    max: 20
+    step: 0.5
+  "faces":
+    type: integer
+    default: -1
+    widget: number
+    owner: model
+    visibility: visible
+    min: -1
