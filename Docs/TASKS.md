@@ -627,3 +627,170 @@ Complete only when:
 - Frontend/backend CI has completed; Docker CI is not a gating requirement.
 
 **End of task specification.**
+
+---
+
+# 13. 2026-12-08 HANDOFF AMENDMENT — REMAINING WORK FOR THE NEXT AGENT
+
+> **This section is an addendum to the existing task specification. Read it before implementation. It records the verified state after the first two commits on `dev`, the user's latest clarifications, and the work that is still outstanding. It does not mark any implementation or test as complete.**
+
+## 13.1 Current branch state — verified 2026-12-08
+
+Target: `Silentzx2/ForMesh3D`, branch `dev`.
+
+Current HEAD before this handoff amendment:
+`fbcb702e4f9f32e19c9f9e63c61c15158abced3f`
+
+Recent history, in order:
+1. Base: `39ea9d810f0a15872a3cbbc2695ffd0232d5f540` — `refactor(models): make models.yaml the sole model registry`.
+2. `67d825adb6fcff7c6c7efa9550a7531697cf5c9c` — `docs: replace stale task plan with unified model YAML execution plan`.
+3. `fbcb702e4f9f32e19c9f9e63c61c15158abced3f` — `refactor(models): load unified per-model YAML parameter schemas`.
+
+The two commits after the recorded base are real commits on `dev`. The second commit contains initial schema-loader, model-registry, scheduler/API, and test changes. **Do not treat its commit message as proof that the complete migration works.** Review its complete diff against its parent, inspect every changed file and caller, and validate all YAML files with the project's actual parser/config loader. In particular, do not assume the registry migration, model YAML contents, runtime validation, UI metadata, or tests are correct merely because files were committed.
+
+This handoff amendment is documentation-only. It must not change application code, model adapters, configuration, tests, workflows, dependencies, or any other file.
+
+The earlier three-phase/three-commit instruction was issued for the previous execution attempt. Two commits from that attempt already exist on `dev`; this amendment records the handoff and must not be used as a reason to rewrite or force-push shared history. Preserve all existing commits. The next agent must keep the remaining implementation in explicit phases, use focused commits, and report the actual commit sequence rather than claiming an impossible historical sequence. Do not reset, squash, force-push, or amend existing commits.
+
+## 13.2 Latest user decisions — hard constraints
+
+1. **YAML is the project's source of truth for model parameters.** The UI and backend must read the same per-model YAML schema. Do not create independent TypeScript/UI parameter definitions, Python/backend parameter definitions, workflow parameter registries, or parallel default maps.
+2. Each model parameter YAML has exactly one top-level `parameters` section. A parameter's runtime contract and UI metadata live together in that same entry. Do not split parameters into separate UI and backend sections.
+3. The UI must derive its model parameter controls, defaults, constraints, options, widget type, and visibility from that YAML-backed schema. The backend must validate and apply values from the same schema.
+4. Preserve the existing working Hi3D model. Hi3D must remain enabled and retain its working behavior. Do not disable it, downgrade its readiness, replace its adapter, or alter its inference path as part of this task. If a verified blocker appears, document the evidence and stop before changing Hi3D behavior; obtain explicit user approval for any such scope change.
+5. Keep adapters thin and preserve their existing implementation and public contract for this refactor. Do not add custom pipelines, inference functions, model algorithms, adapter wrappers, or duplicated upstream logic. Use the existing adapter to reach the upstream implementation.
+6. A parameter is not supported merely because it exists in an upstream README, model card, old UI, or old registry. Verify the exact upstream revision/dependency version and prove the existing adapter forwards it. If that cannot be proven, mark it unsupported/blocked and do not expose it as a working control.
+7. The central registry remains the model catalog and operational metadata source. It references each isolated parameter YAML; it must not duplicate model parameter defaults or UI metadata.
+8. Runtime compatibility values such as `default_parameters` or a UI projection are permitted only when generated from the canonical YAML at runtime. They must not be separately authored or maintained.
+9. This request is a handoff task: the next agent is responsible for the remaining implementation, audit, and tests. Do not silently mark this plan complete based on the existing commits.
+10. Follow the repository's current `AGENTS.md` and `Docs/MISTAKES.md` exactly. Their lifecycle gates, permanent user bans, priority rules, and mandatory 10-check audit remain binding. The current `AGENTS.md` documentation budget says `Docs/TASKS.md` should be at most 150 lines, but this user explicitly requested that this existing detailed plan be preserved and extended at the bottom. Do not truncate or replace this task plan to satisfy the line budget; preserve it and report the documented exception.
+
+## 13.3 Required start gate for the next agent
+
+Before touching implementation:
+- [ ] Fetch the latest `dev` head and confirm it is the expected descendant of the current handoff commit. Do not work from a stale SHA.
+- [ ] Read the complete current `AGENTS.md`, `Docs/MISTAKES.md`, and this entire `Docs/TASKS.md`.
+- [ ] Record the exact branch, HEAD SHA, and `git status --short` baseline. Preserve all pre-existing work.
+- [ ] Inspect the full diffs of commits `67d825a` and `fbcb702`; classify each change as correct, incomplete, risky, or unrelated.
+- [ ] Inventory all changed and newly added files from those commits. Confirm whether any detached/uncommitted preparation blobs were never added to the branch; do not assume they exist.
+- [ ] Re-fetch current source files and callers. The findings in earlier sections are historical observations, not substitutes for current code.
+- [ ] State the implementation scope in one line and keep a requirement-to-file/test checklist.
+- [ ] Discover relevant installed skills, agents, MCPs, and tools as required by `AGENTS.md`; read relevant skill instructions before using them.
+- [ ] Do not run expensive GPU inference just to validate YAML parsing or ordinary CPU-side contracts.
+
+## 13.4 Remaining implementation phases
+
+### Phase A — audit and stabilize the committed YAML/backend foundation
+
+- [ ] Review `backend/core/model_parameters.py` and every caller introduced or changed by `fbcb702`. Verify strict type handling, finite-number checks, bounds, options, widget/visibility compatibility, ownership, adapter-path mapping, nested paths, and duplicate-key handling.
+- [ ] Verify `false`, `0`, and empty string are preserved as explicit values. Verify `None` semantics are intentional and documented.
+- [ ] Verify unknown keys are handled by an explicit contract. Do not silently drop them and do not blindly forward them.
+- [ ] Verify model-owned, platform-owned, post-processing-owned, and adapter-internal parameters are correctly separated. Only model-owned parameters may reach the upstream model call.
+- [ ] Verify parameter-file path validation prevents absolute paths, traversal, symlink escape, wrong extensions, missing files, duplicate YAML keys, unsupported schema versions, and malformed documents.
+- [ ] Verify aliases share or override schemas deterministically; add tests for alias behavior.
+- [ ] Validate every registry `parameter_file` reference resolves to exactly one model YAML. Verify there are no unreferenced model YAML files or duplicate model IDs.
+- [ ] Parse every model YAML with the real YAML loader and load the full central registry through the production config loader. A text/indentation scan is not sufficient.
+- [ ] Verify each model YAML contains exactly one top-level `parameters` mapping and no second parameter-schema section.
+- [ ] Review every model parameter against the exact upstream revision and existing adapter call boundary. Record source/revision and evidence per model. Do not invent defaults, ranges, options, or parameter support.
+- [ ] Verify central `models.yaml` contains no duplicate inline parameter defaults or UI parameter definitions. Preserve non-parameter capabilities and operational metadata.
+- [ ] Verify runtime default and UI compatibility projections are generated from the same YAML data, not separately authored.
+- [ ] Verify scheduler validation occurs before expensive GPU/model execution and preserves existing filtering, adapter-owned values, scheduler placement, and resource lifecycle.
+- [ ] Check nested defaults and nested user inputs for deterministic merge behavior, scalar/dictionary collisions, and path aliasing.
+- [ ] Inspect all API request models and feature routers. Validate against the selected model schema without replacing typed API contracts with unvalidated dictionaries.
+- [ ] Check whether the initial commit introduced regressions in disabled models, aliases, default selection, model listing, model parameter endpoint response shape, and error status semantics.
+- [ ] Run focused backend tests first; add missing tests for all failure and edge cases. Record exact commands and results.
+
+**Phase A acceptance:** production config loading succeeds; every registry reference resolves; schema validation is strict and deterministic; adapter input filtering remains correct; the existing Hi3D path is unchanged; focused backend tests pass. If any condition fails, fix it before proceeding.
+
+### Phase B — complete normal UI, workflow, and API integration
+
+- [ ] Trace the full normal generation flow: YAML → backend config → model API/catalog response → frontend type → generic parameter renderer → request payload → backend validation → adapter call.
+- [ ] Trace the full workflow flow: YAML → workflow model catalog → node creation → parameter editor → node state → save → reload → execution → backend validation → adapter call.
+- [ ] Make both normal generation and workflow editor consume the exact same schema metadata and generic renderer.
+- [ ] Remove duplicate hardcoded model parameter defaults, parameter lists, option lists, widget metadata, and model-ID-specific UI fallbacks only after searching every caller and confirming the canonical YAML path is wired.
+- [ ] Keep `ModelAdvancedParams.tsx` generic. Do not add per-model conditionals or a second UI schema.
+- [ ] Ensure UI controls reflect schema types, defaults, min/max/step, options, visibility, and supported widgets. Backend validation remains authoritative.
+- [ ] Preserve explicit user values during model changes and default backfill. Do not overwrite existing workflow/node values merely because the model schema changed.
+- [ ] Verify dotted and nested parameter paths serialize consistently and round-trip without loss.
+- [ ] Verify workflow create, edit, save, close, reopen, duplicate, model switch, and execute behavior.
+- [ ] Verify API compatibility and update generated frontend types from the actual OpenAPI contract where required.
+- [ ] Verify clear client errors for invalid user input and server/configuration errors for invalid server-side schema. Do not leak internal tracebacks to clients.
+- [ ] Audit implicit state machines in the changed UI/workflow/runtime paths. Define states, transitions, triggers, guards, cancellation, retry, and concurrency behavior; change only justified state logic.
+- [ ] Test rapid repeated actions, stale state, two tabs/users, network timeout, partial response, cancel/retry, and reload during an operation where relevant.
+- [ ] Do not change the existing 5-second GPU/VRAM/system telemetry polling or any other permanent user-ban behavior listed in `Docs/MISTAKES.md`.
+
+**Phase B acceptance:** normal UI and workflow expose the same YAML-defined controls; values round-trip and execute correctly; no duplicate parameter schema/default source remains; existing Hi3D behavior and unrelated workspace flows remain intact.
+
+### Phase C — repository-wide audit, docs, CI, final verification, and handoff
+
+- [ ] Complete the original requested repository audit on current `dev`: dead/legacy code, old architecture, duplicate implementations, unused imports/exports, unreachable branches, obsolete frontend/backend paths, stale API references, configuration drift, and documentation drift.
+- [ ] Treat `ForMesh3D-ThirdParty` as a vendor/model module separate from the main application. Inspect its integration boundary, but do not casually rewrite vendor source or remove upstream/vendor documentation.
+- [ ] For every proposed deletion, prove zero active callers/references across routes, registrations, configs, scripts, tests, types, startup, external-client compatibility, and runtime. No speculative cleanup.
+- [ ] Do not remove generation endpoints, scheduler/worker logic, model adapters, workspace operations, SQLite persistence, or lifecycle behavior as incidental cleanup.
+- [ ] Keep SQLite authoritative for workspace, asset, job, and operation state. Filesystem manifests are projections only.
+- [ ] Preserve GPU parity for `sm >= 80`; do not add CPU-only scheduler workarounds or adapter placement overrides. Scheduler/resource planner owns placement.
+- [ ] Preserve current model readiness truth. Registered/enabled does not mean checkpoint installed, runtime compatible, or output quality validated. Hi3D is the explicit exception to any temptation to disable during this task: keep its current working/enabled state.
+- [ ] Complete all documentation deliverables from WP-8 and keep each document's ownership rules. Update only statements proven by implementation. Do not claim unimplemented behavior in README, changelog, architecture, API docs, or memory.
+- [ ] Reconcile stale branch names, phase labels, and status text in the task plan only where necessary; retain useful task history and user constraints.
+- [ ] Inspect `.github/workflows/backend-runtime-ci.yml` and `.github/workflows/frontend-ci.yml`. Remove only the exact test-file invocations the user previously specified. The exact paths must be recovered from the original instruction or confirmed from the user; **do not guess, broaden, or delete test source files**. Keep both frontend and backend CI active. Docker CI is not a gating requirement.
+- [ ] Do not disable lint, typecheck, syntax, or build checks to make CI green. Do not repeatedly run `bun run dev` or `bun run build` as routine checks; follow the permanent verification rule in `Docs/MISTAKES.md` and use the approved focused commands unless a production build is explicitly requested.
+- [ ] Run all applicable backend/frontend tests and static checks. Record exact command, exit code, and result. Check GitHub Actions frontend/backend CI status and run references. Do not wait for Docker CI.
+- [ ] If GPU, weights, credentials, or external infrastructure prevent a check, report it as BLOCKED with evidence. CPU contract tests do not prove GPU inference or model quality.
+- [ ] Complete the mandatory Section I 10-check audit in order. Keep the issue log; fix findings and re-run affected checks.
+- [ ] Verify full diff against the recorded baseline and explain every changed file. Prove adapter implementation files are unchanged.
+- [ ] Verify no dependency/manifest/lockfile changes occurred without prior explicit user approval.
+- [ ] Verify no secrets, credentials, local paths, or sensitive user data were committed.
+- [ ] Verify remote `dev` points to the intended final commit. Never force-push or rewrite the existing branch history.
+- [ ] Deliver the final implementation report using the exact Section I template and include all commit SHAs, test commands/results, CI status, model/upstream audit coverage, adapter integrity proof, blockers, and remaining risks.
+
+**Phase C acceptance:** all requested changes are implemented and verified; all relevant docs match code; only explicitly authorized CI invocations are changed; mandatory audit passes; remote `dev` is verified; final report is evidence-backed.
+
+## 13.5 Cross-cutting engineering rules for every phase
+
+- Root cause first: trace callers and the complete execution path before editing. Fix the source of the defect, not a symptom.
+- Deletion before addition: prove an existing implementation cannot be reused before adding code or abstractions.
+- Minimum diff: no speculative refactors, broad formatting, architecture rewrites, or unrelated cleanup.
+- Reuse existing project utilities and installed dependencies. No new dependency, package manifest, or lockfile change without explaining why existing code/platform/installed packages are insufficient and obtaining explicit user approval.
+- No silent fallback, broad exception swallowing, untyped catch-all request payload, or unsupported success claim. Fail loudly at the correct boundary.
+- Preserve API compatibility unless a breaking change is explicitly approved and documented. Inspect all callers and generated types.
+- Validate all untrusted input on the backend. Enforce path safety, ownership, permissions, and resource limits.
+- Handle retries, timeouts, cancellation, idempotency, concurrent jobs, and cleanup. UI-only guards are insufficient for backend side effects.
+- Keep secrets out of source, logs, docs, fixtures, and test output.
+- Do not use model generation/GPU runs as a substitute for deterministic unit, schema, API, or workflow tests.
+- Keep model-specific patches isolated to the model's own patcher/worker only when explicitly required by a separate approved task; this parameter-schema refactor must not introduce such patches.
+- Keep vendor/upstream source separate from application code. Verify upstream behavior against the pinned revision actually used by the project.
+- Preserve all permanent `Docs/MISTAKES.md` USER-BAN entries. Add new durable corrections only in the required format and avoid duplicates.
+- Do not claim "fixed", "complete", "production ready", "GPU verified", or "CI passed" unless the corresponding check actually ran and passed.
+
+## 13.6 Known blockers and facts that must not be guessed
+
+1. The precise list of CI test-file invocations previously requested for removal is not recorded in this task file. Recover the exact paths from the original user instruction before editing CI. If they cannot be recovered, leave CI unchanged and report the blocker.
+2. Full upstream parameter auditing for all registry models has not been proven complete. A YAML parameter entry is not upstream verification.
+3. The committed schema-loader and registry changes have not been proven by a complete production config load, full backend test run, frontend typecheck, workflow round-trip tests, or CI.
+4. Detached Git blobs from the earlier preparation attempt are not branch content unless a commit/tree/ref proves they were included. Re-fetch the branch; do not assume those edits exist.
+5. No GPU inference, model quality validation, or Hi3D regression test is proven by the current commit history. Preserve Hi3D and arrange a real validation environment if GPU validation is required.
+6. The old task plan's statement about exactly three total commits cannot be reconciled by rewriting the already-pushed branch. Preserve history and make the remaining implementation commits explicit and reviewable. If the user later specifies a new commit-count constraint, follow that new instruction without force-pushing or discarding work.
+
+## 13.7 Final handoff checklist — do not close the task until all are evidenced
+
+- [ ] Latest `dev` SHA and clean/known working-tree baseline recorded.
+- [ ] Existing two implementation/planning commits reviewed in full.
+- [ ] Single YAML parameter source verified across all models.
+- [ ] Exactly one top-level `parameters` section in each model schema.
+- [ ] Central registry has references, not duplicated parameter definitions.
+- [ ] Every exposed parameter verified against pinned upstream code and existing adapter forwarding.
+- [ ] Hi3D remains enabled and its working path is preserved.
+- [ ] Backend schema/config/API/scheduler tests pass.
+- [ ] Normal UI and workflow use the same schema and renderer.
+- [ ] Workflow values save, reload, and execute without loss.
+- [ ] Legacy/dead-code audit has evidence and no speculative deletions.
+- [ ] Adapter implementation diff is empty.
+- [ ] Vendor boundary, SQLite authority, scheduler ownership, GPU parity, and permanent user bans are preserved.
+- [ ] Only exact user-authorized CI invocations are changed; frontend/backend CI status checked; Docker CI not awaited.
+- [ ] Docs reflect verified code and active limitations.
+- [ ] Mandatory 10-check audit passes with scores at least 6 each and total at least 85.
+- [ ] Exact tests, commands, CI runs, commit SHAs, blockers, and remaining risks are reported.
+
+**Handoff status:** implementation is NOT COMPLETE. This addendum is a guide for the next agent, not evidence that any remaining work has been performed.
+
+**End of handoff amendment.**
