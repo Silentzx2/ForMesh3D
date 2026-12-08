@@ -83,12 +83,18 @@ class Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter(BaseModel):
 
         seed = int(inputs["seed"])
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
-        params = {
+        params: Dict[str, Any] = {
             "num_inference_steps": int(inputs.get("num_inference_steps", 20)),
             "guidance_scale": float(inputs.get("guidance_scale", 7.5)),
             "octree_resolution": int(inputs.get("octree_resolution", 380)),
             "num_chunks": int(inputs.get("num_chunks", 20000)),
         }
+        if inputs.get("eta") is not None:
+            params["eta"] = float(inputs["eta"])
+        if inputs.get("box_v") is not None:
+            params["box_v"] = float(inputs["box_v"])
+        if inputs.get("mc_level") is not None:
+            params["mc_level"] = float(inputs["mc_level"])
 
         with torch.no_grad():
             mesh = self._pipeline(image=str(image_path), generator=gen, **params)[0]

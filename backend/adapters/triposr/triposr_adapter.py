@@ -171,7 +171,10 @@ class TripoSRAdapter(BaseModel):
                                                 workspace_id=inputs.get("workspace_id"), operation_type=inputs.get("operation_type"))
                 mode, geometry_generated = "image_mesh_painting", False
             else:
-                mesh = self.model.extract_mesh(scene_codes, not texture_enabled, resolution=mc_resolution)[0]
+                extract_kwargs: Dict[str, Any] = {"resolution": mc_resolution}
+                if inputs.get("threshold") is not None:
+                    extract_kwargs["threshold"] = float(inputs["threshold"])
+                mesh = self.model.extract_mesh(scene_codes, not texture_enabled, **extract_kwargs)[0]
                 mesh.fix_normals()
                 baked = self._get_texture_baker()(mesh, self.model, scene_code, resolution) if texture_enabled else None
                 output_mesh = self._export_mesh(

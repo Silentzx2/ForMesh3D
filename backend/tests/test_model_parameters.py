@@ -249,3 +249,122 @@ def test_http_endpoints_fail_fast_with_422_on_invalid_model_parameters(tmp_path,
         "/api/v1/motion",
         json={"prompt": "walk", "model_parameters": {"num_denoising_steps": "fast"}},
     ).status_code == 422
+
+
+def test_upstream_adapter_forwarding_and_generation_info(tmp_path, monkeypatch):
+    import contextlib
+    import types
+    import trimesh
+    from PIL import Image
+    import adapters.trellis2.trellis2_adapter as t2_mod
+    import adapters.pixal3d.pixal3d_adapter as p3d_mod
+    from adapters.trellis2.trellis2_adapter import Trellis2ImageTo3DAdapter
+    from adapters.pixal3d.pixal3d_adapter import Pixal3DImageToRawMeshAdapter
+
+    fake_torch = types.SimpleNamespace(
+        no_grad=contextlib.nullcontext,
+        cuda=types.SimpleNamespace(is_available=lambda: False),
+    )
+    monkeypatch.setattr(t2_mod, "torch", None)
+    monkeypatch.setattr(p3d_mod, "torch", None)
+
+    img_path = tmp_path / "in.png"
+    Image.new("RGB", (16, 16), "white").save(img_path)
+
+    # 1. TRELLIS.2 forwards max_num_tokens & sampler overrides and reports exact generation_info
+    t2 = Trellis2ImageTo3DAdapter.__new__(Trellis2ImageTo3DAdapter)
+    t2_calls = []
+
+    class _T2Pipe:
+        def run(self, image, **kwargs):
+            t2_calls.append(kwargs)
+            return [trimesh.creation.box(extents=[0.4, 0.4, 0.4])]
+
+    t2._pipeline = _T2Pipe()
+    t2.get_versioned_output_path = lambda ws, op, ext: tmp_path / "t2.glb"
+    t2_res = t2._process_request({
+        "image_path": str(img_path),
+        "seed": 42,
+        "max_num_tokens": 16384,
+        "sparse_structure_sampler_params": {"steps": 18},
+    })
+    assert t2_res["success"] is True
+    assert t2_calls[0]["max_num_tokens"] == 16384
+    assert t2_calls[0]["sparse_structure_sampler_params"]["steps"] == 18
+    assert t2_res["generation_info"]["max_num_tokens"] == 16384
+
+    # 2. Pixal3D forwards max_num_tokens & sampler overrides and reports exact generation_info
+    p3d = Pixal3DImageToRawMeshAdapter.__new__(Pixal3DImageToRawMeshAdapter)
+    p3d_calls = []
+
+    class _P3DPipe:
+        def run(self, image, **kwargs):
+            p3d_calls.append(kwargs)
+            return ([trimesh.creation.box()], {})
+
+    p3d._pipeline = _P3DPipe()
+    p3d.get_versioned_output_path = lambda ws, op, ext: tmp_path / "p3d.glb"
+    p3d_res = p3d._process_request({
+        "image_path": str(img_path),
+        "seed": 5,
+        "resolution": 1024,
+        "max_num_tokens": 32768,
+        "shape_slat_sampler_params": {"guidance_strength": 6.0},
+    })
+    assert p3d_res["success"] is True
+    assert p3d_calls[0]["max_num_tokens"] == 32768
+    assert p3d_calls[0]["shape_slat_sampler_params"] == {"guidance_strength": 6.0}
+    assert p3d_res["generation_info"]["max_num_tokens"] == 32768
+
+    # 3. TripoSR & Stable Fast 3D conditional forwarding (mock rembg if absent in API env)
+    import sys
+    if "rembg" not in sys.modules:
+        monkeypatch.setitem(sys.modules, "rembg", types.ModuleType("rembg"))
+    import adapters.triposr.triposr_adapter as tsr_mod
+    import adapters.stable_fast_3d.stable_fast_3d_adapter as sf3d_mod
+    from adapters.triposr.triposr_adapter import TripoSRAdapter
+    from adapters.stable_fast_3d.stable_fast_3d_adapter import StableFast3DAdapter
+    monkeypatch.setattr(tsr_mod, "torch", fake_torch)
+    monkeypatch.setattr(sf3d_mod, "torch", fake_torch)
+
+    tsr = TripoSRAdapter.__new__(TripoSRAdapter)
+    tsr.feature_type = "image_to_3d"
+    tsr.device = "cpu"
+    tsr._rembg_session = object()
+    tsr._remove_background = lambda img, _s: img
+    tsr._resize_foreground = lambda img, _r: img
+    tsr_extract = []
+
+    class _TSRModel:
+        def __call__(self, imgs, device):
+            return ["code"]
+
+        def extract_mesh(self, scene_codes, has_vertex_color, **kwargs):
+            tsr_extract.append(kwargs)
+            return [trimesh.creation.box()]
+
+    tsr.model = _TSRModel()
+    tsr._export_mesh = lambda mesh, baked, res, tag, **kw: (tmp_path / "tsr.glb")
+    (tmp_path / "tsr.glb").write_bytes(b"glb")
+    tsr._process_request({"image_path": str(img_path), "texture_enabled": False})
+    tsr._process_request({"image_path": str(img_path), "texture_enabled": False, "threshold": 30.0})
+    assert tsr_extract[0] == {"resolution": 512}
+    assert tsr_extract[1] == {"resolution": 512, "threshold": 30.0}
+
+    sf3d = StableFast3DAdapter.__new__(StableFast3DAdapter)
+    sf3d.device = "cpu"
+    sf3d.gpu_id = None
+    sf3d._rembg_session = object()
+    sf3d._remove_background = lambda img, _s: img
+    sf3d._resize_foreground = lambda img, _r: img
+    sf3d_calls = []
+
+    class _SF3DPipe:
+        def run_image(self, image, **kwargs):
+            sf3d_calls.append(kwargs)
+            return trimesh.creation.box(), {}
+
+    sf3d._pipeline = _SF3DPipe()
+    sf3d.get_versioned_output_path = lambda ws, op, ext: tmp_path / "sf3d.glb"
+    sf3d._process_request({"image_path": str(img_path), "estimate_illumination": True})
+    assert sf3d_calls[0]["estimate_illumination"] is True

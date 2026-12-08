@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08 — Upstream parameter exposure & conditional adapter forwarding
+
+- Exposed upstream-verified parameters from `backend/thirdparty/` across 9 per-model YAMLs (`hunyuan3d_shape_v21_image_to_3d.yaml`, `hunyuan3d_dit_v2_mini_turbo_image_to_3d.yaml`, `hunyuan3d_paint_v21_image_mesh_painting.yaml`, `stable_fast_3d_image_to_3d.yaml`, `triposr_image_to_3d.yaml`, `direct3d_s2_image_to_3d.yaml`, `pixal3d_image_to_3d.yaml`, `trellis2_image_to_3d.yaml`, `trellis2_image_mesh_painting.yaml`) including `dual_guidance`/`dual_guidance_scale`/`eta`/`box_v`/`mc_level`, `use_remesh`, `estimate_illumination`, `threshold`, `mc_threshold`/`simplify_ratio`/`remesh`, `max_num_tokens`, sampler overrides (`sparse_structure_sampler_params`, `shape_slat_sampler_params`, `tex_slat_sampler_params`), and TRELLIS.2 paint options (`resolution`, `texture_size`, `preprocess_image`).
+- Added conditional (`is not None`) forwarding in the 7 corresponding adapters (`hunyuan3d_21_unified.py`, `hunyuan3d_dit_v2_mini_turbo.py`, `stable_fast_3d_adapter.py`, `triposr_adapter.py`, `direct3d_s2_adapter.py`, `pixal3d_adapter.py`, `trellis2_adapter.py`) so omitted keys preserve existing upstream defaults verbatim; updated `trellis2_adapter.py` and `pixal3d_adapter.py` `generation_info` to report the resolved `max_num_tokens`.
+- Added contract tests in `backend/tests/test_hunyuan21_metadata.py` and `backend/tests/test_model_parameters.py` verifying conditional forwarding and `generation_info` accuracy.
+
 ## 2026-12-08 — Unified per-model YAML parameter schema completion (Phases A–C)
 
 - Fixed `backend/config/models.yaml` malformed capabilities block and duplicate entries, aligned `partfield_segmentation.yaml` (`num_parts` min `2`, `method` options, hidden unsupported `hierarchical`), `partuv_uv_unwrapping.yaml` (`pack_method`), and `ardy_motion_generation.yaml` (`duration` max `30`, `post_process`), and updated `models.yaml`, `mesh_segmentation.py`, `trellis2_adapter.py`/`taoflowforge_adapter.py` relative imports, and backend tests for the `backend/adapters/<model>/` subdirectory layout.

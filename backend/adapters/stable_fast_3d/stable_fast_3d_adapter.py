@@ -135,14 +135,24 @@ class StableFast3DAdapter(BaseModel):
         # 1. Patcher FIRST (sm < 80 only; sm >= 80 stays native)
         from patcher.stable_fast_3d.attention import pre_ampere_chunked_sdpa
 
+        run_kwargs: Dict[str, Any] = {
+            "bake_resolution": tex_res,
+            "remesh": remesh,
+            "vertex_count": target_verts,
+        }
+        if inputs.get("estimate_illumination") is not None:
+            run_kwargs["estimate_illumination"] = bool(inputs["estimate_illumination"])
+
         with pre_ampere_chunked_sdpa(torch, enabled=is_pre_ampere, chunk_size=1024):
             with torch.no_grad(), autocast_ctx:
                 try:
-                    mesh, _ = self._pipeline.run_image(image, bake_resolution=tex_res, remesh=remesh, vertex_count=target_verts)
+                    mesh, _ = self._pipeline.run_image(image, **run_kwargs)
                 except Exception as exc:
                     if remesh != "none":
                         logger.warning("SF3D remesh (%s) failed (%s); falling back to raw", remesh, exc)
-                        mesh, _ = self._pipeline.run_image(image, bake_resolution=tex_res, remesh="none", vertex_count=-1)
+                        run_kwargs["remesh"] = "none"
+                        run_kwargs["vertex_count"] = -1
+                        mesh, _ = self._pipeline.run_image(image, **run_kwargs)
                     else:
                         raise
 

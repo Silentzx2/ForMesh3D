@@ -145,8 +145,12 @@ class Direct3DS2ImageToRawMeshAdapter(BaseModel):
         params = {
             "sdf_resolution": sdf_resolution,
             "remove_interior": remove_interior,
-            "remesh": False,
+            "remesh": bool(inputs["remesh"]) if inputs.get("remesh") is not None else False,
         }
+        if inputs.get("mc_threshold") is not None:
+            params["mc_threshold"] = float(inputs["mc_threshold"])
+        if inputs.get("simplify_ratio") is not None:
+            params["simplify_ratio"] = float(inputs["simplify_ratio"])
         # 1024 runs still execute the 512 stage as their seed, so forward both profiles.
         for key in ("dense_sampler_params", "sparse_512_sampler_params", f"sparse_{sdf_resolution}_sampler_params"):
             if key in inputs:

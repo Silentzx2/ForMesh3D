@@ -38,7 +38,7 @@ parameters: {}                      # single top-level parameters mapping
 
 Before adding or changing a parameter:
 1. Check the pinned upstream implementation in `backend/thirdparty/` (commit recorded by `git submodule status`).
-2. Confirm the model adapter (`backend/adapters/*.py`) actually reads and forwards that parameter without modifying adapter source.
+2. Confirm the model adapter (`backend/adapters/<model>/`) actually reads and forwards that parameter (or add explicit conditional forwarding + contract tests when approved).
 3. Classify `owner` accurately (`model` vs `platform` vs `post_processing` vs `adapter_internal`).
 4. Run `PYTHONPATH=backend pytest -q backend/tests/test_model_parameters.py backend/tests/test_model_manifest_contract.py` to verify all 1-to-1 references and schema rules.
 

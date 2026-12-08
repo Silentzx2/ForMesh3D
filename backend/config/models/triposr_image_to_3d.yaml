@@ -18,3 +18,12 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+  "threshold":
+    type: number
+    default: 25.0
+    min: 1.0
+    max: 100.0
+    step: 1.0
+    widget: slider
+    owner: model
+    visibility: visible

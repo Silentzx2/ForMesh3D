@@ -120,15 +120,23 @@ class _Trellis2BaseAdapter(BaseModel):
         img = Image.open(image_path)
         image = img.convert("RGBA") if (img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in getattr(img, "info", {}))) else img.convert("RGB")
 
+        sparse_sampler = {"steps": 12, "guidance_strength": 7.5, "guidance_rescale": 0.7, "guidance_interval": [0.6, 1.0], "rescale_t": 5.0}
+        if isinstance(inputs.get("sparse_structure_sampler_params"), dict):
+            sparse_sampler.update(inputs["sparse_structure_sampler_params"])
+        shape_sampler = {"steps": 12, "guidance_strength": 7.5, "guidance_rescale": 0.5, "guidance_interval": [0.6, 1.0], "rescale_t": 3.0}
+        if isinstance(inputs.get("shape_slat_sampler_params"), dict):
+            shape_sampler.update(inputs["shape_slat_sampler_params"])
+        max_tokens = int(inputs.get("max_num_tokens") or 49152)
+
         mesh, used_seed = None, seed
         for attempt in range(3):
             used_seed = seed + attempt * 1337
             with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
                 meshes = self._pipeline.run(
                     image, seed=used_seed, pipeline_type="1536_cascade",
-                    max_num_tokens=49152, generate_texture=False,
-                    sparse_structure_sampler_params={"steps": 12, "guidance_strength": 7.5, "guidance_rescale": 0.7, "guidance_interval": [0.6, 1.0], "rescale_t": 5.0},
-                    shape_slat_sampler_params={"steps": 12, "guidance_strength": 7.5, "guidance_rescale": 0.5, "guidance_interval": [0.6, 1.0], "rescale_t": 3.0},
+                    max_num_tokens=max_tokens, generate_texture=False,
+                    sparse_structure_sampler_params=sparse_sampler,
+                    shape_slat_sampler_params=shape_sampler,
                 )
             candidate = meshes[0] if meshes else None
             if candidate is not None:
@@ -152,7 +160,7 @@ class _Trellis2BaseAdapter(BaseModel):
         validate_mesh_arrays(reloaded.vertices, reloaded.faces, stage="GLB round-trip")
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),
-            "generation_info": {"seed": used_seed, "pipeline_type": "1536_cascade", "max_num_tokens": 49152, "generate_texture": False},
+            "generation_info": {"seed": used_seed, "pipeline_type": "1536_cascade", "max_num_tokens": max_tokens, "generate_texture": False},
         }
 
     def get_supported_formats(self) -> Dict[str, list[str]]:
@@ -188,8 +196,18 @@ class Trellis2ImageMeshPaintingAdapter(_Trellis2BaseAdapter):
         img = Image.open(image_path)
         image = img.convert("RGBA") if (img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in getattr(img, "info", {}))) else img.convert("RGB")
 
+        paint_kwargs: Dict[str, Any] = {}
+        if inputs.get("resolution") is not None:
+            paint_kwargs["resolution"] = int(inputs["resolution"])
+        if inputs.get("texture_size") is not None:
+            paint_kwargs["texture_size"] = int(inputs["texture_size"])
+        if inputs.get("preprocess_image") is not None:
+            paint_kwargs["preprocess_image"] = bool(inputs["preprocess_image"])
+        if isinstance(inputs.get("tex_slat_sampler_params"), dict):
+            paint_kwargs["tex_slat_sampler_params"] = dict(inputs["tex_slat_sampler_params"])
+
         with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
-            textured = self._pipeline(mesh=mesh, image=image, seed=seed)
+            textured = self._pipeline(mesh=mesh, image=image, seed=seed, **paint_kwargs)
         if not hasattr(textured, "export"):
             return {"success": False, "error": "Texturing pipeline returned non-exportable object"}
 

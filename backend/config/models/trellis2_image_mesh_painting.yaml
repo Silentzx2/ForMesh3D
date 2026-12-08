@@ -1,4 +1,42 @@
 schema_version: 1
 upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
 audit_status: adapter_boundary_reviewed
-parameters: {}
+parameters:
+  "resolution":
+    type: integer
+    default: 1024
+    options: [512, 1024]
+    widget: pills
+    owner: model
+    visibility: visible
+  "texture_size":
+    type: integer
+    default: 2048
+    options: [1024, 2048, 4096]
+    widget: pills
+    owner: model
+    visibility: visible
+  "preprocess_image":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+  "tex_slat_sampler_params.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "tex_slat_sampler_params.guidance_strength":
+    type: number
+    default: 3.0
+    min: 1.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible

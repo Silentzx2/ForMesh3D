@@ -150,13 +150,21 @@ class Pixal3DImageToRawMeshAdapter(BaseModel):
         image = Image.open(image_path).convert("RGB")
         camera_angle_x = 2 * math.atan(image.size[0] / 32.0)
 
+        run_kwargs: Dict[str, Any] = {
+            "camera_params": {"camera_angle_x": camera_angle_x, "distance": 2.0},
+            "seed": seed,
+            "preprocess_image": False,
+            "return_latent": True,
+            "pipeline_type": f"{resolution}_cascade",
+            "max_num_tokens": int(inputs.get("max_num_tokens") or 49152),
+        }
+        if isinstance(inputs.get("sparse_structure_sampler_params"), dict):
+            run_kwargs["sparse_structure_sampler_params"] = dict(inputs["sparse_structure_sampler_params"])
+        if isinstance(inputs.get("shape_slat_sampler_params"), dict):
+            run_kwargs["shape_slat_sampler_params"] = dict(inputs["shape_slat_sampler_params"])
+
         with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
-            mesh_list, _ = self._pipeline.run(
-                image,
-                camera_params={"camera_angle_x": camera_angle_x, "distance": 2.0},
-                seed=seed, preprocess_image=False, return_latent=True,
-                pipeline_type=f"{resolution}_cascade", max_num_tokens=49152,
-            )
+            mesh_list, _ = self._pipeline.run(image, **run_kwargs)
 
         mesh = mesh_list[0] if mesh_list else None
         if mesh is None:
@@ -170,7 +178,12 @@ class Pixal3DImageToRawMeshAdapter(BaseModel):
         mesh.export(str(out))
         return {
             "success": True, "output_mesh_path": str(out), "mesh_path": str(out),
-            "generation_info": {"seed": seed, "resolution": resolution, "camera_angle_x": camera_angle_x},
+            "generation_info": {
+                "seed": seed,
+                "resolution": resolution,
+                "camera_angle_x": camera_angle_x,
+                "max_num_tokens": run_kwargs["max_num_tokens"],
+            },
         }
 
     # ── 4. Schema & Metadata ──────────────────────────────────────────────────

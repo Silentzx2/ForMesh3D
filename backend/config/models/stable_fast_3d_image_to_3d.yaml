@@ -11,3 +11,9 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+  "estimate_illumination":
+    type: boolean
+    default: false
+    widget: toggle
+    owner: model
+    visibility: visible

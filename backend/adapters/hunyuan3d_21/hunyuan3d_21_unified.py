@@ -134,7 +134,14 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    def _run_paint(self, mesh_path: str, image_path: str, out: Path, enable_realesrgan: bool = True) -> None:
+    def _run_paint(
+        self,
+        mesh_path: str,
+        image_path: str,
+        out: Path,
+        enable_realesrgan: bool = True,
+        use_remesh: bool = False,
+    ) -> None:
         original_super_model = None
         if not enable_realesrgan and self._paint_is_hy3dpaint:
             models = getattr(self._paint_pipeline, "models", {})
@@ -147,7 +154,7 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                     mesh_path=str(mesh_path),
                     image_path=str(image_path),
                     output_mesh_path=str(out.with_suffix(".obj")),
-                    use_remesh=False,
+                    use_remesh=use_remesh,
                     save_glb=True,
                 )
                 # hy3dpaint's convert_obj_to_glb requires bpy + embree. If bpy is broken
@@ -185,7 +192,12 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
             )
             with torch.no_grad():
-                self._run_paint(str(mesh_path), str(image_path), out)
+                self._run_paint(
+                    str(mesh_path),
+                    str(image_path),
+                    out,
+                    use_remesh=bool(inputs.get("use_remesh", False)),
+                )
             return {
                 "success": True,
                 "output_mesh_path": str(out.resolve()),
@@ -210,12 +222,22 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 logger.warning("Could not set FlashVDM=%s: %s", flashvdm, exc)
 
         gen = torch.Generator(device="cuda" if torch.cuda.is_available() else "cpu").manual_seed(seed)
-        shape_params = {
+        shape_params: Dict[str, Any] = {
             "num_inference_steps": int(inputs.get("num_inference_steps", 50)),
             "guidance_scale": float(inputs.get("guidance_scale", 7.5)),
             "octree_resolution": int(inputs.get("octree_resolution", 512)),
             "num_chunks": int(inputs.get("num_chunks", 8000)),
         }
+        if inputs.get("dual_guidance") is not None:
+            shape_params["dual_guidance"] = bool(inputs["dual_guidance"])
+        if inputs.get("dual_guidance_scale") is not None:
+            shape_params["dual_guidance_scale"] = float(inputs["dual_guidance_scale"])
+        if inputs.get("eta") is not None:
+            shape_params["eta"] = float(inputs["eta"])
+        if inputs.get("box_v") is not None:
+            shape_params["box_v"] = float(inputs["box_v"])
+        if inputs.get("mc_level") is not None:
+            shape_params["mc_level"] = float(inputs["mc_level"])
         with torch.no_grad():
             mesh = self._shape_pipeline(image=str(image_path), generator=gen, **shape_params)[0]
 
