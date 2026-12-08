@@ -118,7 +118,7 @@ export const SettingsModal: React.FC = () => {
 
   return (
     <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-      <DialogContent className="w-full max-w-2xl max-h-[88vh] p-0 gap-0 rounded-2xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-2xl overflow-hidden flex flex-col select-none">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-2xl max-h-[88dvh] p-0 gap-0 rounded-2xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-2xl overflow-hidden flex flex-col select-none">
         {/* Header */}
         <DialogHeader className="px-5 py-3.5 pr-12 bg-[hsl(var(--surface-2))] border-b border-white/[0.08] flex-shrink-0 text-left">
           <div className="flex items-center gap-2.5">
@@ -135,7 +135,7 @@ export const SettingsModal: React.FC = () => {
         </DialogHeader>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-1 px-5 pt-2.5 bg-[hsl(var(--surface-2))] border-b border-white/[0.08] flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-1 px-5 pt-2.5 bg-[hsl(var(--surface-2))] border-b border-white/[0.08] flex-shrink-0 sm:flex-nowrap sm:overflow-x-auto scrollbar-none">
           {[
             { id: 'server' as const, label: 'Backend & Server', icon: ServerIcon },
             { id: 'viewport' as const, label: '3D Viewport', icon: LayoutGridIcon },
@@ -147,7 +147,7 @@ export const SettingsModal: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer border-b-2 ${
+                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer border-b-2 shrink-0 whitespace-nowrap ${
                   active
                     ? 'text-primary border-primary bg-[hsl(var(--surface-0))] shadow-sm'
                     : 'text-zinc-400 hover:text-white border-transparent hover:bg-white/[0.04]'

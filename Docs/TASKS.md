@@ -816,3 +816,66 @@ Before touching implementation:
     1. Updated `backend/config/models.yaml` (`23` `adapter.module` paths), `backend/api/routers/mesh_segmentation.py:145`, `backend/adapters/trellis2/trellis2_adapter.py:27`, `backend/adapters/taoflowforge/taoflowforge_adapter.py:34` (`from ..trellis2_mesh_validation import validate_mesh_arrays`), and `11` backend test files (`test_ardy_adapter.py`, `test_hunyuan21_metadata.py`, `test_mesh_refinement_api.py`, `test_model_adapter_regressions.py`, `test_partfield_adapter.py`, `test_skintokens_process_lifecycle.py`, `test_stable_fast_3d_adapter.py`, `test_triflow_adapter.py`, `test_triposr_adapter.py`, `test_default_parameters_injection.py`, `test_batch1_regressions.py`) to match the reorganized `backend/adapters/<model>/` subdirectories.
     2. Added `post_process` (`boolean`, default `true`, `owner: post_processing`, `widget: toggle`) to `backend/config/models/ardy_motion_generation.yaml` to match `ardy_adapter.py` and `motion_generation.py`; confirmed `UI_OWNED_KEYS` (`seed`, `texture_resolution`, `poly_type`, `target_polycount`, `target_vertex_count`, `remesh_option`) remain excluded from per-model YAML schemas per `test_default_parameters_injection.py`.
     3. Local verification: `compileall` exit 0, backend CI contract `pytest` suite passing (`64 passed`), `bun run test` (`tsc --noEmit`) exit 0, `bun run lint` exit 0, and full `bun test` (`223 passed`) passing; live GPU inference remains blocked in this CPU workspace.
+
+---
+
+## 15. 2026-12-08 Responsive workspace pass — plan (active)
+
+**Scope:** make the existing UI usable on phone and tablet without removing or redesigning the desktop layout. Reuse the current panels, dock, flyouts, modals, icons and tokens; only fix responsive presentation/interaction. No new UI system, no new dependency, no backend or DB changes.
+
+**Binding rules:** follow `AGENTS.md` and `Docs/MISTAKES.md` (permanent bans included). Desktop (md+) classes and behavior stay intact; mobile changes are additive responsive overrides. Do not run `bun run build` for verification; use `bun run tsc --noEmit` (`bun run test`) and agent-browser at 320/390/768/1440 widths. Skills used: `frontend-design` (design restraint) and installed `ui-ux-pro-max` (mobile-first, no horizontal scroll, 24px+ targets).
+
+### Baseline evidence (agent-browser, dev server on :3000, before changes)
+- 390x844 and 320x568: Generate/tool panel absent — `WorkspaceShell` forces `isLeftPanelOpen=false` below 768px and the left dock is `hidden md:flex`; selecting a tool in the mobile nav drawer therefore reveals nothing.
+- 768x1024: tool panel is present, right panel closed (intended), but bottom action dock is horizontally clipped (Export partly off-screen).
+- Bottom dock at 320/390: material swatches + Reset + Explode + Rig + Tool Results + Export exceed viewport width; horizontal scroll hides trailing actions.
+- Viewport settings popover `w-72` anchored `right-full` can extend past a 320px viewport; empty-state heading at 320 is clipped at the right edge.
+- 1440x900 desktop baseline is correct and must remain pixel-stable (same rail, panel, dock, header).
+
+### Work packages
+1. **WP-R1 — tool panel access on phone:** reuse the existing `#left-fused-studio-dock` and `renderToolPanel()` as a mobile overlay sheet (rail hidden, full-width panel, backdrop, close control); keep the md+ dock classes, positioning, and panel width unchanged. Selecting a tool in the existing mobile drawer opens this overlay.
+2. **WP-R2 — bottom action dock:** keep one dock and all existing actions; make it wrap/compact below `sm` so Export and Tool Results remain fully visible inside the viewport at 320px; preserve desktop single-row layout.
+3. **WP-R3 — flyouts/modals:** constrain viewport settings/help/tool-results popovers and existing modal containers to the viewport (`min()` widths, safe max-heights); no new popover implementation.
+4. **WP-R4 — viewport empty state:** ensure the shipped empty-state heading/body wrap inside narrow viewports without changing copy or desktop styling.
+5. **WP-R5 — verification:** agent-browser at 320x568, 390x844, 768x1024, 1440x900; exercise menu -> tool selection -> tool panel, viewport settings flyout, bottom dock actions, Export modal, Assets/Logs/Workflows routes; capture screenshots and DOM overflow metrics; run `bun run tsc --noEmit`; re-check desktop screenshot against baseline.
+
+### Acceptance
+- Every existing control reachable and visible at phone/tablet widths; no horizontal document scroll or clipped dock actions.
+- Desktop layout and all permanent user bans unchanged; no code path for generation/scheduler/SQLite touched.
+- Real browser evidence and tsc result recorded; mandatory Section I audit completed before reporting done.
+
+### 15.1 Execution status (2026-12-08)
+- Implemented WP-R1–R4 in `WorkspaceShell.tsx`, `ViewportToolOverlay.tsx`, and `SettingsModal.tsx`; plan/docs/mistakes updated in `Docs/TASKS.md`, `Docs/DESIGN.md`, `Docs/MISTAKES.md`. No backend, DB, adapter, dependency or export-ownership change.
+- agent-browser evidence: 320x568 and 390x844 mobile drawer → tool panel opens full-width and CTA is in-viewport; settings flyout fits (320: x=15 w=288 y=153 bottom=401, above dock top=478); help flyout fits (390: x=85 w=240); settings modal fits (320: x=12 w=296 y=34 bottom=534; 390: x=12 w=366, no horizontal overflow); dock wraps to 74px rows at 320/390/768/1024 with Export fully visible; 1280/1440 keep the original 42px single row (x=315/395, w=704); document scrollWidth equals viewport width on generate/assets/workflows at tested sizes; desktop 1440 screenshot matches baseline layout.
+- Phone overlay dismissal verified both by backdrop tap (outside tap hit `fixed inset-0 z-[19]`, panel removed) and Escape (`WorkspaceShell.tsx:318`).
+- `bun run test` (`tsc --noEmit`): exit 0. `bun run lint`: exit 0 (0 errors, 128 pre-existing warnings; no warnings added in changed lines). `bun run build` intentionally not run per user ban.
+
+### 15.2 Follow-up coverage with a real selected mesh state (2026-12-08)
+- Backend is not installed/running in this workspace, so agent-browser `network route` mocked `/api/v1/system/jobs/history`, `/api/v1/file-upload/list`, and source-scoped outputs using the persisted `qa-cube_890c76` workspace identity from `backend/storage/job_queue.db`. Selecting its GLB in the existing Assets panel made Export and Tool Results enabled.
+- 390x844: Export modal x=12 w=366 y=248 h=347, no horizontal overflow; all two tabs and the action visible. Tool Results flyout x=22 w=360 y=494 bottom=742, above dock top=754; category buttons and Load/Download/Delete actions present.
+- 320x568: Recent Jobs dropdown x=8 right=312 and Activity Center x=8 right=312 (previously -64/-36, clipped); fixed by viewport-bound `min()` width + phone fixed anchoring (`RecentJobsChip.tsx`, `NotificationCenter.tsx`).
+- 390x844: command palette opens with Ctrl+K (x=0 w=390 y=137 h=571), "Open Asset Library Drawer" opens the full-screen inspector; new phone-only close control returns to the viewport (`RightWorkspacePanel.tsx`). Desktop inspector unchanged.
+- Viewer error card moved to top-center (`MeshViewer.tsx`): at 390 it sits y=112..212, clear of both the bottom dock (top=754) and the Tool Results flyout (top=494).
+- Assets/Logs/Jobs at 390 and 768: `document.scrollWidth === innerWidth`, no overflowing controls; 1440 workspace-mode dropdown x=139 right=339 fits.
+- Final checks after all fixes: `bun run test` (`tsc --noEmit`) exit 0; `bun run lint` exit 0 (0 errors, 128 pre-existing warnings).
+
+## 16. Responsive UI completion — final record (2026-12-08)
+
+**Goal:** Existing UI work on phone/tablet without cut-off; desktop layout unchanged; no new UI system/dependency.
+
+**Changes (2 files only):**
+1. `app/layout.tsx:21-27` — added Next.js `viewport` (`width: device-width`, `initialScale: 1`, `minimumScale: 1`, `maximumScale: 1`, `userScalable: false`) so mobile browsers don't render at ~980px desktop width and break media queries.
+2. `features/workspace/Modals/ExportModal.tsx:452` — format grid responsive (`grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5`).
+
+**Preserved pre-existing responsive fixes (not reverted):** mobile nav drawer overlay (`WorkspaceShell.tsx`), phone tool-panel overlay + Escape/backdrop close, bottom dock `flex-wrap` below `xl`, viewport-bound `min()` widths on Recent Jobs/Activity Center popovers (`RecentJobsChip.tsx`, `NotificationCenter.tsx`), SettingsModal `w-[calc(100vw-1.5rem)]` + scrollable tabs, Viewport Settings flyout `min()` widths (`ViewportToolOverlay.tsx`), viewer error card top-center (`MeshViewer.tsx`).
+
+**Agent-browser verification (live server :3000):**
+- 320×568: scrollWidth=320=innerWidth, no overflow; nav drawer opens full-width with all 8 tools; tool panel overlay opens; Viewport Settings dialog fully visible (Projection, Camera Angle, Surrounding, Strength/Rotation sliders, Auto Rotate, Grid/Turntable); bottom dock visible.
+- 390×844: scrollWidth=390=innerWidth, no overflow.
+- 768×1024: scrollWidth=768=innerWidth, no overflow.
+- 1440×900: scrollWidth=1440=innerWidth, no overflow; desktop layout unchanged.
+- `bun run tsc --noEmit` → exit 0. `bun run lint` → exit 0 (0 errors, 128 pre-existing warnings, none added).
+
+**Rejected approach:** User suggested increasing DPI/device-pixel-ratio for mobile. This is not correct — higher DPI makes CSS touch targets smaller relative to screen size and worsens overflow. Responsive CSS breakpoints + viewport-bound popovers (Tripo's actual approach) is the correct fix; implemented and verified above.
+
+**Desktop unchanged:** All `md:`/`xl:` classes and positioning intact; pixel-stable at 1440px.

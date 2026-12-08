@@ -492,7 +492,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       )}
 
       {/* Right Viewport Dock: 3-icon grouped pill + detached Help (?) + detached Reset */}
-      <div className="pointer-events-auto absolute top-24 right-4 flex flex-col items-center gap-2 z-20">
+      <div className="pointer-events-auto absolute top-16 right-4 flex flex-col items-center gap-2 sm:top-24 z-20">
         {/* 3-Icon Grouped Pill (Settings, Snapshot, Wireframe/Grid) */}
         <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
           {/* 1. Viewport Settings */}
@@ -558,7 +558,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-72 p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -881,12 +881,12 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       </div>
 
       {/* Bottom Stack: Floating Animation Player (only in Animation panel) + Flat Action Bar */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 w-max max-w-[calc(100%-1.5rem)]">
+      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 w-[calc(100%-1rem)] xl:w-max max-w-[calc(100%-1rem)]">
         {activeTool === 'animation' && <AnimationPlayerBar />}
-        <div className="relative max-w-full">
+        <div className="relative w-full xl:w-auto xl:max-w-none max-w-full">
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button
@@ -909,7 +909,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('textured')}
             aria-label="PBR Textured Shader"
             aria-pressed={shadingMode === 'textured'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'textured'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -925,7 +925,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('clay')}
             aria-label="Clay Matte Shader"
             aria-pressed={shadingMode === 'clay'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'clay'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -941,7 +941,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('normals')}
             aria-label="Surface Normals Shader"
             aria-pressed={shadingMode === 'normals' || shadingMode === 'matcap-normal'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'normals' || shadingMode === 'matcap-normal'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -957,7 +957,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('wireframe')}
             aria-label="Wireframe Topology Shader"
             aria-pressed={shadingMode === 'wireframe'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'wireframe'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -975,7 +975,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('matcap-gold')}
             aria-label="Gold MatCap Metallic"
             aria-pressed={shadingMode === 'matcap-gold'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'matcap-gold'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -991,7 +991,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('uv-checker')}
             aria-label="UV Checker Shader"
             aria-pressed={shadingMode === 'uv-checker'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
               shadingMode === 'uv-checker'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
@@ -1016,7 +1016,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             onClick={() => handleShadingChange('hologram')}
             aria-label="Hologram Shader"
             aria-pressed={shadingMode === 'hologram'}
-            className={`w-6 h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
+            className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'hologram'
                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'

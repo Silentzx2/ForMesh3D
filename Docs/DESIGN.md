@@ -140,3 +140,12 @@ Workspace deep links carry workspace identity in the route. The bare /workspace 
 - Keep the WebGL canvas and full-screen modal overlays free of `backdrop-filter` and `filter: blur`. Prefer opaque or alpha-only surface backgrounds for floating controls and overlays.
 - Do not use CSS `transition: all` or Tailwind `transition-all`. Declare only the properties that actually change; include `width` or `box-shadow` only when the interaction changes them.
 - Preserve the shipped `.studio-cta-primary`, `.studio-progress-shimmer`, and `.studio-top-white-veil` classes and the existing `--primary` / `--surface-*` design tokens. Do not add a parallel theme or one-off color system.
+
+## 11. Responsive presentation
+
+- The desktop fused dock, rail, tool panel, inspector and bottom dock are unchanged. Small screens reuse the same components instead of a separate mobile UI.
+- Below `md`, the existing tool panel opens as a dismissible full-width overlay sheet (rail hidden, backdrop tap closes it); tool selection happens in the existing mobile nav drawer. On tablet the desktop fused dock stays in place.
+- The bottom viewport dock wraps into compact rows below `xl` so Reset, all shading swatches, Explode, Rig, Tool Results and Export stay inside the viewport; at `xl+` it keeps the original single row.
+- Viewport Settings/Shortcuts flyouts and the Studio Settings modal are width/height-bounded to the viewport; the Settings tabs wrap on phones. Header Recent Jobs/Activity dropdowns are viewport-bound so they never extend past a 320px screen.
+- On phones the right inspector becomes a full-screen sheet with an explicit close control; the command palette remains the way to open it. The load-error card sits top-center so it never covers the bottom dock or Tool Results flyout.
+- No generation, scheduler, export-ownership or persistence behavior changes.

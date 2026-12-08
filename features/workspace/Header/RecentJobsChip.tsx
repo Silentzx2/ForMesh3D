@@ -140,7 +140,7 @@ export function RecentJobsChip() {
       {/* Dropdown */}
       {open && (
         <div
-          className="absolute right-0 mt-1.5 w-80 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
+          className="absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
         >
           {/* Header bar */}
           <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">

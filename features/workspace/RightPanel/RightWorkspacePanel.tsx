@@ -2,7 +2,7 @@ import React from 'react';
 import { useWorkspaceTool } from '../store/WorkspaceContext';
 
 import { HugeiconsIcon } from '@hugeicons/react';
-import { FolderOpenIcon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
+import { Cancel, FolderOpenIcon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
 // Import panels
 import { RightPropertyPanel } from './RightPropertyPanel';
 import { RightAssetsPanel } from './RightAssetsPanel';
@@ -20,12 +20,25 @@ export const RightWorkspacePanel: React.FC = () => {
   const {
     rightPanelMode,
     setRightPanelMode,
+    setIsRightPanelOpen,
   } = useWorkspaceTool();
 
   const currentActiveTab = rightPanelMode === 'assets' ? 'assets' : 'properties';
 
   return (
     <div id="right-workspace-panel" className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-xs select-none overflow-hidden">
+      {/* Phone inspector is full-screen; give it an explicit way back to the viewport. */}
+      <div className="flex justify-end px-2 pt-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => setIsRightPanelOpen(false)}
+          aria-label="Close inspector"
+          className="w-8 h-8 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
+        </button>
+      </div>
+
       {/* Inset Segmented Tab Header so the right panel's rounded border stays visible */}
       <div className="px-2 pt-2 pb-1.5 border-b border-white/[0.08] flex-shrink-0">
         <div className="relative h-8 p-0.5 flex items-center justify-center rounded-full bg-[hsl(var(--surface-0))] border border-white/[0.08] w-full">

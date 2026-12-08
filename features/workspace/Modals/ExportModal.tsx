@@ -449,7 +449,7 @@ export const ExportModal: React.FC = () => {
                 {/* Format selector (backend converts glb/obj/stl/ply on demand) */}
                 <div className="space-y-1">
                   <span className="text-[10px] font-medium text-zinc-400">Format</span>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5">
                     {(['glb', 'obj', 'stl', 'ply', ...(selectedCandidate.format.toUpperCase() === 'FBX' ? ['fbx'] : [])] as const).map((fmt) => {
                       const activeFmt = exportFormat === fmt;
                       return (

@@ -3045,7 +3045,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {/* Error Card — retry button */}
       {viewportStatus === 'error' && (
-        <div role="alert" className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500/30 text-red-200 shadow-xl  text-xs leading-relaxed">
+        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500/30 text-red-200 shadow-xl  text-xs leading-relaxed">
           <div className="flex items-start gap-2">
             <span>{loadError ?? 'Failed to load 3D model'}</span>
           </div>

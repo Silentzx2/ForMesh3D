@@ -315,6 +315,16 @@ export const WorkspaceShell: React.FC = () => {
     setIsMobileNavOpen(false);
   }, [activeTool]);
 
+  // Escape closes the phone tool-panel overlay (the desktop dock stays open).
+  useEffect(() => {
+    if (!isLeftPanelOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && window.innerWidth < 768) setIsLeftPanelOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isLeftPanelOpen, setIsLeftPanelOpen]);
+
   // Responsive panel management: on tablet/mobile (< 1024px), keep right panel closed by default to give generous 3D canvas room
   useEffect(() => {
     const desktopLayout = window.matchMedia('(min-width: 1024px)');
@@ -461,16 +471,27 @@ export const WorkspaceShell: React.FC = () => {
             />
           )}
 
+          {/* On phones the same tool panel becomes a dismissible overlay; md+ keeps the fused dock unchanged. */}
+          {mainNav === 'workspace' && isLeftPanelOpen && (
+            <div
+              aria-hidden="true"
+              onClick={() => setIsLeftPanelOpen(false)}
+              className="fixed inset-0 z-[19] bg-black/60 md:hidden"
+            />
+          )}
+
           {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
-              className="absolute left-3 top-5 bottom-4 z-20 hidden md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]"
+              className={`${
+                mainNav === 'workspace' && isLeftPanelOpen ? 'flex' : 'hidden'
+              } fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]`}
             >
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
@@ -479,7 +500,7 @@ export const WorkspaceShell: React.FC = () => {
                 <aside
                   id="left-unified-studio-panel"
                   aria-label="Studio tools"
-                  className="w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
+                  className="w-full md:w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
                 >
                   <div
                     id="tool-content-drawer"
