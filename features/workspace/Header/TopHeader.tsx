@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { ResourceMonitor } from './ResourceMonitor';
 import { RecentJobsChip } from './RecentJobsChip';
 import { NotificationCenter } from '../Notifications/NotificationCenter';
+import { MCPConnectionManager } from './MCPConnectionManager';
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -221,6 +222,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
 
         {/* Activity & Notification Center */}
         <NotificationCenter />
+        <MCPConnectionManager />
 
         {/* Quick Settings Icon */}
         <SimpleTooltip label="Quick Settings" side="bottom">

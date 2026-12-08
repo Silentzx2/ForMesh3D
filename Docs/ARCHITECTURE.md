@@ -153,3 +153,7 @@ The following historical designs are not current contracts:
 - Browser-owned authority for workspace or operation persistence.
 
 Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.
+
+### Optional MCP process
+
+`mcp/formesh-mcp/src/formesh_mcp/` implements the optional FastMCP service. It runs as a separately supervised Python 3.10 process in the existing container, disabled by default, and calls an allowlist of existing FastAPI routes through its typed HTTP client. FastAPI remains the business/persistence boundary; MCP does not import GPU/model code or access SQLite/workspace files directly. The client token is a single server-configured Bearer secret, distinct from optional internal `P3D_API_KEY`. Remote access must terminate TLS at a trusted reverse proxy; Compose publishes port 8765 only on host loopback.

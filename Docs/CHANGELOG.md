@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08 — Optional Python FastMCP server
+
+- Added the Python 3.10 FastMCP 3.4.13 service under `mcp/formesh-mcp/`, with one personal Bearer token, bounded HTTP client, model/workspace/job discovery, workflow tools, and limited image/asset transfer.
+- Added opt-in same-container process supervision, a loopback-only Compose port mapping, and a header connection guide. The MCP listener is disabled by default and remote access requires HTTPS via a trusted reverse proxy.
+- Direct generation, unverified direct mesh mutation, large-file handoff, and browser viewport snapshot remain deferred; dependency resolution, Docker build, and runtime tests still require execution in the project environment.
+
 ## 2026-12-08 — Upstream parameter exposure & conditional adapter forwarding
 
 - Exposed upstream-verified parameters from `backend/thirdparty/` across 9 per-model YAMLs (`hunyuan3d_shape_v21_image_to_3d.yaml`, `hunyuan3d_dit_v2_mini_turbo_image_to_3d.yaml`, `hunyuan3d_paint_v21_image_mesh_painting.yaml`, `stable_fast_3d_image_to_3d.yaml`, `triposr_image_to_3d.yaml`, `direct3d_s2_image_to_3d.yaml`, `pixal3d_image_to_3d.yaml`, `trellis2_image_to_3d.yaml`, `trellis2_image_mesh_painting.yaml`) including `dual_guidance`/`dual_guidance_scale`/`eta`/`box_v`/`mc_level`, `use_remesh`, `estimate_illumination`, `threshold`, `mc_threshold`/`simplify_ratio`/`remesh`, `max_num_tokens`, sampler overrides (`sparse_structure_sampler_params`, `shape_slat_sampler_params`, `tex_slat_sampler_params`), and TRELLIS.2 paint options (`resolution`, `texture_size`, `preprocess_image`).

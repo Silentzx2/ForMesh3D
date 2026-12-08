@@ -115,3 +115,15 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - An endpoint without a current frontend caller is not automatically dead: scripts and external clients may rely on it.
 - Use verified IDs and backend download/thumbnail routes. Do not construct storage paths from client input.
 - The generated OpenAPI schema is the final authority for exact contracts.
+
+
+## Optional MCP tool surface
+
+The Streamable HTTP MCP endpoint is `/mcp` on the separate optional process (default port 8765). It is not a generic FastAPI proxy. Its allowlisted tools map to the existing API contracts:
+
+- Discovery: `GET /api/v1/models`, `GET /api/v1/models/{model_id}/parameters`, and `GET /api/v1/features`.
+- Workspace/job state: `GET /api/v1/system/workspace/{workspace_id}`, `GET /api/v1/system/jobs/{job_id}`, and `GET /api/v1/system/workspace/operations/{operation_id}`.
+- Workflows: `/api/v1/workflows/catalog`, `/validate`, `/runs`, and `/runs/{run_id}` read/run/cancel contracts.
+- Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}` with MCP-side payload limits.
+
+The remote caller authenticates to MCP using a single Bearer token. The internal FastAPI key, when configured, is separate. Exact exposed tool fields and current size limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.

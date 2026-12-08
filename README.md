@@ -18,6 +18,12 @@
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
 </p>
 
+## Optional MCP Server
+
+ForMesh3D includes an optional Python 3.10 FastMCP server using Streamable HTTP. It runs as a separate process in the existing container and is disabled by default. Connect an MCP-compatible client using the server URL and one personal Bearer token. Remote access requires HTTPS through a trusted reverse proxy.
+
+The current allowlisted tools cover model/feature discovery, workspace and job/operation status, validated workflows, and bounded image/asset transfer. Direct generation and direct mesh-operation submission remain deferred until retry-safe backend idempotency is verified. See [MCP setup](mcp/formesh-mcp/README.md), [client guide](mcp/formesh-mcp/docs/CLIENT_SETUP.md), and [capability matrix](mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md).
+
 ## Enabled model lineup
 
 The canonical model list lives in `backend/config/models.yaml`. Enabled by default:
@@ -225,6 +231,7 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md): system boundaries and execution flow.
+- [ForMesh3D MCP Server](mcp/formesh-mcp/README.md): optional remote tool server, setup and capability limits.
 - [Model YAML authoring guide](backend/config/models/README.md) & [example schema](backend/config/models/example.yaml): per-model parameter schema contract (`backend/config/models/<model_id>.yaml`).
 - [API route guide](Docs/api-documentation.md): route groups and compatibility notes.
 - [UI design system](Docs/DESIGN.md): workspace layout and interaction rules.

@@ -11,3 +11,8 @@ Frontend-only bone editor in `stores/useRigStore.ts` + `features/workspace/Viewp
 
 ## ADR-CFG-001 — Unified per-model YAML parameter schema (active)
 Each model in `backend/config/models.yaml` references one isolated `backend/config/models/<model_id>.yaml` file containing a single `parameters` section (with runtime contract and UI widget/visibility metadata co-located). `default_parameters` and `capabilities.parameter_ui` are generated strictly at runtime from that YAML, never maintained separately in `models.yaml`, Python, or TypeScript (`workflowCore.ts` static fallback holds zero parameter defaults). Backend routers, workflow validation, and scheduler workers validate inputs against the same YAML schema, while `backend/adapters/<model>/` conditionally forwards only schema-validated optional upstream keys (preserving upstream defaults when omitted).
+
+
+## ADR-MCP-001 — Optional Python FastMCP integration (active)
+
+The MCP service runs in the existing Python 3.10 environment and Docker container as a separately supervised, opt-in process. FastMCP 3.4.13 provides Streamable HTTP. Remote clients use one environment-configured Bearer token; no OAuth, user system, scopes, RBAC, token database or token-management UI is introduced. The MCP server calls only reviewed FastAPI routes; it does not own inference, GPU scheduling, SQLite, or workspace storage. Direct generation and mutation tools remain deferred until backend idempotency is demonstrated.

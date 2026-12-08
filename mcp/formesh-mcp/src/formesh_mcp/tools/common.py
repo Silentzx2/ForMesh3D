@@ -1,0 +1,100 @@
+"""Shared validation and safe output helpers for MCP tools."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import quote
+
+from fastmcp.exceptions import ToolError
+
+from formesh_mcp.backend.errors import BackendError
+
+_SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def validate_id(value: str, label: str) -> str:
+    if not _SAFE_ID.fullmatch(value):
+        raise ToolError(f"{label} has an invalid format")
+    return quote(value, safe="")
+
+
+async def backend_call(awaitable: Any) -> Any:
+    try:
+        return await awaitable
+    except BackendError as exc:
+        raise ToolError(exc.message) from exc
+
+
+def pick_fields(value: Any, allowed: tuple[str, ...]) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    return {key: value[key] for key in allowed if key in value}
+
+
+def safe_error(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if "/" in value or "\\" in value:
+        return "The operation failed. Inspect the ForMesh3D UI for details."
+    return value[:500]
+
+
+def safe_asset(value: Any) -> dict[str, Any]:
+    return pick_fields(
+        value,
+        (
+            "asset_id",
+            "file_id",
+            "workspace_id",
+            "original_filename",
+            "filename",
+            "file_type",
+            "asset_type",
+            "status",
+            "byte_size",
+            "file_size_bytes",
+            "file_size_mb",
+            "created_at",
+            "upload_time",
+            "thumbnail_url",
+            "is_available",
+        ),
+    )
+
+
+def safe_run(value: Any) -> dict[str, Any]:
+    result = pick_fields(
+        value,
+        (
+            "run_id",
+            "id",
+            "workflow_id",
+            "workspace_id",
+            "status",
+            "created_at",
+            "started_at",
+            "completed_at",
+            "updated_at",
+            "current_node_id",
+            "progress",
+        ),
+    )
+    error = safe_error(value.get("error")) if isinstance(value, dict) else None
+    if error:
+        result["error"] = error
+    return result
+
+
+def safe_attempts(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    fields = ("node_id", "node_type", "status", "attempt", "started_at", "completed_at")
+    output = []
+    for item in value[:200]:
+        entry = pick_fields(item, fields)
+        error = safe_error(item.get("error")) if isinstance(item, dict) else None
+        if error:
+            entry["error"] = error
+        output.append(entry)
+    return output

@@ -239,16 +239,124 @@ start_frontend(){
   log "Frontend started: $FRONTEND_URL"
 }
 
+
+start_mcp() {
+  section "Optional MCP Server"
+  case "${FORMESH_MCP_ENABLED:-false}" in
+    true|TRUE|1|yes|YES|on|ON) ;;
+    false|FALSE|0|no|NO|off|OFF|"") info "MCP is disabled; no MCP listener will be started."; return 0 ;;
+    *) warn "Invalid FORMESH_MCP_ENABLED value. MCP remains stopped; API and UI continue."; return 0 ;;
+  esac
+  local mcp_token="${FORMESH_MCP_TOKEN:-}"
+  if (( ${#mcp_token} < 32 )); then
+    warn "FORMESH_MCP_TOKEN is missing or shorter than 32 characters. MCP remains stopped."
+    return 0
+  fi
+  local mcp_port="${FORMESH_MCP_PORT:-8765}"
+  if [[ ! "$mcp_port" =~ ^[0-9]+$ ]]; then
+    warn "FORMESH_MCP_PORT is invalid. MCP remains stopped."
+    return 0
+  fi
+  local mcp_port_num=$((10#$mcp_port))
+  if (( mcp_port_num < 1 || mcp_port_num > 65535 )); then
+    warn "FORMESH_MCP_PORT is outside the valid range. MCP remains stopped."
+    return 0
+  fi
+
+  # Resolve the exact backend-selected Python environment; do not create another venv.
+  # shellcheck disable=SC1091
+  source "$PROJECT_ROOT/backend/scripts/python_env.sh"
+  if ! formesh_resolve_python "${FORMASH3D_ENV_MANAGER:-conda}"; then
+    warn "Could not resolve the selected backend Python environment. MCP remains stopped."
+    return 0
+  fi
+  local python_version
+  python_version=$("$FORMESH_PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)
+  if [[ "$python_version" != "3.10" ]]; then
+    warn "Selected backend Python is ${python_version:-unknown}, not 3.10. MCP remains stopped."
+    return 0
+  fi
+  if ! "$FORMESH_PYTHON_BIN" -c 'import fastmcp' >/dev/null 2>&1; then
+    warn "FastMCP is not installed in the selected backend environment. Run setup before enabling MCP."
+    return 0
+  fi
+
+  local mcp_pid_file="$PID_DIR/mcp.pid"
+  local mcp_health_url="http://127.0.0.1:$mcp_port_num/health"
+  if [[ -f "$mcp_pid_file" ]]; then
+    local existing_pid existing_args
+    existing_pid=$(cat "$mcp_pid_file" 2>/dev/null || true)
+    if [[ "$existing_pid" =~ ^[0-9]+$ ]] && is_alive "$existing_pid"; then
+      existing_args=$(ps -p "$existing_pid" -o args= 2>/dev/null || true)
+      if [[ "$existing_args" == *"-m formesh_mcp.server"* ]]; then
+        if curl -fsS --max-time 2 "$mcp_health_url" >/dev/null 2>&1; then
+          log "MCP is already running and healthy at $mcp_health_url"
+        else
+          warn "MCP process is already present but not healthy; not spawning a duplicate."
+        fi
+        return 0
+      fi
+    fi
+    # PID is stale or now belongs to another process. Never signal a process by stale PID.
+    rm -f "$mcp_pid_file"
+  fi
+
+  local mcp_pythonpath="$PROJECT_ROOT/mcp/formesh-mcp/src:$PROJECT_ROOT/backend:$PROJECT_ROOT"
+  info "Launching the optional MCP process with the backend Python 3.10 interpreter..."
+  if command -v setsid >/dev/null 2>&1; then
+    setsid nohup env PYTHONPATH="$mcp_pythonpath" PYTHONUNBUFFERED=1 \
+      "$FORMESH_PYTHON_BIN" -m formesh_mcp.server >> "$LOG_DIR/mcp.log" 2>&1 &
+  else
+    nohup env PYTHONPATH="$mcp_pythonpath" PYTHONUNBUFFERED=1 \
+      "$FORMESH_PYTHON_BIN" -m formesh_mcp.server >> "$LOG_DIR/mcp.log" 2>&1 &
+  fi
+  local launched_pid=$!
+  disown "$launched_pid" 2>/dev/null || true
+  write_pid "$mcp_pid_file" "$launched_pid"
+
+  local healthy=false
+  for _ in $(seq 1 15); do
+    if ! is_alive "$launched_pid"; then break; fi
+    if curl -fsS --max-time 2 "$mcp_health_url" >/dev/null 2>&1; then
+      healthy=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$healthy" == "true" ]]; then
+    log "MCP is healthy: $mcp_health_url (Streamable HTTP: /mcp)"
+    return 0
+  fi
+
+  local launched_args
+  launched_args=$(ps -p "$launched_pid" -o args= 2>/dev/null || true)
+  if [[ "$launched_args" == *"-m formesh_mcp.server"* ]]; then
+    kill -TERM "$launched_pid" 2>/dev/null || true
+    for _ in {1..5}; do is_alive "$launched_pid" || break; sleep 1; done
+    if is_alive "$launched_pid"; then
+      launched_args=$(ps -p "$launched_pid" -o args= 2>/dev/null || true)
+      [[ "$launched_args" == *"-m formesh_mcp.server"* ]] && kill -KILL "$launched_pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$mcp_pid_file"
+  warn "MCP failed its startup health check. FastAPI and the frontend remain running; inspect logs/mcp.log."
+  return 0
+}
+
 banner
 start_redis
 start_backend
 start_frontend
+start_mcp
 
 section "ForMesh 3D is Running"
 printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
 printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
+if [[ "${FORMESH_MCP_ENABLED:-false}" =~ ^(true|TRUE|1|yes|YES|on|ON)$ ]]; then
+  printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp${NC} (use HTTPS reverse proxy remotely)\n"
+fi
 printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"
 printf "  ${DIM}Manager:${NC} bash manager.sh\n"

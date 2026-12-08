@@ -1,881 +1,1343 @@
-# ForMesh3D — Model Configuration Refactor: Detailed Execution Task
+# ForMesh3D MCP Server — Python / FastMCP Implementation Handoff
 
-**Purpose:** Implementation-agent handoff. This file records the agreed architecture, constraints, repository findings, work packages, verification requirements, and definition of done.  
-**Repository:** `Silentzx2/ForMesh3D`  
-**Target branch:** `dev`  
-**Investigated baseline:** `39ea9d810f0a15872a3cbbc2695ffd0232d5f540`  
-**Status:** Active execution plan. Baseline revalidated on 2026-12-08; implementation and tests remain pending until proven by commits and CI.
-
----
-
-## 1. Mission and outcome
-
-Refactor model parameter configuration so each model's isolated YAML is the single source of truth for every supported model-owned parameter: name/path, type, default, validation, bounds, step, options, UI widget, visibility, ownership, and forwarding semantics.
-
-The central registry remains responsible for model discovery and model-level metadata. Each model gets an isolated parameter YAML. Backend, normal generation UI, and workflow editor consume the same schema. Do not maintain parallel model-parameter definitions in Python, TypeScript, or workflow-specific registries.
-
-This is a controlled architecture refactor. It is not permission to rewrite adapters, model algorithms, pipelines, unrelated infrastructure, GPU scheduling, or the project structure.
-
-## 2. Binding rules — must not be violated
-
-### 2.1 Adapter implementation is immutable
-- Do not edit adapter implementation source files (`.py` or equivalent).
-- Do not rename adapter classes, functions, modules, imports, or public call signatures.
-- Do not add adapter wrappers or custom adapter-side parameter translation.
-- Adding a documentation-only `README.md` inside the adapter directory is allowed.
-- At final review, compare adapter implementation paths against base `dev` and prove none changed.
-
-### 2.2 Direct upstream implementation only
-- Continue using the upstream model implementation through the existing adapter.
-- Do not create custom pipelines, inference functions, model algorithms, or duplicated upstream logic.
-- Verify parameter names/defaults/types/ranges/options against the exact upstream repository revision or dependency version used by this project and the existing adapter call boundary.
-- A parameter visible in an old UI or central YAML is not proof that the adapter forwards it.
-- If an upstream parameter is not currently supported by the adapter boundary, do not expose it as if it works. Record it as unsupported/blocked. The no-adapter-edit constraint takes priority.
-
-### 2.3 YAML single source of truth
-- Each model has one isolated YAML file at `backend/config/models/<model_id>.yaml`; that YAML is authoritative for all model-owned parameter metadata.
-- Every isolated model YAML has exactly one top-level `parameters` mapping. Each parameter is defined once inside it, with both runtime/backend contract and UI metadata together (type, default, validation, bounds, step, options, widget, visibility, ownership, description, and forwarding key where required).
-- There is no separate `ui_parameters`, `backend_parameters`, `parameter_ui`, or second parameter schema. UI and backend consume the same parameter definition.
-- Central `backend/config/models.yaml` keeps model identity and non-parameter metadata and contains only a reference to the isolated parameter YAML; it must not duplicate parameter defaults or UI metadata.
-- No duplicate model defaults or parameter metadata in Python, TypeScript, or workflow-specific registries. Any compatibility projection is generated at runtime from the same YAML definition and is never independently maintained.
-- Empty-parameter models use `parameters: {}`; do not invent placeholder controls.
-
-### 2.4 Same UI contract in normal generation and workflows
-- Normal generation UI and workflow editor must use the same model parameter schema, defaults, constraints, options, widgets, and visibility.
-- Keep `ModelAdvancedParams.tsx` generic; no model-specific defaults or model-ID conditionals.
-- Workflow nodes must expose the same supported parameter surface as the normal generation panel.
-- Workflow save/load/serialization/runtime must preserve values and nested parameter paths.
-- No workflow-only parameter schema or fallback registry.
-
-### 2.5 ModelFactory scope
-Keep ModelFactory unless a verified blocker requires otherwise. Its responsibility is limited to:
-1. Read validated model configuration.
-2. Resolve adapter module/class.
-3. Dynamically load the adapter class.
-4. Instantiate the adapter.
-
-It is not a parameter manager, schema registry, or location for model defaults/validation policy.
-
-### 2.6 State-machine discipline
-- Audit implicit state machines implemented using loosely coupled booleans, nullable fields, and hidden transition assumptions.
-- Where a real state machine exists, use explicit named states and documented transitions where justified.
-- Do not blindly remove legitimate lifecycle/state behavior.
-- Inspect callers and side effects before changes.
-- Test reset, cancel, retry, failure, completion, and concurrent update paths.
-
-### 2.7 General engineering rules
-- Read `AGENTS.md` and all referenced repo instructions before editing.
-- Read callers, startup/configuration paths, API contracts, and relevant docs before changing code.
-- Update repository `TASKS.md` with the detailed plan before implementation, following repository conventions.
-- Minimal, focused diff; no unrelated refactors or new dependencies without justification.
-- Do not silently drop unknown or unsupported values.
-- Do not use broad `**request.model_parameters` forwarding without schema validation and ownership filtering.
-- Preserve existing behavior and API compatibility unless migration is explicitly documented.
-- No bare exception swallowing, silent fallback, or unsupported success claims.
-- Do not mark work done until checks were actually executed.
+> **Document type:** Detailed execution plan for a new implementation agent  
+> **Project:** `Silentzx2/ForMesh3D`  
+> **Intended branch:** `feat/python-fastmcp-mcp-server` (implementation branch; do not merge into `dev` without approval)  
+> **Status:** Implementation in progress on `feat/python-fastmcp-mcp-server`. This plan remains the scope reference; deployment and production readiness are not claimed until the documented checks pass.  
+> **Last prepared:** 2026-12-08  
+> **Primary implementation directory:** `mcp/formesh-mcp/`
 
 ---
 
-## 3. Target architecture
+## Current implementation record — 2026-12-08
 
-### Layer A — existing adapters
-Existing adapter implementations remain unchanged. They bridge ForMesh3D to upstream model code.
+- Phase 0 source audit completed against the then-current `dev` baseline; the user directed implementation to continue.
+- Commit 1: Python 3.10 FastMCP 3.4.13 skeleton, simple personal Bearer-token verifier, environment validation and dependency declarations.
+- Commit 2: allowlisted discovery, workspace/job status, workflow validation/run/cancel and bounded asset tools.
+- Commit 3: process lifecycle hooks, same-container Compose/Docker exposure, header connection guide and documentation synchronization.
+- Explicitly deferred: direct image-to-3D submission and direct mesh mutation until idempotency is verified; large-file signed handoff; browser viewport snapshot.
+- Not yet verified in the project runtime: package resolution, test suite, client interoperability, clean Docker build, start/stop/restart behavior and GPU/backend regression tests. Do not mark the service production-ready based only on source review.
 
-### Layer B — central registry (`backend/config/models.yaml`)
-Keep model catalog information:
-- Model ID and feature/category grouping
-- Display name, label, description, enabled state
-- Adapter module and class
-- VRAM/resource requirements and worker limits
-- Supported input/output types
-- Download/readiness metadata
-- Non-parameter capability metadata
-- Reference to the isolated parameter YAML
+## 0. How the next agent must use this document
 
-It must not remain a second source of model parameter defaults or parameter UI metadata.
+This file is the implementation handoff and scope reference for the ForMesh3D MCP Server. Read it completely before changing the repository.
 
-### Layer C — isolated per-model YAML (authoritative parameter contract)
-Expected directory pattern:
+The first action is a repository audit. Do not immediately start writing the server, install dependencies, edit Docker configuration, or change the frontend.
 
-`backend/config/models/<model_id>.yaml`
+The agent must:
 
-Each model YAML contains one and only one top-level `parameters` section. A parameter's UI and backend metadata are co-located in the same parameter entry; do not split them into separate UI/backend sections. Example below is illustrative only; values are not verified defaults and must not be copied without upstream review:
+1. Read the repository's current `AGENTS.md`, `Docs/MISTAKES.md`, architecture/product/API/design documentation, current task list, and relevant changelog.
+2. Verify the current `dev` branch, commit SHA, working tree state, package/dependency management, Docker configuration, and process lifecycle.
+3. Compare the actual implementation with the historical findings recorded in this document. Treat old route names, paths, security observations, process scripts, and commit hashes as audit leads—not as guaranteed current truth.
+4. Produce the Phase 0 audit report and capability matrix before implementation.
+5. Preserve all existing user work, permanent engineering rules, active tasks, backend behavior, and GPU pipeline behavior.
+6. Implement only the approved scope, in the stated phases, with evidence from tests and source inspection.
+7. Report exactly what was changed, tested, not tested, and left unresolved. Never mark an unverified feature as complete.
 
-```yaml
-schema_version: 1
-parameters:
-  inference_steps:
-    type: integer
-    default: 30
-    min: 1
-    max: 100
-    step: 1
-    widget: slider
-    owner: model
-    visibility: visible
-    description: Number of inference steps
-  guidance_scale:
-    type: number
-    default: 5.0
-    min: 0.0
-    max: 20.0
-    step: 0.1
-    widget: slider
-    owner: model
-    visibility: visible
-  enable_texture:
-    type: boolean
-    default: true
-    widget: toggle
-    owner: model
-    visibility: visible
-  quality_mode:
-    type: string
-    default: standard
-    options: [draft, standard, high]
-    widget: select
-    owner: model
-    visibility: visible
+Do not ask the user to re-decide the architecture choices explicitly settled in Section 2. Ask only about decisions that remain open after the audit and have a real implementation impact.
+
+## 1. Product goal
+
+Build a secure remote MCP Server that lets an MCP-compatible AI client operate a user's self-hosted ForMesh3D instance through a controlled, typed tool interface.
+
+The agent should be able to discover available ForMesh3D capabilities, inspect models and their supported parameters, submit supported 3D operations, check job progress, manage workspaces and assets, run supported workflows, retrieve outputs, and inspect bounded diagnostics.
+
+The MCP Server is an integration/control layer. It is not a second ForMesh3D backend, a model runner, a scheduler, a database, or a replacement for the existing UI/API.
+
+### 1.1 Intended user outcome
+
+A user connects an existing MCP-capable AI application to their ForMesh3D server. The AI client can then discover and call the tools exposed by ForMesh3D, subject to authentication, tool permissions, input validation, workspace ownership, and backend availability.
+
+Example user intent:
+
+- “Show me the models currently available and which ones are ready.”
+- “Generate a 3D model from this supported image in my selected workspace.”
+- “Check whether that generation job has finished.”
+- “Show the assets created by that operation.”
+- “Run the retopology or UV operation on this existing asset.”
+- “Show the workflow definitions and run this validated workflow.”
+- “Explain why the last operation failed using the relevant bounded logs.”
+
+These are product examples, not proof that every operation or input format is currently supported. Phase 0 must verify each operation against the live repository contracts.
+
+## 2. Confirmed architecture and product decisions
+
+The following decisions were explicitly selected by the user and are authoritative unless the user changes them later.
+
+### 2.1 Implementation language and framework
+
+- Implement the MCP Server in **Python**.
+- Use **FastMCP** as the MCP framework.
+- Do not hand-implement the MCP protocol when FastMCP provides the required supported capability.
+- Verify the currently supported FastMCP release, its Python compatibility, protocol compatibility, authentication capabilities, and dependency graph before pinning or installing it.
+- Do not copy examples blindly. FastMCP APIs and major versions may change; implementation must target the version actually selected after the dependency audit.
+
+### 2.2 Shared Python environment
+
+- The MCP Server uses the **existing ForMesh3D backend Python environment**.
+- Do not create a separate virtual environment for MCP.
+- Do not add a second Python installation or a parallel environment manager only for MCP.
+- The MCP process is a separate process, but it runs with the same Python interpreter/environment used by the backend.
+- The exact package/dependency manifest to update must be determined during Phase 0 by inspecting the repository's current package-management convention.
+- Keep the FastMCP dependency footprint minimal. Do not upgrade unrelated backend, CUDA, PyTorch, model, or GPU dependencies just to make FastMCP install.
+- Resolve dependency conflicts before implementation. If the selected FastMCP release conflicts with the existing environment, stop and document the conflict and viable options; do not silently upgrade or downgrade core runtime packages.
+
+### 2.3 Same Docker container
+
+- MCP runs **inside the existing ForMesh3D Docker container**.
+- Do not create a second MCP-only Docker container.
+- Do not add a separate MCP Compose service that creates another container unless the user explicitly changes this decision.
+- The existing image/build remains the deployment unit. MCP-specific source and configuration live in the MCP directory, and only the minimum necessary references are added to existing Docker/startup configuration.
+- Same container does not mean the same process. MCP must be a separately supervised process with its own listener, health state, logs, and lifecycle.
+
+### 2.4 Process isolation and independent lifecycle
+
+The MCP Server must be independently manageable without stopping or restarting the FastAPI backend.
+
+Required behavior:
+
+- MCP can be enabled or disabled independently.
+- MCP can be started, stopped, restarted, and health-checked independently.
+- FastAPI can continue running when MCP is stopped or disabled.
+- MCP failure must not crash FastAPI, the scheduler, workers, or the frontend.
+- MCP must not start once per FastAPI worker or be launched from a FastAPI lifespan hook that executes in every worker.
+- Existing deployment/process management must supervise the MCP child process safely. Do not invent a second competing process supervisor without auditing the existing scripts first.
+- If MCP is disabled, the app must start normally and no MCP listener should be created.
+
+### 2.5 Required directory location
+
+All MCP-owned implementation files must be grouped under:
+
+```text
+mcp/formesh-mcp/
 ```
 
-The single parameter entry must define and validate the complete shared contract:
-- Explicit type (`integer`, `number`, `boolean`, `string`, plus any additional type only if justified)
-- Default of the declared type
-- `min`, `max`, and `step` where applicable
-- Typed `options` list and default membership
-- Supported widget from a documented finite set
-- Explicit ownership
-- Visibility
-- Optional description/help text
-- One canonical parameter path and, only where required, an explicit adapter argument mapping verified against the existing adapter boundary
-- Nested path rules and collision behavior
-- Schema version and compatibility policy
+This includes the MCP Python package, MCP-specific configuration examples, tests, scripts, documentation, and any MCP-owned deployment/supervision templates.
 
-Reject invalid defaults, invalid types, `min > max`, invalid options, unsupported widgets, duplicate/conflicting paths, and malformed nested paths at configuration load time. Do not silently coerce types.
+The next agent must preserve the repository's existing naming and packaging conventions where possible. The sample layout in Section 6 is a target shape, not permission to create unnecessary boilerplate.
 
-### Ownership categories
-At minimum distinguish:
-- **model-owned:** passed as model inference inputs through the existing adapter contract
-- **platform-owned:** storage, scheduling, orchestration, export, or platform behavior
-- **post-processing-owned:** mesh/texture processing after inference
-- **adapter-owned/internal:** internal values required by adapter but not user-editable model parameters
+Some minimal integration references may be required outside this directory—for example, one dependency declaration in the existing backend dependency manifest, a small startup hook in an existing process script, or a frontend import where the existing UI lives. Such references must be minimal, documented, and removable without deleting or damaging core ForMesh3D behavior. Do not duplicate MCP source/configuration outside the required directory.
 
-Do not expose platform/post-processing/internal fields as model-owned just because they appear in a request object.
+### 2.6 Initial client strategy — build the server first
+
+- Do **not** build a custom ForMesh3D MCP Client in the initial project phases.
+- First build and stabilize the ForMesh3D MCP Server.
+- Test it using existing MCP-compatible clients that support the chosen remote transport and authentication behavior.
+- Verify each target client's actual current compatibility before publishing client-specific setup instructions. Do not assume every agent application supports remote HTTP MCP or the same authentication flow.
+- A custom ForMesh3D desktop/web MCP Client is a **future product direction**, not part of the current server acceptance criteria. Reconsider it only after the server is stable and real usage reveals a concrete need.
+
+### 2.7 Initial transport
+
+- Initial remote transport: **Streamable HTTP**.
+- Remote use must be protected by HTTPS and authentication.
+- Do not build the deprecated legacy HTTP+SSE transport as a separate implementation.
+- Local STDIO support, desktop installers, per-client plugins, and local connector bridges are deferred.
+- At implementation time, verify the FastMCP release's support for the current MCP protocol and backward compatibility with the actual clients chosen for testing.
+
+### 2.8 Existing backend remains the source of truth
+
+- FastAPI remains the owner of business logic, validation, model selection, scheduling, job/operation lifecycle, and persistence.
+- Existing scheduler/workers remain the sole authority for GPU allocation, model loading, inference execution, and resource placement.
+- SQLite remains authoritative for jobs, workspaces, assets, and operations as currently implemented.
+- Existing YAML model configuration remains authoritative for model identities, defaults, and parameters. Historical paths identified in the previous audit were `backend/config/models.yaml` and `backend/config/models/<model_id>.yaml`; verify these paths in the current tree.
+- MCP must use existing authenticated FastAPI API contracts. It must not duplicate the pipeline or access internal storage directly.
+
+## 3. Scope boundaries
+
+### 3.1 In scope
+
+1. Python FastMCP server implementation.
+2. MCP tools/resources needed to expose approved ForMesh3D capabilities.
+3. A typed internal HTTP client that communicates with the existing FastAPI service.
+4. Authentication and authorization for remote MCP requests.
+5. Safe mapping of MCP inputs/results to existing API schemas.
+6. Job/operation submission and polling through existing backend APIs.
+7. Workspace and asset discovery/retrieval, within verified API boundaries.
+8. Bounded logs and system diagnostics where existing APIs safely support them.
+9. Optional, explicit browser-to-MCP support for a live viewport snapshot, only if a secure browser bridge is proven feasible.
+10. A small MCP Connection Manager/Guide in the existing ForMesh3D UI.
+11. Same-container process supervision and independent enable/disable/start/stop behavior.
+12. Tests, security controls, deployment documentation, recovery instructions, and rollback/uninstall behavior.
+
+### 3.2 Not in the initial scope
+
+- A custom ForMesh3D MCP Client application.
+- A second Docker container dedicated to MCP.
+- A separate Python virtual environment for MCP.
+- A separate MCP database or duplicate job/workspace/asset storage.
+- Direct imports of model adapters or internal generation pipeline modules from the MCP package.
+- Direct GPU/CUDA/PyTorch/model execution from the MCP process.
+- Direct SQLite access from MCP.
+- Direct writes to workspace or asset folders from MCP.
+- Arbitrary API/URL proxy tools.
+- Arbitrary filesystem, shell, terminal, process, clipboard, or remote-desktop tools.
+- Broad destructive administration tools.
+- A generic plugin marketplace or per-agent installer system.
+- Local STDIO bridge or desktop connector in the initial milestone.
+- Replacing existing FastAPI routes, frontend flows, scheduler, Redis, workers, or data storage.
+
+## 4. Architecture overview
+
+### 4.1 Main request flow
+
+```mermaid
+flowchart LR
+    A[Existing MCP Client] -->|HTTPS / Streamable HTTP| B[ForMesh3D MCP Server]
+    B -->|Authenticated internal HTTP| C[Existing FastAPI API]
+    C --> D[Existing validation and business logic]
+    D --> E[Existing scheduler / queue]
+    E --> F[Existing workers and model adapters]
+    F --> G[Existing workspace and asset persistence]
+    C --> H[Existing SQLite job / operation state]
+    B -->|Structured MCP result / status| A
+```
+
+### 4.2 Deployment/process flow
+
+```mermaid
+flowchart TB
+    subgraph Container[Existing ForMesh3D Docker Container]
+        FE[Existing Next.js frontend]
+        API[Existing FastAPI process]
+        MCP[Separate Python FastMCP process]
+        SUP[Existing startup / process supervision]
+        DB[(Existing SQLite storage)]
+        REDIS[(Existing Redis service/configuration where used)]
+        WORKERS[Existing scheduler and worker processes]
+        SUP --> API
+        SUP -->|Only when enabled| MCP
+        API --> DB
+        API --> REDIS
+        REDIS --> WORKERS
+        API --> WORKERS
+        FE --> API
+        MCP -->|Loopback/private API URL| API
+    end
+    CLIENT[Remote MCP-compatible client] -->|HTTPS| PROXY[Existing or verified TLS ingress]
+    PROXY --> MCP
+```
+
+The diagram is conceptual. Phase 0 must inspect the actual container entrypoint, startup/stop scripts, Compose configuration, proxy, process manager, and backend topology before deciding the exact listener and process command.
+
+### 4.3 Trust boundaries
+
+There are two distinct request boundaries:
+
+1. **Remote client → MCP Server:** authenticate the MCP caller, apply per-tool authorization, validate the HTTP transport boundary, and enforce request limits.
+2. **MCP Server → FastAPI:** authenticate the internal service request independently, use a private/loopback endpoint, and apply the backend's own authorization/validation.
+
+Never reuse or forward the remote client's bearer token as the backend service credential. Never assume that a request is trusted merely because it originated inside the same container.
+
+### 4.4 Separation of responsibilities
+
+| Component | Owns | Must not own |
+|---|---|---|
+| MCP client application | User interaction, model reasoning, tool selection, client-side MCP protocol handling | ForMesh3D GPU execution or data persistence |
+| MCP Server | MCP protocol, tool schemas, auth boundary, request mapping, result shaping, safe diagnostics | Model logic, GPU placement, SQLite/workspace persistence |
+| FastAPI backend | API validation, business rules, operation creation, job and workspace APIs, persistence coordination | MCP client application logic |
+| Scheduler/workers | Scheduling, model execution, GPU placement, worker lifecycle | MCP protocol or MCP authentication |
+| SQLite and existing storage | Authoritative records and existing persisted data | MCP-specific duplicate state |
+| Existing frontend | ForMesh3D user interface and MCP connection management UI | A separate, duplicate workspace shell |
+
+## 5. Non-negotiable engineering rules
+
+1. **API-first integration.** MCP calls existing FastAPI routes through a typed internal client. Select routes only after examining current OpenAPI, routers, request/response models, auth dependencies, and real callers.
+2. **No internal pipeline imports.** The MCP package must not import model adapters, inference pipelines, GPU modules, scheduler internals, or database repositories to bypass the API boundary.
+3. **No direct storage access.** No SQLite queries, raw workspace traversal, manual asset writes, or inferred filesystem paths from MCP tools.
+4. **No generic proxy.** Never expose a tool that accepts an arbitrary URL, method, path, or arbitrary API body and forwards it to FastAPI.
+5. **Allowlisted tools.** Every tool must map to a known, reviewed backend capability.
+6. **Dynamic model schema.** Do not hardcode model IDs, YAML defaults, parameter lists, or model readiness in Python or TypeScript. Discover them through the existing backend model/schema endpoints.
+7. **Preserve existing validation.** Do not silently drop unknown parameters, coerce unsupported formats, or claim a model is ready based only on listing/enabled state.
+8. **Preserve identifiers.** Keep Job ID, Operation ID, Workspace ID, Asset ID, and other canonical IDs distinct. Do not pass one ID type where another is required.
+9. **Async GPU operation pattern.** A long-running generation call submits to the existing backend and returns promptly with the canonical operation/job references. Later calls poll the existing backend state.
+10. **Idempotency.** Retrying an MCP tool request must not accidentally launch duplicate inference. Use backend-supported idempotency/request keys where available; if unavailable, document the limitation and design a safe duplicate-submission strategy.
+11. **Minimal dependency changes.** Do not install multiple MCP libraries, a new database, a new scheduler, or another auth framework without demonstrated need and approval.
+12. **Preserve project instructions.** All permanent rules in `AGENTS.md` and `Docs/MISTAKES.md` remain binding. In particular, preserve existing export ownership rules, telemetry polling behavior, no-duplicate-UI rules, model adapter restrictions, and existing task work.
+13. **No hidden side effects.** Read tools must remain read-only. Write tools must clearly describe what they create or modify.
+14. **Fail clearly.** Unsupported actions, invalid state transitions, unavailable browser context, backend unavailability, and authentication failures must return accurate actionable errors.
+15. **No false completion.** A submission accepted by FastAPI is not the same as a completed generation job. Report the actual backend state.
+
+## 6. Proposed directory structure
+
+All MCP-owned files belong under `mcp/formesh-mcp/`. The agent must align the final structure with the repository's existing conventions and avoid creating empty or unnecessary layers.
+
+```text
+mcp/
+└── formesh-mcp/
+    ├── README.md
+    ├── pyproject.toml                 # Only if this fits the repo's package-management model
+    ├── .env.example                   # Names/placeholders only; never real secrets
+    ├── src/
+    │   └── formesh_mcp/
+    │       ├── __init__.py
+    │       ├── server.py              # FastMCP app construction and transport entry
+    │       ├── config.py              # Validated MCP runtime configuration
+    │       ├── lifecycle.py           # Startup/shutdown hooks if needed
+    │       ├── backend/
+    │       │   ├── client.py          # Typed internal FastAPI client
+    │       │   ├── errors.py          # Backend error normalization
+    │       │   └── schemas.py         # Only MCP-side request/response mapping models
+    │       ├── auth/
+    │       │   ├── policy.py          # Authorization policy and scopes
+    │       │   └── ...                # Add only if the chosen auth flow needs modules
+    │       ├── tools/
+    │       │   ├── discovery.py
+    │       │   ├── generation.py
+    │       │   ├── jobs.py
+    │       │   ├── workspaces.py
+    │       │   ├── assets.py
+    │       │   ├── mesh_operations.py
+    │       │   ├── workflows.py
+    │       │   └── diagnostics.py
+    │       ├── resources/              # Only if read-only MCP resources add value
+    │       └── logging_config.py
+    ├── tests/
+    │   ├── unit/
+    │   ├── contract/
+    │   ├── integration/
+    │   └── security/
+    ├── scripts/
+    │   ├── check_environment.py
+    │   └── ...
+    ├── deploy/
+    │   └── ...                        # MCP-owned process config/templates only
+    └── docs/
+        ├── SECURITY.md
+        ├── CLIENT_SETUP.md
+        ├── OPERATIONS.md
+        └── CAPABILITY_MATRIX.md
+```
+
+### 6.1 Structure constraints
+
+- `src/formesh_mcp/` is a suggested source layout, not an instruction to add a package manager the repository does not use.
+- A nested `pyproject.toml` is acceptable only if it integrates cleanly with the existing dependency strategy and does not create a separate environment. If the repo uses a central requirements/pyproject/lock, update the existing authoritative manifest instead and keep MCP source files in this directory.
+- Do not create `.venv/`, `venv/`, a separate conda environment, a separate Dockerfile, or a separate image for MCP.
+- Do not commit `.env`, real bearer tokens, API keys, private certificates, or production endpoint credentials.
+- Keep the initial implementation smaller than the proposed tree if only a few modules are needed. Split modules when they have distinct responsibilities, not merely to create folder symmetry.
+- Avoid a giant `server.py` containing every tool, backend call, schema, and auth rule.
+- Avoid excessive generic abstractions, plugin registries, dependency-injection frameworks, or adapters around one-line calls.
+
+## 7. Runtime configuration and environment
+
+Phase 0 must inspect how ForMesh3D currently loads configuration and secrets. Reuse the established mechanism where safe.
+
+Candidate configuration values to assess (names are illustrative and must be aligned with repository conventions):
+
+| Setting | Purpose | Required handling |
+|---|---|---|
+| `FORMESH_MCP_ENABLED` | Independently enable/disable MCP | Default disabled until setup is validated; disabled means no MCP process/listener |
+| `FORMESH_MCP_HOST` | Bind address | Prefer loopback behind a verified TLS ingress unless deployment requires otherwise |
+| `FORMESH_MCP_PORT` | MCP listener port | Choose after checking current port map and conflicts |
+| `FORMESH_MCP_PATH` | MCP endpoint path | Use a single documented endpoint; exact path selected during implementation |
+| `FORMESH_MCP_PUBLIC_BASE_URL` | Public HTTPS URL used in connection guide/auth metadata where required | Validate URL and proxy configuration; never infer public address |
+| `FORMESH_MCP_ALLOWED_ORIGINS` | Browser origin allowlist | Explicit list; no wildcard in production |
+| `FORMESH_MCP_BACKEND_URL` | Internal FastAPI base URL | Private/loopback/container-local only; verify actual backend bind/network |
+| `FORMESH_MCP_BACKEND_API_KEY` | Separate internal credential if required by the backend auth model | Secret source only; redact; do not expose to client |
+| Auth provider/client settings | Chosen MCP auth integration | Store through existing secret mechanism; no committed secrets |
+| Request/time/response limits | Bounded execution and output controls | Conservative defaults based on payload types and backend limits |
+
+Configuration rules:
+
+- Validate settings on startup and fail closed when required security settings are missing or contradictory.
+- Never log secrets or complete authorization headers.
+- Do not let a public request select a backend URL or override internal credentials.
+- Do not store long-lived secrets in browser local storage or return stored plaintext secrets to the frontend.
+- Keep production configuration separate from `.env.example`.
+- Do not add config keys that are not consumed by the implementation.
+
+## 8. Process lifecycle and same-container deployment
+
+This is a core user requirement and must be treated as a release-critical area.
+
+### 8.1 Process model
+
+- FastAPI remains one or more existing processes exactly as currently deployed.
+- MCP starts as a separate Python process using the shared backend Python interpreter/environment.
+- The MCP process has its own bind/listener and a clearly identified PID/process handle under the existing supervisor strategy.
+- MCP must not be instantiated once per FastAPI worker.
+- MCP must not share a blocking event loop with the main API process.
+- MCP shutdown must not terminate active FastAPI requests, scheduler work, or GPU worker processes.
+- MCP restart must not purge workspace data or cancel already accepted backend jobs.
+
+### 8.2 Startup behavior
+
+The implementation agent must inspect `scripts/start.sh`, `scripts/stop.sh`, `scripts/setup.sh`, Dockerfile, Compose files, container entrypoint, and any supervisor configuration before making deployment changes.
+
+Required behavior:
+
+1. Existing ForMesh3D startup remains unchanged when MCP is disabled.
+2. When enabled, the current process manager starts the MCP process after the minimum required environment/configuration is available.
+3. Startup records the actual MCP process status and logs startup failures without falsely reporting the service as healthy.
+4. If MCP fails to start, existing FastAPI/frontend services remain available.
+5. Startup must not create multiple MCP processes after repeated start commands.
+6. A missing optional MCP folder/config should not break the base app unless the user explicitly enabled MCP and setup is invalid.
+
+### 8.3 Stop/restart behavior
+
+- Stop only the MCP process when the MCP stop action is invoked.
+- Use a bounded graceful shutdown and terminate only the exact process started/owned by the MCP supervisor.
+- Do not use broad `pkill python`, kill all `uvicorn`, or terminate arbitrary matching processes.
+- Check stale PID files/process reuse before sending signals.
+- Restart must be idempotent and must not launch duplicate listeners.
+- Do not confuse service stop with cancellation of backend jobs. Accepted ForMesh3D jobs continue under the existing backend scheduler unless the user explicitly cancels them through the existing API.
+
+### 8.4 Container and port behavior
+
+- No second Docker container is created for MCP.
+- Existing Docker build remains the single deployment artifact unless a future user-approved architecture change says otherwise.
+- Expose only the MCP endpoint required by the chosen deployment. Keep FastAPI's internal port private and do not expose it as an alternate MCP entry point.
+- Inspect the reverse proxy and current ingress before selecting a new listener port/path.
+- Do not publish a raw unauthenticated MCP listener to the internet.
+- Ensure container health checks distinguish FastAPI health from MCP health; one service's failure must not produce misleading health reporting for the other.
+
+## 9. Internal FastAPI client design
+
+The MCP package communicates with ForMesh3D through a typed, narrow HTTP client.
+
+### 9.1 Responsibilities
+
+- Set a fixed internal FastAPI base URL from validated server configuration.
+- Attach the separate backend service credential only when required by the verified backend auth contract.
+- Define connection, read, write, and total request timeouts appropriate to each operation.
+- Normalize backend errors into safe, structured MCP errors without leaking internal stack traces, secrets, or filesystem paths.
+- Parse response models defensively and reject unexpected response shapes.
+- Enforce response size limits and safe pagination.
+- Preserve canonical IDs and backend state labels.
+- Support cancellation/timeout propagation where the backend endpoint and HTTP client support it.
+- Emit request correlation IDs or trace IDs where the existing backend supports them.
+
+### 9.2 Prohibited behavior
+
+- No arbitrary path or URL passed from tool arguments.
+- No arbitrary headers supplied by the remote client.
+- No forwarding of the remote caller's authorization header to FastAPI.
+- No automatic redirect to a different host without an explicit safe policy.
+- No unbounded response download into memory.
+- No silent retry of non-idempotent job-creation requests.
+- No hidden fallback to a public FastAPI URL.
+
+### 9.3 Error mapping
+
+At minimum, distinguish:
+
+- Invalid MCP arguments.
+- Authentication required/invalid.
+- Authenticated caller lacks the required tool scope.
+- Workspace or asset does not exist / is not accessible.
+- Unsupported model, operation, or parameter.
+- Backend validation error.
+- Backend unavailable or timeout.
+- Conflict / operation cannot transition from its current state.
+- Rate limit or concurrency limit reached.
+- Upload/download too large or unsupported media type.
+- Browser bridge unavailable (if relevant).
+- Internal unexpected error with a correlation ID and safe public message.
+
+Do not convert every backend failure into “unknown error” or a successful-looking empty response.
+
+## 10. MCP tool design principles
+
+Tool catalog must be narrow, clear, discoverable, and based on actual backend capabilities.
+
+### 10.1 Naming and descriptions
+
+- Use stable, descriptive, action-oriented tool names.
+- One tool should perform one logical operation.
+- Use explicit argument schemas and useful field descriptions.
+- Separate read tools from mutation tools.
+- Include required workspace/asset/model/job identifiers explicitly.
+- Avoid ambiguous names such as `process`, `execute`, `run_anything`, or `call_api`.
+- Document side effects, expected latency, idempotency behavior, and whether an action starts an asynchronous job.
+
+### 10.2 Structured results
+
+Prefer a structured result with fields such as:
+
+- `status`
+- `message`
+- `workspace_id`
+- `asset_id`
+- `job_id`
+- `operation_id`
+- `operation_type`
+- `created_at` / `updated_at` where provided by the backend
+- `progress` where available and meaningful
+- `result_refs` / canonical download URLs where supported
+- `error_code` / safe `error_message`
+
+Only include fields actually provided or reliably derived from the API. Do not invent progress percentages or state transitions.
+
+### 10.3 Tool discovery and dynamic schemas
+
+- Expose discovery tools for model list, readiness, supported operations, supported formats, and parameter schema.
+- Model parameters must be sourced from the backend's current YAML-derived schema/API output.
+- If the current backend schema is not exposed cleanly, recommend a minimal backend API addition only after proving that no existing endpoint can provide the required information.
+- Include schema/version metadata if the backend exposes it.
+- Do not cache dynamic schemas indefinitely. Define safe cache behavior and invalidation based on actual model configuration change mechanisms.
+
+## 11. Candidate capability catalogue
+
+This is the planned capability direction. The Phase 0 audit must verify the exact API route, schema, auth behavior, current UI caller, side effect, and suitability of every candidate before a tool is exposed.
+
+| Group | Candidate capabilities | Default safety stance |
+|---|---|---|
+| Discovery | List capabilities/models; inspect model readiness; get model parameter schema; list supported input formats | Read-only |
+| Generation | Submit image-to-3D generation using a workspace and supported model/parameters | Mutating; asynchronous job submission |
+| Texture | Submit image/text mesh painting or texture operation if currently supported | Mutating; asynchronous |
+| Refinement | Submit refinement for an existing supported asset/operation | Mutating; asynchronous |
+| Retopology | Submit remesh/retopology operation | Mutating; asynchronous |
+| Segmentation | Submit semantic segmentation operation | Mutating; asynchronous |
+| UV | Submit UV unwrap operation | Mutating; asynchronous |
+| Rigging | Submit auto-rigging operation | Mutating; asynchronous |
+| Motion | Submit supported motion generation operation | Mutating; asynchronous |
+| Workspaces | List/get workspace and inspect safe metadata | Read-only initially |
+| Assets | List/get asset metadata, source-scoped outputs, thumbnails and safe download references | Read-only initially; upload is a separately reviewed mutation |
+| Jobs/operations | List/get job and operation state; inspect result/error; cancel valid active jobs | Read plus controlled cancellation |
+| Workflows | Read workflow catalog/list/get; create/update/import/export/validate/run/status/retry/cancel only where exact API contracts support them | Mixed; separate read and mutation tools |
+| System | Health/readiness, scheduler status, CPU/RAM/disk/GPU/VRAM status | Read-only and bounded |
+| Logs | Bounded recent log/tail/stream inspection with redaction | Read-only |
+| Export | Request or retrieve workspace archive through existing APIs | Mutating or data transfer; verify limits/ownership |
+| Browser assistance | Request a live viewport snapshot through an explicit browser bridge | Deferred until prototype and security review |
+
+### 11.1 Initial minimum tool set
+
+Do not expose the entire catalog in the first MCP milestone. Prove the architecture with a small safe set first:
+
+1. `get_server_health` — MCP process and backend connectivity/readiness, without leaking infrastructure secrets.
+2. `list_models` — current model list from the backend.
+3. `get_model_schema` — current YAML-derived parameter schema for a specific supported model.
+4. `get_model_readiness` — runtime/weights/readiness detail when the backend exposes it.
+5. `list_workspaces` / `get_workspace` — only if safe API contracts exist.
+6. `submit_generation` — only after auth, workspace scoping, idempotency, and async result semantics are verified.
+7. `get_job_status` / `get_operation_status` — preserve the correct identifier type.
+8. `cancel_job` or `cancel_operation` — only the valid backend cancellation contract; do not provide both if the backend uses only one canonical state machine.
+
+The exact first milestone may be smaller if Phase 0 finds contract/security blockers. Health/discovery alone can prove transport and configuration before mutating tools are added.
+
+### 11.2 Job and operation lifecycle
+
+- Long-running GPU work must be submitted to the current FastAPI endpoint and existing scheduler.
+- A submission tool returns as soon as the backend has accepted/rejected the request. Do not hold the MCP call open for an entire inference run.
+- Return canonical `job_id` and `operation_id` only when the backend actually supplies them.
+- Follow-up polling tools use the backend's actual state endpoints and state machine.
+- Do not create a second queue or duplicate long-running work scheduler inside MCP.
+- MCP-native background task support is optional and must not replace the ForMesh3D job/operation lifecycle. Only add it if current FastMCP support and target-client interoperability are proven to add value. The backend job remains authoritative.
+- Never transparently resubmit generation after a timeout unless the original submission is proven not to have been accepted or a safe idempotency key guarantees deduplication.
+
+## 12. Workspace, assets, binary data, and exports
+
+### 12.1 Workspace ownership
+
+- Use existing workspace APIs and canonical workspace IDs.
+- Confirm caller authorization and workspace ownership at the backend boundary.
+- Do not trust a workspace ID merely because the caller supplied it.
+- Never build or return a workspace filesystem path.
+- Do not write generated output to a new MCP-managed temporary directory.
+- Preserve the existing workspace and asset ownership model.
+
+### 12.2 Asset discovery
+
+- Return metadata through existing API responses.
+- Return canonical asset identifiers and safe backend-provided download URLs/handles.
+- Use backend-generated thumbnails where available.
+- Do not infer missing asset metadata from folder names or file extensions alone.
+- Preserve source/operation lineage where the API exposes it.
+
+### 12.3 Uploads
+
+Uploads require a separate audit and explicit design because they can be expensive and security-sensitive.
+
+Verify:
+
+- Existing upload route and accepted media types.
+- Maximum body size and reverse-proxy/container limits.
+- Content-type validation and actual file signature validation.
+- Workspace ownership checks.
+- Filename normalization and path safety in the existing backend.
+- Streaming behavior and memory use.
+- Request timeout and cleanup behavior.
+- Whether the MCP client and FastMCP transport can transfer the required file payload without encoding huge files into model context.
+
+Do not expose an upload tool until these gates pass. Never accept arbitrary URLs for remote downloads without an explicit SSRF-safe design.
+
+### 12.4 Downloads and archives
+
+- Prefer authenticated API download URLs or backend-supported file handles.
+- For small files, evaluate bounded MCP content/resource delivery.
+- For large meshes, textures, or archives, use a short-lived authenticated download flow if compatible with the client and backend.
+- Do not base64-encode large binary assets into an ordinary text tool result.
+- Enforce byte, file-count, time, and concurrent-download limits.
+- Never expose absolute container paths or arbitrary file-serving tools.
+
+## 13. Screenshot and browser interaction policy
+
+The previous audit described an important distinction that must be retained and rechecked:
+
+- `MeshViewer.tsx` reportedly owns a browser-side `takeViewportSnapshot` event that captures the WebGL canvas to a browser-local download.
+- Backend thumbnails reportedly exist, but they are not the same as a live viewport screenshot.
+- The previous audit did not find a backend live viewport screenshot endpoint.
+
+These are historical findings, not a current source verification. Phase 0 must inspect the current `MeshViewer.tsx`, browser event flow, API, and frontend state.
+
+Rules:
+
+1. If the backend exposes a thumbnail API, expose that as a thumbnail—not as a live viewport screenshot.
+2. A live viewport snapshot is possible only when a specific authorized browser session is connected and explicitly responds to a short-lived request.
+3. A browser bridge must bind the snapshot request to the requesting user, workspace, browser session, and expiry.
+4. Enforce image type, size, timeout, replay, and disconnect limits.
+5. If no authorized browser is connected, return a clear `browser_unavailable`/unsupported result.
+6. Never claim to capture the VPS desktop, arbitrary browser tabs, OS screen, clipboard, or remote desktop.
+7. Do not add shell/process/desktop-control tools as a workaround.
+8. Keep viewport screenshot support deferred until the bridge is prototyped, threat-modeled, and tested.
+
+## 14. Logs and diagnostics
+
+The previous audit reported centralized logging at `logs/master.log` and read/tail/stream APIs, and also reported log mutation controls. Verify all of this in the current branch.
+
+Initial MCP diagnostics should be read-only.
+
+Permitted only after API verification:
+
+- Bounded health/readiness result.
+- Bounded scheduler status.
+- CPU/RAM/disk/GPU/VRAM telemetry returned by existing APIs.
+- Recent logs or bounded log tail/stream.
+- Structured job/operation failure explanation based on safe error metadata.
+
+Requirements:
+
+- Allowlist log sources; do not let the caller choose an arbitrary filesystem path.
+- Bound line count, byte count, time window, pagination, and response size.
+- Redact bearer tokens, API keys, cookies, private credentials, private input data, and sensitive absolute paths.
+- Do not return full environment variables, secrets, complete request headers, or unbounded stack traces.
+- Do not expose clear-log, change-log-level, delete-log, scheduler shutdown, storage cleanup, or destructive operations in the initial tool set.
+- Ensure log streaming has clear cancellation, idle timeout, and output limits.
+
+## 15. Authentication, authorization, and remote security
+
+Remote MCP is a network-facing control surface. Authentication is mandatory before any remote tool execution.
+
+### 15.1 Authentication design is not yet finalized
+
+The exact authorization model must be selected after:
+
+1. Inspecting the current FastMCP release's supported authentication facilities and documented integration points.
+2. Inspecting the MCP authorization specification version supported by that release.
+3. Identifying the first real MCP clients and testing their remote transport/auth capabilities.
+4. Checking whether ForMesh3D's current user/authentication model can safely serve as the identity provider or whether a dedicated authorization flow is required.
+
+Prefer standards-based OAuth 2.1 authorization where the selected clients and deployment can support it correctly. A simpler personal access-token option may be considered only after proving client header support, safe storage, revocation, scope enforcement, and compatibility. Do not label a custom static bearer token flow as OAuth.
+
+Do not invent or implement a half-complete OAuth server. If the selected auth capability requires a dedicated authorization server, clearly identify the external component and user/deployment cost before committing to it.
+
+### 15.2 Token and credential handling
+
+If a personal token flow is explicitly selected and is compatible with the protocol/client:
+
+- Generate high-entropy cryptographically secure tokens.
+- Show the plaintext token only once at creation.
+- Store only a strong hash/verifier representation, not plaintext.
+- Support revoke, rotate, expiry, and last-used metadata.
+- Apply least-privilege scopes.
+- Compare secrets safely and rate-limit invalid attempts.
+- Never put tokens in URL query parameters.
+- Redact credentials from logs, exceptions, telemetry, analytics, and UI state.
+- Never fetch or redisplay an existing plaintext token from the frontend.
+- Protect token-management endpoints/UI independently.
+
+### 15.3 Tool scopes and authorization policy
+
+Separate at minimum:
+
+- Discovery/read-only access.
+- Workspace and asset read access.
+- Job submission/generation access.
+- Mesh operation access.
+- Workflow mutation/run access.
+- Cancellation access.
+- Diagnostics/log access.
+- Any future destructive admin scope.
+
+The actual scope model should remain proportionate to a personal deployment. Do not build enterprise multi-tenant RBAC unless the user requests it. Still enforce workspace and asset isolation and prevent a token from calling tools outside its granted scope.
+
+### 15.4 FastAPI internal authentication
+
+The MCP remote token is not the backend service credential.
+
+- Inspect current FastAPI authentication dependencies and how `P3D_API_KEY` and `security.api_key_required` actually behave.
+- Verify authentication on every candidate route, including read/status/workspace/file metadata/download routes.
+- Use a separate internal service credential where required.
+- Fail closed if the backend auth prerequisite is missing or misconfigured.
+- Restrict MCP-to-FastAPI communication to loopback/private container networking.
+- Do not expose FastAPI port `7842` publicly merely because MCP is enabled. The historical port finding must be rechecked.
+
+### 15.5 Streamable HTTP and network protections
+
+- Validate `Origin` and `Host` as appropriate for the selected FastMCP version and deployment topology.
+- Explicitly configure allowed browser origins; do not use a wildcard origin policy in production.
+- Validate reverse-proxy forwarded headers and trust only known proxy hops.
+- Prevent DNS rebinding and host-header confusion.
+- Use TLS for every remote bearer-token connection.
+- Apply firewall rules and expose only the intended MCP ingress.
+- Set request body, response, file size, timeout, connection, and concurrency limits.
+- Rate-limit authentication attempts and mutating tools.
+- Never permit arbitrary outbound URLs; SSRF risk applies to any tool that accepts URLs.
+- Avoid leaking internal container addresses, sensitive paths, stack traces, or service topology in public errors.
+
+### 15.6 Threats that must be tested
+
+- Unauthenticated remote tool call.
+- Invalid, expired, revoked, or malformed credential.
+- Valid user/token without required tool scope.
+- Cross-workspace asset/job access (IDOR).
+- Path traversal and symlink escape through filenames or identifiers.
+- SSRF through arbitrary URLs or redirects.
+- Oversized JSON request, upload, download, or tool output.
+- Malicious content type or mismatched file extension/signature.
+- Origin/Host spoofing and DNS rebinding.
+- Duplicate generation caused by timeout/retry.
+- Concurrent cancellation and completion race.
+- Secret leakage through logs, errors, tracing, and screenshots.
+- MCP stop/restart while a backend job is running.
+- Multiple FastAPI workers attempting to launch MCP.
+
+## 16. MCP Connection Manager UI
+
+Add an MCP entry point to the existing ForMesh3D UI only after the server's real status and lifecycle APIs are defined.
+
+The UI should reuse the existing shell, header, dialogs, components, icon conventions, and design tokens. Do not create another workspace shell or introduce a duplicate UI system.
+
+### 16.1 Entry point
+
+- Add a distinct **MCP** button in the existing top header (`TopHeader.tsx` was identified in the previous audit; verify the current file/path).
+- Open an MCP Connection Manager/Guide dialog or existing panel pattern.
+- Use the existing dark/gold visual language and spacing/components.
+- Ensure keyboard and touch interaction work.
+
+### 16.2 Manager information
+
+Show only verified state:
+
+- MCP enabled/disabled state.
+- Process status and version.
+- MCP endpoint and transport.
+- Backend connectivity/readiness.
+- Authentication status and token/authorization state (never plaintext secret).
+- Last successful connection/use if safely recorded.
+- Start/stop/enable/disable controls if the deployment architecture can implement them safely.
+- Connection test result.
+- Copyable generic remote connection configuration.
+- Setup guide and security warning for remote access.
+
+### 16.3 Token UI
+
+- Generate/show a new secret only if the selected auth method needs it.
+- Show it exactly once, with a clear warning that it cannot be viewed again.
+- Provide a copy action and truthful copy-success feedback.
+- Provide revoke/rotate controls if supported.
+- Never return previously stored plaintext credentials to the frontend.
+- Do not expose token management through an unauthenticated public interface.
+
+### 16.4 UI correctness
+
+- Every action must call a real backend/service action.
+- Do not display success before the operation completes and reports success.
+- Include loading, offline, disabled, validation, permission-denied, and error states.
+- Avoid false online status based only on frontend state.
+- Do not expose internal FastAPI URL or backend service credentials.
+- The generic client setup should be accurate and protocol-neutral until a specific client has been verified.
+
+## 17. Phased execution plan and gates
+
+Implementation must be incremental. Each phase has deliverables and an exit gate. Do not skip Phase 0.
+
+### Phase 0 — Full repository and dependency audit (NO CODE CHANGES)
+
+**Goal:** establish the current source-of-truth architecture and identify the smallest safe integration points.
+
+Tasks:
+
+1. Verify current repository, branch, HEAD SHA, uncommitted changes, and active task files.
+2. Read full `AGENTS.md`, `Docs/MISTAKES.md`, architecture docs, API docs, PRD, design docs, task list, and relevant changelog.
+3. Inspect the actual backend dependency manifests and lock files. Record Python version, interpreter path, relevant installed package versions, and current constraints.
+4. Verify FastMCP's current stable release, Python requirement, required transitive dependencies, licensing, supported transport, supported MCP protocol revisions, and authentication facilities.
+5. Create a dependency compatibility report before installing anything. Confirm that FastMCP can coexist with current FastAPI, Pydantic, Starlette/ASGI, HTTP client, and any shared dependencies without unwanted upgrades.
+6. Identify how the existing Docker image installs Python dependencies and verify that adding the MCP package will not trigger unwanted CUDA/model dependency rebuild behavior.
+7. Map every backend router and mounted prefix. Inspect exact request/response models, auth dependencies, error formats, upload/download constraints, and generated OpenAPI.
+8. Inspect frontend callers for every proposed route. A missing UI caller does not automatically make a route unused; check scripts/external callers where evidence exists.
+9. Map job/operation state machines and identify canonical job, operation, workspace, and asset identifiers.
+10. Inspect model YAML structure and the existing API that exposes model schema/readiness.
+11. Inspect workflow APIs and their validation/run/retry/cancel behavior.
+12. Inspect logs/diagnostics APIs, including all mutating controls and redaction behavior.
+13. Inspect asset thumbnails, exports, downloads, and the current screenshot/browser event implementation.
+14. Inspect current auth configuration, `P3D_API_KEY`, `security.api_key_required`, `verify_api_key`, user auth, file read routes, and deployment binding/firewall behavior.
+15. Inspect `scripts/start.sh`, `scripts/stop.sh`, `scripts/setup.sh`, Dockerfile, Compose files, entrypoint, process manager, health checks, ports, and reverse proxy.
+16. Verify how one additional Python process can be supervised in the same container without starting once per FastAPI worker.
+17. Identify the correct internal FastAPI base URL and service authentication method from actual deployment configuration.
+18. Verify actual remote-client compatibility for Streamable HTTP and the shortlisted auth pattern. Do not write setup guides for untested clients.
+19. Prepare a capability matrix with exact API paths/schemas, UI callers, auth status, current limits, side effects, ID types, and status values.
+20. Classify each candidate as `DIRECT`, `NEEDS HARDENING`, `BROWSER BRIDGE`, `DEFERRED`, or `UNSUPPORTED`.
+21. Provide a risk register and the smallest recommended first milestone.
+
+**Required Phase 0 deliverables:**
+
+- Current repository baseline (branch, commit, working tree status).
+- Current Python environment/dependency compatibility report.
+- Verified MCP/FastMCP version and protocol compatibility notes.
+- Feature-to-API/UI capability matrix.
+- Authentication and network exposure audit.
+- Same-container process lifecycle design.
+- Proposed final folder/package integration plan.
+- Exact unresolved decisions with evidence and recommended options.
+- Tests and files to be touched in Phase 1.
+
+**Exit gate:** User reviews the findings/recommendation. No source code or deployment changes are made during Phase 0.
+
+### Phase 1 — Dependency integration and minimal Python skeleton
+
+**Goal:** create the smallest runnable FastMCP service in `mcp/formesh-mcp/` using the existing Python environment.
+
+Tasks:
+
+1. Add only the required FastMCP dependency to the repository's authoritative dependency-management location, after confirming compatibility and approval rules.
+2. Pin a tested compatible version using the repo's existing version/lock policy. Avoid floating production dependency versions.
+3. Do not create a new virtual environment or separate container.
+4. Create the minimum MCP package/configuration files under `mcp/formesh-mcp/`.
+5. Add strict config validation and safe startup diagnostics.
+6. Construct a FastMCP server with the selected Streamable HTTP transport.
+7. Add a minimal health/readiness tool or endpoint consistent with the selected framework and protocol.
+8. Add a typed backend client with one safe health/readiness call, if supported by a currently verified API route.
+9. Add graceful shutdown and clean resource closure.
+10. Add structured logging with secret redaction and correlation identifiers where practical.
+11. Add unit tests for configuration, server registration, health behavior, and backend-client errors.
+12. Add no generation, destructive, filesystem, or broad proxy tools in this phase.
+13. Keep the process inert when MCP is disabled.
+14. Prove that importing the MCP package does not initialize CUDA, load model code, or start backend workers.
+
+**Exit gate:** the MCP process starts in the existing environment/container, supports the selected protocol over the chosen transport, authenticates/blocks according to the Phase 0-approved policy, returns accurate health, and shuts down cleanly. FastAPI behavior remains unchanged.
+
+### Phase 2 — Process integration and lifecycle controls
+
+**Goal:** make MCP a separately managed optional process in the existing container.
+
+Tasks:
+
+1. Add the minimal MCP startup reference to existing process supervision.
+2. Add independently scoped start/stop/restart/status behavior using existing conventions.
+3. Ensure MCP starts only when explicitly enabled.
+4. Prevent duplicate MCP processes and stale PID mistakes.
+5. Implement graceful termination with a bounded timeout.
+6. Make MCP startup failure non-fatal to FastAPI and the frontend.
+7. Ensure FastAPI restarts do not spawn duplicate MCP processes.
+8. Ensure container stop shuts down MCP and existing services cleanly.
+9. Add separate MCP health/readiness reporting without conflating it with FastAPI health.
+10. Document environment configuration and recovery steps.
+11. Test disabled, enabled, failed-start, restart, stop, and container-restart cases.
+
+**Exit gate:** MCP can be started/stopped independently; FastAPI continues working when MCP is disabled, stopped, or unhealthy; no duplicate MCP listener occurs.
+
+### Phase 3 — Discovery and core API tool integration
+
+**Goal:** expose verified discovery and basic job/workspace capabilities without duplicating backend logic.
+
+Tasks:
+
+1. Implement model list, model readiness, and model schema tools from existing API contracts.
+2. Add feature/capability discovery if the backend provides a trustworthy source.
+3. Add workspace list/get only after ownership and auth contracts are verified.
+4. Add typed job/operation status tools using canonical IDs.
+5. Add generation submission only after idempotency, request validation, workspace association, and auth are proven.
+6. Return job/operation references and structured status; do not wait for inference completion.
+7. Add status polling and safe cancellation according to the existing backend state machine.
+8. Add contract tests using mocked FastAPI responses and real API integration tests where a safe environment is available.
+9. Verify tool discovery and invocation from at least one existing MCP client.
+10. Document client setup only for the client actually tested.
+
+**Exit gate:** an authenticated client can discover tools/models/schema, submit an approved job, retrieve its status, and see accurate backend results without duplicate inference or direct storage access.
+
+### Phase 4 — Additional mesh operations and workflows
+
+**Goal:** expand the tool catalog across verified ForMesh3D operations.
+
+Candidate operations:
+
+- Texture.
+- Refinement.
+- Retopology/remeshing.
+- Semantic segmentation.
+- UV unwrap.
+- Auto-rigging.
+- Motion generation.
+- Workflow catalog and read operations.
+- Workflow create/update/import/export/validate/run/status/retry/cancel where verified.
+
+For each operation:
+
+1. Inspect the exact backend route/schema and its callers.
+2. Identify required input asset/workspace/model IDs.
+3. Confirm the backend authorization and state-transition rules.
+4. Confirm its output and lineage semantics.
+5. Define a narrow MCP tool schema.
+6. Preserve backend validation and aliases.
+7. Add structured error handling and tool tests.
+8. Add integration/client interoperability tests.
+9. Add the tool to the capability matrix and user docs.
+
+**Exit gate:** every exposed operation has an evidenced API contract, appropriate authorization, correct state semantics, and passing tests. Unsupported operations remain clearly unavailable rather than being approximated.
+
+### Phase 5 — Assets, uploads, downloads, thumbnails, and exports
+
+**Goal:** allow an agent to retrieve and transfer actual ForMesh3D outputs safely.
+
+Tasks:
+
+1. Add read-only asset listing/metadata tools using canonical API records.
+2. Add backend thumbnail access, clearly labeled as thumbnails.
+3. Design small-file binary/content delivery.
+4. Design large-file authenticated download handoff.
+5. Verify supported formats, byte limits, streaming, timeouts, and cleanup.
+6. Add upload only after file type, size, ownership, path-safety, and streaming checks pass.
+7. Add workspace archive export only through the existing backend export API.
+8. Preserve export ownership rules and existing output lineage.
+9. Add cross-workspace/IDOR and oversized-transfer tests.
+
+**Exit gate:** a client can safely discover and retrieve permitted outputs without raw filesystem paths, unbounded payloads, unauthorized workspace access, or excessive context encoding.
+
+### Phase 6 — Browser viewport snapshot prototype (optional/deferred)
+
+**Goal:** determine whether a secure browser-to-MCP snapshot workflow is worth implementing.
+
+Tasks:
+
+1. Re-audit the current viewport snapshot event and the exact browser-to-backend interactions.
+2. Prototype a short-lived authenticated request from MCP to a connected browser session.
+3. Bind the response to the correct user/workspace/session.
+4. Add replay protection, request expiry, maximum image size, format validation, and disconnect handling.
+5. Test browser refresh, multiple tabs, multiple users, expired requests, and absent browser session.
+6. Compare the complexity with simply returning backend thumbnails.
+
+**Exit gate:** only implement a production tool if the bridge is secure, useful, and testable. Otherwise document the limitation and keep the feature deferred.
+
+### Phase 7 — MCP Connection Manager UI
+
+**Goal:** expose understandable configuration and service control within the existing ForMesh3D UI.
+
+Tasks:
+
+1. Add the MCP header entry using existing UI composition.
+2. Add the Connection Manager/Guide.
+3. Display real MCP process status and backend connectivity.
+4. Add enable/disable or start/stop controls only if safely supported by the actual deployment control plane.
+5. Add endpoint/transport display and copyable generic connection setup.
+6. Add authentication/token creation/revoke/rotate UI only for the selected auth flow.
+7. Show a newly created secret once only.
+8. Add a real connection test and truthful success/error/loading states.
+9. Add keyboard/touch accessibility and consistent responsive layout.
+10. Avoid a duplicate workspace shell or a new design system.
+
+**Exit gate:** UI controls operate actual service actions, accurately reflect service state, do not expose secrets, and pass relevant frontend tests.
+
+### Phase 8 — Security, deployment, documentation, and production acceptance
+
+**Goal:** prove the service can be safely operated and removed without harming ForMesh3D.
+
+Tasks:
+
+1. Complete authentication and authorization tests.
+2. Complete Origin/Host/TLS/proxy and request-limit tests.
+3. Complete workspace/asset authorization tests.
+4. Complete logging/secret-redaction checks.
+5. Complete timeout, retry, cancellation, duplicate-submission, and concurrency tests.
+6. Verify same-container process supervision under the real deployment path.
+7. Verify backup/rollback and uninstall behavior.
+8. Verify the MCP-disabled path in the production Docker image.
+9. Verify FastAPI/GPU pipeline regression tests are unchanged.
+10. Update all relevant documentation and examples.
+11. Record exact tested versions, commands, test results, and remaining risks.
+12. Mark the service production-ready only after all acceptance gates are met.
+
+**Exit gate:** see Section 25. No release is production-ready merely because the server starts or an MCP client can list tools.
+
+## 18. Testing strategy
+
+Testing must cover the protocol, service, backend integration, lifecycle, security, and regression behavior.
+
+### 18.1 Environment and dependency tests
+
+- Verify the MCP process uses the existing backend Python interpreter.
+- Verify no new virtual environment is created.
+- Verify dependency resolution does not upgrade or downgrade unrelated backend/GPU packages.
+- Verify FastMCP and all pinned transitive packages are recorded according to project policy.
+- Verify a clean image/build installs the exact dependency set successfully.
+
+### 18.2 MCP protocol and transport tests
+
+- MCP initialization/discovery behavior for the protocol revisions supported by the selected FastMCP version.
+- Tool listing and invocation.
+- Structured output schema correctness.
+- Streamable HTTP request/response behavior.
+- Version negotiation/backward compatibility for tested clients.
+- Invalid method, malformed JSON, malformed tool arguments, and unknown tool behavior.
+- Origin/Host rejection and permitted-origin acceptance.
+- Authentication challenge and invalid credential handling.
+- Request-size and response-size limits.
+- Client disconnect and request cancellation behavior.
+- Graceful server shutdown.
+
+Do not assume a feature exists because the latest protocol or another SDK supports it. Verify FastMCP's exact implementation and target-client behavior.
+
+### 18.3 Backend contract and integration tests
+
+- Model list and readiness response mapping.
+- Dynamic YAML-derived schema mapping.
+- Generation submission and accepted/rejected response handling.
+- Correct job/operation identity mapping.
+- Polling while operation is queued/running/succeeded/failed/cancelled.
+- Invalid cancellation/state-transition handling.
+- Duplicate submission and retry safety.
+- Workspace access isolation.
+- Asset metadata/thumbnail/download limits.
+- Workflow schema and validation mapping.
+- Error normalization without secret/path leakage.
+
+Use mocked backend contracts for deterministic tests. Run real backend integration tests only when a safe test environment is available. Do not claim GPU generation quality from mocked/unit tests.
+
+### 18.4 Lifecycle tests
+
+- MCP disabled: no MCP process/listener; base app starts normally.
+- MCP enabled: exactly one MCP process/listener.
+- Repeated start: no duplicate process.
+- Stop MCP: FastAPI continues to serve requests.
+- Restart MCP: FastAPI and existing jobs remain unaffected.
+- MCP process crash: backend services continue operating.
+- FastAPI worker restart: MCP is not duplicated.
+- Container shutdown: all owned processes stop cleanly.
+- Missing optional MCP configuration: base app remains functional when MCP is disabled.
+- MCP uninstall: only MCP-owned files/hooks are removed; existing user data is untouched.
+
+### 18.5 Security tests
+
+Include the threat cases in Section 15.6, plus tests that credentials do not appear in captured logs, test reports, screenshots, API errors, or UI responses.
+
+### 18.6 Regression tests
+
+- Run the repository's relevant backend tests and frontend checks.
+- Preserve existing scheduler/worker behavior and GPU resource ownership.
+- Preserve current telemetry polling behavior (the previous audit noted a 5-second system/GPU telemetry cadence; re-check the current code before changing anything).
+- Avoid routine dev-server/build commands where repository instructions prohibit them. Follow the actual current `AGENTS.md` and project workflow.
+- Do not change model adapters, GPU pipelines, CUDA installation, generation algorithms, or database schemas as part of MCP work unless a separate audited defect requires explicit approval.
+
+## 19. Performance and reliability requirements
+
+- MCP tool handlers should remain lightweight and primarily perform authenticated API calls and result mapping.
+- Do not keep an HTTP request open for long model inference if the backend returns an asynchronous job reference.
+- Apply bounded HTTP connection pools and timeouts.
+- Avoid blocking CPU work in the MCP event loop.
+- Avoid downloading or parsing large assets in memory without explicit size limits and streaming design.
+- Limit concurrent expensive API calls per caller/token where appropriate.
+- Avoid excessive polling frequency; use backend-supported update semantics and reasonable client-visible polling guidance.
+- Make retries explicit and operation-aware.
+- Preserve request correlation across MCP → FastAPI → backend logs where feasible.
+- Do not introduce a second Redis queue or task database for generation. The existing backend job model is authoritative.
+- A framework-native MCP background task may be explored only as a transport/client-facing enhancement, not as a duplicate job engine.
+
+## 20. Observability and operations
+
+Record only the data needed to operate and audit the server.
+
+Useful fields include:
+
+- Timestamp.
+- MCP service version.
+- Request/correlation ID.
+- Tool name.
+- Authenticated principal/token identifier (never the secret itself).
+- Workspace/job/operation IDs when safe and relevant.
+- Backend route category or operation name (not arbitrary raw URL input).
+- Duration, outcome, and safe error code.
+- Rate-limit/concurrency decision.
+
+Do not record:
+
+- Bearer tokens or API keys.
+- Complete authorization headers/cookies.
+- Full uploaded image/mesh content.
+- Private user prompts or sensitive request bodies unless explicitly approved and redacted.
+- Full environment variables.
+- Unbounded stack traces or raw filesystem paths in client-facing errors.
+
+Document:
+
+- How to check MCP status.
+- How to inspect MCP logs.
+- How to restart MCP without restarting FastAPI.
+- How to rotate/revoke credentials.
+- How to verify HTTPS/endpoint connectivity.
+- How to disable MCP safely.
+- How to roll back the MCP integration.
+
+## 21. Rollback and uninstall requirements
+
+The base ForMesh3D application must remain functional without the MCP feature.
+
+A rollback/uninstall procedure must:
+
+1. Stop only the MCP process.
+2. Disable MCP startup.
+3. Remove only MCP-owned process configuration and optional startup references.
+4. Remove the MCP package/directory if uninstall is requested.
+5. Reverse only the MCP-specific dependency declaration/lock change when safe and approved.
+6. Preserve FastAPI, frontend, scheduler, workers, GPU runtime, SQLite data, workspaces, assets, models, logs, and user files.
+7. Avoid destructive cleanup of shared Python packages that are still required by the backend.
+8. Verify the base app starts and passes its relevant tests after rollback.
+
+Because the environment is shared, uninstalling a Python package is not automatically safe. Check all dependency consumers before removing a shared package.
+
+## 22. Future direction — custom ForMesh3D MCP Client
+
+A custom ForMesh3D MCP Client is intentionally deferred.
+
+The current product is the MCP Server. Existing compatible clients are used to connect and test the server. Building a custom client now would duplicate substantial client-host responsibilities and expand scope before server capabilities and real workflows are proven.
+
+A future client project may be considered after:
+
+- The MCP Server is production-ready.
+- Tool catalog and auth behavior have stabilized.
+- Real users have tested several existing client applications.
+- Concrete gaps are documented (for example, setup complexity, missing UI for file transfer, poor browser workflow, or client-specific limitations).
+- A separate product scope and architecture are approved.
+
+Potential future directions, not current commitments:
+
+- A ForMesh3D web-based agent workspace that connects to the MCP Server.
+- A desktop companion/connector for local files and local model-agent applications.
+- A guided connection manager for supported AI applications.
+- Client-side mesh preview and output handoff.
+- Multi-server profiles for users who operate more than one ForMesh3D instance.
+
+Do not add custom client code, client database tables, or client-specific installers to the current server project unless the user explicitly reopens this scope.
+
+## 23. Open decisions the next agent must resolve with evidence
+
+Do not treat these as settled simply because one implementation is convenient.
+
+| Decision | What must be checked | Required output |
+|---|---|---|
+| Exact FastMCP version | Current stable release, Python requirement, FastAPI/Pydantic/Starlette compatibility, protocol support | Version recommendation and dependency diff |
+| Dependency manifest | Existing backend package management and lock conventions | Exact file(s) and minimal dependency change |
+| Authentication | FastMCP support, MCP authorization spec, real client compatibility, existing user auth | Chosen design, limitations, deployment needs |
+| Internal backend credential | Actual `verify_api_key`, `P3D_API_KEY`, and config behavior | Verified internal auth contract |
+| Process supervisor | Actual startup/stop/entrypoint behavior | Minimal safe lifecycle integration |
+| Listener/port/path | Existing ports, bind addresses, proxy routes, TLS setup | One documented MCP endpoint |
+| Allowed origins/hosts | Actual frontend and remote-client/browser topology | Explicit allowlist and proxy trust config |
+| First MCP clients | Their current remote Streamable HTTP and auth support | Tested client matrix and setup notes |
+| File transfer | MCP client payload support and backend upload/download limits | Safe binary transfer contract or documented deferral |
+| Browser snapshot bridge | Current MeshViewer implementation and session model | Prototype decision or defer with rationale |
+
+The agent should present these choices after Phase 0 with a recommendation and rationale. It must not ask the user to revisit decisions already confirmed in Section 2.
+
+## 24. Previous audit findings — historical leads requiring re-verification
+
+The uploaded planning baseline contained the following repository observations. They are useful starting points, but they are not a substitute for inspecting the current branch.
+
+### 24.1 Previously reported repository structure and runtime
+
+- Repository: `Silentzx2/ForMesh3D`.
+- Intended branch: `dev`.
+- Previously reported audit baseline: `f8e4a998eb0c6f538c6fe5c1948da5279e700067` (reported for 2026-12-08). Re-check the current branch and HEAD; do not use this SHA as an assumption about current state.
+- Previously reported tracked-path count: 560.
+- Previously reported stack: Next.js/React frontend, FastAPI backend, SQLite for jobs/workspaces/assets/operations, Redis-backed queue in multi-worker mode, existing scheduler/workers for GPU placement and model execution.
+- Previously identified instruction/reference files: `AGENTS.md`, `Docs/MISTAKES.md`, `Docs/ARCHITECTURE.md`, `Docs/PRD.md`, `Docs/DESIGN.md`, and `Docs/api-documentation.md`.
+
+### 24.2 Previously identified backend feature areas
+
+The prior plan listed route families for:
+
+- Image-to-3D generation: `/api/v1/generate`.
+- Texture/image or text mesh painting: `/texture`.
+- Refinement: `/refine`.
+- Retopology: `/retopo`.
+- Segmentation: `/segment`.
+- UV unwrapping: `/unwrap`.
+- Auto-rigging: `/rig`.
+- Motion generation: `/motion`.
+- Workflow catalog/CRUD/validate/run/status/retry/cancel: `/workflows`.
+
+These may be router-relative paths rather than complete mounted paths. Inspect the actual mounted route prefixes and OpenAPI before writing any client methods.
+
+The previous plan also identified API areas for image/mesh uploads, model list/readiness/parameter schema, scheduler/system/GPU status, job history/status/cancel/download/thumbnail, workspace state, workspace operations, source-scoped outputs, file metadata/download/thumbnail, and workspace archive export.
+
+### 24.3 Previously identified frontend surfaces
+
+The previous audit listed Generate, Texture, Refine, Remesh/Retopo, UV, Segmentation, Rigging, Animation, Workflows, Assets, Jobs, Logs, Export, and Settings.
+
+It identified `WorkspaceShell.tsx` and `TopHeader.tsx` as shell components, `MeshViewer.tsx` as viewport owner, and UI primitives/tokens under `components/ui`, `components/premium`, and `app/globals.css`.
+
+All names/paths must be checked in the current tree before changes.
+
+### 24.4 Previously identified model configuration behavior
+
+The prior audit reported YAML-driven model parameters and a system model endpoint for parameter schema/readiness. It listed `backend/config/models.yaml` and `backend/config/models/<model_id>.yaml` as the likely authoritative configuration.
+
+The implementation must preserve the current semantics and verify the exact paths and endpoints. A model being listed/enabled is not proof that its weights/runtime are ready or that output quality has been validated.
+
+### 24.5 Previously identified logs and screenshot behavior
+
+The prior audit reported:
+
+- Centralized log file: `logs/master.log`.
+- Read/tail/stream APIs with bounded/configured behavior.
+- Additional log API mutation controls such as clear-log/change-log-level, which should not be exposed initially.
+- A browser-side `takeViewportSnapshot` event in `MeshViewer.tsx`.
+- Backend thumbnails, but no backend live viewport screenshot endpoint.
+
+Verify the current implementations and never expose destructive log controls by default.
+
+### 24.6 Previously identified security concerns
+
+The prior audit reported:
+
+- `backend/config/system.yaml` defaulted `security.api_key_required` and rate limiting to disabled.
+- `backend/core/config.py` loaded `P3D_API_KEY`, but presence of that key alone did not necessarily force API key enforcement when user auth was disabled.
+- Some read/status/workspace routes and file metadata/download reads did not consistently declare `verify_api_key`.
+
+These findings require a route-by-route current audit. Do not assume the current branch has the same behavior. Never expose FastAPI publicly as an alternative to a secure MCP ingress.
+
+### 24.7 Previously identified deployment behavior
+
+The prior audit reported Docker Compose mappings for frontend `3000` and FastAPI `7842`, plus `scripts/start.sh` and `scripts/stop.sh` supervising the existing services.
+
+Verify all actual deployment files and any changes since the old baseline. The MCP process must integrate with the current mechanism and must not create a second container.
+
+### 24.8 Previous audit limitation
+
+The source baseline explicitly stated that the earlier review was a remote source/docs architecture audit, not a line-by-line audit of every tracked file or a live VPS/GPU test. No local checkout state had been verified at that time.
+
+Therefore, the new agent must independently complete Phase 0 before claiming route-level, deployment-level, or security findings as current facts.
+
+## 25. Definition of done — production acceptance checklist
+
+The MCP Server can be called **PRODUCTION READY** only when all applicable items below are evidenced.
+
+### Architecture and code
+
+- [ ] Python + FastMCP implementation is in `mcp/formesh-mcp/`.
+- [ ] Existing backend Python interpreter/environment is used.
+- [ ] No separate MCP virtual environment is created.
+- [ ] MCP runs in the existing Docker container; no extra MCP container exists.
+- [ ] MCP is a separate process, not a FastAPI worker/lifespan side effect.
+- [ ] MCP contains no direct GPU/model inference logic.
+- [ ] MCP has no direct SQLite or workspace filesystem access.
+- [ ] All tools use reviewed and allowlisted existing API contracts.
+- [ ] Model parameters/readiness are sourced dynamically from backend APIs/YAML.
+- [ ] Job/operation IDs and state transitions are preserved correctly.
+- [ ] No generic arbitrary API proxy exists.
+
+### Security
+
+- [ ] Remote authentication is mandatory and verified.
+- [ ] Authorization scopes are enforced for all exposed tools.
+- [ ] Internal FastAPI authentication is separate and verified.
+- [ ] FastAPI is not unnecessarily exposed publicly.
+- [ ] TLS, Origin/Host, proxy, and firewall configuration are documented and tested.
+- [ ] Workspace/asset ownership and cross-workspace isolation are tested.
+- [ ] Path traversal, SSRF, IDOR, oversized input/output, and duplicate submission defenses are tested.
+- [ ] Secrets are not present in source, logs, errors, test fixtures, screenshots, or frontend state.
+- [ ] Destructive operations are excluded or have explicitly approved scopes and confirmation behavior.
+
+### Lifecycle/deployment
+
+- [ ] MCP is off by default or otherwise follows the explicit deployment policy approved after audit.
+- [ ] Enabling MCP starts exactly one process.
+- [ ] Disabling/stopping MCP leaves FastAPI and the frontend working.
+- [ ] MCP restart does not terminate backend jobs or touch user data.
+- [ ] MCP startup failure does not crash the base application.
+- [ ] Container shutdown and restart are clean.
+- [ ] Rollback/uninstall removes only MCP-owned integration and preserves all ForMesh3D data.
+
+### Integration and tools
+
+- [ ] At least one real existing MCP client connects using the published setup instructions.
+- [ ] Tool list and tool calls work over the selected transport.
+- [ ] All exposed tool schemas and outputs are tested.
+- [ ] Generation submission returns correct canonical IDs and does not wait for GPU completion.
+- [ ] Job/operation status and cancellation reflect actual backend state.
+- [ ] Assets/downloads/exports respect ownership and transfer limits.
+- [ ] Unsupported features are clearly reported and not falsely advertised.
+
+### UI and documentation
+
+- [ ] MCP Connection Manager reflects actual service state.
+- [ ] UI actions operate real start/stop/auth/test functions.
+- [ ] Token secrets are shown once and never redisplayed.
+- [ ] All UI states are accessible and truthful.
+- [ ] Generic client setup guide works for a tested client.
+- [ ] Client-specific instructions are verified against current official client docs.
+- [ ] README, operations/security docs, and task status match actual implementation.
+
+### Test evidence
+
+- [ ] Unit tests pass.
+- [ ] Contract tests pass.
+- [ ] MCP transport/protocol tests pass.
+- [ ] Authentication/authorization tests pass.
+- [ ] Lifecycle tests pass.
+- [ ] Relevant backend/frontend regression checks pass.
+- [ ] Real deployment/container smoke test passes.
+- [ ] GPU/model quality is not claimed based on mocked tests.
+- [ ] Exact test commands and outcomes are recorded.
+- [ ] Remaining known limitations and accepted risks are documented.
+
+## 26. Required implementation-agent reporting format
+
+At the end of each phase, report in this structure:
+
+```text
+Phase: <number and name>
+Status: COMPLETE / PARTIAL / BLOCKED
+Branch and HEAD:
+Working tree before/after:
+Files changed:
+Architecture decisions applied:
+Tests run:
+Test outcomes:
+Manual verification:
+Security checks:
+Unverified items:
+Known risks/blockers:
+Rollback notes:
+Next phase recommendation:
+```
+
+Additional rules:
+
+- Use `COMPLETE` only when the phase exit gate is met.
+- Use `PARTIAL` when implementation exists but one or more acceptance checks remain.
+- Use `BLOCKED` when a real dependency, security, API, or deployment constraint prevents safe progress.
+- Distinguish tests run from tests not run.
+- State whether verification used mocks, a live backend, a real Docker image, or a live VPS.
+- Never claim the feature is fixed, secure, compatible, or production-ready without evidence.
+
+## 27. Official references to re-check during implementation
+
+The following are starting references, not substitutes for checking the current installed release and exact APIs.
+
+- [FastMCP official documentation](https://gofastmcp.com/) — framework, server setup, clients, authentication, middleware, testing, and deployment.
+- [FastMCP installation / quick start](https://gofastmcp.com/) — verify the exact current installation command and Python requirements before modifying dependencies.
+- [FastMCP release notes and version guidance](https://github.com/jlowin/fastmcp/releases) — verify the selected stable version and breaking changes.
+- [MCP official specification](https://modelcontextprotocol.io/specification/) — verify the protocol revision supported by the selected FastMCP release and target clients.
+- [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) — verify the current transport behavior and network protections.
+- [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) — verify OAuth/resource-server requirements for the selected protocol revision.
+
+At document preparation time, official FastMCP documentation described FastMCP 4 as generally available and supporting the 2026-07-28 MCP protocol while retaining compatibility with older client protocol versions. Re-check this before pinning a dependency; do not assume every MCP client supports every protocol feature. See the [FastMCP 4 GA announcement](https://blog.gofastmcp.com/3mufbh2vcv22o) and the [MCP 2026-07-28 release announcement](https://blog.modelcontextprotocol.io/posts/2026-07-28/).
 
 ---
 
-## 4. Repository findings observed at the investigated baseline
+## Final instruction
 
-These are findings from code inspection at the baseline SHA above. The implementation agent must re-fetch files from current `dev` and confirm them before relying on them.
+Build the **ForMesh3D MCP Server first** using Python + FastMCP, in the shared backend Python environment and the existing Docker container, as an independently supervised process. Keep all MCP-owned source/configuration/tests/scripts/docs inside `mcp/formesh-mcp/`. Connect through the existing authenticated FastAPI API and preserve the existing scheduler, workers, YAML configuration, SQLite records, workspace storage, and frontend architecture.
 
-### 4.1 Central registry
-File: `backend/config/models.yaml`
+Do not create a custom MCP Client in this project phase. Use verified existing MCP clients for interoperability testing. The custom ForMesh3D MCP Client is a later, separately approved product direction.
 
-Observed:
-- Central registry is grouped by feature/category and contains model entries.
-- Entries include adapter module/class targets and model metadata.
-- Existing entries include `default_parameters` and some parameter UI metadata under `capabilities.parameter_ui`.
-- The registry header describes scheduler injection of `default_parameters` and notes that some UI-owned parameters are intentionally excluded.
-- These are legacy parallel sources to be consolidated into each model YAML's single `parameters` section. Do not mechanically classify every old field as model-owned: inspect its consumer, feature request model, adapter call boundary, and upstream contract first.
-- Hi3D (`hi3d_v10_mesh_refinement`) is explicitly retained in its current working/enabled state per the user's latest instruction. Do not disable it or downgrade its readiness as part of this refactor; any change requires new verified evidence and explicit scope.
-
-### 4.2 Configuration loader
-File: `backend/core/config.py`
-
-Observed:
-- Defines model configuration structures (including `ModelConfig`) and loads/normalizes the central registry.
-- Handles `alias_of` by merging target model configuration with alias overrides.
-- It is a reasonable location to load/validate per-model YAML, provided it remains generic.
-- Per-model paths must be restricted to the intended config directory. Reject absolute paths and `..` traversal.
-- Alias behavior must be defined and tested: shared schema versus explicitly referenced override schema.
-
-### 4.3 ModelFactory
-File: `backend/core/scheduler/model_factory.py`
-
-Observed:
-- Resolves adapter module/class from model configuration and dynamically loads/instantiates it.
-- Preserve this behavior and narrow responsibility.
-- Do not move parameter defaults/validation policy into ModelFactory.
-
-### 4.4 Scheduler
-File: `backend/core/scheduler/multiprocess_scheduler.py`
-
-Observed:
-- `_build_model_inference_inputs(...)` filters post-processing-only inputs and has special handling for adapter-owned inference-profile values.
-- `_inject_default_parameters(...)` currently fills missing/`None` values using `default_parameters`.
-- Migration must preserve filtering and adapter-owned behavior.
-- Nested defaults need deterministic recursive merge; shallow update is insufficient.
-- `false`, `0`, and `""` are explicit values, not missing values.
-- Do not forward platform/post-processing fields to upstream inference.
-- Validate values before expensive model/GPU execution.
-
-### 4.5 Normal UI
-File: `features/workspace/components/ModelAdvancedParams.tsx`
-
-Observed:
-- Generic advanced-parameter renderer exists.
-- Keep it generic and schema-driven.
-- No model-specific parameter defaults or duplicated TypeScript registries.
-- UI constraints are usability controls; backend validation is authoritative.
-
-### 4.6 Workflow UI
-Files:
-- `features/workspace/Workflows/WorkflowEditorPage.tsx`
-- `features/workspace/Workflows/WorkflowNodeCard.tsx`
-- `features/workspace/Workflows/workflowCore.ts`
-
-Observed:
-- Workflow editor imports and uses `ModelAdvancedParams`.
-- Selected model is resolved from the selected node's catalog entry/model list.
-- Model parameter controls use node `parameters` and `setPathValue`.
-- New nodes currently initialize parameters from selected model `default_parameters` or node defaults.
-- This is a reusable shared UI path. Make the same schema metadata available in the workflow catalog.
-- Define safe default-backfill behavior for old workflows and model changes; avoid overwriting existing user-entered values.
-
-### 4.7 API routers and workflow runtime
-Relevant files inspected:
-- `backend/api/routers/mesh_generation.py`
-- `backend/api/routers/mesh_retopology.py`
-- `backend/api/routers/mesh_uv_unwrapping.py`
-- `backend/api/routers/mesh_segmentation.py`
-- `backend/api/routers/auto_rigging.py`
-- `backend/api/routers/motion_generation.py`
-
-Workflow service/catalog and runtime input construction also require inspection.
-
-Observed/cautions:
-- Feature endpoints have different request models and boundaries.
-- Request objects may mix model-owned, platform, post-processing, and internal fields.
-- Do not replace every request schema with an untyped dictionary.
-- Do not blindly spread request fields into adapter calls.
-- Validate against the schema for the actual selected model.
-- Preserve existing adapter call signatures and API compatibility.
-- Invalid user input should return clear client errors; invalid server schema/config should fail loudly as a configuration/server error.
-- Review generated API types and every caller before changing payload shapes.
-
-### 4.8 CI workflows
-Files:
-- `.github/workflows/backend-runtime-ci.yml`
-- `.github/workflows/frontend-ci.yml`
-
-User requirement:
-- Remove only the specific unwanted test-file invocations from CI.
-- Keep frontend and backend CI.
-- Do not wait for Docker CI.
-- Do not delete test source files just because their CI invocation is removed, unless separately authorized.
-- Do not disable typecheck, syntax, lint, or build checks as a shortcut.
-- Confirm retained frontend/backend workflows execute and report actual status.
-- The exact test paths/steps must be checked against the original request and current workflow; do not guess or broadly purge tests.
-
-### 4.9 Documentation state
-Observed docs:
-- `AGENTS.md`
-- `Docs/TASKS.md`
-- `Docs/ARCHITECTURE.md`
-- `Docs/DESIGN.md`
-- `Docs/DECISIONS.md`
-- `Docs/MEMORY.md`
-- `Docs/CHANGELOG.md`
-- `Docs/api-documentation.md`
-- root `README.md`
-
-Prior inspection found `Docs/TASKS.md` appeared stale and referenced an older target branch (`feature/hi3d-isolated-service`) and a pending GPU-validation phase. Reconcile it against current `dev`; do not treat stale status as current truth.
-
----
-
-## 5. Model inventory and upstream audit requirement
-
-The investigated central registry contained 23 entries:
-
-| Feature | Model ID |
-|---|---|
-| Image to 3D | `hunyuan3d_shape_v21_image_to_3d` |
-| Image to 3D | `hunyuan3d_dit_v2_mini_turbo_image_to_3d` |
-| Image to 3D | `triposr_image_to_3d` |
-| Image to 3D | `triposg_image_to_3d` |
-| Image to 3D | `trellis_image_to_3d` |
-| Image to 3D | `direct3d_s2_image_to_3d` |
-| Image to 3D | `pixal3d_image_to_3d` |
-| Image to 3D | `trellis2_image_to_3d` |
-| Image to 3D | `taoflowforge_image_to_3d` |
-| Image to 3D | `stable_fast_3d_image_to_3d` |
-| Mesh painting | `hunyuan3d_paint_v21_image_mesh_painting` |
-| Mesh painting | `hunyuan3d_v20_paint_image_mesh_painting` |
-| Mesh painting | `triposr_image_mesh_painting` |
-| Mesh painting | `trellis_image_mesh_painting` |
-| Mesh painting | `trellis2_image_mesh_painting` |
-| Mesh painting | `trellis_text_mesh_painting` |
-| Segmentation | `partfield_segmentation` |
-| Auto rigging | `skintokens_auto_rigging` |
-| Auto rigging | `unirig_auto_rigging` |
-| Retopology | `triflow_retopology` |
-| UV unwrapping | `partuv_uv_unwrapping` |
-| Motion generation | `ardy_motion_generation` |
-| Mesh refinement | `hi3d_v10_mesh_refinement` |
-
-This inventory is a starting point, not proof that all parameters have been audited.
-
-### Required per-model source audit
-For each model:
-1. Identify exact third-party repository and pinned revision/dependency version.
-2. Inspect upstream public inference API, pipeline entry point, configuration, and parameter definitions.
-3. Inspect existing ForMesh3D adapter invocation contract without modifying adapter source.
-4. Record every supported parameter's upstream name, type, default, bounds, options, and semantics where verifiable.
-5. Map upstream parameter names to current adapter argument names.
-6. Classify model-owned versus platform/post-processing/adapter-internal values.
-7. Identify upstream parameters not currently exposed by adapter. Do not expose unsupported values.
-8. Compare upstream defaults with project defaults and explain intentional deviations.
-9. Add only verified and currently supported parameters to YAML.
-10. Record repository/revision/file/line evidence in an audit table.
-
-Maintain this audit table:
-
-| Model ID | Upstream repo@revision | Parameter | Upstream contract | Existing adapter arg | YAML path | Evidence/status |
-|---|---|---|---|---|---|---|
-| `<id>` | `<repo@revision>` | `<name>` | `<type/default/range>` | `<argument>` | `<path>` | verified / unsupported / blocked |
-
-A parameter must not be marked verified solely because it exists in old UI or old `models.yaml`.
-
----
-
-## 6. Work packages and acceptance criteria
-
-### Commit plan — exactly three commits
-1. **Phase 1 — task-plan replacement:** replace the stale `Docs/TASKS.md` on `dev` with this corrected execution plan. No implementation files in this commit.
-2. **Phase 2 — backend and YAML foundation:** add isolated per-model YAML files, central registry references, generic schema loading/validation, safe path handling, backend parameter validation/default injection, and relevant backend/API/workflow-runtime integration. Keep adapters unchanged.
-3. **Phase 3 — frontend, workflow parity, docs, and verification:** make normal generation and workflow editor consume the same schema, remove duplicate frontend/workflow definitions, update docs/tests/CI only within approved scope, run checks, and complete final review.
-
-The user's direct instruction for three phase commits supersedes the original handoff's single-commit instruction. Do not amend or force-push; preserve the three-commit history.
-
-### WP-0 — Baseline and repository rules
-- [ ] Refresh `dev` HEAD and record SHA.
-- [ ] Read complete `AGENTS.md` and referenced instructions.
-- [ ] Read current tasks, architecture/design/decision docs, root README, API docs.
-- [ ] Confirm branch and clean working tree.
-- [ ] Inventory adapter implementation paths.
-- [ ] Record frontend/backend test, lint, typecheck, and build commands.
-- [ ] Record current CI workflows and required checks.
-
-**Exit:** Written baseline and repo-specific rules confirmed.
-
-### WP-1 — Schema design
-- [ ] Define supported types, widgets, ownership, visibility, defaults, options, constraints, nested paths, schema version.
-- [ ] Put UI and backend metadata together in one parameter definition under one `parameters` section; prohibit separate UI/backend schema sections.
-- [ ] Define API representation and nested serialization.
-- [ ] Define alias schema behavior.
-- [ ] Define saved-workflow compatibility/backfill.
-- [ ] Define unknown-key policy and error semantics.
-- [ ] Record decisions in `Docs/DECISIONS.md`.
-
-**Exit:** One documented schema contract for backend, normal UI, and workflows.
-
-### WP-2 — Isolated model YAML migration
-- [ ] Create one YAML per model entry.
-- [ ] Add central registry reference to each YAML.
-- [ ] Consolidate each model's supported parameter definitions (runtime and UI metadata together) into the YAML's one `parameters` section.
-- [ ] Remove duplicate defaults/UI parameter metadata from central registry.
-- [ ] Keep platform/post-processing/internal parameters out of model-owned schema.
-- [ ] Use empty `parameters: {}` for models with no exposed parameters.
-- [ ] Populate only source-verified parameters.
-- [ ] Validate every YAML, default, type, bounds, options, widget, and path.
-- [ ] Check all registry references resolve; check for orphan YAMLs.
-- [ ] Ensure central registry has no competing parameter schema.
-
-**Exit:** All registry models have a valid isolated schema or documented empty schema.
-
-### WP-3 — Backend schema loader/validation
-- [ ] Load per-model YAML through generic config loader.
-- [ ] Restrict paths to config directory; reject absolute paths and traversal.
-- [ ] Validate schema at startup/config load.
-- [ ] Validate defaults against type/range/options.
-- [ ] Validate user values before inference.
-- [ ] Implement nested-path handling consistently.
-- [ ] Explicitly define unknown parameter behavior; no silent discard.
-- [ ] Preserve platform/post-processing fields and existing filtering.
-- [ ] Keep ModelFactory focused on adapter resolution/instantiation.
-- [ ] Integrate scheduler defaults without passing non-model fields upstream.
-- [ ] Recursively merge missing defaults without overwriting user values.
-- [ ] Preserve explicit `false`, `0`, and `""`.
-- [ ] Define/test `None` semantics.
-- [ ] Add unit tests.
-
-Security/reliability:
-- Reject path traversal and absolute file references.
-- Use safe YAML parsing.
-- Reject invalid nested keys/collisions.
-- Reject NaN/Infinity.
-- Enforce numeric bounds server-side.
-- Avoid arbitrary request-key forwarding.
-- Avoid silent type coercion.
-- Avoid logging secrets or entire large payloads.
-
-### WP-4 — API integration
-Review all relevant feature routers and runtime paths:
-- [ ] Image-to-3D generation
-- [ ] Mesh painting
-- [ ] Segmentation
-- [ ] Auto rigging
-- [ ] Retopology
-- [ ] UV unwrapping
-- [ ] Motion generation
-- [ ] Mesh refinement if it has a distinct runtime path
-
-For each:
-- [ ] Resolve schema for actual selected model.
-- [ ] Identify model-owned vs platform/post-processing/internal fields.
-- [ ] Validate model-owned inputs before model execution.
-- [ ] Preserve API compatibility and request semantics.
-- [ ] Preserve adapter invocation signature.
-- [ ] Forward only validated supported inputs.
-- [ ] Return clear errors for invalid user input.
-- [ ] Test missing/default, false, zero, boundaries, invalid types, enums, nested paths, unknown keys.
-
-### WP-5 — Normal UI
-- [ ] Keep `ModelAdvancedParams.tsx` generic.
-- [ ] Render widgets/defaults/options/bounds/step/visibility/descriptions from backend schema.
-- [ ] Remove model-specific defaults/registries from TypeScript.
-- [ ] Preserve types when editing controls.
-- [ ] Do not invent fallback defaults if metadata is missing.
-- [ ] Preserve values across refresh/model panel updates.
-- [ ] Add generic renderer tests.
-
-### WP-6 — Workflow editor/runtime
-- [ ] Return same schema metadata in workflow catalog as normal model metadata endpoint.
-- [ ] Reuse `ModelAdvancedParams`.
-- [ ] Initialize new node parameters from schema defaults.
-- [ ] On model changes, merge defaults safely without clobbering user edits.
-- [ ] Use identical nested path semantics.
-- [ ] Preserve values through save/load/serialization/runtime.
-- [ ] Define deterministic old-workflow backfill.
-- [ ] Validate workflow inputs against same schema before GPU execution.
-- [ ] Ensure no reduced workflow-only parameter schema.
-- [ ] Add workflow create/edit/save/reopen/execute tests.
-
-### WP-7 — State-machine audit
-- [ ] Search for implicit state represented by unrelated flags/nullable values.
-- [ ] Inspect callers and transitions.
-- [ ] Replace only justified implicit state with explicit states.
-- [ ] Preserve legitimate lifecycle behavior.
-- [ ] Test reset/cancel/retry/failure/completion/concurrency.
-- [ ] Document changed transitions.
-- [ ] Avoid unrelated state-management refactors.
-
-### WP-8 — Documentation deliverables
-Required files/updates:
-
-1. **Root `README.md`:** concise feature overview near top; architecture summary; link to model YAML authoring guide; keep install/build/use docs accurate.
-2. **`backend/config/models/example.yaml`** (or agreed example location): valid annotated example, step-by-step model/parameter authoring instructions, ownership explanation. Clearly label example values illustrative, not verified model defaults.
-3. **Model YAML authoring README:** file naming/layout, schema fields, types/defaults/constraints/options/widgets/ownership/visibility/nested paths, upstream verification procedure, tests, aliases, compatibility.
-4. **Adapter directory README:** immutable adapter-source rule, direct upstream use, no custom pipelines/functions, mapping between YAML and existing adapter contract, process for unsupported upstream parameters. Documentation only; no adapter implementation edits.
-5. **`Docs/ARCHITECTURE.md`:** registry → per-model YAML → backend validation → UI/workflow → existing adapter/upstream data flow; ModelFactory scope.
-6. **`Docs/DESIGN.md`:** generic renderer, workflow parity, ownership, serialization.
-7. **`Docs/DECISIONS.md`:** schema/compatibility decisions and tradeoffs.
-8. **`Docs/MEMORY.md`:** durable architecture constraints only.
-9. **`Docs/CHANGELOG.md`:** record only implemented and verified changes.
-10. **`Docs/api-documentation.md`:** schema exposure, validation, error semantics.
-11. **`Docs/TASKS.md`:** accurate phases, acceptance criteria, test evidence, blockers; reconcile stale branch/phase references while retaining useful history.
-
-### WP-9 — CI and tests
-- [ ] Identify exact test-file invocations the user asked to remove.
-- [ ] Remove only those CI invocations; do not delete source tests without separate authorization.
-- [ ] Keep frontend and backend CI active.
-- [ ] Do not wait for Docker CI.
-- [ ] Do not disable typecheck/syntax/lint/build as a shortcut.
-- [ ] Run and verify frontend/backend workflows.
-- [ ] Record exact commands, results, run URLs/status.
-- [ ] Separate code failures from external infrastructure failures (for example, NVIDIA CUDA APT mirror/index-size mismatch). Do not label infrastructure failure a pass.
-
-### WP-10 — Final review and three phase commits
-- [ ] Review full diff against current `dev`.
-- [ ] Prove adapter implementation files unchanged.
-- [ ] Check no unrelated changes.
-- [ ] Verify all 23 models have schema or documented empty schema.
-- [ ] Verify parameter names against upstream and adapter call contracts.
-- [ ] Verify no duplicate parameter registries/defaults remain.
-- [ ] Verify normal UI and workflow share metadata/renderer.
-- [ ] Run backend tests/static checks.
-- [ ] Run frontend tests/typecheck/build checks.
-- [ ] Run YAML/schema/API/workflow tests.
-- [ ] Review security, error handling, concurrency, compatibility.
-- [ ] Create exactly three focused commits on `dev`, never `main`: Phase 1 replaces `Docs/TASKS.md` with this execution plan; Phase 2 implements the backend/schema/YAML migration; Phase 3 completes frontend/workflow integration, documentation, tests, and final verification.
-- [ ] Each phase commit must be pushed before proceeding to the next phase; do not force-push or rewrite history.
-- [ ] The final two implementation commits must build on the Phase 1 task-plan commit; do not create extra commits.
-- [ ] Wait for frontend/backend CI only; do not wait for Docker CI.
-- [ ] Verify remote `dev` points to the commit.
-- [ ] Report commit SHA, changed files, adapter integrity, tests, CI, and remaining risks.
-
----
-
-## 7. Explicit anti-patterns
-
-1. Inventing upstream parameter names/defaults/ranges.
-2. Exposing UI parameters that existing adapter never forwards.
-3. Silently discarding unknown parameters.
-4. Blindly forwarding all request keys via `**kwargs`.
-5. Replacing typed API contracts with generic unvalidated dictionaries.
-6. Shallow-merging nested defaults.
-7. Treating `false`, `0`, or empty string as absent.
-8. Editing adapter implementation code.
-9. Creating custom model pipelines or inference functions.
-10. Hardcoding model defaults in React/TypeScript.
-11. Creating a separate workflow schema.
-12. Moving parameter management into ModelFactory.
-13. Loading YAML from arbitrary filesystem paths.
-14. Removing broad sets of tests or disabling checks.
-15. Performing unrelated cleanup.
-16. Claiming tests/CI passed without evidence.
-17. Creating more or fewer than the three explicitly requested phase commits, or pushing to `main`.
-
----
-
-## 8. Required verification matrix
-
-| Area | Required proof |
-|---|---|
-| YAML | All files parse; all registry refs resolve |
-| Schema | Types/defaults/widgets/ownership/bounds/options/path collisions validated |
-| Defaults | Missing values filled; supplied values preserved |
-| Falsey values | `false`, `0`, `""` preserved |
-| Numeric | Min/max/type/NaN/Infinity cases tested |
-| Enum | Valid options accepted; invalid options rejected |
-| Nested values | Nested and dotted paths behave identically |
-| Unknown keys | Explicit policy tested; no silent loss |
-| Path security | Absolute paths and `..` rejected |
-| Aliases | Alias schema semantics verified |
-| ModelFactory | Adapter resolution/instantiation unchanged |
-| Scheduler | Existing filtering preserved; defaults correct |
-| API | Each feature validates against selected model schema |
-| Normal UI | YAML metadata drives controls; no duplicate defaults |
-| Workflow UI | Same schema/renderer as normal UI |
-| Workflow runtime | Save/load/execute preserve values |
-| State | Changed reset/cancel/retry/failure/completion paths tested |
-| Adapter integrity | No adapter implementation source changed |
-| Backend | Required tests/static checks run and results recorded |
-| Frontend | Required tests/typecheck/build run and results recorded |
-| CI | Frontend/backend status verified; Docker not awaited |
-| Git | Exactly three phase commits pushed to `dev`; remote SHA verified |
-
----
-
-## 9. Rollback and operational safety
-
-- Keep the work in exactly three focused, reviewable phase commits; each phase is independently inspectable and must preserve a valid branch state.
-- Do not modify model weights, download locations, CUDA installation, Docker base image, or GPU scheduling policy unless a verified dependency requires it and explicit approval is obtained.
-- Do not use expensive GPU generation as a substitute for unit/integration checks.
-- Do not silently rewrite existing saved workflows. Provide deterministic compatibility/backfill and tests.
-- If current adapter cannot accept an upstream parameter, mark it unsupported rather than inventing a workaround.
-- Update generated API types and docs together if request/response contracts change.
-- If tests are blocked by missing GPU, weights, credentials, or external infrastructure, report exactly which checks ran and which remain blocked.
-
----
-
-## 10. Findings confidence and incomplete work at handoff
-
-At preparation time:
-- The `dev` baseline SHA is recorded above, but must be refreshed before implementation.
-- Central registry, loader, scheduler, ModelFactory, normal UI, workflow UI, relevant routers, and CI workflows were inspected at a high level.
-- The registry contained the 23 model IDs listed in section 5.
-- Existing central `default_parameters` and `capabilities.parameter_ui` were observed.
-- Scheduler default injection and inference-input filtering were observed.
-- Workflow editor was observed using `ModelAdvancedParams` and selected-model defaults.
-- A prior preparation attempt created Git blob objects only; it did not create a tree/commit/ref update. Those objects are not part of `dev` and are not completed implementation.
-- Full upstream parameter auditing was not completed.
-- Complete schema migration/API integration/state-machine audit was not verified.
-- Example YAML and authoring/adapter READMEs were not completed.
-- No backend/frontend tests or CI results for the proposed refactor were verified.
-- No commit was pushed by that preparation attempt.
-
-Treat all of these as investigation notes, not proof. Re-fetch source and verify every assumption.
-
----
-
-## 11. Final implementation-agent report
-
-When complete, report:
-1. All three commit SHAs and confirmation they are on `dev`.
-2. Three-commit proof (base SHA → Phase 1 → Phase 2 → Phase 3).
-3. Changed-file summary grouped by backend/frontend/YAML/docs/CI.
-4. Adapter implementation immutability proof.
-5. Model count and count with verified upstream parameter audit.
-6. Backend commands and exact results.
-7. Frontend commands and exact results.
-8. Frontend CI status/run reference.
-9. Backend CI status/run reference.
-10. Confirmation Docker CI was intentionally not awaited.
-11. Unsupported upstream parameters, migration limitations, unresolved risks.
-12. Any checks blocked by unavailable GPU/weights/credentials/external infrastructure.
-
-Do not report complete unless all three phase commits are pushed to `dev` and frontend/backend CI has been checked.
-
-## 12. Definition of done
-
-Complete only when:
-- Every registry model has an isolated valid parameter YAML or a documented empty schema.
-- Exposed parameters are verified against actual upstream revision and existing adapter input contract.
-- Central registry references isolated schemas and no longer duplicates parameter definitions.
-- Backend loader, validation, defaults, scheduler, API, and workflow runtime use the same schema.
-- Normal UI and workflow UI share the same metadata and generic renderer.
-- Workflow values survive save/load/execute.
-- ModelFactory remains focused on adapter resolution/instantiation.
-- Adapter implementation source is unchanged.
-- No unsupported custom pipeline/function is introduced.
-- State-machine audit is complete and any changes are tested.
-- All documentation deliverables are updated.
-- Only specifically requested CI test invocations are removed; frontend/backend CI remain.
-- Backend and frontend checks have run and results are recorded.
-- Exactly three phase commits are pushed to `dev` in order: task-plan replacement, backend/YAML implementation, frontend/workflow/docs completion.
-- Frontend/backend CI has completed; Docker CI is not a gating requirement.
-
-**End of task specification.**
-
----
-
-# 13. 2026-12-08 HANDOFF AMENDMENT — REMAINING WORK FOR THE NEXT AGENT
-
-> **This section is an addendum to the existing task specification. Read it before implementation. It records the verified state after the first two commits on `dev`, the user's latest clarifications, and the work that is still outstanding. It does not mark any implementation or test as complete.**
-
-## 13.1 Current branch state — verified 2026-12-08
-
-Target: `Silentzx2/ForMesh3D`, branch `dev`.
-
-Current HEAD before this handoff amendment:
-`fbcb702e4f9f32e19c9f9e63c61c15158abced3f`
-
-Recent history, in order:
-1. Base: `39ea9d810f0a15872a3cbbc2695ffd0232d5f540` — `refactor(models): make models.yaml the sole model registry`.
-2. `67d825adb6fcff7c6c7efa9550a7531697cf5c9c` — `docs: replace stale task plan with unified model YAML execution plan`.
-3. `fbcb702e4f9f32e19c9f9e63c61c15158abced3f` — `refactor(models): load unified per-model YAML parameter schemas`.
-
-The two commits after the recorded base are real commits on `dev`. The second commit contains initial schema-loader, model-registry, scheduler/API, and test changes. **Do not treat its commit message as proof that the complete migration works.** Review its complete diff against its parent, inspect every changed file and caller, and validate all YAML files with the project's actual parser/config loader. In particular, do not assume the registry migration, model YAML contents, runtime validation, UI metadata, or tests are correct merely because files were committed.
-
-This handoff amendment is documentation-only. It must not change application code, model adapters, configuration, tests, workflows, dependencies, or any other file.
-
-The earlier three-phase/three-commit instruction was issued for the previous execution attempt. Two commits from that attempt already exist on `dev`; this amendment records the handoff and must not be used as a reason to rewrite or force-push shared history. Preserve all existing commits. The next agent must keep the remaining implementation in explicit phases, use focused commits, and report the actual commit sequence rather than claiming an impossible historical sequence. Do not reset, squash, force-push, or amend existing commits.
-
-## 13.2 Latest user decisions — hard constraints
-
-1. **YAML is the project's source of truth for model parameters.** The UI and backend must read the same per-model YAML schema. Do not create independent TypeScript/UI parameter definitions, Python/backend parameter definitions, workflow parameter registries, or parallel default maps.
-2. Each model parameter YAML has exactly one top-level `parameters` section. A parameter's runtime contract and UI metadata live together in that same entry. Do not split parameters into separate UI and backend sections.
-3. The UI must derive its model parameter controls, defaults, constraints, options, widget type, and visibility from that YAML-backed schema. The backend must validate and apply values from the same schema.
-4. Preserve the existing working Hi3D model. Hi3D must remain enabled and retain its working behavior. Do not disable it, downgrade its readiness, replace its adapter, or alter its inference path as part of this task. If a verified blocker appears, document the evidence and stop before changing Hi3D behavior; obtain explicit user approval for any such scope change.
-5. Keep adapters thin and preserve their existing implementation and public contract for this refactor. Do not add custom pipelines, inference functions, model algorithms, adapter wrappers, or duplicated upstream logic. Use the existing adapter to reach the upstream implementation.
-6. A parameter is not supported merely because it exists in an upstream README, model card, old UI, or old registry. Verify the exact upstream revision/dependency version and prove the existing adapter forwards it. If that cannot be proven, mark it unsupported/blocked and do not expose it as a working control.
-7. The central registry remains the model catalog and operational metadata source. It references each isolated parameter YAML; it must not duplicate model parameter defaults or UI metadata.
-8. Runtime compatibility values such as `default_parameters` or a UI projection are permitted only when generated from the canonical YAML at runtime. They must not be separately authored or maintained.
-9. This request is a handoff task: the next agent is responsible for the remaining implementation, audit, and tests. Do not silently mark this plan complete based on the existing commits.
-10. Follow the repository's current `AGENTS.md` and `Docs/MISTAKES.md` exactly. Their lifecycle gates, permanent user bans, priority rules, and mandatory 10-check audit remain binding. The current `AGENTS.md` documentation budget says `Docs/TASKS.md` should be at most 150 lines, but this user explicitly requested that this existing detailed plan be preserved and extended at the bottom. Do not truncate or replace this task plan to satisfy the line budget; preserve it and report the documented exception.
-
-## 13.3 Required start gate for the next agent
-
-Before touching implementation:
-- [ ] Fetch the latest `dev` head and confirm it is the expected descendant of the current handoff commit. Do not work from a stale SHA.
-- [ ] Read the complete current `AGENTS.md`, `Docs/MISTAKES.md`, and this entire `Docs/TASKS.md`.
-- [ ] Record the exact branch, HEAD SHA, and `git status --short` baseline. Preserve all pre-existing work.
-- [ ] Inspect the full diffs of commits `67d825a` and `fbcb702`; classify each change as correct, incomplete, risky, or unrelated.
-- [ ] Inventory all changed and newly added files from those commits. Confirm whether any detached/uncommitted preparation blobs were never added to the branch; do not assume they exist.
-- [ ] Re-fetch current source files and callers. The findings in earlier sections are historical observations, not substitutes for current code.
-- [ ] State the implementation scope in one line and keep a requirement-to-file/test checklist.
-- [ ] Discover relevant installed skills, agents, MCPs, and tools as required by `AGENTS.md`; read relevant skill instructions before using them.
-- [ ] Do not run expensive GPU inference just to validate YAML parsing or ordinary CPU-side contracts.
-
-## 13.4 Remaining implementation phases
-
-### Phase A — audit and stabilize the committed YAML/backend foundation
-
-- [ ] Review `backend/core/model_parameters.py` and every caller introduced or changed by `fbcb702`. Verify strict type handling, finite-number checks, bounds, options, widget/visibility compatibility, ownership, adapter-path mapping, nested paths, and duplicate-key handling.
-- [ ] Verify `false`, `0`, and empty string are preserved as explicit values. Verify `None` semantics are intentional and documented.
-- [ ] Verify unknown keys are handled by an explicit contract. Do not silently drop them and do not blindly forward them.
-- [ ] Verify model-owned, platform-owned, post-processing-owned, and adapter-internal parameters are correctly separated. Only model-owned parameters may reach the upstream model call.
-- [ ] Verify parameter-file path validation prevents absolute paths, traversal, symlink escape, wrong extensions, missing files, duplicate YAML keys, unsupported schema versions, and malformed documents.
-- [ ] Verify aliases share or override schemas deterministically; add tests for alias behavior.
-- [ ] Validate every registry `parameter_file` reference resolves to exactly one model YAML. Verify there are no unreferenced model YAML files or duplicate model IDs.
-- [ ] Parse every model YAML with the real YAML loader and load the full central registry through the production config loader. A text/indentation scan is not sufficient.
-- [ ] Verify each model YAML contains exactly one top-level `parameters` mapping and no second parameter-schema section.
-- [ ] Review every model parameter against the exact upstream revision and existing adapter call boundary. Record source/revision and evidence per model. Do not invent defaults, ranges, options, or parameter support.
-- [ ] Verify central `models.yaml` contains no duplicate inline parameter defaults or UI parameter definitions. Preserve non-parameter capabilities and operational metadata.
-- [ ] Verify runtime default and UI compatibility projections are generated from the same YAML data, not separately authored.
-- [ ] Verify scheduler validation occurs before expensive GPU/model execution and preserves existing filtering, adapter-owned values, scheduler placement, and resource lifecycle.
-- [ ] Check nested defaults and nested user inputs for deterministic merge behavior, scalar/dictionary collisions, and path aliasing.
-- [ ] Inspect all API request models and feature routers. Validate against the selected model schema without replacing typed API contracts with unvalidated dictionaries.
-- [ ] Check whether the initial commit introduced regressions in disabled models, aliases, default selection, model listing, model parameter endpoint response shape, and error status semantics.
-- [ ] Run focused backend tests first; add missing tests for all failure and edge cases. Record exact commands and results.
-
-**Phase A acceptance:** production config loading succeeds; every registry reference resolves; schema validation is strict and deterministic; adapter input filtering remains correct; the existing Hi3D path is unchanged; focused backend tests pass. If any condition fails, fix it before proceeding.
-
-### Phase B — complete normal UI, workflow, and API integration
-
-- [ ] Trace the full normal generation flow: YAML → backend config → model API/catalog response → frontend type → generic parameter renderer → request payload → backend validation → adapter call.
-- [ ] Trace the full workflow flow: YAML → workflow model catalog → node creation → parameter editor → node state → save → reload → execution → backend validation → adapter call.
-- [ ] Make both normal generation and workflow editor consume the exact same schema metadata and generic renderer.
-- [ ] Remove duplicate hardcoded model parameter defaults, parameter lists, option lists, widget metadata, and model-ID-specific UI fallbacks only after searching every caller and confirming the canonical YAML path is wired.
-- [ ] Keep `ModelAdvancedParams.tsx` generic. Do not add per-model conditionals or a second UI schema.
-- [ ] Ensure UI controls reflect schema types, defaults, min/max/step, options, visibility, and supported widgets. Backend validation remains authoritative.
-- [ ] Preserve explicit user values during model changes and default backfill. Do not overwrite existing workflow/node values merely because the model schema changed.
-- [ ] Verify dotted and nested parameter paths serialize consistently and round-trip without loss.
-- [ ] Verify workflow create, edit, save, close, reopen, duplicate, model switch, and execute behavior.
-- [ ] Verify API compatibility and update generated frontend types from the actual OpenAPI contract where required.
-- [ ] Verify clear client errors for invalid user input and server/configuration errors for invalid server-side schema. Do not leak internal tracebacks to clients.
-- [ ] Audit implicit state machines in the changed UI/workflow/runtime paths. Define states, transitions, triggers, guards, cancellation, retry, and concurrency behavior; change only justified state logic.
-- [ ] Test rapid repeated actions, stale state, two tabs/users, network timeout, partial response, cancel/retry, and reload during an operation where relevant.
-- [ ] Do not change the existing 5-second GPU/VRAM/system telemetry polling or any other permanent user-ban behavior listed in `Docs/MISTAKES.md`.
-
-**Phase B acceptance:** normal UI and workflow expose the same YAML-defined controls; values round-trip and execute correctly; no duplicate parameter schema/default source remains; existing Hi3D behavior and unrelated workspace flows remain intact.
-
-### Phase C — repository-wide audit, docs, CI, final verification, and handoff
-
-- [ ] Complete the original requested repository audit on current `dev`: dead/legacy code, old architecture, duplicate implementations, unused imports/exports, unreachable branches, obsolete frontend/backend paths, stale API references, configuration drift, and documentation drift.
-- [ ] Treat `ForMesh3D-ThirdParty` as a vendor/model module separate from the main application. Inspect its integration boundary, but do not casually rewrite vendor source or remove upstream/vendor documentation.
-- [ ] For every proposed deletion, prove zero active callers/references across routes, registrations, configs, scripts, tests, types, startup, external-client compatibility, and runtime. No speculative cleanup.
-- [ ] Do not remove generation endpoints, scheduler/worker logic, model adapters, workspace operations, SQLite persistence, or lifecycle behavior as incidental cleanup.
-- [ ] Keep SQLite authoritative for workspace, asset, job, and operation state. Filesystem manifests are projections only.
-- [ ] Preserve GPU parity for `sm >= 80`; do not add CPU-only scheduler workarounds or adapter placement overrides. Scheduler/resource planner owns placement.
-- [ ] Preserve current model readiness truth. Registered/enabled does not mean checkpoint installed, runtime compatible, or output quality validated. Hi3D is the explicit exception to any temptation to disable during this task: keep its current working/enabled state.
-- [ ] Complete all documentation deliverables from WP-8 and keep each document's ownership rules. Update only statements proven by implementation. Do not claim unimplemented behavior in README, changelog, architecture, API docs, or memory.
-- [ ] Reconcile stale branch names, phase labels, and status text in the task plan only where necessary; retain useful task history and user constraints.
-- [ ] Inspect `.github/workflows/backend-runtime-ci.yml` and `.github/workflows/frontend-ci.yml`. Remove only the exact test-file invocations the user previously specified. The exact paths must be recovered from the original instruction or confirmed from the user; **do not guess, broaden, or delete test source files**. Keep both frontend and backend CI active. Docker CI is not a gating requirement.
-- [ ] Do not disable lint, typecheck, syntax, or build checks to make CI green. Do not repeatedly run `bun run dev` or `bun run build` as routine checks; follow the permanent verification rule in `Docs/MISTAKES.md` and use the approved focused commands unless a production build is explicitly requested.
-- [ ] Run all applicable backend/frontend tests and static checks. Record exact command, exit code, and result. Check GitHub Actions frontend/backend CI status and run references. Do not wait for Docker CI.
-- [ ] If GPU, weights, credentials, or external infrastructure prevent a check, report it as BLOCKED with evidence. CPU contract tests do not prove GPU inference or model quality.
-- [ ] Complete the mandatory Section I 10-check audit in order. Keep the issue log; fix findings and re-run affected checks.
-- [ ] Verify full diff against the recorded baseline and explain every changed file. Prove adapter implementation files are unchanged.
-- [ ] Verify no dependency/manifest/lockfile changes occurred without prior explicit user approval.
-- [ ] Verify no secrets, credentials, local paths, or sensitive user data were committed.
-- [ ] Verify remote `dev` points to the intended final commit. Never force-push or rewrite the existing branch history.
-- [ ] Deliver the final implementation report using the exact Section I template and include all commit SHAs, test commands/results, CI status, model/upstream audit coverage, adapter integrity proof, blockers, and remaining risks.
-
-**Phase C acceptance:** all requested changes are implemented and verified; all relevant docs match code; only explicitly authorized CI invocations are changed; mandatory audit passes; remote `dev` is verified; final report is evidence-backed.
-
-## 13.5 Cross-cutting engineering rules for every phase
-
-- Root cause first: trace callers and the complete execution path before editing. Fix the source of the defect, not a symptom.
-- Deletion before addition: prove an existing implementation cannot be reused before adding code or abstractions.
-- Minimum diff: no speculative refactors, broad formatting, architecture rewrites, or unrelated cleanup.
-- Reuse existing project utilities and installed dependencies. No new dependency, package manifest, or lockfile change without explaining why existing code/platform/installed packages are insufficient and obtaining explicit user approval.
-- No silent fallback, broad exception swallowing, untyped catch-all request payload, or unsupported success claim. Fail loudly at the correct boundary.
-- Preserve API compatibility unless a breaking change is explicitly approved and documented. Inspect all callers and generated types.
-- Validate all untrusted input on the backend. Enforce path safety, ownership, permissions, and resource limits.
-- Handle retries, timeouts, cancellation, idempotency, concurrent jobs, and cleanup. UI-only guards are insufficient for backend side effects.
-- Keep secrets out of source, logs, docs, fixtures, and test output.
-- Do not use model generation/GPU runs as a substitute for deterministic unit, schema, API, or workflow tests.
-- Keep model-specific patches isolated to the model's own patcher/worker only when explicitly required by a separate approved task; this parameter-schema refactor must not introduce such patches.
-- Keep vendor/upstream source separate from application code. Verify upstream behavior against the pinned revision actually used by the project.
-- Preserve all permanent `Docs/MISTAKES.md` USER-BAN entries. Add new durable corrections only in the required format and avoid duplicates.
-- Do not claim "fixed", "complete", "production ready", "GPU verified", or "CI passed" unless the corresponding check actually ran and passed.
-
-## 13.6 Known blockers and facts that must not be guessed
-
-1. The precise list of CI test-file invocations previously requested for removal is not recorded in this task file. Recover the exact paths from the original user instruction before editing CI. If they cannot be recovered, leave CI unchanged and report the blocker.
-2. Full upstream parameter auditing for all registry models has not been proven complete. A YAML parameter entry is not upstream verification.
-3. The committed schema-loader and registry changes have not been proven by a complete production config load, full backend test run, frontend typecheck, workflow round-trip tests, or CI.
-4. Detached Git blobs from the earlier preparation attempt are not branch content unless a commit/tree/ref proves they were included. Re-fetch the branch; do not assume those edits exist.
-5. No GPU inference, model quality validation, or Hi3D regression test is proven by the current commit history. Preserve Hi3D and arrange a real validation environment if GPU validation is required.
-6. The old task plan's statement about exactly three total commits cannot be reconciled by rewriting the already-pushed branch. Preserve history and make the remaining implementation commits explicit and reviewable. If the user later specifies a new commit-count constraint, follow that new instruction without force-pushing or discarding work.
-
-## 13.7 Final handoff checklist — do not close the task until all are evidenced
-
-- [ ] Latest `dev` SHA and clean/known working-tree baseline recorded.
-- [ ] Existing two implementation/planning commits reviewed in full.
-- [ ] Single YAML parameter source verified across all models.
-- [ ] Exactly one top-level `parameters` section in each model schema.
-- [ ] Central registry has references, not duplicated parameter definitions.
-- [ ] Every exposed parameter verified against pinned upstream code and existing adapter forwarding.
-- [ ] Hi3D remains enabled and its working path is preserved.
-- [ ] Backend schema/config/API/scheduler tests pass.
-- [ ] Normal UI and workflow use the same schema and renderer.
-- [ ] Workflow values save, reload, and execute without loss.
-- [ ] Legacy/dead-code audit has evidence and no speculative deletions.
-- [ ] Adapter implementation diff is empty.
-- [ ] Vendor boundary, SQLite authority, scheduler ownership, GPU parity, and permanent user bans are preserved.
-- [ ] Only exact user-authorized CI invocations are changed; frontend/backend CI status checked; Docker CI not awaited.
-- [ ] Docs reflect verified code and active limitations.
-- [ ] Mandatory 10-check audit passes with scores at least 6 each and total at least 85.
-- [ ] Exact tests, commands, CI runs, commit SHAs, blockers, and remaining risks are reported.
-
-**Handoff status:** implementation is NOT COMPLETE. This addendum is a guide for the next agent, not evidence that any remaining work has been performed.
-
-**End of handoff amendment.**
-
----
-
-## 14. 2026-12-08 Execution Update (Phases A–C)
-
-- **Phase A (Completed):** Fixed `backend/config/models.yaml` syntax/duplicates, aligned `partfield_segmentation.yaml`, `partuv_uv_unwrapping.yaml`, and `ardy_motion_generation.yaml`, hardened `backend/core/model_parameters.py` and `backend/core/config.py`, fixed `test_model_param_precedence.py`, and wired fail-fast 422 `validate_router_model_parameters` across all 7 feature routers. All `backend/adapters/*.py` files remain unmodified.
-- **Phase B (Completed):** Exposed `parameters` & `parameter_schema_version` in `/api/v1/workflows/catalog` and `types/api.ts`, added workflow node parameter validation in `backend/services/workflows.py`, updated `ModelAdvancedParams.tsx` to read canonical `parameters` with deep `getPathValue`/`setPathValue`/`mergeSchemaDefaults` and per-path debounce + immediate discrete dispatch + unmount flush, updated workspace panels to use `setPathValue`, updated `WorkflowEditorPage.tsx` (deep clone on duplicate + clean reset on model switch), and removed hardcoded parameter defaults/UI schemas from `workflowCore.ts` while backfilling missing schema defaults on reopen/import.
-  - **Post-review hardening (`ModelAdvancedParams.tsx` & `WorkflowEditorPage.tsx`):**
-    1. *What was done & why:* Added `createParamCommitQueue` with per-path `flushPath`/`cancelPath`/`cancelAll`, cancelled pending timers cleanly without flushing whenever `modelDetails?.id` changes inside `ModelAdvancedParams.tsx`, and added `key={selectedNode.id}` on `<ModelAdvancedParams>` in `WorkflowEditorPage.tsx`.
-       - *Root cause:* Previously, `ModelAdvancedParams` stayed mounted when switching models on the same node, leaving 150ms timers alive after `modelId` changed and parameters reset.
-       - *Impact prevented:* Prevents a stale debounced slider/text edit from Model A firing 150ms later into Model B's reset `parameters` and causing an HTTP 422 schema failure on Save/Run, while node switches (`key={selectedNode.id}`) still flush the departing node safely on unmount.
-    2. *What was done & why:* Added local `drafts` state for debounced `range`/`text`/`number` controlled inputs, allowed clearing `<input type="number">` to empty string without locking digits (`cancelPath` on `""`), and flushed active paths in `onBlur`.
-       - *Root cause:* Controlled `<input value={...}>` read props that only updated 150ms later, so clicking any immediate pill/toggle or 5s poll re-render snapped sliders/inputs back mid-edit, empty number edits returned early leaving old digits stuck, and toolbar Save/Run clicks within 150ms saw old node parameters.
-       - *Impact prevented:* Eliminates visual cursor/slider snap-back during editing, lets users clear and retype numeric parameters cleanly, and guarantees toolbar Save/Run sees the latest edited value after blur.
-    3. *What was done & why:* Added `createParamCommitQueue` unit tests (discrete immediate commit, per-path debounce, single-path blur flush, unmount `flushAll`, model-switch `cancelAll`) and SSR `<ModelAdvancedParams>` integer/float step + `resolveKind` tests in `features/workspace/components/ModelAdvancedParams.test.ts`.
-       - *Root cause:* Previous tests only covered schema/path helper functions, leaving async timer/flush state transitions untested.
-       - *Impact prevented:* Catches future regressions in debounce timing, sibling edit isolation, and model-switch timer cleanup in CI (`bun test`).
-- **Phase C (Completed except blocked checks):** Created `backend/config/models/example.yaml`, `backend/config/models/README.md`, and `backend/adapters/README.md`; updated maintained docs (`README.md`, `ARCHITECTURE.md`, `DESIGN.md`, `DECISIONS.md`, `MEMORY.md`, `api-documentation.md`, `CHANGELOG.md`, `MISTAKES.md`). Left `.github/workflows/*.yml` unchanged per §13.6 (no specific CI test paths given to remove).
-  - **Post-reorganization & YAML alignment fixes:**
-    1. Updated `backend/config/models.yaml` (`23` `adapter.module` paths), `backend/api/routers/mesh_segmentation.py:145`, `backend/adapters/trellis2/trellis2_adapter.py:27`, `backend/adapters/taoflowforge/taoflowforge_adapter.py:34` (`from ..trellis2_mesh_validation import validate_mesh_arrays`), and `11` backend test files (`test_ardy_adapter.py`, `test_hunyuan21_metadata.py`, `test_mesh_refinement_api.py`, `test_model_adapter_regressions.py`, `test_partfield_adapter.py`, `test_skintokens_process_lifecycle.py`, `test_stable_fast_3d_adapter.py`, `test_triflow_adapter.py`, `test_triposr_adapter.py`, `test_default_parameters_injection.py`, `test_batch1_regressions.py`) to match the reorganized `backend/adapters/<model>/` subdirectories.
-    2. Added `post_process` (`boolean`, default `true`, `owner: post_processing`, `widget: toggle`) to `backend/config/models/ardy_motion_generation.yaml` to match `ardy_adapter.py` and `motion_generation.py`; confirmed `UI_OWNED_KEYS` (`seed`, `texture_resolution`, `poly_type`, `target_polycount`, `target_vertex_count`, `remesh_option`) remain excluded from per-model YAML schemas per `test_default_parameters_injection.py`.
-    3. Local verification: `compileall` exit 0, backend CI contract `pytest` suite passing (`64 passed`), `bun run test` (`tsc --noEmit`) exit 0, `bun run lint` exit 0, and full `bun test` (`223 passed`) passing; live GPU inference remains blocked in this CPU workspace.
-
----
-
-## 15. 2026-12-08 Responsive workspace pass — plan (active)
-
-**Scope:** make the existing UI usable on phone and tablet without removing or redesigning the desktop layout. Reuse the current panels, dock, flyouts, modals, icons and tokens; only fix responsive presentation/interaction. No new UI system, no new dependency, no backend or DB changes.
-
-**Binding rules:** follow `AGENTS.md` and `Docs/MISTAKES.md` (permanent bans included). Desktop (md+) classes and behavior stay intact; mobile changes are additive responsive overrides. Do not run `bun run build` for verification; use `bun run tsc --noEmit` (`bun run test`) and agent-browser at 320/390/768/1440 widths. Skills used: `frontend-design` (design restraint) and installed `ui-ux-pro-max` (mobile-first, no horizontal scroll, 24px+ targets).
-
-### Baseline evidence (agent-browser, dev server on :3000, before changes)
-- 390x844 and 320x568: Generate/tool panel absent — `WorkspaceShell` forces `isLeftPanelOpen=false` below 768px and the left dock is `hidden md:flex`; selecting a tool in the mobile nav drawer therefore reveals nothing.
-- 768x1024: tool panel is present, right panel closed (intended), but bottom action dock is horizontally clipped (Export partly off-screen).
-- Bottom dock at 320/390: material swatches + Reset + Explode + Rig + Tool Results + Export exceed viewport width; horizontal scroll hides trailing actions.
-- Viewport settings popover `w-72` anchored `right-full` can extend past a 320px viewport; empty-state heading at 320 is clipped at the right edge.
-- 1440x900 desktop baseline is correct and must remain pixel-stable (same rail, panel, dock, header).
-
-### Work packages
-1. **WP-R1 — tool panel access on phone:** reuse the existing `#left-fused-studio-dock` and `renderToolPanel()` as a mobile overlay sheet (rail hidden, full-width panel, backdrop, close control); keep the md+ dock classes, positioning, and panel width unchanged. Selecting a tool in the existing mobile drawer opens this overlay.
-2. **WP-R2 — bottom action dock:** keep one dock and all existing actions; make it wrap/compact below `sm` so Export and Tool Results remain fully visible inside the viewport at 320px; preserve desktop single-row layout.
-3. **WP-R3 — flyouts/modals:** constrain viewport settings/help/tool-results popovers and existing modal containers to the viewport (`min()` widths, safe max-heights); no new popover implementation.
-4. **WP-R4 — viewport empty state:** ensure the shipped empty-state heading/body wrap inside narrow viewports without changing copy or desktop styling.
-5. **WP-R5 — verification:** agent-browser at 320x568, 390x844, 768x1024, 1440x900; exercise menu -> tool selection -> tool panel, viewport settings flyout, bottom dock actions, Export modal, Assets/Logs/Workflows routes; capture screenshots and DOM overflow metrics; run `bun run tsc --noEmit`; re-check desktop screenshot against baseline.
-
-### Acceptance
-- Every existing control reachable and visible at phone/tablet widths; no horizontal document scroll or clipped dock actions.
-- Desktop layout and all permanent user bans unchanged; no code path for generation/scheduler/SQLite touched.
-- Real browser evidence and tsc result recorded; mandatory Section I audit completed before reporting done.
-
-### 15.1 Execution status (2026-12-08)
-- Implemented WP-R1–R4 in `WorkspaceShell.tsx`, `ViewportToolOverlay.tsx`, and `SettingsModal.tsx`; plan/docs/mistakes updated in `Docs/TASKS.md`, `Docs/DESIGN.md`, `Docs/MISTAKES.md`. No backend, DB, adapter, dependency or export-ownership change.
-- agent-browser evidence: 320x568 and 390x844 mobile drawer → tool panel opens full-width and CTA is in-viewport; settings flyout fits (320: x=15 w=288 y=153 bottom=401, above dock top=478); help flyout fits (390: x=85 w=240); settings modal fits (320: x=12 w=296 y=34 bottom=534; 390: x=12 w=366, no horizontal overflow); dock wraps to 74px rows at 320/390/768/1024 with Export fully visible; 1280/1440 keep the original 42px single row (x=315/395, w=704); document scrollWidth equals viewport width on generate/assets/workflows at tested sizes; desktop 1440 screenshot matches baseline layout.
-- Phone overlay dismissal verified both by backdrop tap (outside tap hit `fixed inset-0 z-[19]`, panel removed) and Escape (`WorkspaceShell.tsx:318`).
-- `bun run test` (`tsc --noEmit`): exit 0. `bun run lint`: exit 0 (0 errors, 128 pre-existing warnings; no warnings added in changed lines). `bun run build` intentionally not run per user ban.
-
-### 15.2 Follow-up coverage with a real selected mesh state (2026-12-08)
-- Backend is not installed/running in this workspace, so agent-browser `network route` mocked `/api/v1/system/jobs/history`, `/api/v1/file-upload/list`, and source-scoped outputs using the persisted `qa-cube_890c76` workspace identity from `backend/storage/job_queue.db`. Selecting its GLB in the existing Assets panel made Export and Tool Results enabled.
-- 390x844: Export modal x=12 w=366 y=248 h=347, no horizontal overflow; all two tabs and the action visible. Tool Results flyout x=22 w=360 y=494 bottom=742, above dock top=754; category buttons and Load/Download/Delete actions present.
-- 320x568: Recent Jobs dropdown x=8 right=312 and Activity Center x=8 right=312 (previously -64/-36, clipped); fixed by viewport-bound `min()` width + phone fixed anchoring (`RecentJobsChip.tsx`, `NotificationCenter.tsx`).
-- 390x844: command palette opens with Ctrl+K (x=0 w=390 y=137 h=571), "Open Asset Library Drawer" opens the full-screen inspector; new phone-only close control returns to the viewport (`RightWorkspacePanel.tsx`). Desktop inspector unchanged.
-- Viewer error card moved to top-center (`MeshViewer.tsx`): at 390 it sits y=112..212, clear of both the bottom dock (top=754) and the Tool Results flyout (top=494).
-- Assets/Logs/Jobs at 390 and 768: `document.scrollWidth === innerWidth`, no overflowing controls; 1440 workspace-mode dropdown x=139 right=339 fits.
-- Final checks after all fixes: `bun run test` (`tsc --noEmit`) exit 0; `bun run lint` exit 0 (0 errors, 128 pre-existing warnings).
-
-## 16. Responsive UI completion — final record (2026-12-08)
-
-**Goal:** Existing UI work on phone/tablet without cut-off; desktop layout unchanged; no new UI system/dependency.
-
-**Changes (2 files only):**
-1. `app/layout.tsx:21-27` — added Next.js `viewport` (`width: device-width`, `initialScale: 1`, `minimumScale: 1`, `maximumScale: 1`, `userScalable: false`) so mobile browsers don't render at ~980px desktop width and break media queries.
-2. `features/workspace/Modals/ExportModal.tsx:452` — format grid responsive (`grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5`).
-
-**Preserved pre-existing responsive fixes (not reverted):** mobile nav drawer overlay (`WorkspaceShell.tsx`), phone tool-panel overlay + Escape/backdrop close, bottom dock `flex-wrap` below `xl`, viewport-bound `min()` widths on Recent Jobs/Activity Center popovers (`RecentJobsChip.tsx`, `NotificationCenter.tsx`), SettingsModal `w-[calc(100vw-1.5rem)]` + scrollable tabs, Viewport Settings flyout `min()` widths (`ViewportToolOverlay.tsx`), viewer error card top-center (`MeshViewer.tsx`).
-
-**Agent-browser verification (live server :3000):**
-- 320×568: scrollWidth=320=innerWidth, no overflow; nav drawer opens full-width with all 8 tools; tool panel overlay opens; Viewport Settings dialog fully visible (Projection, Camera Angle, Surrounding, Strength/Rotation sliders, Auto Rotate, Grid/Turntable); bottom dock visible.
-- 390×844: scrollWidth=390=innerWidth, no overflow.
-- 768×1024: scrollWidth=768=innerWidth, no overflow.
-- 1440×900: scrollWidth=1440=innerWidth, no overflow; desktop layout unchanged.
-- `bun run tsc --noEmit` → exit 0. `bun run lint` → exit 0 (0 errors, 128 pre-existing warnings, none added).
-
-**Rejected approach:** User suggested increasing DPI/device-pixel-ratio for mobile. This is not correct — higher DPI makes CSS touch targets smaller relative to screen size and worsens overflow. Responsive CSS breakpoints + viewport-bound popovers (Tripo's actual approach) is the correct fix; implemented and verified above.
-
-**Desktop unchanged:** All `md:`/`xl:` classes and positioning intact; pixel-stable at 1440px.
+Phase 0 findings were reviewed and the user directed implementation to continue. Continue from the recorded status, keep every remaining exit gate explicit, and update this plan only with verified evidence.

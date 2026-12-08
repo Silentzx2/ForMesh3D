@@ -1,16 +1,16 @@
 # ── Core dependencies (CPU-safe) ──────────────────────────────
 # Installed in both CPU and CUDA modes. No cu124 extra-index-url.
-fastapi>=0.109.0
-uvicorn[standard]>=0.27.0
-pydantic>=2.10.0
+fastapi==0.162.5
+uvicorn[standard]>=0.35.0
+pydantic[email]>=2.11.7,<3.0.0
 pydantic-settings>=2.1.0
 orjson>=3.9.0
 
 # fastapi>=0.109.0 imports starlette._exception_handler; pin a compatible
 # starlette so the resolver does not silently pull an incompatible release.
-starlette>=0.36.3,<0.37.0
+starlette==1.7.0
 
-httpx==0.25.2
+httpx==0.28.1
 python-multipart==0.0.31
 
 PyYAML==6.0.1
@@ -42,6 +42,9 @@ mypy==1.7.1
 
 structlog==23.2.0
 
+# Remote MCP server (Python 3.10 compatible; CUDA/PyTorch runtime unchanged).
+fastmcp-slim[server]==3.4.13
+
 passlib[bcrypt]==1.7.4
 python-jose[cryptography]==3.5.0
 
@@ -49,7 +52,6 @@ gunicorn==22.0.0
 redis==5.0.1
 
 tb-nightly
-pydantic[email]
 
 omegaconf>=2.1.1
 loguru>=0.7.0

@@ -149,3 +149,8 @@ Workspace deep links carry workspace identity in the route. The bare /workspace 
 - Viewport Settings/Shortcuts flyouts and the Studio Settings modal are width/height-bounded to the viewport; the Settings tabs wrap on phones. Header Recent Jobs/Activity dropdowns are viewport-bound so they never extend past a 320px screen.
 - On phones the right inspector becomes a full-screen sheet with an explicit close control; the command palette remains the way to open it. The load-error card sits top-center so it never covers the bottom dock or Tool Results flyout.
 - No generation, scheduler, export-ownership or persistence behavior changes.
+
+
+## 12. MCP Connection Guide
+
+The existing top header exposes an **MCP** entry that opens a compact setup guide. Reuse the existing Radix Dialog and Button primitives, dark surfaces, gold accent tokens, responsive sizing and keyboard dismissal. The guide shows environment variables and a placeholder client configuration only; it never reads, generates, stores or displays the configured token. It must not claim that the MCP process is online, and clipboard feedback appears only after the browser clipboard action succeeds.
