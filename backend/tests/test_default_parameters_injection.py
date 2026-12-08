@@ -29,7 +29,7 @@ class DefaultParametersTest(unittest.TestCase):
         sf3d = parsed["image_to_3d"]["stable_fast_3d_image_to_3d"]
         direct3d = parsed["image_to_3d"]["direct3d_s2_image_to_3d"]
         self.assertEqual(sf3d.adapter, {
-            "module": "adapters.stable_fast_3d_adapter",
+            "module": "adapters.stable_fast_3d.stable_fast_3d_adapter",
             "class": "StableFast3DAdapter",
         })
         self.assertTrue(hy21.weights_downloadable)

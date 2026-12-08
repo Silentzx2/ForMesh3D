@@ -16,7 +16,7 @@ if str(backend_root) not in sys.path:
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from backend.adapters.triflow_adapter import TriFlowRetopologyAdapter
+from backend.adapters.triflow.triflow_adapter import TriFlowRetopologyAdapter
 from backend.core.models.base import BaseModel, ModelStatus
 
 

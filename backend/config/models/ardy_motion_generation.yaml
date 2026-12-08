@@ -35,3 +35,9 @@ parameters:
     widget: text
     owner: model
     visibility: visible
+  "post_process":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: post_processing
+    visibility: visible

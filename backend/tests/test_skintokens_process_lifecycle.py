@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import subprocess
 
-from backend.adapters.skintokens_adapter import SkinTokensAdapter
+from backend.adapters.skintokens.skintokens_adapter import SkinTokensAdapter
 
 
 class _FakeProcess:

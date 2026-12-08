@@ -7,7 +7,7 @@ import pytest
 import torch
 import trimesh
 from trimesh.visual.texture import TextureVisuals
-from backend.adapters.triposr_adapter import TripoSRAdapter
+from backend.adapters.triposr.triposr_adapter import TripoSRAdapter
 from backend.core.scheduler.model_factory import get_default_model_configs
 from patcher.triposr import patch_texture_baker
 
@@ -57,7 +57,7 @@ def make_image(path):
 
 def test_manifest_routes_generation_and_painting_to_one_adapter():
     configs = get_default_model_configs()
-    expected = {"module": "adapters.triposr_adapter", "class": "TripoSRAdapter"}
+    expected = {"module": "adapters.triposr.triposr_adapter", "class": "TripoSRAdapter"}
     for model_id in ("triposr_image_to_3d", "triposr_image_mesh_painting"):
         assert configs[model_id]["adapter"] == expected
 

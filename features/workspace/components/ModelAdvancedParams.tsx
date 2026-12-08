@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelParameterSpec, ModelRuntimeDetails } from '@/types/api';
 
 export interface ModelAdvancedParamsProps {
@@ -191,6 +191,70 @@ export function buildLowDefaults(modelDetails?: ModelRuntimeDetails): Record<str
   return out;
 }
 
+export interface ParamCommitQueue {
+  schedule: (path: string, value: string | number | boolean, immediate?: boolean) => void;
+  flushPath: (path: string) => void;
+  cancelPath: (path: string) => void;
+  flushAll: () => void;
+  cancelAll: () => void;
+  pendingCount: () => number;
+}
+
+export function createParamCommitQueue(
+  onCommit: (path: string, value: string | number | boolean) => void,
+  delayMs = 150,
+): ParamCommitQueue {
+  const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; flush: () => void }>();
+
+  const clearEntry = (path: string) => {
+    const entry = pending.get(path);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pending.delete(path);
+  };
+
+  return {
+    schedule(path, value, immediate = false) {
+      clearEntry(path);
+      if (immediate) {
+        onCommit(path, value);
+        return;
+      }
+      const flush = () => {
+        pending.delete(path);
+        onCommit(path, value);
+      };
+      const timer = setTimeout(flush, delayMs);
+      pending.set(path, { timer, flush });
+    },
+    flushPath(path) {
+      const entry = pending.get(path);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(path);
+      entry.flush();
+    },
+    cancelPath(path) {
+      clearEntry(path);
+    },
+    flushAll() {
+      const flushes = Array.from(pending.values()).map((entry) => {
+        clearTimeout(entry.timer);
+        return entry.flush;
+      });
+      pending.clear();
+      flushes.forEach((fn) => fn());
+    },
+    cancelAll() {
+      pending.forEach((entry) => clearTimeout(entry.timer));
+      pending.clear();
+    },
+    pendingCount() {
+      return pending.size;
+    },
+  };
+}
+
 export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
   modelDetails,
   values,
@@ -216,37 +280,62 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         .map(({ path }) => path),
     [entries, values, caps],
   );
-  // Discrete controls commit immediately; continuous inputs debounce per-path
-  // (150ms) and flush on unmount so rapid edits never drop a sibling field.
-  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const pendingRef = useRef<Map<string, () => void>>(new Map());
+  // Discrete controls commit immediately; continuous inputs track local draft state
+  // during 150ms debouncing, flush on blur/unmount, and cancel on model change.
+  const [drafts, setDrafts] = useState<Record<string, string | number>>({});
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const unmountedRef = useRef(false);
+  const clearDraft = useCallback((path: string) => {
+    if (unmountedRef.current) return;
+    setDrafts((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, path)) return prev;
+      const next = { ...prev };
+      delete next[path];
+      return next;
+    });
+  }, []);
+
+  const queueRef = useRef<ParamCommitQueue | null>(null);
+  const getQueue = useCallback((): ParamCommitQueue => {
+    if (!queueRef.current) {
+      queueRef.current = createParamCommitQueue((path, value) => {
+        clearDraft(path);
+        onChangeRef.current(path, value);
+      }, 150);
+    }
+    return queueRef.current;
+  }, [clearDraft]);
+
   const doChange = useCallback(
     (path: string, value: string | number | boolean, immediate = false) => {
-      const existing = timersRef.current.get(path);
-      if (existing) clearTimeout(existing);
-      if (immediate) {
-        timersRef.current.delete(path);
-        pendingRef.current.delete(path);
-        onChange(path, value);
-        return;
+      if (!immediate && (typeof value === 'string' || typeof value === 'number')) {
+        setDrafts((prev) => ({ ...prev, [path]: value }));
       }
-      const flush = () => {
-        timersRef.current.delete(path);
-        pendingRef.current.delete(path);
-        onChange(path, value);
-      };
-      pendingRef.current.set(path, flush);
-      timersRef.current.set(path, setTimeout(flush, 150));
+      getQueue().schedule(path, value, immediate);
     },
-    [onChange],
+    [getQueue],
   );
 
-  useEffect(() => () => {
-    timersRef.current.forEach((t) => clearTimeout(t));
-    timersRef.current.clear();
-    const flushes = Array.from(pendingRef.current.values());
-    pendingRef.current.clear();
-    flushes.forEach((fn) => fn());
+  const prevModelIdRef = useRef<string | undefined>(modelDetails?.id);
+  useEffect(() => {
+    const currentId = modelDetails?.id;
+    if (prevModelIdRef.current !== currentId) {
+      prevModelIdRef.current = currentId;
+      queueRef.current?.cancelAll();
+      setDrafts((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    }
+  }, [modelDetails?.id]);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      queueRef.current?.flushAll();
+    };
   }, []);
 
   if (entries.length === 0) return null;
@@ -292,14 +381,17 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         }
 
         if (kind.kind === 'slider') {
+          const displayVal = Object.prototype.hasOwnProperty.call(drafts, path) ? drafts[path] : current;
           return (
             <label key={path} title={description} className="block space-y-1">
               <span className="flex items-center justify-between text-[11px] text-[hsl(var(--foreground))] font-medium">
                 <span>{label}</span>
-                <span className="font-mono tabular-nums text-[hsl(var(--muted-foreground))]">{String(current)}</span>
+                <span className="font-mono tabular-nums text-[hsl(var(--muted-foreground))]">{String(displayVal)}</span>
               </span>
-              <input type="range" min={kind.min} max={kind.max} step={kind.step} value={Number(current)}
-                aria-valuetext={String(current)} onChange={(e) => doChange(path, Number(e.target.value))}
+              <input type="range" min={kind.min} max={kind.max} step={kind.step} value={Number(displayVal)}
+                aria-valuetext={String(displayVal)}
+                onChange={(e) => doChange(path, Number(e.target.value))}
+                onBlur={() => getQueue().flushPath(path)}
                 className="w-full h-6 accent-[hsl(var(--primary))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -318,10 +410,13 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         }
 
         if (kind.kind === 'text') {
+          const displayVal = Object.prototype.hasOwnProperty.call(drafts, path) ? drafts[path] : current;
           return (
             <label key={path} title={description} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-              <input type="text" value={String(current)} onChange={(e) => doChange(path, e.target.value)}
+              <input type="text" value={String(displayVal)}
+                onChange={(e) => doChange(path, e.target.value)}
+                onBlur={() => getQueue().flushPath(path)}
                 className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -330,17 +425,32 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         if (kind.kind !== 'number') return null;
         const isInteger = spec ? spec.type === 'integer' : Number.isInteger(defaultValue);
         const lowNum = lowestValue(path, defaultValue, caps, spec);
+        const rawDisplay = Object.prototype.hasOwnProperty.call(drafts, path) ? drafts[path] : current;
+        const numberInputValue = typeof rawDisplay === 'string'
+          ? rawDisplay
+          : (Number.isFinite(Number(rawDisplay)) ? Number(rawDisplay) : '');
         return (
           <label key={path} title={description} className="block space-y-1">
             <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-            <input type="number" value={Number(current)} step={kind.step ?? (isInteger ? 1 : 'any')}
+            <input type="number" value={numberInputValue} step={kind.step ?? (isInteger ? 1 : 'any')}
               min={kind.min !== undefined ? kind.min : (typeof lowNum === 'number' ? Math.max(0, Number(lowNum)) : undefined)}
               max={kind.max}
               onChange={(e) => {
-                if (e.target.value === '') return;
-                const parsed = Number(e.target.value);
+                const raw = e.target.value;
+                if (raw === '') {
+                  getQueue().cancelPath(path);
+                  setDrafts((prev) => ({ ...prev, [path]: '' }));
+                  return;
+                }
+                const parsed = Number(raw);
                 if (!Number.isFinite(parsed)) return;
-                doChange(path, isInteger ? Math.trunc(parsed) : parsed);
+                const committed = isInteger ? Math.trunc(parsed) : parsed;
+                setDrafts((prev) => ({ ...prev, [path]: raw }));
+                getQueue().schedule(path, committed, false);
+              }}
+              onBlur={() => {
+                getQueue().flushPath(path);
+                clearDraft(path);
               }}
               className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
           </label>

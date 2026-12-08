@@ -13,7 +13,7 @@ import trimesh
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from adapters.hi3d_adapter import Hi3DMeshRefinementAdapter
+from adapters.hi3d.hi3d_adapter import Hi3DMeshRefinementAdapter
 from api.dependencies import get_scheduler, verify_api_key
 from api.main_multiworker import app as multiworker_app
 from api.main_singleworker import app as singleworker_app

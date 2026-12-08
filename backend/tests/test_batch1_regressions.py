@@ -109,7 +109,7 @@ def test_trellis_text_painting_manifest_alias_is_registered():
     scheduler_configs = get_model_configs_from_settings(manifest)
     assert "trellis_text_mesh_painting" not in scheduler_configs
     assert model.adapter == {
-        "module": "adapters.trellis_adapter",
+        "module": "adapters.trellis.trellis_adapter",
         "class": "TrellisTextMeshPaintingAdapter",
     }
 

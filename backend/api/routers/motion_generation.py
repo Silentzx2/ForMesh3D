@@ -184,6 +184,12 @@ async def generate_motion(
             "operation_id": operation_id,
             **validated_model_params,
         }
+        if "duration" in request.model_fields_set:
+            job_inputs["duration"] = float(request.duration)
+        if "checkpoint" in request.model_fields_set and request.checkpoint is not None:
+            job_inputs["checkpoint"] = request.checkpoint
+        if "post_process" in request.model_fields_set:
+            job_inputs["post_process"] = bool(request.post_process)
         if request.cfg_weight is not None:
             job_inputs["cfg_weight"] = float(request.cfg_weight)
         if request.num_denoising_steps is not None:

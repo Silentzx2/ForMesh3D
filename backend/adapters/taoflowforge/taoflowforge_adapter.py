@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover
 
 from core.models.base import BaseModel, ModelStatus
 from core.utils.upstream import resolve_pretrained, use_thirdparty
-from .trellis2_mesh_validation import validate_mesh_arrays
+from ..trellis2_mesh_validation import validate_mesh_arrays
 
 logger = logging.getLogger(__name__)
 

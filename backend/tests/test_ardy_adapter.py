@@ -11,7 +11,7 @@ if str(backend_root) not in sys.path:
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from backend.adapters.ardy_adapter import ArdyMotionGenerationAdapter
+from backend.adapters.ardy.ardy_adapter import ArdyMotionGenerationAdapter
 from patcher.ardy import apply_nf4_patch
 
 

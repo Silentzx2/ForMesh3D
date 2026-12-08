@@ -4,8 +4,8 @@ from pathlib import Path
 
 import trimesh
 
-import backend.adapters.hunyuan3d_21_unified as hunyuan_module
-from backend.adapters.hunyuan3d_21_unified import Hunyuan3D21UnifiedAdapter
+import backend.adapters.hunyuan3d_21.hunyuan3d_21_unified as hunyuan_module
+from backend.adapters.hunyuan3d_21.hunyuan3d_21_unified import Hunyuan3D21UnifiedAdapter
 
 
 class _FakeShapePipeline:

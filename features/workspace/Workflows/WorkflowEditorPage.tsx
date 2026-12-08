@@ -1691,6 +1691,7 @@ const WorkflowEditorInner: React.FC = () => {
 
                 {selectedModel && (
                   <ModelAdvancedParams
+                    key={selectedNode.id}
                     modelDetails={selectedModel as ModelRuntimeDetails}
                     values={selectedNode.data.parameters}
                     useDefaultSkipKeys={false}

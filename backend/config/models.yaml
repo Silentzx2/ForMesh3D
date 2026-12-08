@@ -18,7 +18,7 @@ image_to_3d:
   hunyuan3d_shape_v21_image_to_3d:
     parameter_file: "models/hunyuan3d_shape_v21_image_to_3d.yaml"
     adapter:
-      module: "adapters.hunyuan3d_21_unified"
+      module: "adapters.hunyuan3d_21.hunyuan3d_21_unified"
       class: "Hunyuan3D21UnifiedAdapter"
     weights_downloadable: true
     name: "HY 2.1"
@@ -72,7 +72,7 @@ image_to_3d:
   hunyuan3d_dit_v2_mini_turbo_image_to_3d:
     parameter_file: "models/hunyuan3d_dit_v2_mini_turbo_image_to_3d.yaml"
     adapter:
-      module: "adapters.hunyuan3d_dit_v2_mini_turbo"
+      module: "adapters.hunyuan3d_dit_v2_mini_turbo.hunyuan3d_dit_v2_mini_turbo"
       class: "Hunyuan3DDiTV2MiniTurboImageToRawMeshAdapter"
     weights_downloadable: true
     name: "HY 2.0 Mini"
@@ -120,7 +120,7 @@ image_to_3d:
   triposr_image_to_3d:
     parameter_file: "models/triposr_image_to_3d.yaml"
     adapter:
-      module: "adapters.triposr_adapter"
+      module: "adapters.triposr.triposr_adapter"
       class: "TripoSRAdapter"
     name: "TripoSR"
     label: "Fast Shape"
@@ -156,7 +156,7 @@ image_to_3d:
   triposg_image_to_3d:
     parameter_file: "models/triposg_image_to_3d.yaml"
     adapter:
-      module: "adapters.triposg_adapter"
+      module: "adapters.triposg.triposg_adapter"
       class: "TripoSGImageToRawMeshAdapter"
     weights_downloadable: true
     name: "TripoSG"
@@ -201,7 +201,7 @@ image_to_3d:
   trellis_image_to_3d:
     parameter_file: "models/trellis_image_to_3d.yaml"
     adapter:
-      module: "adapters.trellis_adapter"
+      module: "adapters.trellis.trellis_adapter"
       class: "TrellisImageTo3DAdapter"
     weights_downloadable: true
     name: "TRELLIS"
@@ -249,7 +249,7 @@ image_to_3d:
   direct3d_s2_image_to_3d:
     parameter_file: "models/direct3d_s2_image_to_3d.yaml"
     adapter:
-      module: "adapters.direct3d_s2_adapter"
+      module: "adapters.direct3d_s2.direct3d_s2_adapter"
       class: "Direct3DS2ImageToRawMeshAdapter"
     weights_downloadable: true
     name: "Direct3D-S2"
@@ -284,7 +284,7 @@ image_to_3d:
   pixal3d_image_to_3d:
     parameter_file: "models/pixal3d_image_to_3d.yaml"
     adapter:
-      module: "adapters.pixal3d_adapter"
+      module: "adapters.pixal3d.pixal3d_adapter"
       class: "Pixal3DImageToRawMeshAdapter"
     weights_downloadable: true
     name: "Pixal3D"
@@ -321,7 +321,7 @@ image_to_3d:
   trellis2_image_to_3d:
     parameter_file: "models/trellis2_image_to_3d.yaml"
     adapter:
-      module: "adapters.trellis2_adapter"
+      module: "adapters.trellis2.trellis2_adapter"
       class: "Trellis2ImageTo3DAdapter"
     weights_downloadable: true
     name: "TRELLIS.2"
@@ -355,7 +355,7 @@ image_to_3d:
   taoflowforge_image_to_3d:
     parameter_file: "models/taoflowforge_image_to_3d.yaml"
     adapter:
-      module: "adapters.taoflowforge_adapter"
+      module: "adapters.taoflowforge.taoflowforge_adapter"
       class: "TaoFlowForgeImageToRawMeshAdapter"
     weights_downloadable: true
     name: "TaoFlowForge"
@@ -391,7 +391,7 @@ image_to_3d:
   stable_fast_3d_image_to_3d:
     parameter_file: "models/stable_fast_3d_image_to_3d.yaml"
     adapter:
-      module: "adapters.stable_fast_3d_adapter"
+      module: "adapters.stable_fast_3d.stable_fast_3d_adapter"
       class: "StableFast3DAdapter"
     name: "Stable Fast 3D"
     label: "Instant PBR"
@@ -444,7 +444,7 @@ image_mesh_painting:
   hunyuan3d_paint_v21_image_mesh_painting:
     parameter_file: "models/hunyuan3d_paint_v21_image_mesh_painting.yaml"
     adapter:
-      module: "adapters.hunyuan3d_21_unified"
+      module: "adapters.hunyuan3d_21.hunyuan3d_21_unified"
       class: "Hunyuan3D21UnifiedAdapter"
     weights_downloadable: true
     name: "HY 2.1 Paint"
@@ -487,7 +487,7 @@ image_mesh_painting:
   hunyuan3d_v20_paint_image_mesh_painting:
     parameter_file: "models/hunyuan3d_v20_paint_image_mesh_painting.yaml"
     adapter:
-      module: "adapters.hunyuan3d_v20_paint_adapter"
+      module: "adapters.hunyuan3d_v20_paint.hunyuan3d_v20_paint_adapter"
       class: "Hunyuan3DV20PaintImageMeshPaintingAdapter"
     weights_downloadable: true
     name: "HY 2.0 Paint"
@@ -530,7 +530,7 @@ image_mesh_painting:
   triposr_image_mesh_painting:
     parameter_file: "models/triposr_image_mesh_painting.yaml"
     adapter:
-      module: "adapters.triposr_adapter"
+      module: "adapters.triposr.triposr_adapter"
       class: "TripoSRAdapter"
     name: "TripoSR Paint"
     label: "Base Color"
@@ -564,7 +564,7 @@ image_mesh_painting:
   trellis_image_mesh_painting:
     parameter_file: "models/trellis_image_mesh_painting.yaml"
     adapter:
-      module: "adapters.trellis_adapter"
+      module: "adapters.trellis.trellis_adapter"
       class: "TrellisImageMeshPaintingAdapter"
     weights_downloadable: true
     name: "TRELLIS Paint"
@@ -599,7 +599,7 @@ image_mesh_painting:
   trellis2_image_mesh_painting:
     parameter_file: "models/trellis2_image_mesh_painting.yaml"
     adapter:
-      module: "adapters.trellis2_adapter"
+      module: "adapters.trellis2.trellis2_adapter"
       class: "Trellis2ImageMeshPaintingAdapter"
     weights_downloadable: true
     name: "TRELLIS.2 Paint"
@@ -628,7 +628,7 @@ text_mesh_painting:
   trellis_text_mesh_painting:
     parameter_file: "models/trellis_text_mesh_painting.yaml"
     adapter:
-      module: "adapters.trellis_adapter"
+      module: "adapters.trellis.trellis_adapter"
       class: "TrellisTextMeshPaintingAdapter"
     weights_downloadable: true
     alias_of: trellis_image_mesh_painting
@@ -645,7 +645,7 @@ mesh_segmentation:
   partfield_segmentation:
     parameter_file: "models/partfield_segmentation.yaml"
     adapter:
-      module: "adapters.partfield_adapter"
+      module: "adapters.partfield.partfield_adapter"
       class: "PartFieldSegmentationAdapter"
     name: "PartField"
     label: "Segmentation"
@@ -670,7 +670,7 @@ auto_rig:
     parameter_file: "models/skintokens_auto_rigging.yaml"
     default_for_feature: true
     adapter:
-      module: "adapters.skintokens_adapter"
+      module: "adapters.skintokens.skintokens_adapter"
       class: "SkinTokensAdapter"
     weights_downloadable: true
     name: "SkinTokens"
@@ -700,7 +700,7 @@ auto_rig:
   unirig_auto_rigging:
     parameter_file: "models/unirig_auto_rigging.yaml"
     adapter:
-      module: "adapters.unirig_adapter"
+      module: "adapters.unirig.unirig_adapter"
       class: "UniRigAdapter"
     weights_downloadable: true
     name: "UniRig"
@@ -731,7 +731,7 @@ mesh_retopology:
   triflow_retopology:
     parameter_file: "models/triflow_retopology.yaml"
     adapter:
-      module: "adapters.triflow_adapter"
+      module: "adapters.triflow.triflow_adapter"
       class: "TriFlowRetopologyAdapter"
     name: "TriFlow"
     label: "Retopology"
@@ -765,7 +765,7 @@ uv_unwrapping:
   partuv_uv_unwrapping:
     parameter_file: "models/partuv_uv_unwrapping.yaml"
     adapter:
-      module: "adapters.partuv_adapter"
+      module: "adapters.partuv.partuv_adapter"
       class: "PartUVUnwrappingAdapter"
     weights_downloadable: true
     name: "PartUV"
@@ -792,7 +792,7 @@ motion_generation:
   ardy_motion_generation:
     parameter_file: "models/ardy_motion_generation.yaml"
     adapter:
-      module: "adapters.ardy_adapter"
+      module: "adapters.ardy.ardy_adapter"
       class: "ArdyMotionGenerationAdapter"
     weights_downloadable: true
     name: "ARDY"
@@ -821,7 +821,7 @@ mesh_refinement:
   hi3d_v10_mesh_refinement:
     parameter_file: "models/hi3d_v10_mesh_refinement.yaml"
     adapter:
-      module: "adapters.hi3d_adapter"
+      module: "adapters.hi3d.hi3d_adapter"
       class: "Hi3DMeshRefinementAdapter"
     weights_downloadable: true
     name: "Hi3D v1.0"

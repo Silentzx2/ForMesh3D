@@ -142,7 +142,7 @@ class MeshSegmentationResponse(BaseModel):
 @router.get("/readiness")
 async def get_segmentation_readiness():
     """Report whether the trained PartField inference runtime can be selected."""
-    from adapters.partfield_adapter import PartFieldSegmentationAdapter
+    from adapters.partfield.partfield_adapter import PartFieldSegmentationAdapter
 
     return PartFieldSegmentationAdapter.get_readiness()
 
