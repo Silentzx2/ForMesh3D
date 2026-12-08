@@ -497,7 +497,7 @@ const WorkflowEditorInner: React.FC = () => {
             errorMessage: undefined,
             outputAssetId: undefined,
             previewUrl: orig.data.nodeType === 'output_mesh' ? undefined : orig.data.previewUrl,
-            parameters: { ...orig.data.parameters },
+            parameters: mergeSchemaDefaults({}, orig.data.parameters ?? {}),
             inputBindings: { ...orig.data.inputBindings },
           },
         };

@@ -240,4 +240,70 @@ describe('workflowCore connection & DAG validation', () => {
       { kind: 'number', min: -1 },
     );
   });
+
+  it('backfills missing schema defaults on reopen without overwriting saved falsey values', () => {
+    const liveCatalog = mapBackendCatalog([
+      {
+        node_type: 'image_to_3d',
+        node_version: 1,
+        label: 'Image to 3D',
+        category: 'generation',
+        description: 'Desc',
+        supports_model_selection: true,
+        inputs: [{ id: 'image', label: 'Image', data_type: 'IMAGE', required: true }],
+        outputs: [{ id: 'mesh', label: 'Mesh', data_type: 'MESH' }],
+        models: [
+          {
+            id: 'direct3d_s2_image_to_3d',
+            name: 'Direct3D-S2',
+            enabled: true,
+            ready: true,
+            default_parameters: {
+              sdf_resolution: 1024,
+              remove_interior: true,
+              dense_sampler_params: { num_inference_steps: 50, guidance_scale: 7.0 },
+            },
+            parameters: {
+              sdf_resolution: { type: 'integer', default: 1024, options: [512, 1024], widget: 'pills', owner: 'model', visibility: 'visible' },
+              remove_interior: { type: 'boolean', default: true, widget: 'toggle', owner: 'model', visibility: 'visible' },
+              'dense_sampler_params.num_inference_steps': { type: 'integer', default: 50, min: 1, max: 100, step: 1, widget: 'slider', owner: 'model', visibility: 'visible' },
+              'dense_sampler_params.guidance_scale': { type: 'number', default: 7.0, min: 0, max: 20, step: 0.5, widget: 'slider', owner: 'model', visibility: 'visible' },
+            },
+          },
+        ],
+      },
+    ]);
+
+    const reopened = fromCanonicalWorkflowJson(
+      {
+        format: 'formesh3d.workflow',
+        schema_version: 1,
+        metadata: { name: 'Saved' },
+        nodes: [
+          {
+            id: 'n1',
+            type: 'image_to_3d',
+            node_version: 1,
+            position: { x: 0, y: 0 },
+            parameters: {
+              model_id: 'direct3d_s2_image_to_3d',
+              model_parameters: {
+                remove_interior: false,
+                dense_sampler_params: { num_inference_steps: 20 },
+              },
+            },
+            input_bindings: {},
+          },
+        ],
+        edges: [],
+      },
+      liveCatalog,
+    );
+
+    assert.deepEqual(reopened.nodes[0].data.parameters, {
+      sdf_resolution: 1024,
+      remove_interior: false,
+      dense_sampler_params: { num_inference_steps: 20, guidance_scale: 7.0 },
+    });
+  });
 });

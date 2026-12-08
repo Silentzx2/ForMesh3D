@@ -1,5 +1,6 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { ModelRuntimeDetails } from '@/types/api';
+import { mergeSchemaDefaults } from '../components/ModelAdvancedParams';
 
 export type PortDataType = 'IMAGE' | 'MESH' | 'TEXT';
 export type NodeCategory = 'input' | 'generation' | 'mesh_processing' | 'output';
@@ -556,6 +557,12 @@ export function fromCanonicalWorkflowJson(
       if (k !== 'model_id' && k !== 'model_parameters') flatParams[k] = v;
     }
 
+    const modelOpt = modelId ? spec?.models?.find((m) => m.id === modelId) : undefined;
+    const rawParams = { ...flatParams, ...nestedParams };
+    const hydratedParams = modelOpt?.default_parameters
+      ? mergeSchemaDefaults(modelOpt.default_parameters, rawParams)
+      : rawParams;
+
     return {
       id: String(n.id || `node-${idx + 1}`),
       type: 'workflowNode',
@@ -569,7 +576,7 @@ export function fromCanonicalWorkflowJson(
         label: spec?.label || String(n.type),
         category: spec?.category || 'mesh_processing',
         modelId,
-        parameters: { ...flatParams, ...nestedParams },
+        parameters: hydratedParams,
         inputBindings: (n.input_bindings && typeof n.input_bindings === 'object'
           ? n.input_bindings
           : {}) as Record<string, string>,

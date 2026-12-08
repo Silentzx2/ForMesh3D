@@ -12,7 +12,8 @@ describe('Phase 2 Hi3D Refine UI wiring', () => {
     const hi3d = node?.models.find((m) => m.id === 'hi3d_v10_mesh_refinement');
     expect(hi3d).toBeDefined();
     expect(hi3d?.enabled).toBe(true);
-    expect(hi3d?.capabilities?.parameter_ui).toHaveProperty('preserve_transform');
+    expect(hi3d?.default_parameters).toEqual({});
+    expect(hi3d?.capabilities).toEqual({});
   });
 
   it('supports /workspace/refine and /workspace/refine/<workspace_id> routes', () => {

@@ -51,12 +51,11 @@ export function resolveKind(
   if (ui?.widget === 'select' && Array.isArray(ui.options)) return { kind: 'select', options: ui.options.map(String) };
   if (ui?.widget === 'text') return { kind: 'text' };
   if (ui?.widget === 'number') {
-    return {
-      kind: 'number',
-      min: typeof ui.min === 'number' ? ui.min : undefined,
-      max: typeof ui.max === 'number' ? ui.max : undefined,
-      step: typeof ui.step === 'number' ? ui.step : undefined,
-    };
+    const out: ParamKind = { kind: 'number' };
+    if (typeof ui.min === 'number') out.min = ui.min;
+    if (typeof ui.max === 'number') out.max = ui.max;
+    if (typeof ui.step === 'number') out.step = ui.step;
+    return out;
   }
 
   // Safe fallback from the value shape when no yaml metadata exists.
@@ -217,19 +216,37 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         .map(({ path }) => path),
     [entries, values, caps],
   );
-  // Debounce onChange so rapid slider/text input changes don't trigger a full
-  // page re-render on every keystroke or pixel movement (PC freeze protection).
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Discrete controls commit immediately; continuous inputs debounce per-path
+  // (150ms) and flush on unmount so rapid edits never drop a sibling field.
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingRef = useRef<Map<string, () => void>>(new Map());
   const doChange = useCallback(
-    (path: string, value: string | number | boolean) => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = setTimeout(() => onChange(path, value), 150);
+    (path: string, value: string | number | boolean, immediate = false) => {
+      const existing = timersRef.current.get(path);
+      if (existing) clearTimeout(existing);
+      if (immediate) {
+        timersRef.current.delete(path);
+        pendingRef.current.delete(path);
+        onChange(path, value);
+        return;
+      }
+      const flush = () => {
+        timersRef.current.delete(path);
+        pendingRef.current.delete(path);
+        onChange(path, value);
+      };
+      pendingRef.current.set(path, flush);
+      timersRef.current.set(path, setTimeout(flush, 150));
     },
     [onChange],
   );
 
   useEffect(() => () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    timersRef.current.forEach((t) => clearTimeout(t));
+    timersRef.current.clear();
+    const flushes = Array.from(pendingRef.current.values());
+    pendingRef.current.clear();
+    flushes.forEach((fn) => fn());
   }, []);
 
   if (entries.length === 0) return null;
@@ -250,7 +267,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
             <label key={path} title={description} className="flex items-center justify-between gap-2 text-xs text-[hsl(var(--foreground))] cursor-pointer">
               <span>{label}</span>
               <input type="checkbox" role="switch" aria-checked={Boolean(current)} checked={Boolean(current)}
-                onChange={(e) => doChange(path, e.target.checked)}
+                onChange={(e) => doChange(path, e.target.checked, true)}
                 className="w-4 h-4 accent-[hsl(var(--primary))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
@@ -264,7 +281,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
               <div role="group" aria-labelledby={labelId} className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))]">
                 {Array.from(new Set(kind.options)).map((opt) => (
                   <button key={String(opt)} type="button" aria-pressed={current === opt}
-                    onClick={() => doChange(path, opt as string | number)}
+                    onClick={() => doChange(path, opt as string | number, true)}
                     className={`h-6.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))] ${
                       current === opt ? 'bg-primary text-primary-foreground' : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                     }`}>{opt}</button>
@@ -292,7 +309,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           return (
             <label key={path} title={description} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-              <select value={String(current)} onChange={(e) => doChange(path, e.target.value)}
+              <select value={String(current)} onChange={(e) => doChange(path, e.target.value, true)}
                 className="w-full h-7 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]">
                 {kind.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               </select>
@@ -310,6 +327,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           );
         }
 
+        if (kind.kind !== 'number') return null;
         const isInteger = spec ? spec.type === 'integer' : Number.isInteger(defaultValue);
         const lowNum = lowestValue(path, defaultValue, caps, spec);
         return (
