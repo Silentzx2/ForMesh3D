@@ -98,7 +98,7 @@ export function Badge({
     <motion.span
       className={cn(
         'relative inline-flex items-center rounded-full font-medium border',
-        'transition-all duration-300 ease-out',
+        'transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 ease-out',
         v.text, v.bg, v.border, v.hoverBg, v.hoverBorder,
         SIZE_CLASSES[size],
         className

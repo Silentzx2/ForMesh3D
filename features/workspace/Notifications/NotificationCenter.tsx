@@ -107,7 +107,7 @@ export const NotificationCenter: React.FC = () => {
       {isOpen && (
         <div
           id="notification-center-dropdown"
-          className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.12] shadow-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
+          className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] sm:w-96 max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.12] shadow-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
           <div className="p-3 border-b border-white/[0.08] bg-[hsl(var(--surface-2))]/60 flex items-center justify-between gap-2">

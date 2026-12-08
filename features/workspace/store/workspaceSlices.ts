@@ -50,6 +50,8 @@ export const DERIVED_JOB_PREFIXES = [
   'rig_',
   'retopo_',
   'mesh_retopology_',
+  'refine_',
+  'mesh_refinement_',
   'uv_',
   'unwrap_',
   'segment_',
@@ -60,7 +62,7 @@ export const DERIVED_JOB_PREFIXES = [
   'motion_generation_',
 ];
 
-const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|segmentation|uv|rigging|animation)(?:[\\/]|$)/i;
+const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation)(?:[\\/]|$)/i;
 
 export function isDerivedAssetPath(path?: unknown): boolean {
   return typeof path === 'string' && DERIVED_PATH_RE.test(path);
@@ -151,6 +153,7 @@ export interface WorkspaceToolContextValue {
   navigateToTool: (tool: ToolType) => void;
   navigateToMain: (nav: MainNavRoute) => void;
   navigateToMainNav: (nav: MainNavRoute) => void;
+  openRefineWithActiveMesh: () => void;
 }
 
 export interface WorkspaceAssetsContextValue {
@@ -220,6 +223,14 @@ export interface WorkspaceGenerationSettingsContextValue {
 export interface WorkspaceGenerationActionsContextValue {
   generate3DModel: () => Promise<void>;
   runModelGeneration: () => Promise<void>;
+  runMeshRefinement: (options?: {
+    imageUrl?: string | null;
+    imageFileId?: string | null;
+    modelPreference?: string;
+    modelParameters?: Record<string, any>;
+    sequential_cpu_offload?: boolean;
+    seed?: number;
+  }) => Promise<void>;
   regenerateGeneration: (taskId?: string) => Promise<void>;
   runRemeshGeneration: (customSettings?: {
     polyType?: string;

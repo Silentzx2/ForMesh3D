@@ -25,7 +25,7 @@ describe('workspace tool route state machine', () => {
 
 describe('workspace route allowlist', () => {
   it('accepts only active tool and workspace view routes', () => {
-    for (const route of ['generate', 'retopology', 'texture', 'texture-edit', 'texture-pbr', 'smart-uv', 'segmentation', 'animate', 'rigging', 'assets', 'jobs']) {
+    for (const route of ['generate', 'retopology', 'texture', 'texture-edit', 'texture-pbr', 'smart-uv', 'segmentation', 'animate', 'rigging', 'assets', 'jobs', 'workflows']) {
       assert.equal(isKnownWorkspaceRoute([route]), true, `${route} should be registered`);
     }
   });

@@ -24,7 +24,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export const SegmentationPanel: React.FC = () => {
   const {
@@ -161,6 +161,7 @@ export const SegmentationPanel: React.FC = () => {
       {/* Scrollable Tool Body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
         <ActiveMeshBar
+          showRefineAction
           uploadState={meshUpload.state}
           onUploadFile={meshUpload.upload}
           onCancelUpload={meshUpload.cancel}
@@ -325,7 +326,7 @@ export const SegmentationPanel: React.FC = () => {
             modelDetails={partFieldDetail}
             values={modelAdvancedParams}
             onChange={(path, value) => {
-              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+              setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={[
               'num_parts', 'method', 'min_face_island_threshold',
@@ -365,7 +366,7 @@ export const SegmentationPanel: React.FC = () => {
 
             <div className="w-full h-1.5 rounded-full bg-black/40 overflow-hidden">
               <div
-                className="h-full bg-[hsl(var(--primary))] transition-all duration-300 rounded-full"
+                className="h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
               />
             </div>

@@ -17,7 +17,8 @@ export type ToolType =
   | 'pbr'
   | 'environment'
   | 'animation'
-  | 'rigging';
+  | 'rigging'
+  | 'refine';
 
 export interface ActiveTask {
   /** Stable frontend task key; never use as a backend job, workspace, operation, or asset ID. */
@@ -54,7 +55,7 @@ export interface ActiveTask {
   sourceModelUrl?: string;
 }
 
-export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs';
+export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs' | 'workflows';
 
 export type ShadingMode = 
   | 'textured' 

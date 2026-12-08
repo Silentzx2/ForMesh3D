@@ -11,7 +11,13 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message
+from api.dependencies import (
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -150,6 +156,7 @@ async def retopologize_mesh(
     http_request: Request,
     background_tasks: BackgroundTasks,
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Retopologize a 3D mesh to optimize its topology.
@@ -256,6 +263,9 @@ async def retopologize_mesh(
                 )
         assert request.model_preference is not None
         validate_model_preference(request.model_preference, "mesh_retopology", scheduler)
+        validated_model_params = validate_router_model_parameters(
+            "mesh_retopology", request.model_preference, request.model_parameters, scheduler
+        )
 
         operation_id = None
         if target_ws_id:
@@ -272,7 +282,7 @@ async def retopologize_mesh(
                     "target_polycount": request.target_polycount,
                     "poly_type": request.poly_type,
                     "output_format": request.output_format,
-                    **(request.model_parameters or {}),
+                    **validated_model_params,
                 },
             )
             operation_id = op_row.operation_id
@@ -296,7 +306,7 @@ async def retopologize_mesh(
                 "workspace_id": target_ws_id,
                 "operation_id": operation_id,
                 "parent_operation_id": request.parent_operation_id,
-                **(request.model_parameters or {}),
+                **validated_model_params,
             },
             model_preference=request.model_preference,
             priority=1,

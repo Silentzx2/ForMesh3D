@@ -17,7 +17,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.dependencies import get_scheduler, sanitize_error_message
+from api.dependencies import (
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import generate_asset_id, generate_operation_id
 from core.scheduler.job_queue import JobRequest
@@ -95,6 +100,7 @@ class MotionGenerationResponse(BaseModel):
 async def generate_motion(
     request: MotionGenerationRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate character animation / motion from a text prompt using ARDY.
@@ -132,6 +138,9 @@ async def generate_motion(
             detail=f"Model '{model_preference}' is not available for feature '{feature}'. "
             f"Available models: {feature_models}",
         )
+    validated_model_params = validate_router_model_parameters(
+        feature, model_preference, request.model_parameters, scheduler
+    )
 
     try:
         db = DatabaseManager()
@@ -173,8 +182,14 @@ async def generate_motion(
             "workspace_id": target_ws_id,
             "input_asset_id": request.input_asset_id,
             "operation_id": operation_id,
-            **(request.model_parameters or {}),
+            **validated_model_params,
         }
+        if "duration" in request.model_fields_set:
+            job_inputs["duration"] = float(request.duration)
+        if "checkpoint" in request.model_fields_set and request.checkpoint is not None:
+            job_inputs["checkpoint"] = request.checkpoint
+        if "post_process" in request.model_fields_set:
+            job_inputs["post_process"] = bool(request.post_process)
         if request.cfg_weight is not None:
             job_inputs["cfg_weight"] = float(request.cfg_weight)
         if request.num_denoising_steps is not None:
@@ -446,7 +461,7 @@ async def get_uploaded_motion_clips():
 
 
 @router.post("/uploads", response_model=MotionClipV1)
-async def upload_motion_clip(file: UploadFile = File(...)):
+async def upload_motion_clip(file: UploadFile = File(...), _: bool = Depends(verify_api_key)):
     """
     Validate and permanently save an uploaded NPZ in backend/storage/presets/.
     This is separate from bundled premade presets and workspace asset directories.
@@ -462,6 +477,7 @@ async def upload_motion_clip(file: UploadFile = File(...)):
 async def save_generated_motion_clip_to_library(
     clip_id: str,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """Copy a completed ARDY job/asset artifact into the persistent user preset library."""
     npz_path, source_name = await _resolve_job_or_asset_motion_npz(clip_id, scheduler)
@@ -476,7 +492,7 @@ async def save_generated_motion_clip_to_library(
 
 
 @router.delete("/uploads/{clip_id}")
-async def remove_uploaded_motion_clip(clip_id: str):
+async def remove_uploaded_motion_clip(clip_id: str, _: bool = Depends(verify_api_key)):
     """Delete a user-owned preset directory from backend/storage/presets/."""
     try:
         delete_uploaded_motion_clip(clip_id)
@@ -486,7 +502,7 @@ async def remove_uploaded_motion_clip(clip_id: str):
 
 
 @router.post("/clips/preview", response_model=MotionClipV1)
-async def preview_motion_clip(file: UploadFile = File(...)):
+async def preview_motion_clip(file: UploadFile = File(...), _: bool = Depends(verify_api_key)):
     """
     Validate and normalize an uploaded NPZ motion clip without persisting it
     to backend/storage/ or backend/motion_presets/.

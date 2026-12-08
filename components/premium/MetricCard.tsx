@@ -166,7 +166,7 @@ export function MetricCard({
   const decimalPlaces = hasDecimals ? String(value).split('.')[1]?.length || 0 : 0;
 
   return (
-    <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] p-5 shadow-sm transition-all hover:border-[hsl(var(--border))/0.8]">
+    <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] p-5 shadow-sm transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:border-[hsl(var(--border))/0.8]">
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2.5">
           {icon && (

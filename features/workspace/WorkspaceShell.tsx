@@ -61,6 +61,10 @@ const AnimationPanel = dynamic(() => import('./Panels/AnimationPanel').then(mod 
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod.RefinePanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
@@ -76,6 +80,10 @@ const OutputsPage = dynamic(() => import('./Dashboard/OutputsPage').then(mod => 
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
 });
 const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsPanel), {
+  ssr: false,
+  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+});
+const WorkflowEditorPage = dynamic(() => import('./Workflows/WorkflowEditorPage').then(mod => mod.WorkflowEditorPage), {
   ssr: false,
   loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
 });
@@ -98,6 +106,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'segmentation': 'segment',
   'animate': 'animation',
   'rigging': 'rigging',
+  'refine': 'refine',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -280,6 +289,12 @@ export const WorkspaceShell: React.FC = () => {
       return;
     }
 
+    // Node Workflow Editor route
+    if (cleanPath === '/workspace/workflows') {
+      setMainNav('workflows');
+      return;
+    }
+
     // Jobs routes: /workspace/jobs or /workspace/jobs/[id]
     if (cleanPath.startsWith('/workspace/jobs')) {
       setMainNav('jobs');
@@ -299,6 +314,16 @@ export const WorkspaceShell: React.FC = () => {
   useEffect(() => {
     setIsMobileNavOpen(false);
   }, [activeTool]);
+
+  // Escape closes the phone tool-panel overlay (the desktop dock stays open).
+  useEffect(() => {
+    if (!isLeftPanelOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && window.innerWidth < 768) setIsLeftPanelOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isLeftPanelOpen, setIsLeftPanelOpen]);
 
   // Responsive panel management: on tablet/mobile (< 1024px), keep right panel closed by default to give generous 3D canvas room
   useEffect(() => {
@@ -344,6 +369,8 @@ export const WorkspaceShell: React.FC = () => {
         return <RiggingPanel />;
       case 'animation':
         return <AnimationPanel />;
+      case 'refine':
+        return <RefinePanel />;
       default:
         return <GeneratePanel />;
     }
@@ -429,7 +456,7 @@ export const WorkspaceShell: React.FC = () => {
           )}
 
           {/* Opaque dark charcoal backing behind left & right panels expanded vertically to meet header & bottom */}
-          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs') && (
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute left-0 top-0 bottom-0 z-[15] hidden md:block bg-[#0d0d0f] ${
@@ -444,16 +471,27 @@ export const WorkspaceShell: React.FC = () => {
             />
           )}
 
+          {/* On phones the same tool panel becomes a dismissible overlay; md+ keeps the fused dock unchanged. */}
+          {mainNav === 'workspace' && isLeftPanelOpen && (
+            <div
+              aria-hidden="true"
+              onClick={() => setIsLeftPanelOpen(false)}
+              className="fixed inset-0 z-[19] bg-black/60 md:hidden"
+            />
+          )}
+
           {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
-          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs') && (
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
-              className="absolute left-3 top-5 bottom-4 z-20 hidden md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]"
+              className={`${
+                mainNav === 'workspace' && isLeftPanelOpen ? 'flex' : 'hidden'
+              } fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]`}
             >
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
@@ -462,7 +500,7 @@ export const WorkspaceShell: React.FC = () => {
                 <aside
                   id="left-unified-studio-panel"
                   aria-label="Studio tools"
-                  className="w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
+                  className="w-full md:w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
                 >
                   <div
                     id="tool-content-drawer"
@@ -522,6 +560,18 @@ export const WorkspaceShell: React.FC = () => {
               className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
             >
               <LogsPanel />
+            </motion.div>
+          )}
+          {mainNav === 'workflows' && (
+            <motion.div
+              key="workflows-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={MOTION_FAST}
+              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
+            >
+              <WorkflowEditorPage />
             </motion.div>
           )}
           {mainNav === 'jobs' && (

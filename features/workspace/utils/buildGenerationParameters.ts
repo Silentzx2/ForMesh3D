@@ -8,125 +8,75 @@
 
 import type { GenerationSettings } from '../types.ts';
 
+/** Native target capability classification from models.yaml. */
+export type NativeTargetCapability =
+  | 'NATIVE_EXACT_TARGET'
+  | 'NATIVE_TARGET_APPROXIMATE'
+  | 'NATIVE_MAX_LIMIT'
+  | 'NATIVE_INDIRECT_CONTROL'
+  | 'UNSUPPORTED'
+  | 'UNVERIFIED';
+
+/** Supported generic converters for YAML-declared native target values. */
+export type NativeTargetValueMapping =
+  | { strategy: 'identity' }
+  | { strategy: 'floor_divide'; divisor: number; minimum?: number }
+  | { strategy: 'sqrt_scaled_step'; divisor: number; minimum: number; maximum: number; step: number }
+  | { strategy: 'constant'; value: number | string };
+
+/** Per-model native target declaration supplied by the canonical model manifest. */
+export interface NativeTargetSpec {
+  capability: NativeTargetCapability;
+  parameter_name: string | null;
+  parameter_unit: 'vertices' | 'faces' | 'triangles' | 'resolution' | null;
+  semantics: string;
+  reaches_upstream: boolean;
+  evidence: string;
+  value_mapping?: NativeTargetValueMapping;
+}
+
+/** Mapping from user target triangles to the selected model's native parameter. */
+export interface NativeTargetMapping {
+  capability: NativeTargetCapability;
+  parameterName: string | null;
+  parameterValue?: number | string | null;
+  parameterUnit: 'vertices' | 'faces' | 'triangles' | 'resolution' | null;
+  semantics: string;
+  reachesUpstream: boolean;
+  evidence: string;
+  mapValue?: (triangles: number) => number | string | null;
+}
+
 export interface ModelCapabilities {
   raw_mesh?: boolean;
   paint_autochain?: boolean;
   supports_texture?: boolean;
+  native_target?: NativeTargetSpec;
 }
 
-/** Native target triangle capability classification per model. */
-export type NativeTargetCapability =
-  | 'NATIVE_EXACT_TARGET'        // Upstream accepts exact face/triangle target
-  | 'NATIVE_TARGET_APPROXIMATE'  // Upstream accepts approximate face target
-  | 'NATIVE_MAX_LIMIT'           // Upstream accepts max face limit (post-process only)
-  | 'NATIVE_INDIRECT_CONTROL'    // Upstream has indirect resolution control (octree, etc.)
-  | 'UNSUPPORTED'                // No native face/vertex count control
-  | 'UNVERIFIED';                // Capability not yet verified
-
-/** Mapping from user target triangles to model's native parameter. */
-export interface NativeTargetMapping {
-  capability: NativeTargetCapability;
-  /** The native parameter name (e.g., 'vertex_count', 'octree_resolution', 'faces') */
-  parameterName: string | null;
-  /** The native parameter value to pass */
-  parameterValue?: number | string | null;
-  /** Unit of the native parameter */
-  parameterUnit: 'vertices' | 'faces' | 'triangles' | 'resolution' | null;
-  /** Human-readable semantics */
-  semantics: string;
-  /** Whether this mapping reaches upstream generation (vs post-process only) */
-  reachesUpstream: boolean;
-  /** Evidence source for this mapping */
-  evidence: string;
-  /** Optional mapValue function attached at runtime */
-  mapValue?: NativeTargetMapValue | null;
+/** Interpret a generic converter declared in YAML; no model IDs live in this module. */
+function createNativeTargetValueMapper(
+  mapping?: NativeTargetValueMapping,
+): ((triangles: number) => number | string | null) | undefined {
+  if (!mapping) return undefined;
+  switch (mapping.strategy) {
+    case 'identity':
+      return (triangles) => triangles;
+    case 'floor_divide':
+      return (triangles) => Math.max(mapping.minimum ?? 0, Math.floor(triangles / mapping.divisor));
+    case 'sqrt_scaled_step':
+      return (triangles) => Math.min(
+        mapping.maximum,
+        Math.max(mapping.minimum, Math.round(Math.sqrt(triangles / mapping.divisor)) * mapping.step),
+      );
+    case 'constant':
+      return () => mapping.value;
+  }
 }
 
-/** Map a user triangle target into a model's native parameter value. */
-type NativeTargetMapValue = (triangles: number) => number | string | null;
-
-/** Extended native target mapping with a value converter. */
-export interface NativeTargetMappingEx extends NativeTargetMapping {
-  mapValue?: NativeTargetMapValue;
-}
-
-/** Per-model native target capability registry (evidence-backed, Part I §4 research gate). */
-const NATIVE_TARGET_REGISTRY: Record<string, NativeTargetMappingEx> = {
-  stable_fast_3d_image_to_3d: {
-    capability: 'NATIVE_INDIRECT_CONTROL',
-    parameterName: 'vertex_count',
-    parameterUnit: 'vertices',
-    semantics: 'Indirect triangle budget via vertex_count; upstream treats it as a resolution hint, exact triangle output not guaranteed.',
-    reachesUpstream: true,
-    evidence: 'Adapter derives vertex_count = native_target_polycount // 2 and passes to upstream SF3D generation pipeline (target_vertex_count).',
-    mapValue: (triangles) => Math.max(100, Math.floor(triangles / 2)),
-  },
-  triposg_image_to_3d: {
-    capability: 'NATIVE_MAX_LIMIT',
-    parameterName: 'faces',
-    parameterUnit: 'faces',
-    semantics: 'Upstream `faces` is a decimation cap / maximum face limit applied post-generation, not a native generation-time triangle target.',
-    reachesUpstream: false,
-    evidence: 'TripoSG adapter maps native_target_polycount to upstream `faces` only when enable_postprocess is true; count forcing removed from the raw path.',
-    mapValue: (triangles) => triangles,
-  },
-  hunyuan3d_shape_v21_image_to_3d: {
-    capability: 'NATIVE_INDIRECT_CONTROL',
-    parameterName: 'octree_resolution',
-    parameterUnit: 'resolution',
-    semantics: 'Indirect detail control via octree_resolution; does not specify a final triangle count.',
-    reachesUpstream: true,
-    evidence: 'Hunyuan3D-2.1 uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists.',
-    mapValue: (triangles) => Math.min(512, Math.max(160, Math.round(Math.sqrt(triangles / 1000)) * 16)),
-  },
-  hunyuan3d_dit_v2_mini_turbo_image_to_3d: {
-    capability: 'NATIVE_INDIRECT_CONTROL',
-    parameterName: 'octree_resolution',
-    parameterUnit: 'resolution',
-    semantics: 'Indirect detail control via octree_resolution; does not specify a final triangle count.',
-    reachesUpstream: true,
-    evidence: 'Hunyuan3D Mini Turbo uses octree_resolution as a generation-time resolution hint; no direct face-count parameter exists.',
-    mapValue: (triangles) => Math.min(512, Math.max(160, Math.round(Math.sqrt(triangles / 1000)) * 16)),
-  },
-  pixal3d_image_to_3d: {
-    capability: 'NATIVE_INDIRECT_CONTROL',
-    parameterName: 'pipeline_type',
-    parameterUnit: null,
-    semantics: 'Indirect detail control via pipeline_type preset; does not specify a final triangle count.',
-    reachesUpstream: true,
-    evidence: 'Pixal3D exposes pipeline_type presets as indirect resolution controls; no direct face-count parameter exists.',
-    mapValue: () => '1536_cascade',
-  },
-  trellis_image_to_3d: {
-    capability: 'UNSUPPORTED',
-    parameterName: null,
-    parameterUnit: null,
-    semantics: 'No native face-count parameter; target is logged only, never enforced.',
-    reachesUpstream: false,
-    evidence: 'TRELLIS upstream path exposes no direct generation-time face-count control.',
-  },
-  trellis2_image_to_3d: {
-    capability: 'UNSUPPORTED',
-    parameterName: null,
-    parameterUnit: null,
-    semantics: 'No native face-count parameter; target is logged only, never enforced.',
-    reachesUpstream: false,
-    evidence: 'TRELLIS.2 upstream path exposes no direct generation-time face-count control.',
-  },
-  taoflowforge_image_to_3d: {
-    capability: 'UNVERIFIED',
-    parameterName: null,
-    parameterUnit: null,
-    semantics: 'target_num_vertices is unwired; capability not yet verified.',
-    reachesUpstream: false,
-    evidence: 'TaoFlowForge target_num_vertices exists but is not connected to generation.',
-  },
-};
-
-/** Resolve the native target capability for a model, defaulting to UNVERIFIED. */
-export function getNativeTargetCapability(modelId: string): NativeTargetMapping {
-  const entry = NATIVE_TARGET_REGISTRY[modelId];
-  if (!entry) {
+/** Resolve native-target behavior from the selected model's YAML capability object. */
+export function getNativeTargetCapability(spec?: NativeTargetSpec | null): NativeTargetMapping {
+  if (!spec) {
     return {
       capability: 'UNVERIFIED',
       parameterName: null,
@@ -137,17 +87,17 @@ export function getNativeTargetCapability(modelId: string): NativeTargetMapping 
       evidence: 'No research data available',
     };
   }
+
+  const mapValue = createNativeTargetValueMapper(spec.value_mapping);
   return {
-    capability: entry.capability,
-    parameterName: entry.parameterName ?? null,
-    parameterValue: entry.mapValue ? entry.mapValue(0) : null,
-    parameterUnit: entry.parameterUnit ?? null,
-    semantics: entry.semantics,
-    reachesUpstream: entry.reachesUpstream,
-    evidence: entry.evidence,
-    // mapValue is attached at runtime so callers can convert a user target to
-    // the native parameter value. It is not part of the declared UI contract.
-    mapValue: entry.mapValue ?? null,
+    capability: spec.capability || 'UNVERIFIED',
+    parameterName: spec.parameter_name ?? null,
+    parameterValue: mapValue ? mapValue(0) : null,
+    parameterUnit: spec.parameter_unit ?? null,
+    semantics: spec.semantics,
+    reachesUpstream: spec.reaches_upstream,
+    evidence: spec.evidence,
+    ...(mapValue ? { mapValue } : {}),
   };
 }
 
@@ -209,6 +159,7 @@ export function resolveGenerationModelCapabilities(
     raw_mesh: rawMesh,
     paint_autochain: declaredCapabilities.paint_autochain === true,
     supports_texture: typeof textureCapability === 'boolean' ? textureCapability : !rawMesh,
+    native_target: declaredCapabilities.native_target as NativeTargetSpec | undefined,
   };
 }
 
@@ -315,7 +266,7 @@ export function buildGenerationParameters(
 
   // Get native target capability for the selected model
   const modelPreference = resolveGenerationModelChoice(settings.aiModel, undefined);
-  const nativeTargetMapping = getNativeTargetCapability(modelPreference);
+  const nativeTargetMapping = getNativeTargetCapability(modelCapabilities.native_target);
 
   // Authoritative user polycount reaches the adapter directly for honest
   // requested-vs-actual reporting (Part I §8). No adapter passes it to upstream

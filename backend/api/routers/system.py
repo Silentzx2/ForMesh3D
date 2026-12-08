@@ -243,7 +243,7 @@ async def get_model_parameters(
     - Descriptions and validation rules
     
     Args:
-        model_id: The model identifier (e.g., "trellis2_image_to_3d")
+        model_id: The canonical model identifier from models.yaml
     
     Returns:
         Parameter schema dictionary with parameter specifications
@@ -260,32 +260,17 @@ async def get_model_parameters(
         
         model_config = model_configs[model_id]
         
-        # Instantiate model temporarily to get schema
-        from core.scheduler.model_factory import ModelFactory
-        
-        try:
-            model_instance = ModelFactory.create_model_from_config(model_config)
-            schema = model_instance.get_parameter_schema()
-            
-            return {
-                "model_id": model_id,
-                "feature_type": model_config.get("feature_type"),
-                "vram_requirement": model_config.get("vram_requirement"),
-                "schema": schema,
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
-        except ImportError as e:
-            logger.error(f"Model adapter not found for {model_id}: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Model adapter not found: {str(e)}"
-            )
-        except Exception as e:
-            logger.error(f"Failed to get parameters for model {model_id}: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to get parameters for model: {str(e)}"
-            )
+        schema = {
+            "schema_version": model_config.get("parameter_schema_version", 1),
+            "parameters": model_config.get("parameters") or {},
+        }
+        return {
+            "model_id": model_id,
+            "feature_type": model_config.get("feature_type"),
+            "vram_requirement": model_config.get("vram_requirement"),
+            "schema": schema,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
     except HTTPException:
         raise
     except KeyError as e:
@@ -313,10 +298,25 @@ def _is_model_weights_available(model_config: Any) -> bool:
     if path is None:
         return False
     try:
+        required_paths = getattr(model_config, "required_weight_paths", []) or []
         if path.is_file():
-            return path.stat().st_size > 0
-        if not path.is_dir():
+            if path.stat().st_size <= 0:
+                return False
+            weight_root = path.parent
+        elif path.is_dir():
+            weight_root = path
+        else:
             return False
+
+        for relative_path in required_paths:
+            required_path = Path(relative_path)
+            if not required_path.is_absolute():
+                required_path = weight_root / required_path
+            if not required_path.is_file() or required_path.stat().st_size <= 0:
+                return False
+
+        if path.is_file():
+            return True
 
         checkpoint_suffixes = {
             ".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".onnx", ".engine"
@@ -355,17 +355,6 @@ def _is_model_weights_available(model_config: Any) -> bool:
         return False
 
 
-def _model_supports_download(model_id: str) -> bool:
-    return any(
-        token in model_id
-        for token in (
-            "trellis", "triposg", "hunyuan",
-            "taoflowforge", "pixal3d",
-            "skintokens", "unirig", "partuv", "ardy", "direct3d_s2"
-        )
-    )
-
-
 @router.get("/models", summary="List available models")
 async def list_models(
     feature: Optional[str] = None,
@@ -388,7 +377,7 @@ async def list_models(
             cfg = settings.models.get(feat, {}).get(mid)
             weights_ok = bool(cfg and _is_model_weights_available(cfg))
             weights_status[mid] = weights_ok
-            downloadable = _model_supports_download(mid)
+            downloadable = bool(getattr(cfg, "weights_downloadable", False))
             display_name = getattr(cfg, "name", None) or getattr(cfg, "ui_label", None) or getattr(cfg, "model_name", None) or mid
             display_label = getattr(cfg, "label", None) or getattr(cfg, "ui_tag", None) or "Ready"
             display_desc = getattr(cfg, "description", None) or getattr(cfg, "ui_note", None) or ""
@@ -407,6 +396,7 @@ async def list_models(
                 "ui_note": display_desc,
                 "ui_badge": vram_badge,
                 "enabled": getattr(cfg, "enabled", True) if cfg else True,
+                "default_for_feature": getattr(cfg, "default_for_feature", False) if cfg else False,
                 "status": (
                     "weights_missing" if not weights_ok
                     else "gpu_unavailable" if not cuda_available
@@ -426,6 +416,7 @@ async def list_models(
                 "supported_outputs": getattr(cfg, "supported_outputs", []) if cfg else [],
                 "model_path": getattr(cfg, "model_path", None) if cfg else None,
                 "capabilities": getattr(cfg, "capabilities", {}) if cfg else {},
+                "parameters": getattr(cfg, "parameters", {}) if cfg else {},
                 "default_parameters": getattr(cfg, "default_parameters", {}) if cfg else {},
             }
 
@@ -1676,6 +1667,7 @@ def get_source_operation_outputs(
 
     category_types = {
         "retopology": {"retopology", "mesh_retopology", "remesh"},
+        "refine": {"refine", "mesh_refinement"},
         "rigging": {"rigging", "rig", "auto_rig"},
         "segment": {"segmentation", "mesh_segmentation", "segment"},
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
@@ -2610,7 +2602,7 @@ def download_workspace_archive(
     workspace_id: str,
     include: Optional[str] = Query(
         None,
-        description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata",
+        description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata",
     ),
     _: bool = Depends(verify_api_key),
 ):
@@ -2621,7 +2613,7 @@ def download_workspace_archive(
         workspace_id: The workspace ID to archive.
         include: Comma-separated list of categories to include.
                  Defaults to: mesh, texture.
-                 Valid values: mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata.
+                 Valid values: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata.
 
     Returns:
         FileResponse with the tar.gz archive.
@@ -2663,7 +2655,7 @@ def download_workspace_archive(
         include_set = {"mesh", "texture"}
 
     valid_categories = {
-        "mesh", "texture", "segmentation", "retopology", "uv", "rigging", "animation",
+        "mesh", "texture", "segmentation", "retopology", "refine", "uv", "rigging", "animation",
         "thumbnails", "metadata",
     }
     invalid = include_set - valid_categories
@@ -2695,6 +2687,7 @@ def download_workspace_archive(
         "texture": "texture/pbr",
         "segmentation": "segmentation",
         "retopology": "retopology",
+        "refine": "refine",
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",

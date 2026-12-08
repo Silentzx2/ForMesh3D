@@ -1,0 +1,1 @@
+"""Allowlisted MCP tool registrations."""

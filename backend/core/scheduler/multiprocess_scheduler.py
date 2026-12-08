@@ -42,6 +42,7 @@ DEPLOYMENT NOTE:
 """
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -75,6 +76,8 @@ from ..models.base import BaseModel
 from .gpu_monitor import GPUMonitor
 from .job_queue import JobQueue, JobRequest, JobStatus
 from .resource_planner import ResourcePlan, ResourcePlanner, configure_cpu_runtime
+from ..model_parameters import validate_model_parameter_inputs
+from .model_factory import get_default_model_id_for_feature
 
 logger = logging.getLogger(__name__)
 
@@ -161,19 +164,7 @@ _POSTPROCESS_ONLY_INPUTS = frozenset({
     "mesh_style", "requested_quality", "object_type", "symmetry",
 })
 
-# Adapter-owned numerical profiles live in adapter code; these sets hold only IDs and key names.
-_ADAPTER_OWNED_INFERENCE_PROFILE_MODEL_IDS = frozenset({
-    "hunyuan3d_shape_v21_image_to_3d",
-    "hunyuan3d_dit_v2_mini_turbo_image_to_3d",
-    "triposg_image_to_3d",
-    "trellis_image_to_3d",
-    "trellis_image_mesh_painting",
-    "trellis2_image_to_3d",
-    "trellis2_image_mesh_painting",
-    "pixal3d_image_to_3d",
-    "taoflowforge_image_to_3d",
-    "hunyuan3d_paint_v21_image_mesh_painting",
-})
+# Generic model-owned input names; per-model ownership is declared in models.yaml.
 _ADAPTER_OWNED_INFERENCE_INPUTS = frozenset({
     "source_quality", "requested_quality", "quality", "meshQuality", "mesh_quality",
     "num_inference_steps", "num_steps", "steps", "guidance_scale",
@@ -200,45 +191,32 @@ _FEATURE_TO_OP_TYPE = {
     "text_mesh_painting": "texture",
     "uv_unwrapping": "uv",
     "mesh_retopology": "retopology",
+    "mesh_refinement": "refine",
     "mesh_segmentation": "segmentation",
     "auto_rig": "rigging",
     "motion_generation": "animation",
 }
 
-_RAW_MESH_MAX_QUALITY_PARAMETERS: Dict[str, Dict[str, Any]] = {}
-
 
 def _build_model_inference_inputs(
     inputs: Optional[Dict[str, Any]],
-    model_id: Optional[str] = None,
     model_default_params: Optional[Dict[str, Any]] = None,
+    adapter_owned_inference_profile: bool = False,
 ) -> Dict[str, Any]:
-    """Keep production budgets downstream; preserve model-owned params from UI."""
+    """Keep production budgets downstream and preserve UI model-owned params."""
     source = inputs or {}
     owned = set((model_default_params or {}).keys())
     model_inputs = {
         key: value for key, value in source.items()
         if key not in _POSTPROCESS_ONLY_INPUTS or key in owned
     }
-    model_key = str(model_id or "").lower()
-    if model_key in _ADAPTER_OWNED_INFERENCE_PROFILE_MODEL_IDS:
+    if adapter_owned_inference_profile:
         model_inputs = {
             key: value for key, value in model_inputs.items()
             if key not in _ADAPTER_OWNED_INFERENCE_INPUTS or key in owned
         }
         model_inputs["source_quality"] = "max"
-    profile = _RAW_MESH_MAX_QUALITY_PARAMETERS.get(model_key)
-    if profile:
-        model_inputs.update({
-            key: (dict(value) if isinstance(value, dict) else value)
-            for key, value in profile.items()
-        })
-        # UI quality sliders must not lower source fidelity. The user seed remains intact.
-        model_inputs.pop("quality", None)
-        model_inputs.pop("meshQuality", None)
-        model_inputs["source_quality"] = "max"
     return model_inputs
-
 
 def _inject_default_parameters(
     model_inputs: Dict[str, Any],
@@ -246,8 +224,14 @@ def _inject_default_parameters(
 ) -> None:
     """Fill missing/None model-owned params from models.yaml; UI values stay untouched."""
     for key, value in (default_params or {}).items():
-        if model_inputs.get(key) is None:
-            model_inputs[key] = value
+        current = model_inputs.get(key)
+        if isinstance(value, dict):
+            if not isinstance(current, dict):
+                current = {}
+                model_inputs[key] = current
+            _inject_default_parameters(current, value)
+        elif current is None:
+            model_inputs[key] = copy.deepcopy(value)
 
 
 def _resolve_seed_plan(
@@ -917,6 +901,23 @@ def _process_job_in_worker(
                 loaded_model,
                 processing_job,
             )
+        try:
+            job_request.inputs = validate_model_parameter_inputs(
+                job_request.inputs or {},
+                model_config.get("parameters") or {},
+                model_id,
+            )
+        except ValueError as exc:
+            return (
+                {
+                    "success": False,
+                    "error": f"VALIDATION_FAILED: Invalid parameters for model '{model_id}': {exc}",
+                    "code": "VALIDATION_FAILED",
+                    "job_id": job_id,
+                },
+                loaded_model,
+                processing_job,
+            )
 
         # Load model if not already loaded
         if loaded_model is None:
@@ -950,8 +951,10 @@ def _process_job_in_worker(
         request_inputs = job_request.inputs or {}
         model_inputs = _build_model_inference_inputs(
             request_inputs,
-            model_id=model_id,
             model_default_params=model_config.get("default_parameters"),
+            adapter_owned_inference_profile=bool(
+                (model_config.get("capabilities") or {}).get("adapter_owned_inference_profile", False)
+            ),
         )
         workspace_id = request_inputs.get("workspace_id") or job_request.metadata.get("workspace_id")
         operation_id = request_inputs.get("operation_id") or job_request.metadata.get("operation_id") or job_request.job_id
@@ -2164,8 +2167,11 @@ class MultiprocessModelScheduler:
         child_job_id: str,
         base_result: Dict[str, Any],
     ) -> None:
-        """Wait for SkinTokens auto-rigging, persist the durable rigged artifact, then finalize the parent job."""
+        """Wait for the selected auto-rig model, persist its durable artifact, and finalize the parent job."""
+        provider = str((base_result.get("rigging") or {}).get("provider") or "unresolved")
         try:
+            if provider == "unresolved":
+                raise RuntimeError(f"Auto-rig child {child_job_id} has no manifest-selected provider")
             while True:
                 parent_job = await self.job_queue.get_job(parent_job_id)
                 parent_status = _extract_job_status(parent_job)
@@ -2209,7 +2215,7 @@ class MultiprocessModelScheduler:
                 child_path = child_result.get("output_mesh_path")
                 child_fbx_path = child_result.get("output_fbx_path")
                 if not child_path or not Path(child_path).is_file():
-                    raise RuntimeError("SkinTokens auto-rigging completed without a durable output_mesh_path")
+                    raise RuntimeError("Auto-rig model completed without a durable output_mesh_path")
 
                 asset_root = Path(result["asset_root"]).resolve()
                 storage_root = get_storage_base_dir().resolve()
@@ -2240,7 +2246,7 @@ class MultiprocessModelScheduler:
                 result["output_fbx_path"] = str(rig_fbx_path) if rig_fbx_path else None
                 result["rigging"] = {
                     "status": "completed",
-                    "provider": "skintokens_auto_rigging",
+                    "provider": provider,
                     "child_job_id": child_job_id,
                     "artifact_path": str(rig_path),
                     "artifact_url": rig_url,
@@ -2311,9 +2317,9 @@ class MultiprocessModelScheduler:
                 )
                 result["rigging"] = {
                     "status": "failed" if status == "failed" else "cancelled",
-                    "provider": "skintokens_auto_rigging",
+                    "provider": provider,
                     "child_job_id": child_job_id,
-                    "error": error or f"SkinTokens child job ended with {status}",
+                    "error": error or f"Auto-rig child job ended with {status}",
                 }
                 result["production_status"] = "degraded"
                 result["degraded_reasons"] = list(result.get("degraded_reasons", [])) + ["auto_rig_failed"]
@@ -2348,7 +2354,7 @@ class MultiprocessModelScheduler:
             fallback = dict(base_result)
             fallback["rigging"] = {
                 "status": "failed",
-                "provider": "skintokens_auto_rigging",
+                "provider": provider,
                 "child_job_id": child_job_id,
                 "error": str(exc),
             }
@@ -2850,7 +2856,7 @@ class MultiprocessModelScheduler:
                             {
                                 **job_request.metadata,
                                 "feature": job_request.feature,
-                                "model_id": job_request.model_preference,
+                                "model_id": job_request.metadata.get("selected_model_id") or job_request.model_preference,
                                 "physics_enabled": bool(job_request.metadata.get("physics_enabled", False)),
                                 "physics_config": job_request.metadata.get("physics_config"),
                             },
@@ -2888,7 +2894,16 @@ class MultiprocessModelScheduler:
                     and bool(job_request.inputs.get("enable_auto_rig"))
                     and postprocess_mode == "production_mesh"
                 ):
-                    auto_rig_provider = str(job_request.inputs.get("auto_rig_model") or "skintokens_auto_rigging")
+                    requested_auto_rig_model = job_request.inputs.get("auto_rig_model")
+                    auto_rig_provider = (
+                        str(requested_auto_rig_model)
+                        if requested_auto_rig_model
+                        else get_default_model_id_for_feature(self.model_registry, "auto_rig")
+                    )
+                    if auto_rig_provider not in self.model_features.get("auto_rig", []):
+                        raise ValueError(
+                            f"Auto-rig model '{auto_rig_provider}' is not enabled for the auto_rig feature"
+                        )
                     child_request = JobRequest(
                         feature="auto_rig",
                         inputs={
@@ -2955,14 +2970,14 @@ class MultiprocessModelScheduler:
                     except ValueError:
                         preview_path.relative_to(meshes_root)
                     if preview_path.suffix.lower() not in {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz"} or preview_path.stat().st_size == 0:
-                        raise RuntimeError("SkinTokens did not produce a valid preview artifact")
+                        raise RuntimeError("Auto-rig model did not produce a valid preview artifact")
 
                     source_path = Path(job_request.metadata["source_path"]).resolve(strict=True) if job_request.metadata.get("source_path") else None
                     master_path = Path(job_request.metadata["source_mesh_path"]).resolve(strict=True) if job_request.metadata.get("source_mesh_path") else None
                     if source_path and "source_sha256" in job_request.metadata:
                         from core.utils.artifact_utils import sha256_file
                         if sha256_file(source_path) != job_request.metadata.get("source_sha256"):
-                            logger.warning("Selected source mesh changed during SkinTokens processing")
+                            logger.warning("Selected source mesh changed during auto-rig processing")
 
                     fbx_path_value = final_result.get("output_fbx_path")
                     fbx_path = Path(fbx_path_value).resolve(strict=True) if fbx_path_value else None
@@ -2976,7 +2991,11 @@ class MultiprocessModelScheduler:
                     final_result["output_fbx_path"] = str(fbx_path) if fbx_path else None
                     final_result["rigging"] = {
                         "status": "completed",
-                        "provider": "skintokens_auto_rigging",
+                        "provider": str(
+                            job_request.metadata.get("selected_model_id")
+                            or job_request.model_preference
+                            or "auto_rig"
+                        ),
                         "artifact_path": str(preview_path),
                         "fbx_path": str(fbx_path) if fbx_path else None,
                         "fbx_status": "ready" if fbx_path else "unavailable",
@@ -3418,6 +3437,10 @@ class MultiprocessModelScheduler:
                 f"Auto-selected model '{target_model_id}' for feature '{feature}' "
                 "using deterministic quality-aware routing"
             )
+
+        if not isinstance(job_request.metadata, dict):
+            job_request.metadata = {}
+        job_request.metadata["selected_model_id"] = target_model_id
 
         # Try to find existing available worker for this model
         if target_model_id in self.worker_assignments:

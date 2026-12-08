@@ -529,3 +529,41 @@ def test_completed_ardy_clip_is_saved_as_idempotent_user_preset(tmp_path: Path, 
     assert len(listed.uploads) == 1
     assert listed.uploads[0].id == first.id
     assert listed.uploads[0].source == "generated"
+
+
+def test_motion_generate_post_process_precedence(monkeypatch: pytest.MonkeyPatch):
+    from core.config import load_models_config
+    from core.scheduler.model_factory import get_model_configs_from_settings
+
+    manifest = load_models_config(str(Path(__file__).resolve().parents[1] / "config" / "models.yaml"))
+    configs = get_model_configs_from_settings(manifest)
+    scheduled: List[Any] = []
+
+    class _FakeDB:
+        def get_asset(self, asset_id: str):
+            return None
+
+    class _FakeScheduler:
+        model_configs = configs
+
+        def get_available_models(self, feature: str):
+            return {"motion_generation": ["ardy_motion_generation"]}
+
+        def validate_model_preference(self, model_id: str, feature: str) -> bool:
+            return model_id == "ardy_motion_generation" and feature == "motion_generation"
+
+        async def schedule_job(self, job_request: Any) -> str:
+            scheduled.append(job_request)
+            return f"job_{len(scheduled)}"
+
+    monkeypatch.setattr(motion_generation, "DatabaseManager", _FakeDB)
+    monkeypatch.setattr(motion_generation, "get_workspace_storage_manager", lambda: None)
+
+    sched = _FakeScheduler()
+    asyncio.run(motion_generation.generate_motion(motion_generation.MotionGenerationRequest(prompt="walk", post_process=False), scheduler=sched))  # type: ignore[arg-type]
+    asyncio.run(motion_generation.generate_motion(motion_generation.MotionGenerationRequest(prompt="walk", model_parameters={"post_process": False}), scheduler=sched))  # type: ignore[arg-type]
+    asyncio.run(motion_generation.generate_motion(motion_generation.MotionGenerationRequest(prompt="walk"), scheduler=sched))  # type: ignore[arg-type]
+
+    assert scheduled[0].inputs["post_process"] is False
+    assert scheduled[1].inputs["post_process"] is False
+    assert scheduled[2].inputs["post_process"] is True

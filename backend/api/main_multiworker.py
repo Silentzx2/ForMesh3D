@@ -19,6 +19,7 @@ Key Differences from main.py:
     - Can safely run with multiple uvicorn workers
 """
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -38,11 +39,13 @@ from .routers import (
     auto_rigging,
     file_upload,
     mesh_generation,
+    mesh_refinement,
     mesh_retopology,
     mesh_segmentation,
     mesh_uv_unwrapping,
     motion_generation,
     system,
+    workflows,
 )
 
 logger = logging.getLogger(__name__)
@@ -69,23 +72,27 @@ file_store = None
 
 # Configure CORS
 def configure_cors(app: FastAPI, settings):
-    """Configure CORS middleware"""
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.security.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-    )
+    """Configure CORS middleware. No origins allowed by default; operator must
+    explicitly list allowed origins in backend/config/system.yaml."""
+    origins = list(settings.security.cors_origins)
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["*"],
+        )
 
 
 # Configure security middleware
 def configure_security(app: FastAPI, settings):
-    """Configure security middleware"""
-    if settings.environment == "production":
+    """Configure security middleware. TrustedHost validation only when explicit
+    origins are configured; never allows all hosts by default."""
+    if settings.environment == "production" and settings.security.cors_origins:
         app.add_middleware(
             TrustedHostMiddleware,
-            allowed_hosts=["*"],
+            allowed_hosts=list(settings.security.cors_origins),
         )
 
 
@@ -93,6 +100,7 @@ def configure_security(app: FastAPI, settings):
 async def lifespan(app: FastAPI):
     """Application lifespan manager"""
     global redis_job_queue, file_store
+    workflow_recovery_task = None
 
     # Startup
     logger.info("Starting 3D Generative Models Backend (Multi-Worker Mode)...")
@@ -135,9 +143,24 @@ async def lifespan(app: FastAPI):
         file_store = FileStore(
             redis_client=file_store_redis,
             key_prefix="3daigc",
-            default_ttl_seconds=None,  # use FILE_METADATA_TTL_SECONDS; default is persistent metadata
+            default_ttl_seconds=86400,  # 24 h; bounds Redis metadata growth
         )
         app.state.file_store = file_store
+
+        async def _recover_stale_workflow_runs():
+            from core.scheduler.database_manager import DatabaseManager
+
+            recovery_db = DatabaseManager()
+            while True:
+                try:
+                    recovered = recovery_db.recover_orphaned_workflow_runs(stale_after_seconds=60)
+                    if recovered:
+                        logger.warning("Recovered %d stale workflow run(s) after orchestrator lease expiry", recovered)
+                except Exception:
+                    logger.exception("Multi-worker workflow recovery check failed")
+                await asyncio.sleep(30)
+
+        workflow_recovery_task = asyncio.create_task(_recover_stale_workflow_runs())
         logger.info("✓ File store initialized")
 
         logger.info("=" * 60)
@@ -157,6 +180,14 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         logger.info("Shutting down 3D Generative Models Backend...")
+
+        # Stop the stale-workflow recovery monitor before closing shared resources.
+        if workflow_recovery_task is not None:
+            workflow_recovery_task.cancel()
+            try:
+                await workflow_recovery_task
+            except asyncio.CancelledError:
+                pass
 
         # Cleanup resources
         if redis_job_queue:
@@ -325,12 +356,18 @@ app.include_router(
 
 app.include_router(mesh_retopology.router, prefix="/api/v1", tags=["Mesh Retopology"])
 
+app.include_router(mesh_refinement.router, prefix="/api/v1", tags=["Mesh Refinement"])
+
 app.include_router(
     mesh_uv_unwrapping.router, prefix="/api/v1", tags=["Mesh UV Unwrapping"]
 )
 
 app.include_router(
     motion_generation.router, prefix="/api/v1", tags=["Motion Generation"]
+)
+
+app.include_router(
+    workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
 
 # Canonical storage static files mount (models, uploads, textures, previews)

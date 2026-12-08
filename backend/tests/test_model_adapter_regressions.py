@@ -11,8 +11,8 @@ if str(backend_root) not in sys.path:
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from backend.adapters.partfield_adapter import PartFieldSegmentationAdapter
-from backend.adapters.partuv_adapter import PartUVUnwrappingAdapter
+from backend.adapters.partfield.partfield_adapter import PartFieldSegmentationAdapter
+from backend.adapters.partuv.partuv_adapter import PartUVUnwrappingAdapter
 
 
 def test_partfield_rgba_palette_works_for_mesh_and_individual_part_exports(tmp_path):
@@ -62,7 +62,7 @@ def test_partfield_rgba_palette_works_for_mesh_and_individual_part_exports(tmp_p
 def test_partuv_runs_full_uv_pipeline_and_exports_uv_coordinates(tmp_path, monkeypatch):
     import numpy as np
     from types import SimpleNamespace
-    import backend.adapters.partuv_adapter as partuv_module
+    import backend.adapters.partuv.partuv_adapter as partuv_module
 
     source_path = tmp_path / "source.obj"
     trimesh.creation.box().export(source_path)

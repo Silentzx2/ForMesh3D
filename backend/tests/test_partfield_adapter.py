@@ -15,7 +15,7 @@ if str(backend_root) not in sys.path:
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
-from backend.adapters.partfield_adapter import (
+from backend.adapters.partfield.partfield_adapter import (
     PartFieldSegmentationAdapter,
     _labels_from_merge_tree,
 )
@@ -79,11 +79,13 @@ def test_partfield_models_yaml_registration():
 
 
 def test_partfield_model_factory_mapping():
-    factory_path = backend_root / "core" / "scheduler" / "model_factory.py"
-    content = factory_path.read_text(encoding="utf-8")
-    assert '"partfield_segmentation":' in content
-    assert '"adapters.partfield_adapter"' in content
-    assert '"PartFieldSegmentationAdapter"' in content
+    from backend.core.scheduler.model_factory import get_default_model_configs
+
+    cfg = get_default_model_configs()["partfield_segmentation"]
+    assert cfg["adapter"] == {
+        "module": "adapters.partfield.partfield_adapter",
+        "class": "PartFieldSegmentationAdapter",
+    }
 
 
 def test_partfield_api_is_ai_only():

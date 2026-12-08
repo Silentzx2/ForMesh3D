@@ -32,13 +32,14 @@ import {
   MeshSegmentationRequest,
   AutoRiggingRequest,
   MeshRetopologyRequest,
+  MeshRefinementRequest,
   MeshUVUnwrappingRequest,
   FileUploadResponse,
   ApiError,
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'rigging' | 'segment' | 'texture';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture';
 
 export interface WorkspaceOperationOutputAsset {
   asset_id: string;
@@ -409,11 +410,9 @@ class ApiClient {
   ): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
-    if (workspaceId || assetId) {
-      if (!workspaceId || !assetId) throw new Error('workspaceId and assetId must be provided together');
-      formData.append('workspace_id', workspaceId);
-      formData.append('asset_id', assetId);
-    }
+    if (assetId && !workspaceId) throw new Error('workspaceId is required when replacing an asset');
+    if (workspaceId) formData.append('workspace_id', workspaceId);
+    if (assetId) formData.append('asset_id', assetId);
 
     const response = await this.client.post<FileUploadResponse>(
       '/api/v1/file-upload/mesh',
@@ -486,6 +485,14 @@ class ApiClient {
   async retopologizeMesh(request: MeshRetopologyRequest): Promise<BaseApiResponse> {
     const response = await this.client.post<BaseApiResponse>(
       '/api/v1/retopo',
+      request
+    );
+    return response.data;
+  }
+
+  async refineMesh(request: MeshRefinementRequest): Promise<BaseApiResponse> {
+    const response = await this.client.post<BaseApiResponse>(
+      '/api/v1/refine',
       request
     );
     return response.data;
@@ -582,6 +589,99 @@ class ApiClient {
 
   post<T = any>(path: string, data?: any, ...args: any[]): Promise<T> {
     return this.client.post(path, data, ...args).then((response) => response.data);
+  }
+
+  // Phase 3 Workflow Endpoints (/api/v1/workflows)
+  async getWorkflowCatalog(): Promise<{ nodes: any[] }> {
+    return this.client.get('/api/v1/workflows/catalog').then((r) => r.data);
+  }
+
+  async validateWorkflow(payload: {
+    definition: Record<string, any>;
+    workspace_id?: string | null;
+    runtime_inputs?: Record<string, any>;
+    require_model_weights?: boolean;
+  }): Promise<{
+    valid: boolean;
+    execution_order: string[];
+    diagnostics: Array<{
+      id: string;
+      severity: 'error' | 'warning';
+      message: string;
+      node_id?: string | null;
+      port_id?: string | null;
+    }>;
+  }> {
+    return this.client.post('/api/v1/workflows/validate', payload).then((r) => r.data);
+  }
+
+  async importWorkflow(definition: Record<string, any>): Promise<{
+    definition: Record<string, any>;
+    validation: { valid: boolean; execution_order: string[]; diagnostics: any[] };
+  }> {
+    return this.client.post('/api/v1/workflows/import', { definition }).then((r) => r.data);
+  }
+
+  async exportWorkflow(workflowId: string): Promise<Record<string, any>> {
+    return this.client.get(`/api/v1/workflows/${encodeURIComponent(workflowId)}/export`).then((r) => r.data);
+  }
+
+  async listWorkflows(workspaceId?: string | null): Promise<{ workflows: any[] }> {
+    return this.client
+      .get('/api/v1/workflows', { params: workspaceId ? { workspace_id: workspaceId } : undefined })
+      .then((r) => r.data);
+  }
+
+  async getWorkflow(workflowId: string): Promise<{ workflow: any }> {
+    return this.client.get(`/api/v1/workflows/${encodeURIComponent(workflowId)}`).then((r) => r.data);
+  }
+
+  async createWorkflow(payload: {
+    name: string;
+    description?: string;
+    workspace_id?: string | null;
+    definition: Record<string, any>;
+  }): Promise<{ workflow: any }> {
+    return this.client.post('/api/v1/workflows', payload).then((r) => r.data);
+  }
+
+  async updateWorkflow(
+    workflowId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      expected_revision: number;
+      definition: Record<string, any>;
+    },
+  ): Promise<{ workflow: any }> {
+    return this.client.put(`/api/v1/workflows/${encodeURIComponent(workflowId)}`, payload).then((r) => r.data);
+  }
+
+  async deleteWorkflow(workflowId: string): Promise<{ deleted: boolean; workflow_id: string }> {
+    return this.client.delete(`/api/v1/workflows/${encodeURIComponent(workflowId)}`).then((r) => r.data);
+  }
+
+  async startWorkflowRun(payload: {
+    workspace_id: string;
+    workflow_id?: string | null;
+    definition?: Record<string, any>;
+    runtime_inputs?: Record<string, any>;
+    idempotency_key?: string;
+    require_model_weights?: boolean;
+  }): Promise<{ run: any; attempts: any[]; deduplicated: boolean }> {
+    return this.client.post('/api/v1/workflows/runs', payload).then((r) => r.data);
+  }
+
+  async getWorkflowRun(runId: string): Promise<{ run: any; attempts: any[] }> {
+    return this.client.get(`/api/v1/workflows/runs/${encodeURIComponent(runId)}`).then((r) => r.data);
+  }
+
+  async cancelWorkflowRun(runId: string): Promise<{ run: any }> {
+    return this.client.post(`/api/v1/workflows/runs/${encodeURIComponent(runId)}/cancel`).then((r) => r.data);
+  }
+
+  async retryWorkflowRun(runId: string): Promise<{ run: any; attempts: any[] }> {
+    return this.client.post(`/api/v1/workflows/runs/${encodeURIComponent(runId)}/retry`).then((r) => r.data);
   }
 }
 

@@ -272,7 +272,7 @@ export const DynamicUVInspector: React.FC = () => {
               <button
                 type="button"
                 onClick={handleQuickPlanarUV}
-                className="h-7 px-3 rounded-lg bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95"
+                className="h-7 px-3 rounded-lg bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-black text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
               >
                 <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Quick Viewport UVs</span>
@@ -281,7 +281,7 @@ export const DynamicUVInspector: React.FC = () => {
                 type="button"
                 onClick={() => runUVUnwrapGeneration()}
                 disabled={isExecuting}
-                className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-white/10 transition-all active:scale-95"
+                className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isExecuting ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>{isExecuting ? 'Unwrapping...' : 'Smart UV Unwrap'}</span>
@@ -346,7 +346,7 @@ export const DynamicUVInspector: React.FC = () => {
             runUVUnwrapGeneration();
           }}
           disabled={isExecuting}
-          className="h-8 px-2 rounded-xl bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95"
+          className="h-8 px-2 rounded-xl bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isExecuting ? 'animate-spin' : ''}`} />
           <span>Auto Unwrap UV</span>

@@ -8,31 +8,38 @@ import pytest
 import trimesh
 import yaml
 
-from core.scheduler.model_factory import ModelFactory
+from core.scheduler.model_factory import ModelFactory, get_default_model_configs
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_model_factory_keeps_native_textured_model_on_textured_feature():
-    textured = ModelFactory.create_model_from_config(
-        {
-            "model_id": "stable_fast_3d_image_to_3d",
-            "feature_type": "image_to_3d",
-            "vram_requirement": 6144,
-        }
-    )
+    configs = get_default_model_configs()
+    textured = ModelFactory.create_model_from_config(configs["stable_fast_3d_image_to_3d"])
     assert textured.feature_type == "image_to_3d"
     assert textured.model_id == "stable_fast_3d_image_to_3d"
 
-    trellis = ModelFactory.create_model_from_config(
-        {
-            "model_id": "trellis_image_to_3d",
-            "feature_type": "image_to_3d",
-            "vram_requirement": 1024,
-        }
-    )
+    trellis = ModelFactory.create_model_from_config(configs["trellis_image_to_3d"])
     assert trellis.feature_type == "image_to_3d"
+
+
+
+def test_scheduler_adapter_uses_manifest_settings_without_a_second_registry():
+    from backend.api.dependencies import SchedulerAdapter
+    from backend.core.config import Settings, load_models_config
+
+    manifest = ROOT / "backend" / "config" / "models.yaml"
+    settings = Settings(models=load_models_config(str(manifest)))
+    scheduler = SchedulerAdapter(settings=settings)
+
+    available = {feature: model_ids for feature, model_ids in settings.list_available_models().items() if model_ids}
+    assert scheduler.get_available_models() == available
+    assert scheduler.validate_model_preference("triflow_retopology", "mesh_retopology")
+    assert not scheduler.validate_model_preference("trellis_text_mesh_painting", "text_mesh_painting")
+    assert "triflow_retopology" in scheduler.model_configs
+    assert not hasattr(scheduler, "_model_registry")
+    assert not hasattr(SchedulerAdapter, "_cached_model_registry")
 
 
 def test_remesh_contract_keeps_triflow_default():
@@ -64,13 +71,12 @@ def test_remesh_contract_keeps_triflow_default():
 
 
 def test_runtime_probe_inventory_includes_enabled_specialist_adapters():
-    from backend.adapters import _ADAPTER_MAP
-    from backend.core.runtime_probe import _get_installed_adapters
+    from backend.core.runtime_probe import _get_enabled_adapters, _get_installed_adapters
 
-    installed = set(_get_installed_adapters())
     model_config = yaml.safe_load(
         (ROOT / "backend" / "config" / "models.yaml").read_text(encoding="utf-8")
     )
+    installed = set(_get_installed_adapters(model_config))
     enabled_model_ids = {
         model_id
         for section in model_config.values()
@@ -83,13 +89,11 @@ def test_runtime_probe_inventory_includes_enabled_specialist_adapters():
         "triflow_retopology",
         "partfield_segmentation",
     } <= installed
-    assert _ADAPTER_MAP["triflow_retopology"] == "adapters.triflow_adapter"
-    assert _ADAPTER_MAP["partfield_segmentation"] == "adapters.partfield_adapter"
-    assert "fastmesh_v1k_retopology" not in _ADAPTER_MAP
+    assert set(_get_enabled_adapters(model_config, {})) == enabled_model_ids
+    assert "fastmesh_v1k_retopology" not in installed
 
 
 def test_trellis_text_painting_manifest_alias_is_registered():
-    from backend.adapters import _ADAPTER_MAP
     from backend.core.config import load_models_config
     from core.scheduler.model_factory import get_model_configs_from_settings
 
@@ -104,11 +108,10 @@ def test_trellis_text_painting_manifest_alias_is_registered():
 
     scheduler_configs = get_model_configs_from_settings(manifest)
     assert "trellis_text_mesh_painting" not in scheduler_configs
-    assert ModelFactory.ADAPTER_REGISTRY["trellis_text_mesh_painting"] == {
-        "module": "adapters.trellis_adapter",
+    assert model.adapter == {
+        "module": "adapters.trellis.trellis_adapter",
         "class": "TrellisTextMeshPaintingAdapter",
     }
-    assert _ADAPTER_MAP["trellis_text_mesh_painting"] == "adapters.trellis_adapter"
 
 
 

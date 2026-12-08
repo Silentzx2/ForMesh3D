@@ -122,7 +122,7 @@ ENV HTTPS_PROXY=""
 ENV NO_PROXY=""
 
 # Expose Next.js Frontend (3000) and FastAPI Backend (7842)
-EXPOSE 3000 7842
+EXPOSE 3000 7842 8765
 
 # Idle keep-alive (handles SIGTERM so `docker stop` is instant).
 # Open a terminal:  docker exec -it formesh3d bash   then:  bash scripts/start.sh   /   bash scripts/stop.sh

@@ -1,0 +1,71 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "num_parts":
+    type: integer
+    default: 8
+    min: 2
+    max: 32
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "method":
+    type: string
+    default: "semantic"
+    options: [semantic, agglomerative]
+    widget: select
+    owner: model
+    visibility: visible
+  "min_face_island_threshold":
+    type: integer
+    default: 50
+    min: 0
+    max: 500
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "colorize_preview":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: platform
+    visibility: visible
+  "save_individual_parts":
+    type: boolean
+    default: false
+    widget: toggle
+    owner: platform
+    visibility: visible
+  "hierarchical":
+    type: boolean
+    default: false
+    widget: hidden
+    owner: adapter_internal
+    visibility: hidden
+    description: "Unsupported by current PartField adapter boundary"
+  "output_format":
+    type: string
+    default: "glb"
+    options: [glb, obj]
+    widget: select
+    owner: platform
+    visibility: visible
+  "sample_on_faces":
+    type: integer
+    default: 10
+    min: 1
+    max: 64
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "sample_batch_size":
+    type: integer
+    default: 8192
+    options: [4096, 8192, 16384]
+    widget: pills
+    owner: model
+    visibility: visible

@@ -28,7 +28,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from api.dependencies import get_file_store
+from api.dependencies import get_file_store, verify_api_key
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import (
@@ -920,6 +920,7 @@ async def upload_file_with_validation(
 async def upload_image(
     file: UploadFile = File(..., description="Image file to upload"),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Upload an image file.
@@ -1190,6 +1191,7 @@ async def upload_mesh(
     workspace_id: Optional[str] = Form(None, description="Existing workspace to update in place"),
     asset_id: Optional[str] = Form(None, description="Existing mesh asset to replace in place"),
     background_tasks: BackgroundTasks = None,
+    _: bool = Depends(verify_api_key),
 ):
     """
     Upload a mesh file.
@@ -1209,8 +1211,8 @@ async def upload_mesh(
             detail=f"Unsupported file type. Allowed extensions: {allowed_extensions}",
         )
 
-    if bool(workspace_id) != bool(asset_id):
-        raise HTTPException(status_code=400, detail="workspace_id and asset_id must be supplied together")
+    if asset_id and not workspace_id:
+        raise HTTPException(status_code=400, detail="asset_id requires workspace_id")
 
     # Existing-workspace orientation save: replace the same retained mesh asset.
     # Normal uploads omit both fields and continue through the unchanged new-workspace flow below.
@@ -1307,14 +1309,34 @@ async def upload_mesh(
 
     stem = Path(file.filename).stem or "mesh"
     ws_manager = get_workspace_storage_manager()
-    workspace_id = ws_manager.mint_workspace_id(stem)
+    attach_to_workspace = bool(workspace_id)
     asset_id = generate_asset_id()
 
-    ws_dir = ws_manager.create_workspace_tree(workspace_id)
-    mesh_dir = ws_dir / "mesh"
-    mesh_dir.mkdir(parents=True, exist_ok=True)
+    if attach_to_workspace:
+        db = DatabaseManager()
+        workspace = db.get_workspace(workspace_id)
+        if not workspace or workspace.status == "deleted":
+            raise HTTPException(status_code=404, detail="Workspace not found")
+        ws_dir = ws_manager.get_workspace_dir(workspace_id)
+        if not ws_dir.is_dir():
+            raise HTTPException(status_code=404, detail="Workspace storage not found")
+        mesh_dir = ws_dir / "mesh" / "uploads"
+        mesh_dir.mkdir(parents=True, exist_ok=True)
+        mesh_filename = f"{asset_id}{file_ext}"
+        thumbnail_filename = f"{asset_id}.png"
+        relative_path = f"mesh/uploads/{mesh_filename}"
+        relative_thumbnail_path = f"mesh/uploads/{thumbnail_filename}"
+    else:
+        workspace_id = ws_manager.mint_workspace_id(stem)
+        ws_dir = ws_manager.create_workspace_tree(workspace_id)
+        mesh_dir = ws_dir / "mesh"
+        mesh_dir.mkdir(parents=True, exist_ok=True)
+        mesh_filename = f"source_mesh{file_ext}"
+        thumbnail_filename = "thumbnail.png"
+        relative_path = f"mesh/{mesh_filename}"
+        relative_thumbnail_path = f"mesh/{thumbnail_filename}"
 
-    mesh_target_path = mesh_dir / f"source_mesh{file_ext}"
+    mesh_target_path = mesh_dir / mesh_filename
 
     max_size_bytes = MAX_MESH_UPLOAD_SIZE_MB * 1024 * 1024
     total_bytes = 0
@@ -1352,26 +1374,27 @@ async def upload_mesh(
         sha256 = digest.hexdigest()
 
         # Generate thumbnail
-        thumb_path = mesh_dir / "thumbnail.png"
+        thumb_path = mesh_dir / thumbnail_filename
         try:
             generate_mesh_thumbnail(str(mesh_target_path), str(thumb_path))
         except Exception as thumb_err:
             logger.warning("Thumbnail generation error for mesh %s: %s", asset_id, thumb_err)
 
         # Database records
-        db = DatabaseManager()
-        db.create_workspace(
-            workspace_id=workspace_id,
-            name=stem,
-            active_mesh_asset_id=asset_id,
-            source_asset_id=asset_id,
-        )
-        rel_thumb = "mesh/thumbnail.png" if thumb_path.exists() else None
+        if not attach_to_workspace:
+            db = DatabaseManager()
+            db.create_workspace(
+                workspace_id=workspace_id,
+                name=stem,
+                active_mesh_asset_id=asset_id,
+                source_asset_id=asset_id,
+            )
+        rel_thumb = relative_thumbnail_path if thumb_path.exists() else None
         db.add_asset(
             asset_id=asset_id,
             workspace_id=workspace_id,
             file_type="mesh",
-            relative_path=f"mesh/source_mesh{file_ext}",
+            relative_path=relative_path,
             original_filename=file.filename,
             byte_size=total_bytes,
             sha256=sha256,
@@ -1385,7 +1408,7 @@ async def upload_mesh(
         file_info = {
             "file_path": str(mesh_target_path),
             "original_filename": file.filename,
-            "saved_filename": f"source_mesh{file_ext}",
+            "saved_filename": mesh_filename,
             "file_size_mb": file_size_mb,
             "content_type": file.content_type or "model/gltf-binary",
             "file_type": "mesh",
@@ -1500,6 +1523,7 @@ async def get_file_metadata_endpoint(
 async def delete_file(
     file_id: str,
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Delete an uploaded file.
@@ -1551,6 +1575,19 @@ async def delete_file(
     deleted = await delete_file_metadata_impl(file_store, file_id) if cached_metadata else True
     if not deleted:
         raise HTTPException(status_code=404, detail="File metadata not found")
+
+    # Drop the orphaned SQLite asset row so resolution fallbacks never point
+    # at a file that no longer exists on disk. Also clear workspace and
+    # operation references so they never resolve to a missing asset.
+    asset_id = metadata.get("asset_id")
+    if asset_id:
+        try:
+            db = DatabaseManager()
+            db.delete_asset(asset_id)
+            db.clear_workspace_asset_references(asset_id)
+            db.clear_operation_input_asset_references(asset_id)
+        except Exception as exc:  # never let DB cleanup fail the delete
+            logger.warning("Failed to delete SQLite asset %s: %s", asset_id, exc)
 
     return {"message": f"File {file_id} deleted successfully"}
 

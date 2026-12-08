@@ -31,11 +31,13 @@ from .routers import (
     auto_rigging,
     file_upload,
     mesh_generation,
+    mesh_refinement,
     mesh_retopology,
     mesh_segmentation,
     mesh_uv_unwrapping,
     motion_generation,
     system,
+    workflows,
 )
 
 logger = logging.getLogger(__name__)
@@ -128,6 +130,15 @@ async def lifespan(app: FastAPI):
 
         # Store scheduler in app state for dependency injection
         app.state.scheduler = scheduler
+
+        # Recover any workflow runs left active across process restart
+        try:
+            from core.scheduler.database_manager import DatabaseManager
+            recovered_wf = DatabaseManager().recover_orphaned_workflow_runs()
+            if recovered_wf:
+                logger.warning("Recovered %d orphaned workflow run(s) on startup", recovered_wf)
+        except Exception as wf_rec_err:
+            logger.warning("Workflow startup recovery skipped: %s", wf_rec_err)
 
         # Initialize in-memory file store for single-worker mode
         from core.file_store import FileStore
@@ -336,12 +347,18 @@ app.include_router(
 
 app.include_router(mesh_retopology.router, prefix="/api/v1", tags=["Mesh Retopology"])
 
+app.include_router(mesh_refinement.router, prefix="/api/v1", tags=["Mesh Refinement"])
+
 app.include_router(
     mesh_uv_unwrapping.router, prefix="/api/v1", tags=["Mesh UV Unwrapping"]
 )
 
 app.include_router(
     motion_generation.router, prefix="/api/v1", tags=["Motion Generation"]
+)
+
+app.include_router(
+    workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
 
 

@@ -9,6 +9,7 @@ Verifies that:
 5. End-to-end file upload, download, and deletion lifecycle succeeds.
 """
 
+import ast
 import io
 import os
 import re
@@ -86,10 +87,11 @@ def check_backend_routes():
 def check_model_config():
     print("[2/5] Checking backend models.yaml configuration...")
     import yaml
+
     config_path = backend_dir / "config" / "models.yaml"
     assert config_path.is_file(), f"models.yaml not found at {config_path}"
-    with open(config_path, "r", encoding="utf-8") as f:
-        config = yaml.safe_load(f)
+    with open(config_path, "r", encoding="utf-8") as handle:
+        raw_config = yaml.safe_load(handle) or {}
 
     expected_features = [
         "image_to_3d",
@@ -101,29 +103,85 @@ def check_model_config():
         "mesh_retopology",
         "uv_unwrapping",
     ]
-    for feat in expected_features:
-        assert feat in config, f"Feature '{feat}' missing from models.yaml"
-        models = config[feat]
-        assert len(models) > 0, f"No models registered under feature '{feat}'"
-        for m_id, m_cfg in models.items():
-            assert "vram_requirement" in m_cfg, f"Model {m_id} missing vram_requirement"
-            assert "supported_inputs" in m_cfg, f"Model {m_id} missing supported_inputs"
-            assert "supported_outputs" in m_cfg, f"Model {m_id} missing supported_outputs"
-
-    from adapters import _ADAPTER_MAP
-    from core.scheduler.model_factory import ModelFactory
-
-    for feature, models in config.items():
+    seen_model_ids = {}
+    for feature, models in raw_config.items():
+        assert isinstance(models, dict), f"Feature '{feature}' must contain a model mapping"
         for model_id, model_cfg in models.items():
-            if model_cfg.get("enabled", True):
-                assert model_id in ModelFactory.ADAPTER_REGISTRY, (
-                    f"Enabled model {model_id} has no ModelFactory registration"
-                )
-                assert model_id in _ADAPTER_MAP, (
-                    f"Enabled model {model_id} has no runtime adapter-map registration"
-                )
+            assert model_id not in seen_model_ids, (
+                f"Duplicate model ID '{model_id}' in features '{seen_model_ids.get(model_id)}' and '{feature}'"
+            )
+            seen_model_ids[model_id] = feature
+            assert isinstance(model_cfg, dict), f"Model {model_id} configuration must be a mapping"
 
-    print(f"  ✓ models.yaml validated with {len(config)} features and registered enabled models.")
+    for feature in expected_features:
+        assert feature in raw_config, f"Feature '{feature}' missing from models.yaml"
+        models = raw_config[feature]
+        assert len(models) > 0, f"No models registered under feature '{feature}'"
+        for model_id, model_cfg in models.items():
+            assert "vram_requirement" in model_cfg, f"Model {model_id} missing vram_requirement"
+            assert "supported_inputs" in model_cfg, f"Model {model_id} missing supported_inputs"
+            assert "supported_outputs" in model_cfg, f"Model {model_id} missing supported_outputs"
+            adapter = model_cfg.get("adapter")
+            assert isinstance(adapter, dict), f"Model {model_id} missing adapter mapping"
+            module_name = adapter.get("module", "")
+            class_name = adapter.get("class", "")
+            assert isinstance(module_name, str) and module_name.startswith("adapters."), (
+                f"Model {model_id} adapter module must resolve inside backend/adapters"
+            )
+            assert all(part.isidentifier() for part in module_name.split(".")), (
+                f"Model {model_id} has invalid adapter module {module_name}"
+            )
+            assert isinstance(class_name, str) and class_name.isidentifier(), (
+                f"Model {model_id} has invalid adapter class {class_name}"
+            )
+            module_file = backend_dir.joinpath(*module_name.split(".")).with_suffix(".py")
+            assert module_file.is_file(), (
+                f"Model {model_id} adapter module file is missing: {module_file}"
+            )
+            module_tree = ast.parse(module_file.read_text(encoding="utf-8"), filename=str(module_file))
+            exported_names = {
+                node.name for node in ast.walk(module_tree)
+                if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+            }
+            for node in ast.walk(module_tree):
+                if isinstance(node, ast.ImportFrom):
+                    exported_names.update(alias.asname or alias.name for alias in node.names)
+                elif isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            exported_names.add(target.id)
+            assert class_name in exported_names, (
+                f"Model {model_id} adapter class {class_name} is not defined/exported by {module_file}"
+            )
+
+    # Load through the same validated parser used by API, scheduler, and runtime probe.
+    from core.config import load_models_config
+    from core.scheduler.model_factory import get_model_configs_from_settings
+
+    parsed = load_models_config(str(config_path))
+    assert parsed, "Canonical model manifest did not parse"
+    runtime_configs = get_model_configs_from_settings(parsed)
+    enabled_ids = {
+        model_id
+        for feature_models in raw_config.values()
+        for model_id, model_cfg in feature_models.items()
+        if model_cfg.get("enabled", True)
+    }
+    assert set(runtime_configs) == enabled_ids, (
+        "Every enabled manifest model must reach the scheduler; no model may be silently skipped"
+    )
+    for model_id, runtime_config in runtime_configs.items():
+        assert runtime_config["adapter"]["module"] == raw_config[next(
+            feature for feature, models in raw_config.items() if model_id in models
+        )][model_id]["adapter"]["module"]
+        assert runtime_config["adapter"]["class"] == raw_config[next(
+            feature for feature, models in raw_config.items() if model_id in models
+        )][model_id]["adapter"]["class"]
+
+    print(
+        f"  ✓ models.yaml validated: {len(raw_config)} features, "
+        f"{len(enabled_ids)} enabled models, and complete adapter targets."
+    )
 
 def check_frontend_drift(openapi_paths):
     print("[3/5] Checking frontend files for dead endpoint calls...")

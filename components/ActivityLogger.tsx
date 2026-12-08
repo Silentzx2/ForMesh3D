@@ -462,7 +462,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
 
       {/* Inspect Modal Drawer for selected timeline item */}
       {selectedJobDetails && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-[hsl(var(--surface-1))] border border-[hsl(var(--border))] rounded-2xl p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-[hsl(var(--border)/0.5)] pb-3">
               <div className="flex items-center gap-2">

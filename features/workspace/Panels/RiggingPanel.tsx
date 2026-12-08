@@ -23,7 +23,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export const RiggingPanel: React.FC = () => {
   const {
@@ -457,7 +457,7 @@ export const RiggingPanel: React.FC = () => {
             modelDetails={selectedModelDetail}
             values={modelAdvancedParams}
             onChange={(path, value) => {
-              setModelAdvancedParams((prev) => ({ ...prev, [path]: value }));
+              setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={[
               'faces_target_count',
@@ -486,7 +486,7 @@ export const RiggingPanel: React.FC = () => {
 
             <div className="w-full h-1.5 rounded-full bg-black/40 overflow-hidden">
               <div
-                className="h-full bg-[hsl(var(--primary))] transition-all duration-300 rounded-full"
+                className="h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
               />
             </div>

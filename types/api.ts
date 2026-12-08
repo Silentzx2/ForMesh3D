@@ -212,6 +212,20 @@ export interface SystemStatus {
   }>;
 }
 
+export interface ModelParameterSpec {
+  type: 'integer' | 'number' | 'boolean' | 'string';
+  default: string | number | boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: Array<string | number | boolean>;
+  widget: 'slider' | 'number' | 'toggle' | 'select' | 'pills' | 'text' | 'hidden';
+  owner: 'model' | 'platform' | 'post_processing' | 'adapter_internal';
+  visibility: 'visible' | 'hidden';
+  description?: string;
+  adapter_path?: string;
+}
+
 // Available Models Types
 export interface ModelRuntimeDetails {
   id: string;
@@ -226,6 +240,7 @@ export interface ModelRuntimeDetails {
   ui_note?: string;
   ui_badge?: string;
   enabled?: boolean;
+  default_for_feature?: boolean;
   status: 'ready' | 'weights_missing' | 'gpu_unavailable' | string;
   weights_available: boolean;
   weights_downloadable: boolean;
@@ -237,6 +252,8 @@ export interface ModelRuntimeDetails {
   supported_outputs?: string[];
   model_path?: string | null;
   capabilities?: Record<string, any>;
+  parameter_schema_version?: number;
+  parameters?: Record<string, ModelParameterSpec>;
   default_parameters?: Record<string, unknown>;
 }
 
@@ -401,6 +418,26 @@ export interface MeshRetopologyRequest {
   seed?: number;
   model_preference?: string;
   model_parameters?: Record<string, any>;
+}
+
+export interface MeshRefinementRequest {
+  mesh_file_id?: string;
+  mesh_path?: string;
+  mesh_base64?: string;
+  image_file_id?: string;
+  image_path?: string;
+  image_base64?: string;
+  resolution?: 512 | 1024 | 1536;
+  num_inference_steps?: number;
+  seed?: number;
+  remove_background?: boolean;
+  sequential_cpu_offload?: boolean;
+  preserve_transform?: boolean;
+  output_format: 'glb' | 'obj';
+  model_preference?: string;
+  model_parameters?: Record<string, any>;
+  workspace_id?: string;
+  parent_operation_id?: string;
 }
 
 export interface RetopologyAvailableModels {

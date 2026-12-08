@@ -5,9 +5,10 @@ import {
   useWorkspaceExecution,
   useWorkspaceGenerationSettings,
   useWorkspaceGenerationActions,
+  useWorkspaceTool,
 } from '../store/WorkspaceContext';
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
-import { getNativeTargetCapability, type NativeTargetCapability } from '../utils/buildGenerationParameters';
+import { getNativeTargetCapability, type NativeTargetCapability, type NativeTargetSpec } from '../utils/buildGenerationParameters';
 import {
   Sparkles,
   ImageIcon,
@@ -30,7 +31,7 @@ import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
 import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
-import { ModelAdvancedParams, buildLowDefaults, setPathValue } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
@@ -49,6 +50,7 @@ export const GeneratePanel: React.FC = () => {
     activeTask,
     cancelExecution,
   } = useWorkspaceExecution();
+  const { openRefineWithActiveMesh } = useWorkspaceTool();
   const { generationSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
   const { generate3DModel } = useWorkspaceGenerationActions();
 
@@ -64,21 +66,19 @@ export const GeneratePanel: React.FC = () => {
     }
   }, [executionStatus]);
 
+  const [inputTab, setInputTab] = useState<'image' | 'mesh'>('image');
+
   // ===== Dynamic model list from backend (weights-aware) =====
   const { modelDetails, weightsStatus, getModelsForFeature, loading: modelsLoading } = useFeatureAvailability();
 
   const meshModels = useMemo(() => {
-    // Collect all models where category is 'mesh' or feature relates to mesh generation
     const registeredIds = Object.keys(modelDetails);
     const candidatePool = registeredIds.filter((mid) => {
       const detail = modelDetails[mid];
       if (!detail || detail.enabled === false) return false;
       const type = detail.model_type || '';
       const feat = detail.feature || '';
-      return (
-        type === 'mesh' ||
-        feat === 'image_to_3d'
-      );
+      return type === 'mesh' || feat === 'image_to_3d';
     });
     const uniqueCandidates = Array.from(new Set(candidatePool));
 
@@ -105,12 +105,18 @@ export const GeneratePanel: React.FC = () => {
 
   const [selectedModel, setSelectedModel] = useState(defaultMeshModel);
 
-  // Keep selectedModel synced with available models from models.yaml.
+  // Keep selectedModel synced with active tab's available models from models.yaml.
   useEffect(() => {
-    if ((!selectedModel || selectedModel.trim() === '') && meshModels.length > 0) {
-      setSelectedModel(meshModels[0].id);
+    if (meshModels.length === 0) {
+      if (selectedModel) setSelectedModel('');
+      return;
     }
-  }, [meshModels, selectedModel]);
+    if (!selectedModel || !meshModels.some((m) => m.id === selectedModel)) {
+      const nextId = meshModels[0].id;
+      setSelectedModel(nextId);
+      setGenerationSettings((prev) => ({ ...prev, aiModel: nextId }));
+    }
+  }, [meshModels, selectedModel, setGenerationSettings]);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const { state: meshUploadState, upload: uploadMesh } = useMeshAssetUpload();
   const isMeshUploading = meshUploadState.status === 'uploading' || meshUploadState.status === 'verifying';
@@ -120,7 +126,6 @@ export const GeneratePanel: React.FC = () => {
   const meshInputRef = useRef<HTMLInputElement>(null);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [inputTab, setInputTab] = useState<'image' | 'mesh'>('image');
   const [isDragOver, setIsDragOver] = useState(false);
 
   // General Settings (Inline in Main Panel)
@@ -318,7 +323,7 @@ export const GeneratePanel: React.FC = () => {
     e.preventDefault();
     setIsDragOver(true);
     const detected = detectDraggedFileType(e);
-    if (detected === 'mesh' && inputTab !== 'mesh') {
+    if (detected === 'mesh' && inputTab === 'image') {
       setInputTab('mesh');
     } else if (detected === 'image' && inputTab !== 'image') {
       setInputTab('image');
@@ -414,20 +419,23 @@ export const GeneratePanel: React.FC = () => {
   const handleModelSelect = (modelId: string) => {
     setHasFailedAttempt(false);
     setSelectedModel(modelId);
-    const low = buildLowDefaults(modelDetails[modelId]);
+    const defaults = mergeSchemaDefaults(modelDetails[modelId]?.default_parameters ?? {}, {});
     lowDefaultsAppliedFor.current = modelId;
-    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId, modelParameters: low }));
+    setGenerationSettings((prev) => ({ ...prev, aiModel: modelId, modelParameters: defaults }));
     setIsGeneralSettingsOpen(false);
     setIsModelDropdownOpen(false);
   };
 
-  // Initial default model also starts at its lowest profile. No persistence across hard refresh.
+  // Seed official YAML defaults when a model is selected without persisted overrides.
   useEffect(() => {
     if (!selectedModel || lowDefaultsAppliedFor.current === selectedModel) return;
     const detail = modelDetails[selectedModel];
     if (!detail?.default_parameters) return;
     lowDefaultsAppliedFor.current = selectedModel;
-    setGenerationSettings((prev) => ({ ...prev, modelParameters: buildLowDefaults(detail) }));
+    setGenerationSettings((prev) => ({
+      ...prev,
+      modelParameters: mergeSchemaDefaults(detail.default_parameters ?? {}, {}),
+    }));
   }, [selectedModel, modelDetails, setGenerationSettings]);
 
   const handleGenerate = async () => {
@@ -453,12 +461,22 @@ export const GeneratePanel: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
-      {/* 1. Header: Left-aligned Generate (matching Tripo reference) */}
+      {/* 1. Header: Left-aligned Generate + isolated Refine switcher */}
       <div className="flex items-center justify-between p-3 pb-2 flex-shrink-0">
         <div className="flex items-center gap-2">
           <StudioCube className="w-4 h-4 text-[hsl(var(--primary))]" />
           <h2 className="text-xs font-medium text-[hsl(var(--foreground))]">Generate</h2>
         </div>
+        <SimpleTooltip label="Open Geometry Refine (/workspace/refine)">
+          <button
+            type="button"
+            onClick={openRefineWithActiveMesh}
+            className="h-6 px-2 rounded-full bg-white/[0.06] hover:bg-[hsl(var(--primary))]/20 border border-white/10 hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-zinc-200 hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Refine</span>
+          </button>
+        </SimpleTooltip>
       </div>
 
       {/* Fixed tool body — no internal scrolling (Flex column so Parameter Deck can anchor with mt-auto) */}
@@ -1030,9 +1048,9 @@ export const GeneratePanel: React.FC = () => {
                 </div>
               ) : (
                 meshModels.map((m) => {
-                  const baseCap = getNativeTargetCapability(m.id);
-                  const yamlCap = modelDetails[m.id]?.capabilities?.native_target_capability as NativeTargetCapability | undefined;
-                  const capability = yamlCap ? { ...baseCap, capability: yamlCap } : baseCap;
+                  const capability = getNativeTargetCapability(
+                    modelDetails[m.id]?.capabilities?.native_target as NativeTargetSpec | undefined,
+                  );
                   const capabilityColors: Record<NativeTargetCapability, string> = {
                     NATIVE_EXACT_TARGET: 'text-emerald-400',
                     NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',
@@ -1121,7 +1139,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 backdrop-blur-sm border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>

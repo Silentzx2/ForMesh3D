@@ -1,0 +1,47 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "max_num_tokens":
+    type: integer
+    default: 49152
+    options: [16384, 32768, 49152]
+    widget: pills
+    owner: model
+    visibility: visible
+  "sparse_structure_sampler_params.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "sparse_structure_sampler_params.guidance_strength":
+    type: number
+    default: 7.5
+    min: 1.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible
+  "shape_slat_sampler_params.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "shape_slat_sampler_params.guidance_strength":
+    type: number
+    default: 7.5
+    min: 1.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible

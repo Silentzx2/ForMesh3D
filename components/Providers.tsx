@@ -27,7 +27,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <div className="relative z-10 min-h-screen flex flex-col">
             {children}
           </div>
-          <Toaster position="bottom-right" richColors />
+          <Toaster position="bottom-right" richColors theme="dark" />
         </WorkspaceProvider>
       </TooltipProvider>
     </QueryClientProvider>

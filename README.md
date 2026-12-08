@@ -18,6 +18,12 @@
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
 </p>
 
+## Optional MCP Server
+
+ForMesh3D includes an optional Python 3.10 FastMCP server using Streamable HTTP. It runs as a separate process in the existing container and is disabled by default. Connect an MCP-compatible client using the server URL and one personal Bearer token. Remote access requires HTTPS through a trusted reverse proxy.
+
+The current allowlisted tools cover model/feature discovery, workspace and job/operation status, validated workflows, and bounded image/asset transfer. Direct generation and direct mesh-operation submission remain deferred until retry-safe backend idempotency is verified. See [MCP setup](mcp/formesh-mcp/README.md), [client guide](mcp/formesh-mcp/docs/CLIENT_SETUP.md), and [capability matrix](mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md).
+
 ## Enabled model lineup
 
 The canonical model list lives in `backend/config/models.yaml`. Enabled by default:
@@ -34,7 +40,7 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
 | Text to motion | ARDY |
 
 - **Temporarily unstable:** Direct3D-S2 stays in the repo but is disabled in `models.yaml` while its full inference, refiner, and VAE-to-mesh path is unreliable.
-- **Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint are hidden from selection. Having a model configured does not mean its weights are downloaded or validated on your GPU.
+- **Disabled and retained:** Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, TRELLIS Text Paint, and Hi3D v1.0 (`mesh_refinement`, backend-wired pending UI and GPU validation) are hidden from selection. Having a model configured does not mean its weights are downloaded or validated on your GPU.
 
 ## Features
 
@@ -49,6 +55,20 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
   <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
 </p>
 
+<h3 align="center">Node Workflow Editor (<code>/workspace/workflows</code>)</h3>
+
+<p align="center">
+  <img src="assets/workflows-screenshot.png" alt="ForMesh3D Node Workflow Editor with multi-stage 3D DAG pipeline, MiniMap, and dynamic YAML-driven Node Inspector" width="100%" />
+</p>
+
+<p align="center">
+  <em>Chain multi-stage AI 3D pipelines visually — from reference image &amp; prompt through 3D generation, PBR texturing, quad retopology, and terminal mesh preview.</em>
+</p>
+
+- **Typed DAG Canvas &amp; MiniMap:** Connect `IMAGE`, `MESH`, and `TEXT` ports across `Inputs` (`Image Input`, `Mesh Input`, `Text Prompt`), `Generation` (`Image to 3D`, `Texture / PBR`), `Mesh Processing` (`Retopology`, `UV Unwrap`, `Segmentation`, `Auto-Rig`), and `Output` (`Preview / Output Mesh`) with client &amp; server cycle/port validation and drag-and-drop uploads.
+- **Dynamic `models.yaml` Inspector:** Node parameters load live from the backend catalog and YAML capabilities, surfacing model-specific inference settings alongside `Seed`, `Output Format`, `Texture Resolution`, `Enable PBR`, `Delight`, `Material Style`, `Target Polycount`, and `Poly Type`.
+- **SQLite Runs &amp; 3D Viewport Handoff:** Workflows version as `formesh3d.workflow` v1 JSON, execute sequentially through the scheduler with cancel/retry, fail-fast, and idempotency tracking, and open terminal `Preview / Output Mesh` assets straight into the 3D Viewport.
+
 | Feature | What it provides |
 |---|---|
 | **Generate Panel** | Upload a reference image or mesh, pick an enabled model, tune parameters, and queue jobs. |
@@ -57,6 +77,8 @@ The canonical model list lives in `backend/config/models.yaml`. Enabled by defau
 | **Texture & PBR tools** | Generate or paint image-guided textures and PBR maps directly onto workspace meshes. |
 | **Mesh processing** | Run TriFlow retopology, PartUV unwrapping, and PartField segmentation from dedicated panels. |
 | **Character workflow** | Auto-rig characters with SkinTokens or UniRig, generate motion with ARDY, preview clips live, and export animated GLBs. |
+| **Rig Mode (browser-only)** | Place bones by clicking the viewport (left/right pairs mirror on add), assign humanoid roles, CPU-bind basic skin weights, retarget the bundled CC0 Quaternius animation library in place, and export rigged or animated GLBs — no Blender, GPU, or cloud service. |
+| **Node Workflows** | Build, validate, save, import/export, and run sequential DAG pipelines (`Image Input`, `Mesh Input`, `Text Prompt`, `Image to 3D`, `Texture / PBR`, `Retopology`, `UV Unwrap`, `Segmentation`, `Auto-Rig`, `Preview / Output Mesh`) with dynamic `models.yaml` parameters. |
 | **Workspace assets** | Organize base and derived meshes per workspace, switch active assets, and share direct workspace URLs. |
 | **Tool Results** | Browse source-scoped Retopology, Rigging, Segment, and Texture outputs in a lazy-loaded rail with one-click load and download. |
 | **Export** | Export single meshes (`GLB`, `OBJ`, `STL`, `PLY`, `FBX`) with custom names, or download selected categories as a `.tar.gz` archive. |
@@ -209,6 +231,8 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md): system boundaries and execution flow.
+- [ForMesh3D MCP Server](mcp/formesh-mcp/README.md): optional remote tool server, setup and capability limits.
+- [Model YAML authoring guide](backend/config/models/README.md) & [example schema](backend/config/models/example.yaml): per-model parameter schema contract (`backend/config/models/<model_id>.yaml`).
 - [API route guide](Docs/api-documentation.md): route groups and compatibility notes.
 - [UI design system](Docs/DESIGN.md): workspace layout and interaction rules.
 - [Product requirements](Docs/PRD.md): product scope and supported workflows.
@@ -216,6 +240,7 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 - [Changelog](Docs/CHANGELOG.md): recent implementation changes.
 - [Project memory](Docs/MEMORY.md): concise current implementation facts.
 - [Task tracker](Docs/TASKS.md): active limitations and follow-up work.
+- [Third-party licenses](Docs/THIRD_PARTY_LICENSES.md): upstream model licenses and attribution notices (including `Powered by Hi3D 1.0` notice for Hi3D v1.0).
 - [Contributing](CONTRIBUTING.md) and [agent rules](AGENTS.md).
 
 ForMesh3D is a personal self-hosted project. When docs and runtime disagree, trust the current code, `backend/config/models.yaml`, and the live OpenAPI schema.

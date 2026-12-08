@@ -376,7 +376,7 @@ export function MeshOrientationModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="mesh-orientation-title"
@@ -475,7 +475,7 @@ export function MeshOrientationModal() {
             )}
 
             {/* Floating X / Y / Z Bar */}
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/90 backdrop-blur-md border border-[hsl(var(--border))] shadow-lg">
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--border))] shadow-lg">
               <button
                 type="button"
                 onClick={() => applyRotation({ x: 0, y: 0, z: 0 })}

@@ -1,0 +1,19 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "foreground_ratio":
+    type: number
+    default: 0.85
+    min: 0.0
+    max: 1.0
+    step: 0.05
+    widget: slider
+    owner: model
+    visibility: visible
+  "estimate_illumination":
+    type: boolean
+    default: false
+    widget: toggle
+    owner: model
+    visibility: visible

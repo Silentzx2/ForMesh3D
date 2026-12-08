@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, Optional
 
 from core.config import get_settings
+from core.model_parameters import validate_explicit_model_parameters
 from core.scheduler.job_queue import JobRequest
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -17,184 +18,128 @@ logger = logging.getLogger(__name__)
 
 
 class SchedulerAdapter:
-    """
-    Adapter that provides a consistent scheduler interface for both deployment modes.
-    
-    In single-worker mode: wraps the actual scheduler
-    In multi-worker mode: wraps the Redis job queue and loads model info from settings
-    """
-    
-    _cached_model_registry: Optional[Dict[str, Any]] = None
-    _cached_model_features: Optional[Dict[str, Any]] = None
+    """Uniform scheduler facade; model metadata always comes from parsed settings."""
 
     def __init__(self, scheduler=None, job_queue=None, settings=None):
         self._scheduler = scheduler
         self._job_queue = job_queue
         self._settings = settings or get_settings()
         self._mode = "single_worker" if scheduler else "multi_worker"
-        
-        # In multi-worker mode, build or reuse model registry from settings
-        if not scheduler and settings:
-            if SchedulerAdapter._cached_model_registry is not None:
-                self._model_registry = SchedulerAdapter._cached_model_registry
-                self._model_features = SchedulerAdapter._cached_model_features
-            else:
-                self._model_features = {}  # feature -> [model_ids]
-                self._model_registry = {}  # model_id -> config
-                self._load_model_info_from_settings()
-                SchedulerAdapter._cached_model_registry = self._model_registry
-                SchedulerAdapter._cached_model_features = self._model_features
-        else:
-            self._model_features = {}
-            self._model_registry = {}
-    
-    def _load_model_info_from_settings(self):
-        """Load model information from settings (for multi-worker mode)"""
-        try:
-            from core.scheduler.model_factory import get_model_configs_from_settings
-            
-            model_configs = get_model_configs_from_settings(self._settings.models)
-            
-            for model_id, config in model_configs.items():
-                self._model_registry[model_id] = config
-                feature_type = config.get("feature_type")
-                
-                if feature_type:
-                    if feature_type not in self._model_features:
-                        self._model_features[feature_type] = []
-                    self._model_features[feature_type].append(model_id)
-            
-            logger.info(f"Loaded {len(model_configs)} models from settings for multi-worker mode")
-        except Exception as e:
-            logger.error(f"Failed to load model info from settings: {e}")
-    
+
+    def _available_model_groups(self) -> Dict[str, list[str]]:
+        """Derive only schedulable feature groups from the canonical settings."""
+        return {
+            feature: model_ids
+            for feature, model_ids in self._settings.list_available_models().items()
+            if model_ids
+        }
+
     async def schedule_job(self, job_request: JobRequest) -> str:
-        """Schedule a job (compatible with both modes)"""
         if self._scheduler:
             return await self._scheduler.schedule_job(job_request)
-        elif self._job_queue:
+        if self._job_queue:
             return await self._job_queue.enqueue(job_request)
-        else:
-            raise HTTPException(
-                status_code=503,
-                detail="Scheduler service is not available. Please check the service configuration."
-            )
-    
+        raise HTTPException(
+            status_code=503,
+            detail="Scheduler service is not available. Please check the service configuration.",
+        )
+
     async def get_job_status(self, job_id: str) -> Optional[Dict]:
-        """Get job status (compatible with both modes)"""
         if self._scheduler:
             return await self._scheduler.get_job_status(job_id)
-        elif self._job_queue:
+        if self._job_queue:
             return await self._job_queue.get_job(job_id)
         return None
-    
+
     async def cancel_job(self, job_id: str) -> bool:
-        """Cancel a job (compatible with both modes)"""
         if self._scheduler:
             return await self._scheduler.cancel_job(job_id)
-        elif self._job_queue:
+        if self._job_queue:
             request_cancel = getattr(self._job_queue, "request_cancel", None)
             if callable(request_cancel):
                 return await request_cancel(job_id)
             return await self._job_queue.cancel_job(job_id)
         return False
-    
+
     async def get_system_status(self) -> Dict[str, Any]:
-        """Get system status"""
         if self._scheduler:
             return await self._scheduler.get_system_status()
-        else:
-            # In multi-worker mode, return what we can from Redis and settings
-            queue_status = await self._job_queue.get_queue_status()
-            return {
-                "scheduler": {
-                    "type": "external_service",
-                    "mode": "multi_worker",
-                    "note": "Scheduler runs as separate service. GPU status not available via API.",
-                    "num_registered_models": len(self._model_registry),
-                },
-                "queue": queue_status,
-                "features": {
-                    feature: len(models) 
-                    for feature, models in self._model_features.items()
-                },
-                "gpu": {
-                    "note": "GPU status only available from scheduler service",
-                    "available": None
-                }
-            }
-    
+
+        available = self._available_model_groups()
+        queue_status = await self._job_queue.get_queue_status() if self._job_queue else {}
+        return {
+            "scheduler": {
+                "type": "external_service",
+                "mode": "multi_worker",
+                "note": "Scheduler runs as separate service. GPU status not available via API.",
+                "num_registered_models": sum(len(models) for models in available.values()),
+            },
+            "queue": queue_status,
+            "features": {feature: len(models) for feature, models in available.items()},
+            "gpu": {
+                "note": "GPU status only available from scheduler service",
+                "available": None,
+            },
+        }
+
     def validate_model_preference(self, model_id: str, feature: str) -> bool:
-        """Validate model preference"""
         if self._scheduler:
             return self._scheduler.validate_model_preference(model_id, feature)
-        else:
-            # In multi-worker mode, validate using our loaded model registry
-            if not model_id:
-                return True  # No preference is always valid
-            
-            # Check if model exists in registry
-            if model_id not in self._model_registry:
-                return False
-            
-            # Check if model supports the requested feature
-            if feature not in self._model_features:
-                return False
-            
-            return model_id in self._model_features[feature]
-    
+        if not model_id:
+            return True
+        return model_id in self._available_model_groups().get(feature, [])
+
     def get_available_models(self, feature: Optional[str] = None) -> Dict[str, Any]:
-        """Get available models"""
         if self._scheduler:
             return self._scheduler.get_available_models(feature)
-        else:
-            # In multi-worker mode, return from our loaded model registry
-            if feature:
-                return {feature: self._model_features.get(feature, [])}
-            return dict(self._model_features)
-    
+        available = self._available_model_groups()
+        if feature:
+            return {feature: available.get(feature, [])}
+        return available
+
     @property
     def mode(self) -> str:
-        """Get deployment mode"""
         return self._mode
-    
+
     @property
     def job_queue(self):
-        """
-        Get the underlying job queue.
-        
-        For compatibility with code that directly accesses scheduler.job_queue
-        """
-        if self._scheduler:
-            return self._scheduler.job_queue
-        else:
-            return self._job_queue
-    
-    @property
-    def job_queue(self):
-        """Get the underlying job queue (for direct access when needed)"""
-        if self._scheduler:
-            return self._scheduler.job_queue
-        else:
-            return self._job_queue
-    
+        return self._scheduler.job_queue if self._scheduler else self._job_queue
+
     @property
     def model_configs(self) -> Dict[str, Dict[str, Any]]:
-        """
-        Get model configurations (for compatibility with code expecting scheduler.model_configs).
-        
-        Returns the model registry in both single-worker and multi-worker modes.
-        """
         if self._scheduler:
-            # Single-worker mode: get from actual scheduler
-            return getattr(self._scheduler, 'model_configs', {})
-        else:
-            # Multi-worker mode: return our loaded registry
-            return self._model_registry
+            return getattr(self._scheduler, "model_configs", {})
+        from core.scheduler.model_factory import get_model_configs_from_settings
+        return get_model_configs_from_settings(self._settings.models)
 
 async def get_current_settings():
     """Get current application settings"""
     return get_settings()
+
+
+def validate_router_model_parameters(
+    feature: str,
+    model_id: Optional[str],
+    model_parameters: Optional[Dict[str, Any]],
+    scheduler: Any = None,
+) -> Dict[str, Any]:
+    """Validate explicit model_parameters against the selected model's YAML schema."""
+    if not model_id:
+        return dict(model_parameters or {})
+    parameters = None
+    model_configs = getattr(scheduler, "model_configs", None)
+    if isinstance(model_configs, dict) and isinstance(model_configs.get(model_id), dict):
+        parameters = model_configs[model_id].get("parameters")
+    if parameters is None:
+        cfg = get_settings().get_model_config(feature, model_id)
+        if cfg is not None:
+            parameters = getattr(cfg, "parameters", None)
+    if parameters is None:
+        return dict(model_parameters or {})
+    try:
+        return validate_explicit_model_parameters(model_parameters, parameters, model_id, map_to_adapter_path=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 async def get_scheduler(request: Request):
     """
@@ -503,6 +448,9 @@ def sanitize_error_message(msg: Any) -> str:
         r"/tmp/[^\s\"'>]+",
         r"/var/[^\s\"'>]+",
         r"/etc/[^\s\"'>]+",
+        r"/app/[^\s\"'>]+",
+        r"/root/[^\s\"'>]+",
+        r"/usr/[^\s\"'>]+",
     ):
         text = re.sub(pattern, lambda m: Path(m.group(0)).name, text)
     return text

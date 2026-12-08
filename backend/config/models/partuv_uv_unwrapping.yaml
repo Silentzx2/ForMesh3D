@@ -1,0 +1,43 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "distortion_threshold":
+    type: number
+    default: 1.25
+    min: 1.0
+    max: 3.0
+    step: 0.05
+    widget: slider
+    owner: model
+    visibility: visible
+  "output_format":
+    type: string
+    default: "glb"
+    options: [glb, obj]
+    widget: select
+    owner: platform
+    visibility: visible
+  "pack_method":
+    type: string
+    default: "blender"
+    options: [blender, auto, xatlas]
+    widget: select
+    owner: platform
+    visibility: visible
+  "sample_on_faces":
+    type: integer
+    default: 10
+    min: 1
+    max: 64
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+  "sample_batch_size":
+    type: integer
+    default: 100000
+    options: [50000, 100000, 200000]
+    widget: pills
+    owner: model
+    visibility: visible

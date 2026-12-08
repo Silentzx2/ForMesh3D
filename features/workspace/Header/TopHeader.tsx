@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { ResourceMonitor } from './ResourceMonitor';
 import { RecentJobsChip } from './RecentJobsChip';
 import { NotificationCenter } from '../Notifications/NotificationCenter';
+import { MCPConnectionManager } from './MCPConnectionManager';
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -204,7 +205,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
               }`}
             />
             <span
-              className={`transition-colors duration-200 ${
+              className={`hidden sm:inline transition-colors duration-200 ${
                 systemStats.status === 'online' ? 'text-zinc-300 group-hover:text-emerald-300' : 'text-rose-400'
               }`}
             >
@@ -221,13 +222,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
 
         {/* Activity & Notification Center */}
         <NotificationCenter />
+        <MCPConnectionManager />
 
         {/* Quick Settings Icon */}
         <SimpleTooltip label="Quick Settings" side="bottom">
           <button
             id="btn-header-settings"
             onClick={() => setIsSettingsOpen(true)}
-            className="group w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-all duration-200 active:scale-95 cursor-pointer"
+            className="group w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 active:scale-95 cursor-pointer"
             aria-label="Quick Settings"
           >
             <HugeiconsIcon icon={SettingsIcon} size={16} className="w-3 h-3 md:w-4 md:h-4 transition-transform duration-300 group-hover:rotate-45 group-hover:scale-105 group-hover:text-white" />

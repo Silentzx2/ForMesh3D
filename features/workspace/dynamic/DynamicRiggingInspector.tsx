@@ -298,7 +298,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               key={view.label}
               type="button"
               onClick={() => setOrbitYaw(view.yaw)}
-              className={`h-6 px-2 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+              className={`h-6 px-2 rounded text-[10px] font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer ${
                 orbitYaw === view.yaw ? 'bg-white text-black shadow-sm' : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -396,7 +396,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               type="button"
               onClick={() => applyPosePreset(pose.id)}
               disabled={availableBones.length === 0}
-              className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.04] flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.04] flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{pose.label}</span>
             </button>

@@ -12,7 +12,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from api.dependencies import get_file_store, get_scheduler, sanitize_error_message
+from api.dependencies import (
+    get_file_store,
+    get_scheduler,
+    sanitize_error_message,
+    validate_router_model_parameters,
+    verify_api_key,
+)
 from api.routers.file_upload import resolve_file_id_async, resolve_input_reference_async
 from core.file_store import FileStore
 from core.scheduler.database_manager import DatabaseManager
@@ -111,6 +117,7 @@ class AutoRigRequest(BaseModel):
             "use_skeleton",
             "use_transfer",
             "use_postprocess",
+            "faces_target_count",
             "top_k",
             "top_p",
             "temperature",
@@ -162,6 +169,7 @@ async def generate_rig(
     request: AutoRigRequest,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
     file_store: Optional[FileStore] = Depends(get_file_store),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Generate bone structure for a 3D mesh.
@@ -274,6 +282,12 @@ async def generate_rig(
             )
 
         resolved_params = request.resolved_model_parameters()
+        rig_seed = resolved_params.pop("seed", None)
+        resolved_params = validate_router_model_parameters(
+            "auto_rig", request.model_preference, resolved_params, scheduler
+        )
+        if rig_seed is not None:
+            resolved_params["seed"] = rig_seed
 
         operation_id = None
         if target_ws_id:

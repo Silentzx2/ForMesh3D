@@ -32,7 +32,7 @@ import {
   deriveDownstreamToolState,
 } from '../components';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
-import { ModelAdvancedParams } from '../components/ModelAdvancedParams';
+import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 
 export type GenerationIntent = 'game_ready' | 'cinematic' | 'mobile' | 'native';
 
@@ -341,6 +341,7 @@ export const TexturePanel: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
         {/* Compact Active-Mesh Strip */}
         <ActiveMeshBar
+          showRefineAction
           uploadState={meshUpload.state}
           onUploadFile={meshUpload.upload}
           onCancelUpload={meshUpload.cancel}
@@ -730,7 +731,7 @@ export const TexturePanel: React.FC = () => {
             onChange={(path, value) => {
               setTextureSettings((prev) => ({
                 ...prev,
-                modelParameters: { ...(prev.modelParameters ?? {}), [path]: value },
+                modelParameters: setPathValue(prev.modelParameters ?? {}, path, value),
               }));
             }}
           />
@@ -755,7 +756,7 @@ export const TexturePanel: React.FC = () => {
 
             <div className="w-full h-1.5 rounded-full bg-black/40 overflow-hidden">
               <div
-                className="h-full bg-[hsl(var(--primary))] transition-all duration-300 rounded-full"
+                className="h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
               />
             </div>

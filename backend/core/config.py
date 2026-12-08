@@ -75,6 +75,7 @@ if torch is not None and torch.cuda.is_available():
 import yaml
 from core.logging_filters import JobContextFilter
 from pydantic import Field, field_validator
+from .model_parameters import load_parameter_document, build_parameter_defaults, build_parameter_ui
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except ImportError:
@@ -126,9 +127,9 @@ def _validate_log_stream_config(config: Optional[Dict[str, int]]) -> Dict[str, i
 
 
 class SecurityConfig(BaseSettings):
-    rate_limit_enabled: bool = False
+    rate_limit_enabled: bool = False  # rate limiting disabled by default per operator request
     rate_limit_per_minute: int = 0
-    cors_origins: List[str] = ["*"]
+    cors_origins: List[str] = []  # require explicit origins; safe-by-default
     api_key_required: bool = False
     # Optional privileged server credential; injected from P3D_API_KEY at runtime.
     api_key: Optional[str] = Field(default=None, repr=False, exclude=True)
@@ -154,16 +155,53 @@ class ModelConfig(BaseSettings):
     ui_tag: Optional[str] = None
     ui_note: Optional[str] = None
     ui_badge: Optional[str] = None
+    adapter: Dict[str, str]
+    weights_downloadable: bool = False
     vram_requirement: int
     supported_inputs: List[str]
     supported_outputs: List[str]
     max_workers: int = 1
     model_path: Optional[str] = None
+    required_weight_paths: List[str] = Field(default_factory=list)
+    default_for_feature: bool = False
     enabled: bool = True
     model_parameters: Optional[Dict] = None
     init_params: Dict[str, Any] = Field(default_factory=dict)
-    default_parameters: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    parameter_file: Optional[str] = None
+    parameters: Dict[str, Any] = Field(default_factory=dict)
+    parameter_schema_version: int = 1
+    # Runtime compatibility projection generated exclusively from the model YAML.
+    default_parameters: Dict[str, Any] = Field(default_factory=dict)
     capabilities: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("adapter")
+    @classmethod
+    def validate_adapter_definition(cls, value):
+        """Require a concrete adapter package target in the canonical manifest."""
+        if not isinstance(value, dict):
+            raise ValueError("adapter must be a mapping")
+        module_name = value.get("module")
+        class_name = value.get("class")
+        if (
+            not isinstance(module_name, str)
+            or not module_name.startswith("adapters.")
+            or any(not part.isidentifier() for part in module_name.split("."))
+            or not isinstance(class_name, str)
+            or not class_name.isidentifier()
+        ):
+            raise ValueError("adapter must define a valid adapters.* module and class name")
+        return value
+
+    @field_validator("required_weight_paths")
+    @classmethod
+    def validate_required_weight_paths(cls, value):
+        """Require non-empty relative paths rooted at the model directory."""
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() or Path(item).is_absolute()
+            for item in value
+        ):
+            raise ValueError("required_weight_paths must contain non-empty relative paths")
+        return value
 
     model_config = SettingsConfigDict(protected_namespaces=("settings_",), extra="allow")
 
@@ -227,10 +265,6 @@ class Settings(BaseSettings):
         P3D_USER_AUTH_ENABLED: Enable user authentication (default: False)
     """
     # Core configurations
-    # server: ServerConfig = ServerConfig()
-    # gpu: GPUConfig = GPUConfig()
-    # scheduler: SchedulerConfig = SchedulerConfig()
-    # storage: StorageConfig = StorageConfig()
     logging: LoggingConfig = LoggingConfig()
     security: SecurityConfig = SecurityConfig()
 
@@ -309,14 +343,6 @@ def load_config_from_file(config_path: str) -> Settings:
         settings = Settings()
 
         # Update configurations if they exist in the file
-        # if "server" in config_data:
-            # settings.server = ServerConfig(**config_data["server"])
-        # if "gpu" in config_data:
-            # settings.gpu = GPUConfig(**config_data["gpu"])
-        # if "scheduler" in config_data:
-            # settings.scheduler = SchedulerConfig(**config_data["scheduler"])
-        # if "storage" in config_data:
-            # settings.storage = StorageConfig(**config_data["storage"])
         if "logging" in config_data:
             settings.logging = LoggingConfig(**config_data["logging"])
         if "security" in config_data:
@@ -345,49 +371,84 @@ def load_config_from_file(config_path: str) -> Settings:
 
 
 def load_models_config(models_config_path: str) -> Dict[str, Dict[str, ModelConfig]]:
-    """Load models configuration from separate YAML file"""
+    """Load and validate the canonical model manifest; malformed entries fail closed."""
     config_file = Path(models_config_path)
-
-    if not config_file.exists():
-        logger.warning(f"Models config file {models_config_path} not found")
+    if not config_file.is_file():
+        logger.warning("Models config file %s not found", models_config_path)
         return {}
 
     try:
-        with open(config_file, "r") as f:
-            models_data = yaml.safe_load(f)
+        with open(config_file, "r", encoding="utf-8") as handle:
+            models_data = yaml.safe_load(handle)
+        if not isinstance(models_data, dict) or not models_data:
+            raise ValueError("models.yaml must contain a non-empty feature mapping")
 
-        parsed_models = {}
-        for feature, models in (models_data or {}).items():
-            if not isinstance(models, dict):
-                continue
+        parsed_models: Dict[str, Dict[str, ModelConfig]] = {}
+        model_features: Dict[str, str] = {}
+        for feature, models in models_data.items():
+            if not isinstance(feature, str) or not feature.strip():
+                raise ValueError(f"Invalid model feature key: {feature!r}")
+            if not isinstance(models, dict) or not models:
+                raise ValueError(f"Feature '{feature}' must contain a non-empty model mapping")
+            for model_id, config in models.items():
+                if not isinstance(model_id, str) or not model_id.strip():
+                    raise ValueError(f"Feature '{feature}' contains an invalid model ID")
+                if model_id in model_features:
+                    raise ValueError(
+                        f"Duplicate model ID '{model_id}' in features "
+                        f"'{model_features[model_id]}' and '{feature}'"
+                    )
+                model_features[model_id] = feature
+                if not isinstance(config, dict):
+                    raise ValueError(f"Model '{model_id}' configuration must be a mapping")
+
+        for feature, models in models_data.items():
             parsed_models[feature] = {}
             for model_id, config in models.items():
-                if isinstance(config, dict) and "alias_of" in config:
+                if "alias_of" in config:
                     target_id = config["alias_of"]
-                    target_cfg = models.get(target_id)
-                    if not target_cfg:
-                        for other_f, other_m in models_data.items():
-                            if isinstance(other_m, dict) and target_id in other_m:
-                                target_cfg = other_m[target_id]
-                                break
-                    if isinstance(target_cfg, dict):
-                        merged = dict(target_cfg)
-                        merged.update(config)
-                        config = merged
+                    if target_id == model_id:
+                        raise ValueError(f"Model '{model_id}' cannot alias itself")
+                    target_cfg = None
+                    for other_models in models_data.values():
+                        if isinstance(other_models, dict) and target_id in other_models:
+                            target_cfg = other_models[target_id]
+                            break
+                    if not isinstance(target_cfg, dict):
+                        raise ValueError(f"Model '{model_id}' aliases unknown model '{target_id}'")
+                    if "alias_of" in target_cfg:
+                        raise ValueError(f"Model '{model_id}' cannot alias another alias '{target_id}'")
+                    merged = dict(target_cfg)
+                    merged.update(config)
+                    config = merged
+
+                if "default_parameters" in config:
+                    raise ValueError(f"Model '{model_id}' must move default_parameters into its isolated parameter YAML")
+                capabilities = dict(config.get("capabilities") or {})
+                if "parameter_ui" in capabilities:
+                    raise ValueError(f"Model '{model_id}' must move capabilities.parameter_ui into its isolated parameter YAML")
+                schema_version, parameters = load_parameter_document(config_file.parent, model_id, config.get("parameter_file"))
+                config = dict(config)
+                config["parameters"] = parameters
+                config["parameter_schema_version"] = schema_version
+                config["default_parameters"] = build_parameter_defaults(parameters)
+                capabilities["parameter_ui"] = build_parameter_ui(parameters)
+                config["capabilities"] = capabilities
                 parsed_models[feature][model_id] = normalize_model_capabilities(
-                    feature,
-                    model_id,
-                    ModelConfig(**config),
+                    feature, model_id, ModelConfig(**config)
                 )
 
         logger.info(
-            f"Successfully loaded models configuration from {models_config_path}"
+            "Loaded canonical model manifest %s: %d features, %d models",
+            models_config_path, len(parsed_models),
+            sum(len(models) for models in parsed_models.values()),
         )
         return parsed_models
-
-    except Exception as e:
-        logger.error(f"Error loading models config from {models_config_path}: {str(e)}")
-        return {}
+    except Exception as exc:
+        logger.exception("Invalid model manifest at %s", models_config_path)
+        raise ValueError(
+            f"Failed to load canonical model manifest {models_config_path}: {exc}"
+        ) from exc
 
 
 def load_logging_dict_config(config_path: str) -> Optional[Dict]:
@@ -423,29 +484,27 @@ def get_settings() -> Settings:
         system_config = config_dir / "system.yaml"
         models_config = config_dir / "models.yaml"
 
-        settings = load_config_from_file(str(system_config))
-        _validate_log_stream_config(settings.logging.stream)
+        candidate_settings = load_config_from_file(str(system_config))
+        _validate_log_stream_config(candidate_settings.logging.stream)
 
         # Static API credentials come only from the runtime environment, never YAML.
         configured_api_key = os.getenv("P3D_API_KEY")
         if configured_api_key:
-            settings.security.api_key = configured_api_key
+            candidate_settings.security.api_key = configured_api_key
 
         # If user authorization is turned on, force API key
-        if settings.user_auth_enabled:
-            settings.security.api_key_required = True
+        if candidate_settings.user_auth_enabled:
+            candidate_settings.security.api_key_required = True
 
-        # Load models separately if exists
-        if models_config.exists():
-            models = load_models_config(str(models_config))
-            if models:
-                settings.models = models
-            else:
-                from core.scheduler.model_factory import get_default_model_configs
-                settings.models = get_default_model_configs()
-        else:
-            from core.scheduler.model_factory import get_default_model_configs
-            settings.models = get_default_model_configs()
+        # Load the canonical model manifest exactly once. A missing or invalid
+        # manifest must fail startup rather than silently falling back to a second registry.
+        if not models_config.is_file():
+            raise FileNotFoundError(f"Canonical model manifest not found: {models_config}")
+        models = load_models_config(str(models_config))
+        if not models:
+            raise RuntimeError(f"Canonical model manifest is empty or invalid: {models_config}")
+        candidate_settings.models = models
+        settings = candidate_settings
 
     return settings
 

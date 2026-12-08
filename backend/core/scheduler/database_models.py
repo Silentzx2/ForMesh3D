@@ -410,6 +410,167 @@ def generate_operation_id() -> str:
     return f"op_{uuid.uuid4().hex[:12]}"
 
 
+def generate_workflow_id() -> str:
+    """Generate canonical workflow definition identifier wf_<12hex>."""
+    return f"wf_{uuid.uuid4().hex[:12]}"
+
+
+def generate_workflow_revision_id() -> str:
+    """Generate canonical workflow revision identifier wfr_<12hex>."""
+    return f"wfr_{uuid.uuid4().hex[:12]}"
+
+
+def generate_workflow_run_id() -> str:
+    """Generate canonical workflow run identifier wfrun_<12hex>."""
+    return f"wfrun_{uuid.uuid4().hex[:12]}"
+
+
+def generate_workflow_attempt_id() -> str:
+    """Generate canonical workflow node attempt identifier wfn_<12hex>."""
+    return f"wfn_{uuid.uuid4().hex[:12]}"
+
+
+class WorkflowDefinitionModel(Base):
+    """SQLAlchemy model for saved workflow definitions."""
+
+    __tablename__ = "workflow_definitions"
+
+    workflow_id = Column(String(64), primary_key=True)
+    name = Column(String(128), nullable=False)
+    description = Column(Text, nullable=True)
+    workspace_id = Column(String(64), nullable=True, index=True)
+    current_revision = Column(Integer, nullable=False, default=1)
+    definition_json = Column(JSONType, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True, index=True)
+
+    __table_args__ = (
+        Index("idx_workflow_defs_ws_updated", "workspace_id", "updated_at"),
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "workflow_id": self.workflow_id,
+            "name": self.name,
+            "description": self.description,
+            "workspace_id": self.workspace_id,
+            "current_revision": self.current_revision,
+            "definition": self.definition_json,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "deleted_at": self.deleted_at.isoformat() if self.deleted_at else None,
+        }
+
+
+class WorkflowRevisionModel(Base):
+    """Immutable revision snapshots for workflow definitions."""
+
+    __tablename__ = "workflow_revisions"
+
+    revision_id = Column(String(64), primary_key=True)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    revision_number = Column(Integer, nullable=False)
+    definition_json = Column(JSONType, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        Index("idx_workflow_revs_wf_num", "workflow_id", "revision_number", unique=True),
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "revision_id": self.revision_id,
+            "workflow_id": self.workflow_id,
+            "revision_number": self.revision_number,
+            "definition": self.definition_json,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class WorkflowRunModel(Base):
+    """SQLAlchemy model for immutable workflow run snapshots."""
+
+    __tablename__ = "workflow_runs"
+
+    run_id = Column(String(64), primary_key=True)
+    workflow_id = Column(String(64), nullable=True, index=True)
+    revision_number = Column(Integer, nullable=True)
+    workspace_id = Column(String(64), nullable=False, index=True)
+    status = Column(String(32), nullable=False, default="queued", index=True)
+    idempotency_key = Column(String(128), nullable=True, index=True)
+    snapshot_json = Column(JSONType, nullable=False)
+    error_json = Column(JSONType, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    heartbeat_at = Column(DateTime, nullable=True, index=True)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("idx_workflow_runs_ws_created", "workspace_id", "created_at"),
+        Index("idx_workflow_runs_idem", "workspace_id", "idempotency_key", unique=True),
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "workflow_id": self.workflow_id,
+            "revision_number": self.revision_number,
+            "workspace_id": self.workspace_id,
+            "status": self.status,
+            "idempotency_key": self.idempotency_key,
+            "snapshot": self.snapshot_json,
+            "error": self.error_json,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "heartbeat_at": self.heartbeat_at.isoformat() if self.heartbeat_at else None,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }
+
+
+class WorkflowNodeAttemptModel(Base):
+    """SQLAlchemy model for per-node execution attempts in a workflow run."""
+
+    __tablename__ = "workflow_node_attempts"
+
+    attempt_id = Column(String(64), primary_key=True)
+    run_id = Column(String(64), nullable=False, index=True)
+    node_id = Column(String(128), nullable=False)
+    node_type = Column(String(64), nullable=False)
+    attempt_number = Column(Integer, nullable=False, default=1)
+    status = Column(String(32), nullable=False, default="pending", index=True)
+    operation_id = Column(String(64), nullable=True, index=True)
+    job_id = Column(String(64), nullable=True, index=True)
+    input_asset_ids_json = Column(JSONType, nullable=True)
+    output_asset_id = Column(String(64), nullable=True)
+    error_json = Column(JSONType, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("idx_wf_attempts_run_node", "run_id", "node_id"),
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "attempt_id": self.attempt_id,
+            "run_id": self.run_id,
+            "node_id": self.node_id,
+            "node_type": self.node_type,
+            "attempt_number": self.attempt_number,
+            "status": self.status,
+            "operation_id": self.operation_id,
+            "job_id": self.job_id,
+            "input_asset_ids": self.input_asset_ids_json or {},
+            "output_asset_id": self.output_asset_id,
+            "error": self.error_json,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }
+
+
 def compute_dedupe_fingerprint(
     workspace_id: str,
     input_asset_id: Optional[str],

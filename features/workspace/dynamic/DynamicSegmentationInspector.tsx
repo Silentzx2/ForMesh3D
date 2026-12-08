@@ -220,7 +220,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
               key={angle}
               type="button"
               onClick={() => setViewAngle(angle)}
-              className={`h-6 px-2 rounded text-[10px] font-semibold transition-all capitalize cursor-pointer ${
+              className={`h-6 px-2 rounded text-[10px] font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow,width] capitalize cursor-pointer ${
                 viewAngle === angle ? 'bg-white text-black shadow-sm' : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -261,7 +261,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                 width: `${p.trianglePercent}%`,
                 backgroundColor: p.visible ? p.color : 'rgba(255,255,255,0.1)',
               }}
-              className={`h-full transition-all duration-150 ${selectedPartId === p.id ? 'ring-1 ring-white' : ''}`}
+              className={`h-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-150 ${selectedPartId === p.id ? 'ring-1 ring-white' : ''}`}
             />
           ))}
         </div>
@@ -336,7 +336,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
               <div
                 key={part.id}
                 onClick={() => setSelectedPartId(isSelected ? null : part.id)}
-                className={`p-1.5 rounded-lg border flex items-center justify-between transition-all cursor-pointer ${
+                className={`p-1.5 rounded-lg border flex items-center justify-between transition-[color,background-color,border-color,opacity,transform,box-shadow,width] cursor-pointer ${
                   isSelected
                     ? 'bg-[hsl(var(--surface-1))] border-[hsl(var(--primary))] text-white'
                     : 'bg-[hsl(var(--surface-1))] border-white/[0.06] hover:border-white/20 text-zinc-300'

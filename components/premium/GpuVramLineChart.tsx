@@ -327,7 +327,7 @@ export function GpuVramLineChart({
         <div className="flex items-center gap-3">
           <button
             onClick={() => setActiveMetrics((m) => ({ ...m, gpu: !m.gpu }))}
-            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-all ${
+            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
               activeMetrics.gpu
                 ? 'bg-[hsl(var(--chart-gpu))]/15 border-[hsl(var(--chart-gpu))]/50 text-[hsl(var(--chart-gpu))] font-semibold'
                 : 'bg-[hsl(var(--surface-2))] border-transparent text-[hsl(var(--muted-foreground))]'
@@ -339,7 +339,7 @@ export function GpuVramLineChart({
 
           <button
             onClick={() => setActiveMetrics((m) => ({ ...m, vram: !m.vram }))}
-            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-all ${
+            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
               activeMetrics.vram
                 ? 'bg-[hsl(var(--chart-vram))]/15 border-[hsl(var(--chart-vram))]/50 text-[hsl(var(--chart-vram))] font-semibold'
                 : 'bg-[hsl(var(--surface-2))] border-transparent text-[hsl(var(--muted-foreground))]'
@@ -351,7 +351,7 @@ export function GpuVramLineChart({
 
           <button
             onClick={() => setActiveMetrics((m) => ({ ...m, cpu: !m.cpu }))}
-            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-all ${
+            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
               activeMetrics.cpu
                 ? 'bg-[hsl(var(--chart-cpu))]/15 border-[hsl(var(--chart-cpu))]/50 text-[hsl(var(--chart-cpu))] font-semibold'
                 : 'bg-[hsl(var(--surface-2))] border-transparent text-[hsl(var(--muted-foreground))]'

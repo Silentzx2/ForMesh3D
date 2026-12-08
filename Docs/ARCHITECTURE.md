@@ -9,14 +9,15 @@
 | Studio UI | app/, features/workspace/, components/ | Next.js/React application, workspace navigation, panels, viewport, and user interaction. |
 | Frontend API | services/apiClient.ts, features/workspace/lib/api.ts | Typed HTTP requests to FastAPI. |
 | API | backend/api/main_singleworker.py, main_multiworker.py, backend/api/routers/ | Request validation, authentication hooks, route handling, and response serialization. |
-| Model manifest | backend/config/models.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and default parameters. |
-| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes. |
+| Model manifest | backend/config/models.yaml, backend/config/models/*.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and per-model parameter schemas. |
+| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes (no parameter defaults or schema policy). |
 | Scheduler and queue | backend/core/scheduler/ | Operation/job lifecycle, resource planning, worker dispatch, and persistence. |
 | Adapters | backend/adapters/ | Model-specific input preparation, upstream invocation, and output handling. |
 | Upstream loader | backend/core/utils/upstream.py | Resolve pinned third-party source and local checkpoints; load upstream code in the intended environment. |
 | Model patches | patcher/ | GPU Doctor and model-scoped compatibility patches. |
 | Persistence | backend/core/scheduler/database_manager.py, database_models.py, backend/storage/ | SQLite workspace/asset/operation/job state and workspace files. |
 | Motion service | backend/services/motion_clips.py, backend/motion_presets/ | Safe motion archive parsing, normalized clips, bundled presets, and user preset persistence. |
+| Workflow service | backend/services/workflows.py, features/workspace/Workflows/ | `formesh3d.workflow` v1 schemas, `models.yaml`-backed node catalog with synthesized capability parameters & terminal `output_mesh` sink, `graphlib.TopologicalSorter` DAG validation, and sequential scheduler-backed run orchestration. |
 
 ## 2. Installation and runtime boundary
 
@@ -60,17 +61,19 @@ Both entrypoints mount the system router under /api/v1/system and retain direct 
 
 ## 5. Model registration and execution
 
-backend/config/models.yaml is the canonical runtime manifest. It defines:
+`backend/config/models.yaml` is the sole model catalog, referencing one isolated schema file per model (`backend/config/models/<model_id>.yaml`). Each model entry in `models.yaml` owns:
 
-- enabled, display name/label/description, and model path.
-- vram_requirement, worker limits, supported inputs and outputs.
-- capabilities, including tool support and parameter_ui metadata.
-- default_parameters, which define model-owned inference settings.
+- `parameter_file` (validated inside `backend/config/models/`, rejecting traversal/symlinks/duplicate keys), enabled state, display metadata, model path, downloadable-weight flag, VRAM and worker limits, and optional `required_weight_paths`.
+- supported inputs/outputs, non-parameter capabilities, `adapter.module` / `adapter.class`, and optional `default_for_feature` / `native_target` / `adapter_owned_inference_profile`.
 
-ModelFactory.ADAPTER_REGISTRY maps registered model IDs to adapter module/class pairs. backend/adapters/__init__.py derives its adapter map from the factory registry. The scheduler injects missing model defaults while preserving UI values for model-owned parameters. Effective precedence is:
+Each per-model YAML owns one unified `parameters` mapping containing runtime contract (`type`, `default`, `min`, `max`, `step`, `options`, `owner`, `adapter_path`) and UI metadata (`widget`, `visibility`, `description`) together. `backend/core/config.py` and `backend/core/model_parameters.py` validate schemas at load time and derive `default_parameters` and `capabilities.parameter_ui` strictly as runtime projections. `ModelFactory` only resolves and instantiates the adapter; `backend/adapters/__init__.py` is a package marker only.
+
+Historical aliases in database migrations and API compatibility handlers are intentionally retained to translate old persisted/request IDs to canonical IDs; they are not model registrations.
+
+The frontend receives `parameters`, `default_parameters`, and `capabilities` from `GET /api/v1/system/models` and `GET /api/v1/workflows/catalog`. Feature routers (`api.dependencies.validate_router_model_parameters`), `validate_workflow_definition`, and `_process_job_in_worker` validate explicit parameter inputs against the same YAML schema before execution (failing fast with HTTP 422 on invalid values/unknown keys). Effective precedence is:
 
 ~~~text
-request/UI value → manifest default → adapter fallback
+request/UI value → per-model YAML default → adapter fallback
 ~~~
 
 Adapters should stay thin: resolve required local weights, enter the pinned upstream source context, apply only their own worker-scoped patch when required, call the upstream pipeline, and persist the result through the existing workspace lifecycle.
@@ -83,6 +86,7 @@ The workspace persistence model is SQLite-backed and workspace-centric:
 - AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
 - OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, result, and error.
 - JobModel preserves the job-queue request and result lifecycle.
+- WorkflowDefinitionModel, WorkflowRevisionModel, WorkflowRunModel, and WorkflowNodeAttemptModel persist saved workflow graphs, immutable revisions, sequential runs, and per-node attempts linked to `operation_id`, `job_id`, and `output_asset_id`.
 
 SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
 
@@ -135,6 +139,8 @@ The Three.js viewport ships two local, browser-side presentation systems:
 - **Lighting:** four presets (studio, warm, cool, neutral) with per-light intensity/color controls; Studio defaults use key/fill/rim intensities `1.35/0.35/0.65` at exposure `0.9`, with environment/hemisphere intensities `0.35/0.24` to preserve material detail. Quality tiers drive pixel ratio and tone mapping; smooth intensity transitions use state-machine interpolation. Live viewport shadows are disabled; the grid remains as a visual ground reference. Viewport snapshots render at `1280×720`; the live canvas remains container-sized. Implemented in `features/workspace/Viewport/meshOrientation.ts` and driven by the viewer store's `lightingMode`/`qualityTier`.
 - **Orientation:** quaternion-based slerp interpolation around the mesh world-center (no Euler angles, no gimbal lock, no sinking/drifting), XYZ gizmo axis feedback, and camera-preset reset to identity. Orientation state (idle/orienting/saved) lives in `ViewportToolOverlay.tsx`; saving an orientation creates a durable workspace operation record with asset/operation lineage.
 
+**Rig Mode ownership:** `stores/useRigStore.ts` owns the bone hierarchy, roles, bind FSM, and add-time left/right mirroring; `features/workspace/Viewport/MeshViewer.tsx` derives Three.js `Bone`/`Skeleton`/`SkinnedMesh` objects from that state without touching workspace files. Skin weights run in `features/workspace/rig/skinWeights.ts` (with a Web Worker above 15k vertices). On bind completion the viewer publishes bone names to `useAnimationStore.setLoadedSkeletonBoneNames`, which is the only gate the Animation panel uses to enable clips. The bundled CC0 library is a static `public/animations/UAL1_Standard.glb` loaded once in the browser; `features/workspace/rig/retarget.ts` maps humanoid roles to source joints and calls three.js `SkeletonUtils.retargetClip` to produce in-place quaternion clips. Exports stay in the Mesh Viewer Export modal (rigged mesh) and the Animation workflow (animated GLB); SQLite and workspace storage layout are untouched.
+
 `MeshViewer` loads canonical models directly while browser-side Draco preview encoding is disabled (`ENABLE_BROWSER_DRACO_PREVIEW = false` in `features/workspace/lib/dracoPreview.ts`), and `DRACOLoader` decodes via the locally vendored `/draco/gltf/` static assets in `public/draco/gltf/`. Adaptive pixel-ratio scaling adjusts `renderer.setPixelRatio` in `0.25` steps only across continuous animated frames (`wasKeepAnimating` true, intervals `<= 50` ms, `>= 15` consecutive slow frames before lowering, `>= 500` ms cooldown between changes), never sampling across idle gaps; container resize events coalesce through one `requestAnimationFrame` skipping `< 1px` deltas. Non-indexed edge counting in `meshStats.ts` uses numeric float32 vertex hashing capped at 80k faces. Existing demand rendering, hidden-tab pause, frustum culling, Meshopt decoding, and the L1/L2 GLB cache remain unchanged and do not alter persisted mesh geometry. Distance-based `THREE.LOD` is not enabled because the viewer receives one canonical mesh object rather than distinct detail-level objects.
 
 ## 10. Explicit non-architecture
@@ -147,3 +153,7 @@ The following historical designs are not current contracts:
 - Browser-owned authority for workspace or operation persistence.
 
 Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.
+
+### Optional MCP process
+
+`mcp/formesh-mcp/src/formesh_mcp/` implements the optional FastMCP service. It runs as a separately supervised Python 3.10 process in the existing container, disabled by default, and calls an allowlist of existing FastAPI routes through its typed HTTP client. FastAPI remains the business/persistence boundary; MCP does not import GPU/model code or access SQLite/workspace files directly. The client token is a single server-configured Bearer secret, distinct from optional internal `P3D_API_KEY`. Remote access must terminate TLS at a trusted reverse proxy; Compose publishes port 8765 only on host loopback.

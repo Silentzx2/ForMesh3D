@@ -38,6 +38,7 @@ jobs:
           backend/services
           backend/utils
           backend/loader.py
+          mcp/formesh-mcp/src/formesh_mcp
 
       - name: Check project shell script syntax
         shell: bash
@@ -53,3 +54,81 @@ jobs:
         run: |
           bash scripts/tests/compute_mode_test.sh
           bash scripts/tests/setup_mode_test.sh
+          bash scripts/tests/mcp_config_test.sh
+
+  workflow-tests:
+    name: Workflow API and upload regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install focused workflow test dependencies
+        run: >-
+          python -m pip install
+          "fastapi==0.110.0"
+          "starlette==0.36.3"
+          "httpx==0.25.2"
+          "pydantic>=2.10,<3"
+          "pydantic-settings>=2.1.0"
+          "SQLAlchemy==2.0.23"
+          "PyYAML==6.0.1"
+          "python-dotenv==1.2.2"
+          "python-multipart==0.0.31"
+          "aiofiles==23.2.1"
+          "Pillow==12.3.0"
+          "numpy==1.26.4"
+          "trimesh==4.12.0"
+          "redis==5.0.1"
+          "psutil>=6.0.0"
+          "GPUtil==1.4.0"
+          "pytest==9.0.3"
+
+      - name: Run workflow API and workspace mesh upload tests
+        run: >-
+          pytest -q
+          backend/tests/test_workflows_api.py
+          backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace
+
+      - name: Run canonical model manifest regression tests
+        env:
+          PYTHONPATH: backend
+        run: >-
+          pytest -q
+          backend/tests/test_model_manifest_contract.py
+          backend/tests/test_default_parameters_injection.py
+          backend/tests/test_model_param_precedence.py
+          backend/tests/test_batch1_regressions.py::test_scheduler_adapter_uses_manifest_settings_without_a_second_registry
+          backend/tests/test_batch1_regressions.py::test_runtime_probe_inventory_includes_enabled_specialist_adapters
+
+
+  mcp-tests:
+    name: MCP transport and tool tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install existing MCP runtime and test dependencies
+        run: >-
+          python -m pip install
+          "fastmcp-slim[server]==3.4.13"
+          "httpx==0.28.1"
+          "pytest==9.0.3"
+
+      - name: Run MCP unit and ASGI transport tests
+        env:
+          PYTHONPATH: mcp/formesh-mcp/src
+        run: pytest -q mcp/formesh-mcp/tests

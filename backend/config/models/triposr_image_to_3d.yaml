@@ -1,0 +1,29 @@
+schema_version: 1
+upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+audit_status: adapter_boundary_reviewed
+parameters:
+  "mc_resolution":
+    type: integer
+    default: 512
+    options: [128, 256, 512]
+    widget: pills
+    owner: model
+    visibility: visible
+  "foreground_ratio":
+    type: number
+    default: 0.85
+    min: 0.0
+    max: 1.0
+    step: 0.05
+    widget: slider
+    owner: model
+    visibility: visible
+  "threshold":
+    type: number
+    default: 25.0
+    min: 1.0
+    max: 100.0
+    step: 1.0
+    widget: slider
+    owner: model
+    visibility: visible

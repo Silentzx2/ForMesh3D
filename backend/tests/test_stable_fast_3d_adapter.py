@@ -10,8 +10,8 @@ import pytest
 import trimesh
 from PIL import Image
 
-import backend.adapters.stable_fast_3d_adapter as adapter_module
-from backend.adapters.stable_fast_3d_adapter import StableFast3DAdapter
+import backend.adapters.stable_fast_3d.stable_fast_3d_adapter as adapter_module
+from backend.adapters.stable_fast_3d.stable_fast_3d_adapter import StableFast3DAdapter
 
 
 class _FakePipeline:

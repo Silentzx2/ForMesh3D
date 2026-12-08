@@ -2,26 +2,13 @@ import path from 'path';
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   reactStrictMode: true,
   compress: true,
   compiler: {
     removeConsole: { exclude: ['error', 'warn'] },
   },
   productionBrowserSourceMaps: true,
-  experimental: {
-    optimizePackageImports: [
-      'lucide-react',
-      'three',
-      'recharts',
-      '@tanstack/react-query',
-      '@radix-ui/react-dialog',
-      '@radix-ui/react-popover',
-      '@radix-ui/react-dropdown-menu',
-      '@radix-ui/react-tabs',
-      '@radix-ui/react-tooltip',
-      'motion',
-    ],
-  },
   typescript: {
     ignoreBuildErrors: false,
   },
@@ -57,7 +44,6 @@ const nextConfig: NextConfig = {
   // `next start` when output is 'standalone', so leaving it on unconditionally
   // broke the standard production workflow. Toggle via FORMASH3D_STANDALONE=1 or AI_STUDIO_STANDALONE=1.
   ...((process.env.FORMASH3D_STANDALONE === '1' || process.env.AI_STUDIO_STANDALONE === '1') ? { output: 'standalone' } : {}),
-  transpilePackages: ['three'],
 
   // Prevents turbopack from resolving workspace root to a parent directory
   // that contains a different lockfile, which causes dev server instability.
