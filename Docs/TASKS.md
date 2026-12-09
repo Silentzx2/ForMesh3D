@@ -1345,6 +1345,179 @@ At document preparation time, official FastMCP documentation described FastMCP 4
 
 ---
 
+## 28. Agent-First Composite Tools & Skills Plan (2026-12-09)
+
+This section supersedes any conflicting implementation suggestions above. The tool is now agent-first: AI agents (OpenCode, Claude Code, Cursor, Antigravity, Windsurf, Gemini CLI, Claude Desktop) configure and use the bridge without human wizard interaction. The human only supplies the personal token via `.env` file.
+
+### 28.1 Goals
+
+- **Agent installs, configures, and operates the bridge from a single curl command** — no human typing into wizards.
+- **Composite MCP tools** wrap multi-step backend workflows (upload → workflow → poll → download) into single agent calls.
+- **Interactive agent guidance**: Agent asks clarifying questions (retopo? texture? rigging? refine?) and selects optimal parameters based on available VRAM/model readiness.
+- **Skills & slash commands** with strict rules so agents pick correct parameters (VRAM, polycount, model) automatically.
+- **Two plan files**: One for exposing repo (MCP server), one for consuming repo (bridge).
+- **Smart workflow orchestration**: Agent uses custom workflow nodes for complex multi-step pipelines; falls back to predefined workflows for simple cases.
+- **Implicit state fixed**: All state transitions explicit, no hidden assumptions.
+- **Full docs update**: README, CAPABILITY_MATRIX, agent setup guides.
+
+### 28.2 Composite MCP Tools (Expose at `mcp/formesh-mcp/src/tools/`)
+
+Each composite tool wraps the full async lifecycle: `upload_image` → `validate_workflow`/`predefined_workflow` → `run_workflow` → poll `get_job_status` → `download_asset`. Returns final `file_id`, download URL, thumbnail URL, and metadata.
+
+| Tool Name | File | Purpose | Key Parameters |
+|---|---|---|---|
+| `generate_mesh` | `tools/generate.py` | Image-to-3D generation | `workspace_id`, `image_file_id`, `model_id?`, `retopo?`, `texture?`, `polycount?`, `guidance?`, `steps?` |
+| `texture_mesh` | `tools/texture.py` | PBR texture painting | `workspace_id`, `mesh_file_id`, `image_file_id?`, `model_id?`, `material_style?`, `resolution?` |
+| `auto_rig_mesh` | `tools/rig.py` | Auto-rigging (skeleton + skinning) | `workspace_id`, `mesh_file_id`, `model_id?`, `target_polycount?` |
+| `retopologize_mesh` | `tools/retopo.py` | Quad-dominant retopology | `workspace_id`, `mesh_file_id`, `target_polycount?`, `quad_ratio?`, `preserve_features?` |
+| `refine_mesh` | `tools/refine.py` | Hi-res geometry refinement | `workspace_id`, `mesh_file_id`, `image_file_id`, `resolution?`, `steps?` |
+| `unwrap_uv` | `tools/unwrap.py` | UV unwrapping | `workspace_id`, `mesh_file_id`, `distortion_threshold?`, `pack_method?` |
+| `segment_mesh` | `tools/segment.py` | Semantic part segmentation | `workspace_id`, `mesh_file_id`, `num_parts?`, `method?` |
+| `generate_motion` | `tools/motion.py` | Motion synthesis | `workspace_id`, `prompt`, `duration?`, `checkpoint?` |
+
+**Each composite tool:**
+- Validates inputs against model YAML schemas (via `get_model_parameters`)
+- Checks `weights_available` and `vram_requirement` vs. backend-reported capacity
+- Builds workflow definition (custom or predefined) with optimal parameters
+- Handles polling with exponential backoff + timeout
+- Returns: `{file_id, download_url, thumbnail_url, mime_type, metadata, job_id}`
+
+### 28.3 Agent Decision Logic (Strict Rules)
+
+**Model Selection Rules:**
+```
+IF user_vram < model_vram_requirement:
+    SUGGEST lighter model (e.g., HY 2.0 Mini instead of HY 2.1)
+    OR warn "weights missing, generation will fail"
+ELIF weights_available == false:
+    WARN "Model weights not installed; generation will fail"
+ELSE:
+    USE requested model
+```
+
+**Polycount/Quality Rules:**
+```
+IF user requests "high quality" OR no polycount specified:
+    USE model default_parameters.target_polycount (typically 50000)
+ELIF user specifies polycount:
+    CLAMP to [model.min_polycount, model.max_polycount]
+    IF polycount > 100000: WARN "High polycount may exceed VRAM"
+```
+
+**Post-Processing Chain Rules:**
+```
+retopo_needed = ASK "Need clean quad topology for game engine?" (default: false)
+texture_needed = ASK "Need PBR textures?" (default: true)
+rig_needed = ASK "Need auto-rigging for animation?" (default: false)
+refine_needed = ASK "Need hi-res refinement?" (default: false)
+
+IF retopo_needed: ADD retopology node after generation
+IF texture_needed: ADD texture_pbr node after generation/retopo
+IF rig_needed: ADD auto_rig node after retopo/texture
+IF refine_needed: ADD mesh_refinement node after generation
+```
+
+**Workflow Construction:**
+```
+SIMPLE CASE (single operation): Use predefined workflow_id (e.g., "image_to_3d_hunyuan")
+COMPLEX CASE (chain): Build custom workflow DAG:
+  image_input → image_to_3d → [retopology?] → [texture_pbr?] → [auto_rig?] → [mesh_refinement?] → output_mesh
+  VALIDATE via validate_workflow before run_workflow
+```
+
+### 28.4 Skills & Slash Commands (`skills/formesh3d/commands/`)
+
+| File | Slash Command | Agent Behavior |
+|---|---|---|
+| `generate.md` | `formesh3d-generate` | Ask: model?, retopo?, texture?, polycount? → calls `generate_mesh` |
+| `texture.md` | `formesh3d-texture` | Ask: mesh_file_id, image_file_id?, material_style? → calls `texture_mesh` |
+| `rig.md` | `formesh3d-rig` | Ask: mesh_file_id, target_polycount? → calls `auto_rig_mesh` |
+| `retopo.md` | `formesh3d-retopo` | Ask: mesh_file_id, target_polycount?, quad_ratio? → calls `retopologize_mesh` |
+| `refine.md` | `formesh3d-refine` | Ask: mesh_file_id, image_file_id, resolution? → calls `refine_mesh` |
+| `unwrap.md` | `formesh3d-unwrap` | Ask: mesh_file_id, distortion_threshold? → calls `unwrap_uv` |
+| `segment.md` | `formesh3d-segment` | Ask: mesh_file_id, num_parts? → calls `segment_mesh` |
+| `motion.md` | `formesh3d-motion` | Ask: prompt, duration?, checkpoint? → calls `generate_motion` |
+| `status.md` | `formesh3d-status` | Calls `fm3d --status`, guides next steps |
+| `setup.md` | `formesh3d-setup` | Non-interactive setup with `--endpoint`, `--agent`, `--token` |
+| `rotate-token.md` | `formesh3d-rotate-token` | Token rotation guidance |
+
+**Each skill command file:**
+- Frontmatter: `name`, `description`, `arguments` (with types, defaults, required)
+- Agent prompt: Exact questions to ask, validation rules, parameter selection logic
+- Calls composite MCP tool, not raw backend endpoints
+
+### 28.5 Two Plan Files
+
+**Plan A: Exposing Repo (`mcp/formesh-mcp/PLAN_EXPOSE.md`)**
+- Composite tool implementations in `src/tools/generate.py`, `texture.py`, etc.
+- Register in `src/tools/register.py`
+- Update `CAPABILITY_MATRIX.md` with new tools
+- Update `register.py` to import and register new tools
+- Skill command files in `skills/formesh3d/commands/`
+- `SKILL.md` updated with composite tool usage
+
+**Plan B: Consuming Repo (`ForMesh3D-mcp/PLAN_CONSUME.md`)**
+- No new code needed (composite tools exposed via MCP)
+- `install.sh` copies skills to `~/.local/share/formesh3d/skills/`
+- `fm3d --install-skills --agent NAME` installs slash commands
+- Agent cheat sheet updated with new composite tool examples
+- README updated with agent workflow examples
+
+### 28.6 Implementation Phases
+
+| Phase | Tasks | Exit Gate |
+|---|---|---|
+| **Phase 1: Composite Tool Skeleton** | Create `src/tools/generate.py`, `texture.py`, `rig.py`, `retopo.py`, `refine.py`, `unwrap.py`, `segment.py`, `motion.py` with stub signatures + validation | All 8 files exist, import cleanly |
+| **Phase 2: Workflow Logic** | Implement workflow building, validation, polling, download in each tool | Each tool works end-to-end for simple case |
+| **Phase 3: Agent Decision Logic** | Add VRAM checks, model selection, polycount clamping, post-processing chain builder | Agent can call tool with minimal inputs |
+| **Phase 4: Skills & Slash Commands** | Create 11 command files in `skills/formesh3d/commands/`, update `SKILL.md` | Slash commands work in OpenCode/Claude |
+| **Phase 5: Registration & Docs** | Register tools in `register.py`, update `CAPABILITY_MATRIX.md`, write `PLAN_EXPOSE.md`, `PLAN_CONSUME.md` | All tools exposed at `/mcp`, docs current |
+| **Phase 6: 404 Spam Fix** | Find and fix repeated 404 calls to `test-nonexistent` endpoints | Logs clean |
+| **Phase 7: Implicit State Audit** | Review all tools for hidden state assumptions; make explicit | No implicit state |
+| **Phase 8: Deep Testing** | Multi-agent test: OpenCode + Claude + Cursor end-to-end generate/texture/rig/retopo/refine | All composite tools pass |
+| **Phase 9: Full Docs Update** | README, CAPABILITY_MATRIX, agent setup guides, skill docs | Docs match implementation |
+
+### 28.7 Acceptance Criteria
+
+- [ ] Agent runs `curl install | bash` → `fm3d --setup --endpoint URL --token TOKEN --agent opencode` → ready
+- [ ] Agent calls `generate_mesh` with just `workspace_id` + `image_file_id` → gets `.glb` file_id
+- [ ] Agent asks "retopo?" → if yes, chains retopology node automatically
+- [ ] Agent selects HY 2.0 Mini when VRAM < 10GB, HY 2.1 when VRAM ≥ 10GB
+- [ ] Slash commands work in OpenCode: `/formesh3d-generate` prompts correctly
+- [ ] `fm3d --status` shows correct token_source, endpoint, version
+- [ ] Logs show zero 404 spam for `test-nonexistent`
+- [ ] All state transitions explicit (no hidden globals, no singleton assumptions)
+- [ ] Multi-agent test: OpenCode + Claude Code + Cursor all generate mesh successfully
+- [ ] `CAPABILITY_MATRIX.md`, `README.md`, `SKILL.md`, agent guides all updated
+
+### 28.8 Risk Mitigation
+
+| Risk | Mitigation |
+|---|---|
+| Model weights missing | Tool validates `weights_available` before run_workflow; returns clear error |
+| VRAM OOM | Tool checks `vram_requirement` vs backend capacity; suggests lighter model |
+| Workflow validation fails | Tool calls `validate_workflow` first; returns diagnostics to agent |
+| Polling timeout | Configurable timeout (default 10 min); returns job_id for manual poll |
+| Composite tool too large | Keep tools focused; one primary operation per tool |
+| Skill command drift | Version skills with tool versions; auto-update on install |
+
+---
+
+## 29. Official references to re-check during implementation
+
+The following are starting references, not substitutes for checking the current installed release and exact APIs.
+
+- [FastMCP official documentation](https://gofastmcp.com/) — framework, server setup, clients, authentication, middleware, testing, and deployment.
+- [FastMCP installation / quick start](https://gofastmcp.com/) — verify the exact current installation command and Python requirements before modifying dependencies.
+- [FastMCP release notes and version guidance](https://github.com/jlowin/fastmcp/releases) — verify the selected stable version and breaking changes.
+- [MCP official specification](https://modelcontextprotocol.io/specification/) — verify the protocol revision supported by the selected FastMCP release and target clients.
+- [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) — verify the current transport behavior and network protections.
+- [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) — verify OAuth/resource-server requirements for the selected protocol revision.
+
+At document preparation time, official FastMCP documentation described FastMCP 4 as generally available and supporting the 2026-07-28 MCP protocol while retaining compatibility with older client protocol versions. Re-check this before pinning a dependency; do not assume every MCP client supports every protocol feature. See the [FastMCP 4 GA announcement](https://blog.gofastmcp.com/3mufbh2vcv22o) and the [MCP 2026-07-28 release announcement](https://blog.modelcontextprotocol.io/posts/2026-07-28/).
+
+---
+
 ## Final instruction
 
 Build the **ForMesh3D MCP Server first** using Python + FastMCP, in the shared backend Python environment and the existing Docker container, as an independently supervised process. Keep all MCP-owned source/configuration/tests/scripts/docs inside `mcp/formesh-mcp/`. Connect through the existing authenticated FastAPI API and preserve the existing scheduler, workers, YAML configuration, SQLite records, workspace storage, and frontend architecture.
