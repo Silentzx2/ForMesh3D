@@ -1,5 +1,17 @@
 # Changelog
 
+
+## 2026-12-09 — MCP async workflow, model readiness, and VRAM contract
+
+- Composite mesh tools now validate and enqueue workflows asynchronously, returning canonical Workflow Run IDs instead of waiting for inference or mislabeling runs as jobs.
+- Workflow runtime bindings now use `file_id` for uploaded file inputs; image-conditioned refinement receives both mesh and source-image inputs.
+- Model selection now requires enabled, ready models with installed weights; every enabled composite stage receives its own model ID and model-specific parameter dictionaries are validated against YAML.
+- Added remote scheduler resource discovery. The MCP client never supplies local VRAM; backend scheduler remains authoritative for GPU admission, multi-GPU placement, and CPU offload.
+- Corrected ResourcePlanner strategy ordering so declared multi-GPU and low-VRAM/offload strategies are attempted before single-GPU overcommit; added focused regression tests.
+- Added a verified-PID standalone MCP stop script so MCP can be stopped without terminating FastAPI, frontend, Redis, or backend jobs.
+- Expanded MCP initialize instructions and synchronized capability, operations, client, architecture, API, and task documentation. Live GPU/client certification remains pending.
+
+
 ## 2026-12-08 — Optional Python FastMCP server
 
 - Added the Python 3.10 FastMCP 3.4.13 service under `mcp/formesh-mcp/`, with one personal Bearer token, bounded HTTP client, model/workspace/job discovery, workflow tools, and limited image/asset transfer.

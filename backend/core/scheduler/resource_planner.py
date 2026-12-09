@@ -175,21 +175,6 @@ class ResourcePlanner:
         if not snapshot:
             return None
 
-        # Estimated model demand must not make a model unselectable. If the
-        # estimate exceeds free VRAM, try the GPU with the most available memory;
-        # the model loader may still succeed with its own offload behavior.
-        if not any(gpu["available_mb"] >= required for gpu in snapshot):
-            gpu = snapshot[0]
-            logger.warning(
-                "Model %s estimates %dMB VRAM, but GPU %s has %dMB available; attempting inference may cause CUDA OOM",
-                model_config.get("model_id") or model_config.get("name", "unknown"),
-                required,
-                gpu["id"],
-                gpu["available_mb"],
-            )
-            if gpu["available_mb"] > 0:
-                return ResourcePlan("single_gpu", (gpu["id"],), gpu["id"], {gpu["id"]: gpu["available_mb"]}, {str(gpu["id"]): gpu["available_mb"]}, threads, "single_gpu_overcommit", "VRAM estimate exceeded; attempting with available GPU memory.")
-
         for gpu in snapshot:
             if gpu["available_mb"] >= required:
                 return ResourcePlan(
@@ -273,6 +258,29 @@ class ResourcePlanner:
                         strategy="single_gpu_low_vram",
                         reason="Model fits on one GPU using low-VRAM/offload mode.",
                     )
+
+        # Best-effort single-GPU inference is the final fallback. Keep it after
+        # declared multi-GPU and low-VRAM/offload strategies so those paths are reachable.
+        if not any(gpu["available_mb"] >= required for gpu in snapshot):
+            gpu = snapshot[0]
+            if gpu["available_mb"] > 0:
+                logger.warning(
+                    "Model %s estimates %dMB VRAM, but GPU %s has %dMB available; attempting inference may cause CUDA OOM",
+                    model_config.get("model_id") or model_config.get("name", "unknown"),
+                    required,
+                    gpu["id"],
+                    gpu["available_mb"],
+                )
+                return ResourcePlan(
+                    "single_gpu",
+                    (gpu["id"],),
+                    gpu["id"],
+                    {gpu["id"]: gpu["available_mb"]},
+                    {str(gpu["id"]): gpu["available_mb"]},
+                    threads,
+                    "single_gpu_overcommit",
+                    "VRAM estimate exceeded; attempting with available GPU memory.",
+                )
 
         return None
 

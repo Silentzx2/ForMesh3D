@@ -1,86 +1,76 @@
-# PLAN_EXPOSE: Composite MCP Tools & Skills (Implementation Status)
+# PLAN_EXPOSE: ForMesh3D MCP server status
 
-**Repo**: `ForMesh3D/mcp/formesh-mcp/`  
-**Status**: All composite MCP tools implemented and mounted at `/mcp`  
-**Last updated**: 2026-12-09
+**Repository:** `Silentzx2/ForMesh3D`  
+**Branch:** `dev`  
+**Status:** Server tools and agent orchestration contract implemented; live deployment/client certification remains pending.  
+**Last verified against source:** 2026-12-09
 
----
+## Runtime architecture
 
-## Implementation summary
+- `scripts/start.sh` launches `python -m server` as a separately supervised process using the backend-selected Python 3.10 interpreter.
+- MCP listens on port `8765` by default; FastAPI remains on `7842`.
+- `FORMESH_MCP_ENABLED=false` locks `/mcp` with HTTP 404. The process may remain alive in locked mode.
+- `bash scripts/stop_mcp.sh` stops only the verified MCP PID without stopping FastAPI, frontend, Redis, or backend jobs. The process may remain alive in locked mode.
+- FastAPI single-worker and multi-worker entrypoints do not mount MCP.
+- The MCP process calls reviewed FastAPI routes through `BackendClient`; it does not own inference, GPU placement, SQLite, or workspace storage.
 
-All 7 composite MCP tools are implemented in a single file `src/tools/composite.py` and registered via `src/tools/register.py`. Tools run through validated backend workflows with deterministic idempotency keys.
+## Canonical tools (29)
 
-### Tools implemented
+- Health: `backend_health`.
+- Discovery/resource: `list_models`, `get_model_parameters`, `list_features`, `get_resource_status`.
+- Workspace: `get_workspace`, `create_workspace`.
+- Jobs/operations: `get_job_status`, `get_operation_status`.
+- Workflows: `workflow_catalog`, `list_workflows`, `get_workflow`, `validate_workflow`, `run_workflow`, `list_workflow_runs`, `get_workflow_run`, `cancel_workflow_run`.
+- Assets: `upload_image`, `get_asset_metadata`, `get_asset_thumbnail`, `download_asset`.
+- Composite: `generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`, `generate_motion_tool`.
 
-| Tool | Backend APIs | Behavior | Notes |
-|---|---|---|---|
-| `generate_mesh_tool` | `/file-upload/image`, `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | Image-to-3D with optional retopo/texture/rig/refine chain | Node-keyed inputs, deterministic idempotency |
-| `texture_mesh_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | PBR texture painting on existing mesh | Forwards `material_style` and `texture_resolution` |
-| `auto_rig_mesh_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | Auto-rigging (skeleton + skinning weights) | Accepts extra rig parameters |
-| `retopologize_mesh_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | Quad-dominant retopology | GLB output format |
-| `refine_mesh_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | Image-conditioned geometry refinement | Fixes dangling edge to `refi` node |
-| `unwrap_uv_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | UV unwrapping | Node-keyed mesh input |
-| `segment_mesh_tool` | `/workflows/validate`, `/workflows/runs`, `/file-upload/metadata`, `/file-upload/download`, `/file-upload/thumbnail` | Semantic segmentation | Node-keyed mesh input |
-| `generate_motion_tool` | N/A | **Not available** | Backend catalog has no `motion_generation` node type; fails honestly |
+## Composite workflow behavior
 
-### Key implementation details
+- Seven mesh composite tools resolve ready models, build a workflow DAG, validate it with node-keyed runtime inputs, and submit it with a deterministic idempotency key.
+- Each enabled stage receives its own canonical model ID. Independent model-catalog reads run concurrently.
+- Input arguments named `*_file_id` are bound with the workflow runtime key `file_id`, not `asset_id`.
+- Image-conditioned refinement receives both the generated mesh edge and the original source image edge.
+- Mesh composite tools return a Workflow Run ID immediately; they do not poll, wait for inference, or claim a completed file.
+- The caller polls `get_workflow_run(run_id)`. The completed attempt's `output_asset_id` is resolved through `get_workspace(workspace_id)` to the canonical `file_id`.
+- `generate_motion_tool` calls `POST /api/v1/motion`, includes `workspace_id` and selected `model_preference`, and returns a scheduler Job ID plus optional Operation ID.
 
-- **Model readiness**: Read from `GET /api/v1/models` → `model_details[model_id].weights_available`, never from `/parameters`
-- **Runtime inputs**: Node-keyed (`{"img_in": {"asset_id": ...}}`, `{"mesh_in": {"asset_id": ...}}`), never flat
-- **Polling**: `GET /api/v1/workflows/runs/{run_id}`, reads `run.status` (not `/system/jobs`)
-- **Output file**: Read from `attempts[].output_asset_id` in workflow run response
-- **Idempotency**: Deterministic SHA-256 hash of `[workspace_id, definition, inputs]`
-- **Model selection**: Filters by `enabled` + `weights_available` + `status == "ready"`, prefers `default_for_feature`, then VRAM fit
-- **Error handling**: Only 404 returns `{}`; other errors re-raised. Auth/token/password patterns return generic message.
+## Model and parameter contract
 
-### Files
+- A model is selectable only when `enabled=true`, `status="ready"`, and `weights_available=true`.
+- Prefer a unique ready `default_for_feature`; if there is exactly one ready model, use it. If multiple ready models remain without a unique default, require an explicit model ID.
+- Composite tools accept model-specific parameter dictionaries. Backend workflow validation checks them against the current model YAML schema.
+- Omit unspecified values so YAML defaults apply. Do not hardcode resolution, steps, polycount, sampler, checkpoint, or model-specific parameter defaults.
 
-```
-src/tools/
-├── composite.py          # All composite tools + shared helpers
-├── common.py             # safe_error, safe_attempts (output asset IDs), safe_run
-├── assets.py             # upload_image (workspace_id param), download_asset (URL for >10MiB)
-├── workflows.py          # cancel_workflow_run (already-completed handling)
-├── workspaces.py         # create_workspace (via POST /api/v1/workspaces)
-├── register.py           # Tool registration
-├── discovery.py          # Model discovery (existing)
-└── jobs.py               # Job tools (existing)
-```
+## VRAM and resource ownership
 
----
+- `get_resource_status` reads remote scheduler capacity from `GET /api/v1/system/scheduler-status`.
+- Per-GPU `available_mb` is produced by the backend GPU monitor after its memory buffer and tracked allocations. It is a snapshot, not a reservation.
+- Never pass the MCP client's local VRAM as remote capacity. The backend scheduler owns GPU admission, multi-GPU placement, and CPU offload.
+- ResourcePlanner ordering was corrected so declared multi-GPU and low-VRAM/offload strategies are evaluated before the final single-GPU overcommit fallback.
 
-## Backend changes
+## Multi-tool policy
 
-### `backend/api/main_singleworker.py`
-- Mounts MCP app at `/mcp` during FastAPI lifespan when `FORMESH_MCP_ENABLED=true`
-- Manually enters FastMCP lifespan for session manager initialization
-- Health endpoint returns accurate uptime (`time.time() - _PROCESS_START`)
+- Independent read-only calls may run in parallel when supported by the MCP client.
+- Dependent operations remain sequential; do not run competing mutations against the same workspace or asset.
+- Use composite tools for supported chains. Use `validate_workflow` then `run_workflow` for custom DAGs.
+- Never blindly retry an ambiguous mutation timeout. Inspect backend state first and reuse the same idempotency key for a workflow retry.
 
-### `backend/api/main_multiworker.py`
-- Same MCP mounting as single-worker
-- Uses `stateless_http=True` for multi-worker safety
+## Relevant implementation files
 
-### `backend/api/routers/system.py`
-- `PROCESS_START` recorded at import for accurate uptime
-- New `POST /api/v1/workspaces` route (DB row + storage directory tree)
-- `Body(...)` parameters for JSON body parsing
+- `src/server.py`: MCP server construction, initialize instructions, HTTP transport.
+- `src/tools/composite.py`: model readiness, workflow builders, async submission, motion submission.
+- `src/tools/discovery.py`: model/feature/resource discovery.
+- `src/tools/workflows.py`: workflow catalog, validation, submission, run status/cancellation.
+- `src/tools/assets.py`: bounded upload/download/metadata/thumbnail tools.
+- `backend/api/routers/system.py`: exposes scheduler resource snapshot.
+- `backend/core/scheduler/resource_planner.py`: multi-GPU/offload/overcommit selection order.
 
-### `backend/api/routers/file_upload.py`
-- `upload_image` accepts optional `workspace_id` form parameter
-- `get_file_metadata_endpoint` returns `workspace_id` and `asset_id`
-- `get_thumbnail` generates resized image thumbnails (256px max), probes `_thumb.png` sibling for meshes
+## Deferred and unverified
 
-### `backend/core/utils/thumbnail_utils.py`
-- New `generate_image_thumbnail()` function using PIL
+- Client-side skills/slash-command bundle and automatic installation. This belongs to the separately scoped consumer/client integration; the server exposes initialize instructions and tools only.
+- Live authenticated MCP client compatibility across OpenCode, Claude Code, and Cursor.
+- Real GPU inference and output-quality checks for every composite family.
+- Signed one-time large-file download handoff; current large-file response is a relative backend route.
+- Browser viewport snapshot bridge.
+- Full production deployment smoke test and remote multi-agent certification.
 
-### `backend/config/models.yaml`
-- `triflow_retopology`: added `output_format: glb` and `required_weight_paths`
-
----
-
-## What was NOT implemented (deferred)
-
-- Motion generation: no `motion_generation` node type in backend catalog
-- Skills directory (`skills/formesh3d/`): not created
-- Separate tool files (`generate.py`, `texture.py`, etc.): not created; all in `composite.py`
-- Deep multi-agent testing: not performed

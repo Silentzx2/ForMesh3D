@@ -115,6 +115,9 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                 assert initialized.status_code == 200
                 init_payload = _rpc_result(initialized)
                 protocol_version = init_payload["result"]["protocolVersion"]
+                instructions = init_payload["result"].get("instructions", "")
+                assert "parallel" in instructions.lower()
+                assert "remote" in instructions.lower()
 
                 headers = {
                     "Accept": accept,
@@ -131,10 +134,20 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                     headers=headers,
                 )
                 assert listed.status_code == 200
-                tool_names = {
-                    item["name"] for item in _rpc_result(listed)["result"]["tools"]
-                }
-                assert {"backend_health", "upload_image", "run_workflow"} <= tool_names
+                listed_tools = _rpc_result(listed)["result"]["tools"]
+                tool_names = {item["name"] for item in listed_tools}
+                assert len(listed_tools) == 29
+                assert {
+                    "backend_health",
+                    "upload_image",
+                    "run_workflow",
+                    "get_resource_status",
+                    "generate_mesh_tool",
+                    "generate_motion_tool",
+                } <= tool_names
+                for tool in listed_tools:
+                    properties = tool.get("inputSchema", {}).get("properties", {})
+                    assert "available_vram_mb" not in properties
 
     asyncio.run(_run())
 

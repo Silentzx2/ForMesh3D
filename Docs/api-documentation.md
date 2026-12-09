@@ -119,11 +119,21 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 
 ## Optional MCP tool surface
 
-The Streamable HTTP MCP endpoint is `/mcp` on the separately supervised process (default port 8765). It is not a generic FastAPI proxy. Its allowlisted tools map to the existing API contracts:
+The Streamable HTTP MCP endpoint is `/mcp` on the separately supervised listener (default port `8765`), not on the FastAPI worker port `7842`. It is an allowlisted typed interface, not a generic API proxy.
 
-- Discovery: `GET /api/v1/models`, `GET /api/v1/models/{model_id}/parameters`, and `GET /api/v1/features`.
-- Workspace/job state: `GET /api/v1/system/workspace/{workspace_id}`, `GET /api/v1/system/jobs/{job_id}`, and `GET /api/v1/system/workspace/operations/{operation_id}`.
-- Workflows: `/api/v1/workflows/catalog`, `/validate`, `/runs`, and `/runs/{run_id}` read/run/cancel contracts.
-- Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}` with MCP-side payload limits.
+The 29 tools map to these existing API contracts:
 
-The remote caller authenticates to MCP using one Bearer token. Requests to `/mcp` with a missing or invalid token, or while `FORMESH_MCP_ENABLED=false`, return HTTP 404. The internal FastAPI key, when configured, is separate. The header token manager uses `GET /api/mcp/token` to return only a configured boolean and `POST /api/mcp/token` with `{"action":"generate"}` or `{"action":"rotate"}` to return the new plaintext token once. Mutations require a same-origin browser request and atomically replace the root `.env`; this is CSRF protection, not user authentication. Anyone who can reach the ForMesh3D web UI can invoke token generation/rotation, so keep the web UI private. The MCP verifier reads the file on each request so the old token is invalidated without restart. Exact exposed tool fields and current size limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.
+- Health: `GET /api/v1/system/health`.
+- Discovery/resources: `GET /api/v1/models`, `/models/{id}/parameters`, `/features`, and `/system/scheduler-status`. The scheduler-status response includes `resources.gpu_capacity` with per-GPU `available_mb`.
+- Workspace/status: `GET /api/v1/system/workspace/{id}`, `POST /api/v1/workspaces`, scheduler job status, and workspace operation status.
+- Workflows: `/api/v1/workflows/catalog`, `/validate`, `/runs`, and `/runs/{run_id}`. Seven composite mesh tools validate and submit workflows asynchronously; they return a canonical `run_id`.
+- Motion: `POST /api/v1/motion` returns a scheduler `job_id` and may return an `operation_id`.
+- Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}`, with MCP-side transfer limits.
+
+Composite workflow runtime inputs use the canonical `file_id` key for uploaded `image_file_id` and `mesh_file_id` arguments. On completion, workflow attempts expose `output_asset_id`; call the workspace tool to resolve it to a canonical `file_id` before metadata/download. Do not interchange File IDs, Asset IDs, Workflow Run IDs, Job IDs, Operation IDs, or Workspace IDs.
+
+The scheduler resource snapshot is advisory, not a reservation. `available_mb` is calculated by the backend GPU monitor after its memory buffer and tracked allocations. The scheduler rechecks capacity at submission and owns GPU placement/offload. MCP never accepts the caller's local VRAM as remote capacity.
+
+The MCP initialize instructions allow parallel independent read-only calls when the client supports multiple tool calls. Dependent operations and writes to the same workspace/asset remain sequential.
+
+The remote caller authenticates to MCP using one Bearer token. Missing/invalid tokens and locked access return HTTP 404. The internal FastAPI key, when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private. Exact tool schemas and transfer limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.

@@ -53,3 +53,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 
 - [2026-12-08] [USER-BAN] Keep personal MCP authentication proportionate; do not add OAuth, users, RBAC, scopes, token dashboards or enterprise security workflows -> use one server-configured Bearer token with only basic transport, host/origin and secret-redaction protections.
 - [2026-12-08] [USER-BAN] When the user explicitly instructs work directly on `dev`, do not create or switch to a task branch -> inspect and update `dev` with expected-SHA protection.
+- [2026-12-09] [USER-BAN] Do only the requested Task MD scope and directly verified gaps; do not broaden changes, refactor adjacent systems, or touch unrelated files -> every modified file must map to a requested requirement or a proven in-scope defect.

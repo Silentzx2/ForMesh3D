@@ -38,7 +38,7 @@ jobs:
           backend/services
           backend/utils
           backend/loader.py
-          mcp/formesh-mcp/src/formesh_mcp
+          mcp/formesh-mcp/src
 
       - name: Check project shell script syntax
         shell: bash
@@ -95,6 +95,11 @@ jobs:
           pytest -q
           backend/tests/test_workflows_api.py
           backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace
+
+      - name: Run GPU resource planner strategy tests
+        env:
+          PYTHONPATH: backend
+        run: pytest -q backend/tests/test_resource_planner.py
 
       - name: Run canonical model manifest regression tests
         env:

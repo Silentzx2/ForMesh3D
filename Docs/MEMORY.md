@@ -9,7 +9,9 @@
 - Adapters under `backend/adapters/<model>/` conditionally (`is not None`) forward schema-validated optional upstream parameters to `backend/thirdparty/` pipelines so omitted keys preserve upstream defaults, and report resolved runtime values (such as `max_num_tokens`) in `generation_info`.
 
 ## MCP Server (personal Bearer token)
-- Separate supervised Python FastMCP process: `mcp/formesh-mcp/src/server.py`; auth reads root `.env` on each verification via `mcp/formesh-mcp/src/auth.py` so token rotation applies without restart. `FORMESH_MCP_ENABLED=false` locks `/mcp` with HTTP 404; the listener remains up to serve that response.
+- Separate supervised Python FastMCP process: `mcp/formesh-mcp/src/server.py`; `scripts/start.sh` launches it with the backend Python 3.10 interpreter on port `8765`. Auth reads root `.env` on each verification so token rotation applies without restart. `FORMESH_MCP_ENABLED=false` locks `/mcp` with HTTP 404; the listener remains up to serve that response.
+- 29 tools: discovery/resources, workspace, jobs/operations, workflows, bounded assets, seven async mesh composites, and motion submission. Mesh composites return `run_id`; motion returns `job_id` and optional `operation_id`.
+- Independent read-only MCP calls may run in parallel. Dependent writes remain sequential. `get_resource_status` reports remote scheduler VRAM after the GPU monitor buffer/tracked allocations; it is a snapshot, never a reservation. Never pass local client VRAM; scheduler owns placement/offload.
 - Header manager: `features/workspace/Header/MCPConnectionManager.tsx`; token route/store: `app/api/mcp/token/route.ts` and `token-store.ts`. The UI shows generated/rotated plaintext once, clears it on close, and status returns only `{configured}`. Persisted token is `FORMESH_MCP_TOKEN` in root `.env`.
 - Token-management same-origin checks are CSRF mitigation, not user identity. This personal-use setup requires the web UI itself to remain private; `/mcp` requires the Bearer token.
 

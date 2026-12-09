@@ -1,124 +1,108 @@
 # ForMesh3D MCP Server
 
-A FastMCP Streamable HTTP server mounted inside the ForMesh3D FastAPI backend at `/mcp`, exposing typed MCP tools over the existing backend REST API.
+The ForMesh3D MCP server exposes reviewed backend capabilities through FastMCP Streamable HTTP. It runs as a **separately supervised process** in the existing container; it is not mounted inside a FastAPI worker.
 
-## Architecture
+## Runtime
 
-The MCP server runs **inside** the FastAPI process (single-worker or multi-worker), mounted at `/mcp`. It is **not** a separate process.
+- MCP endpoint: `http://127.0.0.1:8765/mcp` by default
+- FastAPI endpoint: `http://127.0.0.1:7842` by default
+- Process command: `python -m server`, using the backend-selected Python 3.10 interpreter
+- Source: `mcp/formesh-mcp/src/`
+- PID file: `.pids/mcp.pid`
+- Log: `logs/mcp.log`
+- Transport: Streamable HTTP
+- Authentication: one personal Bearer token, separate from optional internal `P3D_API_KEY`
 
-- Port: same as backend (default `7842`), accessed at `http://host:7842/mcp`
-- Transport: Streamable HTTP (stateless mode for multi-worker safety)
-- Auth: single server-configured personal Bearer token (`FORMESH_MCP_TOKEN`)
-- Missing/invalid Bearer tokens return HTTP 404 (indistinguishable from not found)
-- Optional CORS for exact origins in `FORMESH_MCP_ALLOWED_ORIGINS`
-- Optional host validation in `FORMESH_MCP_ALLOWED_HOSTS`
+FastAPI remains the business, persistence, and scheduler boundary. MCP does not import GPU/model code, access SQLite directly, or access workspace files directly.
 
-## Configuration
+## Locked mode and configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `FORMESH_MCP_ENABLED` | `false` | When `false`, `/mcp` returns 404 until a token is generated |
-| `FORMESH_MCP_TOKEN` | *(none)* | Bearer token, must be >= 32 characters when enabled |
+| `FORMESH_MCP_ENABLED` | `false` | Access gate. False keeps `/mcp` locked with HTTP 404; the supervised listener may remain alive |
+| `FORMESH_MCP_TOKEN` | *(none)* | Personal Bearer token; at least 32 characters |
 | `FORMESH_MCP_BACKEND_URL` | `http://127.0.0.1:7842` | Backend origin for MCP tool calls |
-| `FORMESH_MCP_HOST` | `127.0.0.1` (bare host) / `0.0.0.0` (Docker) | MCP listener bind host |
-| `FORMESH_MCP_PORT` | `8765` | Only used when running `python -m server` standalone |
+| `FORMESH_MCP_HOST` | `127.0.0.1` on bare host; Docker config may bind container interface | MCP listener bind host |
+| `FORMESH_MCP_PORT` | `8765` | Separate MCP listener port |
 | `FORMESH_MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Exact host names; no wildcards |
-| `FORMESH_MCP_ALLOWED_ORIGINS` | *(none)* | Exact HTTP(S) origins; no paths or wildcards |
-| `P3D_API_KEY` | *(none)* | Used for internal backend API calls only |
+| `FORMESH_MCP_ALLOWED_ORIGINS` | *(none)* | Exact browser origins; no paths or wildcards |
+| `P3D_API_KEY` | *(none)* | Internal FastAPI authentication only |
 
-## Token generation and rotation
+`scripts/start.sh` starts the MCP process after the backend. When access is disabled, the listener starts in locked mode and rejects MCP transport requests with 404. A bad MCP configuration or failed MCP startup is non-fatal to FastAPI and the frontend.
 
-Open the **MCP** control in the ForMesh3D header and select **Generate Token**. The server creates a cryptographically random token, atomically writes `FORMESH_MCP_ENABLED=true` and `FORMESH_MCP_TOKEN` to the project root `.env` file (mode `0600`), and returns the plaintext once for copying.
+## Token management
 
-After the card is closed, the token is not shown again. Reopen the card to see configured status and use **Rotate Token** to replace it. The previous token is rejected on the next MCP request; the MCP process does not need a restart.
+Open the **MCP** control in the ForMesh3D header and select **Generate Token**. The server writes `FORMESH_MCP_ENABLED=true` and the generated token atomically to the root `.env` file (mode `0600`) and returns the plaintext once.
 
-## Client connection
+Use **Rotate Token** to replace it. The verifier re-reads the managed environment file on each authentication attempt, so the previous token is rejected without restarting the MCP process. Status APIs return only whether a token is configured; they never return the secret.
 
-Use the HTTPS reverse-proxy URL ending in `/mcp` and send:
+Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. Do not expose the raw MCP listener publicly; use HTTPS through a trusted reverse proxy for remote clients.
 
-```http
-Authorization: Bearer <FORMESH_MCP_TOKEN>
-```
+## Canonical tool inventory (29 tools)
 
-Example client configuration:
+| Group | Tools |
+|---|---|
+| Health | `backend_health` |
+| Discovery and resources | `list_models`, `get_model_parameters`, `list_features`, `get_resource_status` |
+| Workspace | `get_workspace`, `create_workspace` |
+| Job and operation status | `get_job_status`, `get_operation_status` |
+| Workflows | `workflow_catalog`, `list_workflows`, `get_workflow`, `validate_workflow`, `run_workflow`, `list_workflow_runs`, `get_workflow_run`, `cancel_workflow_run` |
+| Assets | `upload_image`, `get_asset_metadata`, `get_asset_thumbnail`, `download_asset` |
+| Composite operations | `generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`, `generate_motion_tool` |
 
-```json
-{
-  "url": "https://YOUR_DOMAIN/mcp",
-  "headers": {
-    "Authorization": "Bearer YOUR_COPIED_TOKEN"
-  }
-}
-```
+The live MCP `tools/list` response is authoritative for exact names and JSON schemas. MCP is an allowlisted typed interface, not an arbitrary HTTP proxy.
 
-The client must support Streamable HTTP and manual Bearer header configuration. No OAuth browser flow is used.
+## Agent orchestration contract
 
-Do not expose the raw HTTP listener publicly. Use HTTPS through a trusted reverse proxy for remote clients.
+### Parallel calls
 
-## Tool surface
+- Independent read-only calls may run in parallel when the MCP client supports multiple tool calls. Examples include `list_features`, `list_models`, `get_model_parameters`, `get_resource_status`, `backend_health`, and independent status reads.
+- Keep dependent operations sequential: upload → submit → poll → resolve output asset → download.
+- Do not issue concurrent writes against the same workspace or asset.
+- Do not duplicate a mutation while the earlier request may still have been accepted or queued.
 
-### Discovery
-- `list_models` — List configured models with runtime readiness (`weights_available`, `default_parameters`)
-- `get_model_parameters` — Backend parameter schema for one model ID
-- `list_features` — List backend-supported feature groups and their model IDs
+### Model selection and parameters
 
-### Workspace
-- `get_workspace` — Workspace state, assets, and recent operations
-- `create_workspace` — Create a workspace (idempotent) with storage directory tree
+- Discover canonical feature/model IDs through `list_features` and `list_models`; do not hardcode IDs or aliases.
+- A model is selectable only when backend metadata reports `enabled=true`, `status="ready"`, and `weights_available=true`.
+- Prefer the unique ready model marked `default_for_feature`. If there is one ready model and no default, use it. If multiple ready models remain without a unique default, ask for an explicit `model_id`.
+- Call `get_model_parameters(model_id)` before constructing a parameter dictionary. Send only requested/known keys; omit unspecified values so backend YAML defaults remain authoritative. Workflow validation is the final schema/range check.
+- Composite chain parameters are supplied separately for generation, retopology, texture, rigging, and refinement. Each enabled model-backed stage receives its own canonical ready model ID.
 
-### Jobs
-- `get_job_status` — Read a scheduler job by canonical Job ID
-- `get_operation_status` — Read a SQLite-backed workspace operation by Operation ID
+### Remote VRAM and scheduler ownership
 
-### Workflows
-- `workflow_catalog` — Read the backend workflow node catalog and supported node schemas
-- `list_workflows` — List saved workflow definitions
-- `get_workflow` — Read a saved workflow definition and revision
-- `validate_workflow` — Validate a workflow graph against the live backend catalog
-- `run_workflow` — Start a validated workflow asynchronously (idempotency key required)
-- `list_workflow_runs` — List recent workflow runs
-- `get_workflow_run` — Read state and attempt summaries (includes `output_asset_id`)
-- `cancel_workflow_run` — Cancel a running workflow; reports `cancelled: false` if already completed
+- `get_resource_status` reports the **remote ForMesh3D server's** GPU capacity. Per-GPU `available_mb` accounts for the GPU monitor's memory buffer and tracked allocations.
+- Capacity is a time-sensitive snapshot, not a reservation. The scheduler rechecks resources when the job is submitted.
+- Never compare the MCP client's local GPU/VRAM with the remote host and never pass client VRAM to an MCP tool.
+- The backend scheduler owns GPU admission, single-/multi-GPU placement, CPU offload, and worker allocation. MCP reports capacity; it does not force device placement or offload.
 
-### Assets
-- `upload_image` — Upload PNG/JPEG/WebP (2 MiB cap); optional `workspace_id` targeting
-- `get_asset_metadata` — Canonical metadata including `workspace_id` and `asset_id`
-- `get_asset_thumbnail` — Base64 thumbnail (5 MiB cap); resized images, `_thumb.png` sibling probe for meshes
-- `download_asset` — Download up to 10 MiB as Base64; larger files return a download URL
+### Workflow lifecycle and IDs
 
-### Composite (orchestrated through validated backend workflows)
-- `generate_mesh_tool` — Image-to-3D with optional retopo/texture/rig/refine chain
-- `texture_mesh_tool` — PBR texture painting on existing mesh
-- `auto_rig_mesh_tool` — Auto-rigging (skeleton + skinning weights)
-- `retopologize_mesh_tool` — Quad-dominant retopology (GLB output)
-- `refine_mesh_tool` — Image-conditioned geometry refinement
-- `unwrap_uv_tool` — UV unwrapping
-- `segment_mesh_tool` — Semantic segmentation
-- `generate_motion_tool` — **Not available**: backend catalog has no `motion_generation` node type
+- Seven mesh composite tools validate the workflow, submit it with a deterministic idempotency key, and return a canonical `run_id` immediately. They do not wait for inference and do not return a completed file ID.
+- Poll `get_workflow_run(run_id)`. A completed attempt exposes `output_asset_id`; resolve it with `get_workspace(workspace_id)` to find its canonical `file_id`, then use metadata/download tools.
+- `generate_motion_tool` calls the existing motion API and returns a scheduler `job_id` plus optional `operation_id`. Poll each with its matching status tool.
+- Keep Workspace IDs, File IDs, Asset IDs, Workflow Run IDs, Job IDs, and Operation IDs distinct. Motion's `input_asset_id` is an Asset ID, not a File ID.
+- After an ambiguous network timeout, inspect workflow/job/workspace state before retrying. Workflow retries must reuse the same idempotency key.
 
-## Composite tool limits
+## Transfer limits
 
-- All composite tools run through validated backend workflows with deterministic idempotency keys
-- Each returns `file_id`, `download_url`, `thumbnail_url`, `mime_type`, `metadata`, `job_id`, `model_used`
-- Generated meshes larger than 10 MiB cannot be downloaded as Base64; use the `download_url`
-- Retopology output format is GLB (`output_format: glb` in `models.yaml`)
+- `upload_image`: PNG/JPEG/WebP, 2 MiB maximum.
+- `get_asset_thumbnail`: 5 MiB maximum.
+- `download_asset`: 10 MiB maximum for Base64 transfer.
+- Larger files return a relative backend download route, not a signed one-time external URL. A remote MCP client may need a separately authenticated browser/backend download path; do not treat that relative route as a ready-to-use public URL.
+- Backend JSON responses are capped at 16 MiB and error bodies at 64 KiB.
 
-## Process behavior
+## Health and lifecycle
 
-MCP is started as part of the FastAPI application lifespan in `main_singleworker.py` and `main_multiworker.py`. A bad MCP config or failed MCP startup is non-fatal to FastAPI; the API continues running without MCP.
-
-Set `FORMESH_MCP_ENABLED=false` in `.env` to immediately reject all MCP Bearer tokens.
-
-## Health
-
-- `GET /mcp/health` — MCP service liveness (no configuration details exposed)
-- `GET /api/v1/system/health` — Backend health with accurate uptime (duration since process start)
-- `GET /health` — FastAPI-level health with accurate uptime
+- `GET /health` on port 8765 — MCP process liveness only.
+- `GET /api/v1/system/health` — backend health.
+- `bash scripts/stop_mcp.sh` stops only the verified MCP PID; FastAPI, frontend, Redis, and backend jobs remain untouched.
+- `bash scripts/stop.sh` stops MCP and the rest of the ForMesh3D services.
+- Disabling access via `FORMESH_MCP_ENABLED=false` locks `/mcp`; it does not itself stop the process.
 
 ## Known limitations
 
-- **Motion generation**: `generate_motion_tool` is not available. The backend catalog has no `motion_generation` node type; calling it returns a clear error. Use the ForMesh3D UI or backend motion API directly.
-- **Large file download**: Generated meshes larger than 10 MiB cannot be downloaded as Base64 through MCP. `download_asset` returns a download URL for files >10 MiB instead.
-- **Multi-worker session affinity**: MCP runs in `stateless_http` mode, so it is safe behind multiple uvicorn workers. However, MCP session resumption (reconnecting to an existing session after a network blip) is not supported across workers. Each MCP client connection initializes a new stateless session.
-- **Composite tool orchestration**: All composite tools run through validated backend workflows. If the backend workflow validation or execution fails, the composite tool returns the backend error. Composite tools do not bypass backend validation.
-- **End-to-end testing**: Composite tools are covered by unit tests (52 tests). End-to-end runs against a live GPU backend with model weights have not been performed in this environment.
+- Real authenticated MCP-client interoperability and live GPU generation have not been certified by unit/mock tests.
+- Large-file handoff is not a signed authenticated transfer.
+- Browser viewport snapshots are not exposed.
+- Client-side skills and slash-command installation are not shipped by this server; that requires a separately scoped consumer/client integration.

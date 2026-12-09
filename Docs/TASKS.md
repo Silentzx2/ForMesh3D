@@ -1233,22 +1233,22 @@ The MCP Server can be called **PRODUCTION READY** only when all applicable items
 
 ### Architecture and code
 
-- [ ] Python + FastMCP implementation is in `mcp/formesh-mcp/`.
-- [ ] Existing backend Python interpreter/environment is used.
-- [ ] No separate MCP virtual environment is created.
-- [ ] MCP runs in the existing Docker container; no extra MCP container exists.
-- [ ] MCP is a separate process, not a FastAPI worker/lifespan side effect.
-- [ ] MCP contains no direct GPU/model inference logic.
-- [ ] MCP has no direct SQLite or workspace filesystem access.
-- [ ] All tools use reviewed and allowlisted existing API contracts.
-- [ ] Model parameters/readiness are sourced dynamically from backend APIs/YAML.
-- [ ] Job/operation IDs and state transitions are preserved correctly.
-- [ ] No generic arbitrary API proxy exists.
+- [x] Python + FastMCP implementation is in `mcp/formesh-mcp/`.
+- [x] Existing backend Python interpreter/environment is used.
+- [x] No separate MCP virtual environment is created.
+- [x] MCP runs in the existing Docker container; no extra MCP container exists.
+- [x] MCP is a separate process, not a FastAPI worker/lifespan side effect.
+- [x] MCP contains no direct GPU/model inference logic.
+- [x] MCP has no direct SQLite or workspace filesystem access.
+- [x] All tools use reviewed and allowlisted existing API contracts.
+- [x] Model parameters/readiness are sourced dynamically from backend APIs/YAML.
+- [x] Job/operation IDs and state transitions are preserved correctly.
+- [x] No generic arbitrary API proxy exists.
 
 ### Security
 
-- [ ] Remote authentication is mandatory and verified.
-- [ ] Authorization scopes are enforced for all exposed tools.
+- [x] Remote authentication is mandatory and verified.
+- [x] One personal Bearer token gates the MCP transport; per-user scopes/RBAC are intentionally not part of this personal-use design.
 - [ ] Internal FastAPI authentication is separate and verified.
 - [ ] FastAPI is not unnecessarily exposed publicly.
 - [ ] TLS, Origin/Host, proxy, and firewall configuration are documented and tested.
@@ -1259,23 +1259,23 @@ The MCP Server can be called **PRODUCTION READY** only when all applicable items
 
 ### Lifecycle/deployment
 
-- [ ] MCP is off by default or otherwise follows the explicit deployment policy approved after audit.
-- [ ] Enabling MCP starts exactly one process.
-- [ ] Disabling/stopping MCP leaves FastAPI and the frontend working.
+- [x] MCP access is locked by default; the supervised listener may run in locked mode and `/mcp` returns 404 until a token is generated.
+- [x] Enabling MCP starts exactly one process.
+- [x] Disabling access locks MCP without stopping base services; `bash scripts/stop_mcp.sh` stops only MCP.
 - [ ] MCP restart does not terminate backend jobs or touch user data.
-- [ ] MCP startup failure does not crash the base application.
+- [x] MCP startup failure does not crash the base application.
 - [ ] Container shutdown and restart are clean.
 - [ ] Rollback/uninstall removes only MCP-owned integration and preserves all ForMesh3D data.
 
 ### Integration and tools
 
 - [ ] At least one real existing MCP client connects using the published setup instructions.
-- [ ] Tool list and tool calls work over the selected transport.
+- [x] Tool list and tool calls work over the selected transport.
 - [ ] All exposed tool schemas and outputs are tested.
-- [ ] Generation submission returns correct canonical IDs and does not wait for GPU completion.
+- [x] Generation submission returns correct canonical IDs and does not wait for GPU completion.
 - [ ] Job/operation status and cancellation reflect actual backend state.
 - [ ] Assets/downloads/exports respect ownership and transfer limits.
-- [ ] Unsupported features are clearly reported and not falsely advertised.
+- [x] Unsupported features are clearly reported and not falsely advertised.
 
 ### UI and documentation
 
@@ -1285,20 +1285,30 @@ The MCP Server can be called **PRODUCTION READY** only when all applicable items
 - [ ] All UI states are accessible and truthful.
 - [ ] Generic client setup guide works for a tested client.
 - [ ] Client-specific instructions are verified against current official client docs.
-- [ ] README, operations/security docs, and task status match actual implementation.
+- [x] README, operations/security docs, and task status match actual implementation.
 
 ### Test evidence
 
-- [ ] Unit tests pass.
-- [ ] Contract tests pass.
-- [ ] MCP transport/protocol tests pass.
-- [ ] Authentication/authorization tests pass.
+Verified on commit `b96b1857f9a18d27d9d1a2e9062509b11767e46b`:
+
+- `pytest -q mcp/formesh-mcp/tests` — 51 passed.
+- `pytest -q backend/tests/test_workflows_api.py backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace` — 7 passed.
+- `PYTHONPATH=backend pytest -q backend/tests/test_resource_planner.py` — 3 passed.
+- `PYTHONPATH=backend pytest -q backend/tests/test_model_manifest_contract.py backend/tests/test_default_parameters_injection.py backend/tests/test_model_param_precedence.py backend/tests/test_batch1_regressions.py::test_scheduler_adapter_uses_manifest_settings_without_a_second_registry backend/tests/test_batch1_regressions.py::test_runtime_probe_inventory_includes_enabled_specialist_adapters` — 16 passed.
+- Backend Python compile, project shell syntax, and deterministic setup-mode tests — passed.
+- Frontend TypeScript, workflow graph, model-driven parameter, and MCP token-management checks — passed.
+- Docker production-image build — pending; this is not a runtime smoke test.
+
+- [x] Unit tests pass.
+- [x] Contract tests pass.
+- [x] MCP transport/protocol tests pass.
+- [x] Authentication/authorization tests pass.
 - [ ] Lifecycle tests pass.
-- [ ] Relevant backend/frontend regression checks pass.
+- [x] Relevant backend/frontend regression checks pass.
 - [ ] Real deployment/container smoke test passes.
-- [ ] GPU/model quality is not claimed based on mocked tests.
-- [ ] Exact test commands and outcomes are recorded.
-- [ ] Remaining known limitations and accepted risks are documented.
+- [x] GPU/model quality is not claimed based on mocked tests.
+- [x] Exact test commands and outcomes are recorded.
+- [x] Remaining known limitations and accepted risks are documented.
 
 ## 26. Required implementation-agent reporting format
 
@@ -1345,161 +1355,121 @@ At document preparation time, official FastMCP documentation described FastMCP 4
 
 ---
 
-## 28. Agent-First Composite Tools & Skills Plan (2026-12-09)
+## 28. Agent-First MCP Orchestration Contract (2026-12-09)
 
-This section supersedes any conflicting implementation suggestions above. The tool is now agent-first: AI agents (OpenCode, Claude Code, Cursor, Antigravity, Windsurf, Gemini CLI, Claude Desktop) configure and use the bridge without human wizard interaction. The human only supplies the personal token via `.env` file.
+This section corrects earlier composite-tool and VRAM suggestions. The server remains a typed MCP adapter over the existing FastAPI API. It does not become a second scheduler, does not run inference, and does not hide a complete GPU job inside one long MCP call.
 
-### 28.1 Goals
+### 28.1 Goals and boundaries
 
-- **Agent installs, configures, and operates the bridge from a single curl command** — no human typing into wizards.
-- **Composite MCP tools** wrap multi-step backend workflows (upload → workflow → poll → download) into single agent calls.
-- **Interactive agent guidance**: Agent asks clarifying questions (retopo? texture? rigging? refine?) and selects optimal parameters based on available VRAM/model readiness.
-- **Skills & slash commands** with strict rules so agents pick correct parameters (VRAM, polycount, model) automatically.
-- **Two plan files**: One for exposing repo (MCP server), one for consuming repo (bridge).
-- **Smart workflow orchestration**: Agent uses custom workflow nodes for complex multi-step pipelines; falls back to predefined workflows for simple cases.
-- **Implicit state fixed**: All state transitions explicit, no hidden assumptions.
-- **Full docs update**: README, CAPABILITY_MATRIX, agent setup guides.
+- Expose focused composite tools for supported mesh chains.
+- Allow agents to call multiple MCP tools in one turn when their client supports it.
+- Run independent read-only discovery/status calls concurrently; keep dependent operations and writes sequential.
+- Return canonical backend IDs and explicit states. Never claim inference completion when a workflow/job is only queued.
+- Use backend model readiness and YAML parameter schemas.
+- Report remote scheduler VRAM as advisory context; never use the agent machine's local VRAM as remote capacity.
+- Keep the custom client, client installer, skills, and slash-command distribution in the separate consumer-repository scope. They are not required to make the server's MCP tools work.
 
-### 28.2 Composite MCP Tools (Expose at `mcp/formesh-mcp/src/tools/`)
+### 28.2 Composite tool contract
 
-Each composite tool wraps the full async lifecycle: `upload_image` → `validate_workflow`/`predefined_workflow` → `run_workflow` → poll `get_job_status` → `download_asset`. Returns final `file_id`, download URL, thumbnail URL, and metadata.
+All eight composite tools are implemented in `mcp/formesh-mcp/src/tools/composite.py` and registered by `src/tools/register.py`.
 
-| Tool Name | File | Purpose | Key Parameters |
-|---|---|---|---|
-| `generate_mesh` | `tools/generate.py` | Image-to-3D generation | `workspace_id`, `image_file_id`, `model_id?`, `retopo?`, `texture?`, `polycount?`, `guidance?`, `steps?` |
-| `texture_mesh` | `tools/texture.py` | PBR texture painting | `workspace_id`, `mesh_file_id`, `image_file_id?`, `model_id?`, `material_style?`, `resolution?` |
-| `auto_rig_mesh` | `tools/rig.py` | Auto-rigging (skeleton + skinning) | `workspace_id`, `mesh_file_id`, `model_id?`, `target_polycount?` |
-| `retopologize_mesh` | `tools/retopo.py` | Quad-dominant retopology | `workspace_id`, `mesh_file_id`, `target_polycount?`, `quad_ratio?`, `preserve_features?` |
-| `refine_mesh` | `tools/refine.py` | Hi-res geometry refinement | `workspace_id`, `mesh_file_id`, `image_file_id`, `resolution?`, `steps?` |
-| `unwrap_uv` | `tools/unwrap.py` | UV unwrapping | `workspace_id`, `mesh_file_id`, `distortion_threshold?`, `pack_method?` |
-| `segment_mesh` | `tools/segment.py` | Semantic part segmentation | `workspace_id`, `mesh_file_id`, `num_parts?`, `method?` |
-| `generate_motion` | `tools/motion.py` | Motion synthesis | `workspace_id`, `prompt`, `duration?`, `checkpoint?` |
-
-**Each composite tool:**
-- Validates inputs against model YAML schemas (via `get_model_parameters`)
-- Checks `weights_available` and `vram_requirement` vs. backend-reported capacity
-- Builds workflow definition (custom or predefined) with optimal parameters
-- Handles polling with exponential backoff + timeout
-- Returns: `{file_id, download_url, thumbnail_url, mime_type, metadata, job_id}`
-
-### 28.3 Agent Decision Logic (Strict Rules)
-
-**Model Selection Rules:**
-```
-IF user_vram < model_vram_requirement:
-    SUGGEST lighter model (e.g., HY 2.0 Mini instead of HY 2.1)
-    OR warn "weights missing, generation will fail"
-ELIF weights_available == false:
-    WARN "Model weights not installed; generation will fail"
-ELSE:
-    USE requested model
-```
-
-**Polycount/Quality Rules:**
-```
-IF user requests "high quality" OR no polycount specified:
-    USE model default_parameters.target_polycount (typically 50000)
-ELIF user specifies polycount:
-    CLAMP to [model.min_polycount, model.max_polycount]
-    IF polycount > 100000: WARN "High polycount may exceed VRAM"
-```
-
-**Post-Processing Chain Rules:**
-```
-retopo_needed = ASK "Need clean quad topology for game engine?" (default: false)
-texture_needed = ASK "Need PBR textures?" (default: true)
-rig_needed = ASK "Need auto-rigging for animation?" (default: false)
-refine_needed = ASK "Need hi-res refinement?" (default: false)
-
-IF retopo_needed: ADD retopology node after generation
-IF texture_needed: ADD texture_pbr node after generation/retopo
-IF rig_needed: ADD auto_rig node after retopo/texture
-IF refine_needed: ADD mesh_refinement node after generation
-```
-
-**Workflow Construction:**
-```
-SIMPLE CASE (single operation): Use predefined workflow_id (e.g., "image_to_3d_hunyuan")
-COMPLEX CASE (chain): Build custom workflow DAG:
-  image_input → image_to_3d → [retopology?] → [texture_pbr?] → [auto_rig?] → [mesh_refinement?] → output_mesh
-  VALIDATE via validate_workflow before run_workflow
-```
-
-### 28.4 Skills & Slash Commands (`skills/formesh3d/commands/`)
-
-| File | Slash Command | Agent Behavior |
+| Tool | Backend operation | Result contract |
 |---|---|---|
-| `generate.md` | `formesh3d-generate` | Ask: model?, retopo?, texture?, polycount? → calls `generate_mesh` |
-| `texture.md` | `formesh3d-texture` | Ask: mesh_file_id, image_file_id?, material_style? → calls `texture_mesh` |
-| `rig.md` | `formesh3d-rig` | Ask: mesh_file_id, target_polycount? → calls `auto_rig_mesh` |
-| `retopo.md` | `formesh3d-retopo` | Ask: mesh_file_id, target_polycount?, quad_ratio? → calls `retopologize_mesh` |
-| `refine.md` | `formesh3d-refine` | Ask: mesh_file_id, image_file_id, resolution? → calls `refine_mesh` |
-| `unwrap.md` | `formesh3d-unwrap` | Ask: mesh_file_id, distortion_threshold? → calls `unwrap_uv` |
-| `segment.md` | `formesh3d-segment` | Ask: mesh_file_id, num_parts? → calls `segment_mesh` |
-| `motion.md` | `formesh3d-motion` | Ask: prompt, duration?, checkpoint? → calls `generate_motion` |
-| `status.md` | `formesh3d-status` | Calls `fm3d --status`, guides next steps |
-| `setup.md` | `formesh3d-setup` | Non-interactive setup with `--endpoint`, `--agent`, `--token` |
-| `rotate-token.md` | `formesh3d-rotate-token` | Token rotation guidance |
+| `generate_mesh_tool` | Validate and submit image-to-3D workflow with optional retopo/texture/rig/refine stages | Workflow `run_id` |
+| `texture_mesh_tool` | Validate and submit texture workflow | Workflow `run_id` |
+| `auto_rig_mesh_tool` | Validate and submit rig workflow | Workflow `run_id` |
+| `retopologize_mesh_tool` | Validate and submit retopology workflow | Workflow `run_id` |
+| `refine_mesh_tool` | Validate and submit image-conditioned refinement | Workflow `run_id` |
+| `unwrap_uv_tool` | Validate and submit UV workflow | Workflow `run_id` |
+| `segment_mesh_tool` | Validate and submit segmentation workflow | Workflow `run_id` |
+| `generate_motion_tool` | Submit to the existing motion API | Scheduler `job_id` and optional `operation_id` |
 
-**Each skill command file:**
-- Frontmatter: `name`, `description`, `arguments` (with types, defaults, required)
-- Agent prompt: Exact questions to ask, validation rules, parameter selection logic
-- Calls composite MCP tool, not raw backend endpoints
+Seven mesh tools build the workflow, validate it using the live backend catalog and node-keyed `runtime_inputs`, then submit it with a deterministic idempotency key. They return immediately after submission. They do not upload the source file, poll inference, or return a completed mesh/download URL.
 
-### 28.5 Two Plan Files
+The agent performs the lifecycle with multiple MCP calls:
 
-**Plan A: Exposing Repo (`mcp/formesh-mcp/PLAN_EXPOSE.md`)**
-- Composite tool implementations in `src/tools/generate.py`, `texture.py`, etc.
-- Register in `src/tools/register.py`
-- Update `CAPABILITY_MATRIX.md` with new tools
-- Update `register.py` to import and register new tools
-- Skill command files in `skills/formesh3d/commands/`
-- `SKILL.md` updated with composite tool usage
+1. Upload image/mesh if needed; retain the returned canonical File ID and Workspace ID.
+2. Submit the appropriate composite tool.
+3. Poll `get_workflow_run(run_id)` until a terminal state.
+4. Read the completed attempt's `output_asset_id`.
+5. Call `get_workspace(workspace_id)` to resolve that Asset ID to the canonical `file_id`.
+6. Use metadata/download tools with the File ID.
 
-**Plan B: Consuming Repo (`ForMesh3D-mcp/PLAN_CONSUME.md`)**
-- No new code needed (composite tools exposed via MCP)
-- `install.sh` copies skills to `~/.local/share/formesh3d/skills/`
-- `fm3d --install-skills --agent NAME` installs slash commands
-- Agent cheat sheet updated with new composite tool examples
-- README updated with agent workflow examples
+Motion is different: it submits to `POST /api/v1/motion`, returns a scheduler Job ID and optional Operation ID, and uses the matching job/operation status tools.
 
-### 28.6 Implementation Phases
+### 28.3 Multi-tool orchestration rules
 
-| Phase | Tasks | Exit Gate |
-|---|---|---|
-| **Phase 1: Composite Tool Skeleton** | Create `src/tools/generate.py`, `texture.py`, `rig.py`, `retopo.py`, `refine.py`, `unwrap.py`, `segment.py`, `motion.py` with stub signatures + validation | All 8 files exist, import cleanly |
-| **Phase 2: Workflow Logic** | Implement workflow building, validation, polling, download in each tool | Each tool works end-to-end for simple case |
-| **Phase 3: Agent Decision Logic** | Add VRAM checks, model selection, polycount clamping, post-processing chain builder | Agent can call tool with minimal inputs |
-| **Phase 4: Skills & Slash Commands** | Create 11 command files in `skills/formesh3d/commands/`, update `SKILL.md` | Slash commands work in OpenCode/Claude |
-| **Phase 5: Registration & Docs** | Register tools in `register.py`, update `CAPABILITY_MATRIX.md`, write `PLAN_EXPOSE.md`, `PLAN_CONSUME.md` | All tools exposed at `/mcp`, docs current |
-| **Phase 6: 404 Spam Fix** | Find and fix repeated 404 calls to `test-nonexistent` endpoints | Logs clean |
-| **Phase 7: Implicit State Audit** | Review all tools for hidden state assumptions; make explicit | No implicit state |
-| **Phase 8: Deep Testing** | Multi-agent test: OpenCode + Claude + Cursor end-to-end generate/texture/rig/retopo/refine | All composite tools pass |
-| **Phase 9: Full Docs Update** | README, CAPABILITY_MATRIX, agent setup guides, skill docs | Docs match implementation |
+- Independent read-only calls may run in parallel: examples include `backend_health`, `list_features`, `list_models`, `get_model_parameters`, `get_resource_status`, and unrelated status reads.
+- Dependent operations remain sequential: upload → submit → poll → resolve output → download.
+- Do not run concurrent writes against the same workspace or asset.
+- Prefer composite tools for supported chains. Use `validate_workflow` followed by `run_workflow` for custom DAGs.
+- Do not submit a duplicate mutation while the first request may still be accepted or running.
+- After an ambiguous timeout, inspect workflow/job/workspace state before retrying. Workflow retries must reuse the same idempotency key.
 
-### 28.7 Acceptance Criteria
+### 28.4 Model selection and parameter rules
 
-- [ ] Agent runs `curl install | bash` → `fm3d --setup --endpoint URL --token TOKEN --agent opencode` → ready
-- [ ] Agent calls `generate_mesh` with just `workspace_id` + `image_file_id` → gets `.glb` file_id
-- [ ] Agent asks "retopo?" → if yes, chains retopology node automatically
-- [ ] Agent selects HY 2.0 Mini when VRAM < 10GB, HY 2.1 when VRAM ≥ 10GB
-- [ ] Slash commands work in OpenCode: `/formesh3d-generate` prompts correctly
-- [ ] `fm3d --status` shows correct token_source, endpoint, version
-- [ ] Logs show zero 404 spam for `test-nonexistent`
-- [ ] All state transitions explicit (no hidden globals, no singleton assumptions)
-- [ ] Multi-agent test: OpenCode + Claude Code + Cursor all generate mesh successfully
-- [ ] `CAPABILITY_MATRIX.md`, `README.md`, `SKILL.md`, agent guides all updated
+- Discover feature and model IDs using `list_features` and `list_models`; never hardcode IDs or aliases.
+- A model is selectable only when backend metadata reports `enabled=true`, `status="ready"`, and `weights_available=true`.
+- Prefer one unique ready model marked `default_for_feature`. If there is exactly one ready model, it may be selected. If multiple ready models remain without one unique default, ask for an explicit model ID.
+- Explicit model IDs are subject to the same readiness checks.
+- Use `get_model_parameters(model_id)` before supplying model-specific parameters. Composite tools accept parameter dictionaries and backend workflow validation checks them against the live YAML schema.
+- Omit unspecified values so YAML defaults remain authoritative. Do not hardcode polycount, resolution, inference steps, sampler, checkpoint, or stage-specific parameter defaults.
+- Do not clamp user parameters against guessed ranges. Backend validation returns the actual allowed range and diagnostics.
 
-### 28.8 Risk Mitigation
+### 28.5 Remote VRAM and scheduler ownership
 
-| Risk | Mitigation |
+- `get_resource_status` reads `resources.gpu_capacity` from `GET /api/v1/system/scheduler-status`.
+- Each GPU entry reports `id`, `name`, `total_mb`, `free_mb`, and `available_mb`.
+- `available_mb` is computed by the backend GPU monitor after its memory buffer and tracked allocations. It is a snapshot, not a reservation.
+- Never compare the MCP client's local GPU/VRAM with the remote server and never send local VRAM as an MCP argument.
+- The backend scheduler owns admission, single-/multi-GPU placement, CPU offload, and worker allocation. MCP must not force a GPU index or offload mode.
+- ResourcePlanner order is now: single-GPU fit → declared multi-GPU strategy → declared low-VRAM/offload strategy → best-effort single-GPU overcommit. Overcommit is the final fallback, not an early return that bypasses supported placement modes.
+
+### 28.6 Workflow inputs and identity
+
+- MCP arguments named `image_file_id` and `mesh_file_id` are File IDs. Workflow runtime bindings use `{"file_id": "..."}`, not `asset_id`.
+- Image-conditioned refinement receives both the generated mesh edge and the original source-image edge.
+- Motion's `input_asset_id` is an Asset ID and remains distinct from File IDs.
+- Keep Workspace IDs, File IDs, Asset IDs, Workflow Run IDs, scheduler Job IDs, and Operation IDs distinct.
+- A transport success or queued status is not completed inference.
+
+### 28.7 Skills and slash commands
+
+- No `skills/formesh3d/commands/` directory or automatic skill installer is shipped by this server.
+- MCP initialize instructions provide the tool-selection, multi-call, model-readiness, VRAM, workflow, and ID rules to compatible clients.
+- Slash commands and `fm3d --install-skills` belong to the separate consumer/client integration. Do not document them as implemented until that repository contains a versioned skill bundle and client-specific installation tests.
+- Do not create a custom MCP client in this server phase; use existing MCP clients for interoperability checks.
+
+### 28.8 Verified implementation changes
+
+- [x] Mesh composite tools validate workflows and submit asynchronously with deterministic idempotency keys.
+- [x] Composite results expose canonical Workflow Run IDs, not Job IDs.
+- [x] Model readiness checks require enabled, ready, installed weights.
+- [x] Each enabled stage receives its own canonical model ID.
+- [x] Stage parameter dictionaries are checked by backend YAML workflow validation; unspecified values are omitted.
+- [x] Runtime file bindings use `file_id`.
+- [x] Refinement receives mesh and source image inputs.
+- [x] Motion sends `workspace_id` and selected `model_preference`.
+- [x] Remote scheduler capacity is exposed through `get_resource_status`.
+- [x] MCP initialize instructions explain parallel independent reads, sequential dependent writes, remote VRAM, and ID namespaces.
+- [x] ResourcePlanner tries multi-GPU and low-VRAM/offload paths before overcommit fallback.
+- [ ] Run the full CI matrix on the resulting commit and record the exact result.
+- [ ] Run authenticated `initialize`, `tools/list`, resource query, and one workflow against a live deployment.
+- [ ] Run real GPU inference for each composite family with installed weights.
+- [ ] Verify OpenCode, Claude Code, and Cursor end-to-end against the live server.
+- [ ] Complete the separate consumer-repository skills/slash-command work only if that scope is approved.
+
+### 28.9 Remaining risks
+
+| Risk | Mitigation/status |
 |---|---|
-| Model weights missing | Tool validates `weights_available` before run_workflow; returns clear error |
-| VRAM OOM | Tool checks `vram_requirement` vs backend capacity; suggests lighter model |
-| Workflow validation fails | Tool calls `validate_workflow` first; returns diagnostics to agent |
-| Polling timeout | Configurable timeout (default 10 min); returns job_id for manual poll |
-| Composite tool too large | Keep tools focused; one primary operation per tool |
-| Skill command drift | Version skills with tool versions; auto-update on install |
+| Missing model weights | Reject model selection unless enabled, ready, and weights are available |
+| VRAM pressure/OOM | Expose remote scheduler snapshot; scheduler owns admission and placement; snapshot is not a reservation |
+| Multi-GPU/offload strategy bypass | ResourcePlanner ordering corrected and regression-tested |
+| Workflow validation failure | Validate before submission and return backend diagnostics |
+| Ambiguous submission timeout | Inspect backend state; deterministic workflow idempotency key |
+| Large asset transfer | Base64 download capped at 10 MiB; relative large-file route is not a signed external handoff |
+| Client interoperability | Live OpenCode/Claude/Cursor certification remains pending |
 
 ---
 

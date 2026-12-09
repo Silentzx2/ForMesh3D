@@ -1040,6 +1040,7 @@ async def get_scheduler_status(request: Request):
                 "models": status.get("models", {}),
                 "features": status.get("features", {}),
             },
+            "resources": status.get("resources", {}),
             "adapters_registered": len(status.get("models", {})),
             "active_jobs": status.get("queue", {}).get("processing_jobs", 0),
             "queued_jobs": status.get("queue", {}).get("queued_jobs", 0),

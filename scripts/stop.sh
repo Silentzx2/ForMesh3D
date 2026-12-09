@@ -93,32 +93,7 @@ kill_by_port(){
 
 
 stop_mcp() {
-  local file="$PID_DIR/mcp.pid"
-  [[ -f "$file" ]] || return 0
-  local pid process_args
-  pid=$(cat "$file" 2>/dev/null || true)
-  if [[ ! "$pid" =~ ^[0-9]+$ ]] || ! kill -0 "$pid" 2>/dev/null; then
-    rm -f "$file"
-    return 0
-  fi
-  process_args=$(ps -p "$pid" -o args= 2>/dev/null || true)
-  if [[ "$process_args" != *"-m server"* ]]; then
-    warn "MCP PID file no longer identifies the MCP process; leaving PID $pid untouched."
-    rm -f "$file"
-    return 0
-  fi
-  info "Stopping MCP process (PID $pid)..."
-  kill -TERM "$pid" 2>/dev/null || true
-  for _ in {1..10}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$pid" 2>/dev/null; then
-    process_args=$(ps -p "$pid" -o args= 2>/dev/null || true)
-    if [[ "$process_args" == *"-m server"* ]]; then
-      warn "MCP did not exit gracefully; terminating only its verified PID."
-      kill -KILL "$pid" 2>/dev/null || true
-    fi
-  fi
-  rm -f "$file"
-  log "MCP stopped."
+  bash "$SCRIPT_DIR/stop_mcp.sh"
 }
 
 section "Stopping ForMesh 3D"
