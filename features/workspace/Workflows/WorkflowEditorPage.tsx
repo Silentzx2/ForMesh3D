@@ -31,6 +31,7 @@ import type { ModelRuntimeDetails } from '@/types/api';
 import { getApiClient } from '@/services/apiClient';
 import { normalizeModelAsset } from '../types';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
+import { mintWorkspaceId } from '../lib/workspaceRouteContract';
 import { mergeSchemaDefaults, ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
 import {
@@ -44,6 +45,7 @@ import {
   toCanonicalWorkflowJson,
   validateConnection,
   validateWorkflowGraph,
+  ensureWorkflowWorkspace,
   type NodeCatalogEntry,
   type NodeCategory,
   type ValidationDiagnostic,
@@ -206,6 +208,7 @@ const WorkflowEditorInner: React.FC = () => {
   const {
     assets,
     workspaceId: currentWorkspaceId,
+    setWorkspaceId,
     setCurrentAsset,
     refreshAssets,
   } = useWorkspaceAssets();
@@ -260,6 +263,44 @@ const WorkflowEditorInner: React.FC = () => {
   edgesRef.current = edges;
   const catalogRef = useRef(catalog);
   catalogRef.current = catalog;
+  const workspaceIdRef = useRef<string | null>(currentWorkspaceId);
+  workspaceIdRef.current = currentWorkspaceId;
+  const workspaceCreationRef = useRef<Promise<string> | null>(null);
+
+  const createWorkflowWorkspace = useCallback(async () => {
+    const workspaceId = mintWorkspaceId(workflowName || 'workflow');
+    const created = await getApiClient().post<{ workspace_id?: string }>('/api/v1/workspaces', {
+      workspace_id: workspaceId,
+      name: workflowName.trim() || 'Workflow',
+    });
+    if (created?.workspace_id !== workspaceId) {
+      throw new Error('Backend did not confirm the workflow workspace.');
+    }
+    workspaceIdRef.current = workspaceId;
+    setWorkspaceId(workspaceId);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/workspace/workflows/${workspaceId}`);
+    }
+    toast.info('Created a workspace for this workflow.');
+    return workspaceId;
+  }, [workflowName, setWorkspaceId]);
+
+  const ensureWorkspace = useCallback(async () => {
+    if (workspaceIdRef.current) return workspaceIdRef.current;
+    if (workspaceCreationRef.current) return workspaceCreationRef.current;
+
+    const pending = ensureWorkflowWorkspace(null, createWorkflowWorkspace);
+    workspaceCreationRef.current = pending;
+    try {
+      const workspaceId = await pending;
+      workspaceIdRef.current = workspaceId;
+      return workspaceId;
+    } finally {
+      if (workspaceCreationRef.current === pending) {
+        workspaceCreationRef.current = null;
+      }
+    }
+  }, [createWorkflowWorkspace]);
 
   // Load live backend node catalog on mount (falls back to STATIC_NODE_CATALOG if backend is offline)
   useEffect(() => {
@@ -759,10 +800,8 @@ const WorkflowEditorInner: React.FC = () => {
           }
           toast.success(`Uploaded ${file.name}`);
         } else {
-          if (!currentWorkspaceId) {
-            throw new Error('Select a workspace before uploading a Mesh Input.');
-          }
-          const res = await getApiClient().uploadMeshFile(file, undefined, undefined, currentWorkspaceId);
+          const workspaceId = await ensureWorkspace();
+          const res = await getApiClient().uploadMeshFile(file, undefined, undefined, workspaceId);
           setNodes((nds) =>
             nds.map((n) =>
               n.id === nodeId
@@ -797,7 +836,7 @@ const WorkflowEditorInner: React.FC = () => {
         setIsUploadingInput(false);
       }
     },
-    [setNodes, currentWorkspaceId],
+    [setNodes, ensureWorkspace],
   );
 
   const handleSave = useCallback(async () => {
@@ -980,15 +1019,16 @@ const WorkflowEditorInner: React.FC = () => {
 
   const handleRun = useCallback(async () => {
     if (isSubmittingRunRef.current) return;
-    if (!currentWorkspaceId) {
-      toast.error('Select or create a workspace before running a workflow.');
+    if (isUploadingInput) {
+      toast.error('Wait for the workflow input upload to finish before running.');
       return;
     }
     isSubmittingRunRef.current = true;
     try {
+      const workspaceId = await ensureWorkspace();
       const canonical = toCanonicalWorkflowJson(workflowName, nodes, edges, getViewport()) as unknown as Record<string, any>;
       const res = await getApiClient().startWorkflowRun({
-        workspace_id: currentWorkspaceId,
+        workspace_id: workspaceId,
         workflow_id: workflowId,
         definition: canonical,
         runtime_inputs: buildRuntimeInputs(),
@@ -1006,7 +1046,7 @@ const WorkflowEditorInner: React.FC = () => {
     } finally {
       isSubmittingRunRef.current = false;
     }
-  }, [currentWorkspaceId, workflowName, nodes, edges, getViewport, workflowId, buildRuntimeInputs, clearCanvasRunState, handleRunError]);
+  }, [isUploadingInput, ensureWorkspace, workflowName, nodes, edges, getViewport, workflowId, buildRuntimeInputs, clearCanvasRunState, handleRunError]);
 
   const handleCancelRun = useCallback(async () => {
     if (!activeRun?.run_id || isMutatingRunRef.current) return;

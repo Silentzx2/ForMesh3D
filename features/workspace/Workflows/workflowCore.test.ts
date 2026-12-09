@@ -4,6 +4,7 @@ import { flattenParams, resolveKind } from '../components/ModelAdvancedParams';
 import {
   CATEGORY_LABELS,
   findOpenNodePosition,
+  ensureWorkflowWorkspace,
   fromCanonicalWorkflowJson,
   getCatalogEntry,
   mapBackendCatalog,
@@ -34,6 +35,35 @@ function makeNode(
     },
   };
 }
+
+describe('workflow workspace provisioning', () => {
+  it('reuses the selected workspace without creating another', async () => {
+    let createCalls = 0;
+    const workspaceId = await ensureWorkflowWorkspace('existing_workspace', async () => {
+      createCalls += 1;
+      return 'unexpected_workspace';
+    });
+    assert.equal(workspaceId, 'existing_workspace');
+    assert.equal(createCalls, 0);
+  });
+
+  it('creates a workspace when the editor has no selected workspace', async () => {
+    let createCalls = 0;
+    const workspaceId = await ensureWorkflowWorkspace(null, async () => {
+      createCalls += 1;
+      return 'workflow_ab12cd';
+    });
+    assert.equal(workspaceId, 'workflow_ab12cd');
+    assert.equal(createCalls, 1);
+  });
+
+  it('fails closed when workspace creation returns no ID', async () => {
+    await assert.rejects(
+      ensureWorkflowWorkspace(undefined, async () => ''),
+      /valid workspace ID/,
+    );
+  });
+});
 
 describe('workflowCore connection & DAG validation', () => {
   it('accepts compatible IMAGE -> IMAGE connection and rejects type mismatches', () => {

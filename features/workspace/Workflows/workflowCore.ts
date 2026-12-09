@@ -34,6 +34,18 @@ export interface NodeCatalogEntry {
   defaultParameters?: Record<string, unknown>;
 }
 
+export async function ensureWorkflowWorkspace(
+  workspaceId: string | null | undefined,
+  createWorkspace: () => Promise<string>,
+): Promise<string> {
+  if (workspaceId) return workspaceId;
+  const createdWorkspaceId = await createWorkspace();
+  if (!createdWorkspaceId?.trim()) {
+    throw new Error('Workspace creation did not return a valid workspace ID.');
+  }
+  return createdWorkspaceId;
+}
+
 export type WorkflowNodeStatus =
   | 'idle'
   | 'incomplete'

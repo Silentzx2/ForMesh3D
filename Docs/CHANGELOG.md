@@ -3,6 +3,8 @@
 
 ## 2026-12-09 — MCP async workflow, model readiness, and VRAM contract
 
+- Node Workflow Editor now creates a workspace automatically on first Run when none is selected; Mesh Input upload provisions that workspace first, and the canonical workspace ID is retained in editor context and route.
+
 - Composite mesh tools now validate and enqueue workflows asynchronously, returning canonical Workflow Run IDs instead of waiting for inference or mislabeling runs as jobs.
 - Workflow runtime bindings now use `file_id` for uploaded file inputs; image-conditioned refinement receives both mesh and source-image inputs.
 - Model selection now requires enabled, ready models with installed weights; every enabled composite stage receives its own model ID and model-specific parameter dictionaries are validated against YAML.
