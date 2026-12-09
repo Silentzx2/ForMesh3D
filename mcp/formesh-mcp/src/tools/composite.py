@@ -312,6 +312,52 @@ async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str
     )
 
 
+async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str,
+                          model_id: str | None = None, available_vram_mb: int | None = None,
+                          duration: float | None = None, checkpoint: str | None = None,
+                          seed: int | None = None, target_skeleton: str = "core",
+                          post_process: bool = True, cfg_weight: float | None = None,
+                          num_denoising_steps: int | None = None,
+                          target_bones: list[str] | None = None,
+                          input_asset_id: str | None = None) -> dict:
+    """Generate motion from text prompt using the backend motion API directly."""
+    safe_ws = validate_id(workspace_id, "workspace_id")
+    
+    payload: dict[str, Any] = {"prompt": prompt}
+    if duration is not None:
+        payload["duration"] = duration
+    if checkpoint:
+        payload["checkpoint"] = checkpoint
+    if seed is not None:
+        payload["seed"] = seed
+    if target_skeleton != "core":
+        payload["target_skeleton"] = target_skeleton
+    if not post_process:
+        payload["post_process"] = False
+    if cfg_weight is not None:
+        payload["cfg_weight"] = cfg_weight
+    if num_denoising_steps is not None:
+        payload["num_denoising_steps"] = num_denoising_steps
+    if target_bones:
+        payload["target_bones"] = target_bones
+    if input_asset_id:
+        payload["input_asset_id"] = input_asset_id
+    
+    result = await backend_call(
+        backend.request_json("POST", "/motion", payload=payload)
+    )
+    if not isinstance(result, dict) or "job_id" not in result:
+        raise ToolError("Invalid motion generation response")
+    
+    return {
+        "job_id": result["job_id"],
+        "status": result.get("status", "queued"),
+        "message": result.get("message", "Motion generation job queued"),
+        "workspace_id": result.get("workspace_id"),
+        "operation_id": result.get("operation_id"),
+    }
+
+
 def register_composite_tools(server: FastMCP, backend: BackendClient) -> None:
     @server.tool()
     async def generate_mesh_tool(
@@ -394,7 +440,13 @@ def register_composite_tools(server: FastMCP, backend: BackendClient) -> None:
         workspace_id: str, prompt: str,
         model_id: str | None = None, available_vram_mb: int | None = None,
         duration: float | None = None, checkpoint: str | None = None,
+        seed: int | None = None, target_skeleton: str = "core",
+        post_process: bool = True, cfg_weight: float | None = None,
+        num_denoising_steps: int | None = None,
+        target_bones: list[str] | None = None,
+        input_asset_id: str | None = None,
     ) -> dict:
-        """Generate motion from text prompt."""
+        """Generate motion from text prompt using ARDY."""
         return await generate_motion(backend, workspace_id, prompt, model_id, available_vram_mb,
-                                     duration, checkpoint)
+                                     duration, checkpoint, seed, target_skeleton, post_process,
+                                     cfg_weight, num_denoising_steps, target_bones, input_asset_id)

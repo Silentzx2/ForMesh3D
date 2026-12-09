@@ -9,7 +9,7 @@ Only tools with a concrete existing FastAPI contract are registered.
 | Jobs | `GET /api/v1/system/jobs/{id}`, `/workspace/operations/{id}` | Read-only | Job ID and Operation ID remain separate |
 | Workflows | `/api/v1/workflows/*` | Read, validate, run, cancel | Run requires an idempotency key and uses backend workflow state |
 | Assets | `/api/v1/file-upload/*` | Upload/download/thumbnail | Upload: PNG/JPEG/WebP, max 2 MiB; download: max 10 MiB; thumbnail: max 5 MiB |
-| Composite | Validated workflow runs | Generate, texture, rig, retopo, refine, unwrap, segment | Orchestrated through validated workflows; deterministic idempotency keys; returns file_id + download_url |
+| Composite | Validated workflow runs | Generate, texture, rig, retopo, refine, unwrap, segment, motion | Orchestrated through validated workflows; deterministic idempotency keys; returns file_id + download_url |
 
 ## Explicitly deferred
 
@@ -19,8 +19,8 @@ Only tools with a concrete existing FastAPI contract are registered.
 
 ## Composite tool limits
 
-- All 7 composite tools (`generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`) run through validated backend workflows.
-- Motion generation (`generate_motion_tool`) is not available: the backend catalog has no `motion_generation` node type.
+- All 8 composite tools (`generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`, `generate_motion_tool`) run through validated backend workflows.
+- Motion generation (`generate_motion_tool`) calls the backend `/motion` endpoint directly (ARDY model).
 - Generated meshes larger than 10 MiB cannot be downloaded as Base64 through MCP; use the download URL returned by `download_asset`.
 - Retopology output format is GLB (`output_format: glb` in `models.yaml`).
 
