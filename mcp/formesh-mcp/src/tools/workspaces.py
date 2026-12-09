@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastmcp import FastMCP
@@ -9,6 +10,8 @@ from fastmcp.exceptions import ToolError
 
 from backend.client import BackendClient
 from .common import backend_call, pick_fields, safe_asset, validate_id
+
+logger = logging.getLogger(__name__)
 
 
 def register_workspace_tools(server: FastMCP, backend: BackendClient) -> None:
@@ -61,25 +64,20 @@ def register_workspace_tools(server: FastMCP, backend: BackendClient) -> None:
 
     @server.tool()
     async def create_workspace(workspace_id: str, name: str | None = None) -> dict[str, Any]:
-        """Create a new workspace (idempotent). Returns the workspace record."""
+        """Create a new workspace (idempotent) with its storage directory tree."""
         safe_workspace_id = validate_id(workspace_id, "workspace_id")
         safe_name = name or workspace_id
-        
-        # Use internal backend client to access database
-        from core.scheduler.database_manager import DatabaseManager
-        
+
         try:
-            db = DatabaseManager()
-            ws = db.create_workspace(
-                workspace_id=safe_workspace_id,
-                name=safe_name
+            # Create DB row via backend API (avoids importing scheduler internals)
+            result = await backend_call(
+                backend.request_json(
+                    "POST", "/api/v1/workspaces",
+                    payload={"workspace_id": safe_workspace_id, "name": safe_name},
+                )
             )
-            return {
-                "workspace_id": ws.workspace_id,
-                "name": ws.name,
-                "status": ws.status.value if hasattr(ws.status, 'value') else str(ws.status),
-                "created_at": ws.created_at.isoformat() if ws.created_at else None,
-                "updated_at": ws.updated_at.isoformat() if ws.updated_at else None,
-            }
+            return result
         except Exception as exc:
-            raise ToolError(f"Failed to create workspace: {exc}") from exc
+            # MCP-14: log server-side, return generic message (no raw exception leakage)
+            logger.error("Failed to create workspace %s: %s", safe_workspace_id, exc)
+            raise ToolError("Failed to create workspace") from exc

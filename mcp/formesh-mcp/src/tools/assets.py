@@ -59,14 +59,23 @@ def _decode_image(filename: str, image_base64: str) -> tuple[str, bytes, str]:
 
 def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
     @server.tool()
-    async def upload_image(filename: str, image_base64: str) -> dict[str, Any]:
+    async def upload_image(
+        filename: str,
+        image_base64: str,
+        workspace_id: str | None = None,
+    ) -> dict[str, Any]:
         """Upload a bounded PNG/JPEG/WebP image through the existing file-upload API."""
         safe_name, content, content_type = _decode_image(filename, image_base64)
+        data: dict[str, Any] = {}
+        if workspace_id:
+            safe_ws_id = validate_id(workspace_id, "workspace_id")
+            data["workspace_id"] = safe_ws_id
         result = await backend_call(
             backend.request_json(
                 "POST",
                 "/api/v1/file-upload/image",
                 files={"file": (safe_name, content, content_type)},
+                data=data,
             )
         )
         if (
@@ -148,10 +157,13 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
             raise ToolError("Asset is not available")
         size_mb = metadata.get("file_size_mb")
         if isinstance(size_mb, (int, float)) and size_mb > 10:
+            # MCP-19: provide download URL for large files instead of blocking
             return {
                 "file_id": file_id,
-                "available": False,
-                "reason": "Large-file handoff is not configured; use the ForMesh3D UI download.",
+                "available": True,
+                "download_url": f"/api/v1/file-upload/download/{file_id}",
+                "message": "File is larger than 10MB. Use the download URL for streaming.",
+                "file_size_mb": size_mb,
             }
         content, content_type = await backend_call(
             backend.download_bytes(

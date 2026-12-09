@@ -72,12 +72,15 @@ class BackendClient:
         params: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
     ) -> Any:
         request_kwargs: dict[str, Any] = {"params": params}
         if payload is not None:
             request_kwargs["json"] = payload
         if files is not None:
             request_kwargs["files"] = files
+        if data is not None:
+            request_kwargs["data"] = data
         try:
             async with self._client.stream(
                 method, path, **request_kwargs

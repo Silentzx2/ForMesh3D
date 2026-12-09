@@ -49,7 +49,7 @@ from core.utils.file_utils import (
     get_file_type_from_extension,
     WorkspaceStorageManager,
 )
-from core.utils.thumbnail_utils import generate_mesh_thumbnail
+from core.utils.thumbnail_utils import generate_image_thumbnail, generate_mesh_thumbnail
 
 logger = logging.getLogger(__name__)
 
@@ -919,6 +919,7 @@ async def upload_file_with_validation(
 @router.post("/image", response_model=FileUploadResponse)
 async def upload_image(
     file: UploadFile = File(..., description="Image file to upload"),
+    workspace_id: Optional[str] = Form(None, description="Target workspace ID (optional)"),
     file_store: Optional[FileStore] = Depends(get_file_store),
     _: bool = Depends(verify_api_key),
 ):
@@ -942,7 +943,16 @@ async def upload_image(
 
     stem = Path(file.filename).stem or "image"
     ws_manager = get_workspace_storage_manager()
-    workspace_id = ws_manager.mint_workspace_id(stem)
+    # MCP-24: allow targeting an existing workspace; otherwise mint a new one
+    if workspace_id:
+        safe_ws_id = os.path.basename(workspace_id)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", safe_ws_id):
+            raise HTTPException(status_code=400, detail="Invalid workspace identifier")
+        workspace_id = safe_ws_id
+        # Ensure storage tree exists for the target workspace
+        ws_manager.create_workspace_tree(workspace_id)
+    else:
+        workspace_id = ws_manager.mint_workspace_id(stem)
     asset_id = generate_asset_id()
 
     # Save uploaded image directly under storage/uploads/<asset_id>/
@@ -1492,6 +1502,8 @@ async def get_file_metadata_endpoint(
                 expires_at=None,
                 is_available=is_avail,
                 thumbnail_url=thumb_url,
+                workspace_id=asset.workspace_id,
+                asset_id=asset.asset_id,
             )
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -1516,6 +1528,8 @@ async def get_file_metadata_endpoint(
         upload_time=upload_time,
         expires_at=expires_at,
         is_available=is_available,
+        workspace_id=metadata.get("workspace_id"),
+        asset_id=metadata.get("asset_id"),
     )
 
 
@@ -1665,6 +1679,15 @@ async def get_thumbnail(
         if asset.file_type == "image":
             img_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
             if img_path.is_file() and img_path.is_relative_to(storage_base):
+                # MCP-18: generate a resized thumbnail instead of returning the full original
+                thumb_path = img_path.parent / f"{img_path.stem}_thumb.png"
+                if generate_image_thumbnail(str(img_path), str(thumb_path)):
+                    return FileResponse(
+                        path=str(thumb_path),
+                        media_type="image/png",
+                        filename=f"{file_id}_thumb.png",
+                    )
+                # Fallback: serve original if thumbnail generation fails
                 return FileResponse(
                     path=str(img_path),
                     media_type="image/*",
@@ -1675,6 +1698,24 @@ async def get_thumbnail(
             if thumb_path.is_file() and thumb_path.is_relative_to(storage_base):
                 return FileResponse(
                     path=str(thumb_path),
+                    media_type="image/png",
+                    filename=f"{file_id}_thumb.png",
+                )
+        # MCP-17: probe canonical _thumb.png sibling when thumbnail_path is null
+        if asset.file_type == "mesh" and asset.workspace_id and asset.relative_path:
+            rel = Path(asset.relative_path)
+            thumb_candidate = (storage_base / asset.workspace_id / rel.with_name(rel.stem + "_thumb.png")).resolve()
+            if thumb_candidate.is_file() and thumb_candidate.is_relative_to(storage_base):
+                return FileResponse(
+                    path=str(thumb_candidate),
+                    media_type="image/png",
+                    filename=f"{file_id}_thumb.png",
+                )
+            # Also try "thumbnail.png" next to the mesh
+            thumb_candidate2 = (storage_base / asset.workspace_id / rel.with_name("thumbnail.png")).resolve()
+            if thumb_candidate2.is_file() and thumb_candidate2.is_relative_to(storage_base):
+                return FileResponse(
+                    path=str(thumb_candidate2),
                     media_type="image/png",
                     filename=f"{file_id}_thumb.png",
                 )
@@ -1689,9 +1730,16 @@ async def get_thumbnail(
     ):
         raise HTTPException(status_code=404, detail="File not found on disk")
 
-    # For images, serve the image file itself as its thumbnail
+    # For images, generate a thumbnail instead of serving the full original (MCP-18)
     if metadata.get("file_type") == "image":
         if file_path.exists() and file_path.stat().st_size > 0:
+            thumb_path = file_path.parent / f"{file_path.stem}_thumb.png"
+            if generate_image_thumbnail(str(file_path), str(thumb_path)):
+                return FileResponse(
+                    path=str(thumb_path),
+                    media_type="image/png",
+                    filename=f"{file_id}_thumb.png",
+                )
             return FileResponse(
                 path=str(file_path),
                 media_type="image/*",

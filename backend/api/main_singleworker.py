@@ -11,6 +11,7 @@ Deployment:
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,6 +42,13 @@ from .routers import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Record process start time for accurate uptime reporting
+_PROCESS_START = time.time()
+
+# MCP server instance (lazy-initialized)
+_mcp_app = None
+_mcp_config = None
 
 
 class PollingEndpointFilter(logging.Filter):
@@ -87,7 +95,7 @@ def configure_security(app: FastAPI, settings):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager"""
-    global scheduler
+    global scheduler, _mcp_app, _mcp_config
 
     # Startup
     logger.info("Starting 3D Generative Models Backend (Single Worker Mode)...")
@@ -180,6 +188,36 @@ async def lifespan(app: FastAPI):
         app.state.file_store = file_store
         logger.info("✓ In-memory file store initialized for single-worker mode")
 
+        # Initialize MCP server if enabled
+        try:
+            import sys
+            mcp_src = Path(__file__).resolve().parents[2] / "mcp" / "formesh-mcp" / "src"
+            if mcp_src.exists():
+                sys.path.insert(0, str(mcp_src))
+                from config import MCPConfig
+                from server import build_server, build_http_app
+                
+                _mcp_config = MCPConfig.from_env()
+                if _mcp_config.enabled:
+                    mcp_server = build_server(_mcp_config)
+                    _mcp_app = build_http_app(mcp_server, _mcp_config, path="/")
+                    # Mount the MCP app at /mcp
+                    app.mount("/mcp", _mcp_app)
+                    logger.info("✓ MCP server mounted at /mcp")
+                    
+                    # Enter FastMCP lifespan manually since we're mounting inside FastAPI
+                    # The FastMCP http_app has its own lifespan that initializes the session manager
+                    _mcp_lifespan_cm = _mcp_app.router.lifespan_context(app)
+                    _mcp_lifespan = await _mcp_lifespan_cm.__aenter__()
+                    app.state._mcp_lifespan_cm = _mcp_lifespan_cm
+                    app.state._mcp_lifespan = _mcp_lifespan
+                else:
+                    logger.info("MCP listener is locked; /mcp returns 404 until a token is generated")
+            else:
+                logger.warning("MCP source not found at %s, skipping MCP integration", mcp_src)
+        except Exception as mcp_err:
+            logger.warning("MCP server initialization failed: %s", mcp_err)
+
         logger.info("Application startup completed successfully")
 
         yield
@@ -191,6 +229,13 @@ async def lifespan(app: FastAPI):
     finally:
         # Shutdown
         logger.info("Shutting down 3D Generative Models Backend...")
+
+        # Cleanup MCP lifespan
+        if hasattr(app.state, '_mcp_lifespan_cm'):
+            try:
+                await app.state._mcp_lifespan_cm.__aexit__(None, None, None)
+            except Exception as mcp_err:
+                logger.warning("MCP lifespan cleanup failed: %s", mcp_err)
 
         # Cleanup resources
         if scheduler:
@@ -375,7 +420,7 @@ _storage_mount_dir.mkdir(parents=True, exist_ok=True)
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "timestamp": time.time(), "version": "1.0.0"}
+    return {"status": "healthy", "timestamp": time.time(), "uptime": time.time() - _PROCESS_START, "version": "1.0.0"}
 
 
 # Root endpoint

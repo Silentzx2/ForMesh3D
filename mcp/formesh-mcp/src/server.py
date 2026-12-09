@@ -33,7 +33,7 @@ class HideMCPAuthFailuresMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.rstrip("/") == "/mcp" and response.status_code in {401, 403, 421}:
+        if request.url.path.rstrip("/") == "/mcp" and response.status_code in {401, 403, 405, 421}:
             return JSONResponse(
                 {"detail": "Not Found"},
                 status_code=404,
@@ -84,7 +84,7 @@ def build_server(config: MCPConfig) -> FastMCP:
     return server
 
 
-def build_http_app(server: FastMCP, config: MCPConfig):
+def build_http_app(server: FastMCP, config: MCPConfig, path: str = "/mcp"):
     """Build the Streamable HTTP ASGI app with exact-origin browser CORS when configured."""
     middleware = [Middleware(HideMCPAuthFailuresMiddleware)]
     if config.allowed_origins:
@@ -107,8 +107,9 @@ def build_http_app(server: FastMCP, config: MCPConfig):
             )
         )
     return server.http_app(
-        path="/mcp",
+        path=path,
         middleware=middleware,
+        stateless_http=True,
         host_origin_protection=True,
         allowed_hosts=list(config.allowed_hosts),
         allowed_origins=list(config.allowed_origins),

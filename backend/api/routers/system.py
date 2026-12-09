@@ -24,7 +24,7 @@ from typing import Any, BinaryIO, Dict, List, Optional
 from pydantic import BaseModel
 
 import psutil
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, Body
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
@@ -42,6 +42,9 @@ DEFAULT_MESH_THUMBNAIL_SVG = (
     '<text x="128" y="238" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="12" font-weight="bold">3D ASSET</text>'
     '</svg>'
 )
+
+# Record process start time for accurate uptime reporting (MCP-21)
+PROCESS_START = time.time()
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -84,7 +87,7 @@ async def health_check():
     return {
         "status": "healthy",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "uptime": time.time(),
+        "uptime": time.time() - PROCESS_START,
     }
 
 
@@ -1642,6 +1645,41 @@ async def get_workspace_route_lookup(workspace_id: str, request: Request):
         "assets": [a.to_dict() for a in assets],
         "operations": [op.to_dict() for op in operations],
     }
+
+
+@router.post("/workspaces", summary="Create a workspace with storage directory tree")
+async def create_workspace_route(
+    workspace_id: str = Body(...),
+    name: str | None = Body(None),
+    _: bool = Depends(verify_api_key),
+):
+    """Create a workspace record and its storage directory tree (MCP-13)."""
+    from core.scheduler.database_manager import DatabaseManager
+
+    safe_ws_id = os.path.basename(workspace_id)
+    if safe_ws_id != workspace_id or not re.fullmatch(r"[A-Za-z0-9_-]+", safe_ws_id):
+        raise HTTPException(status_code=400, detail="Invalid workspace identifier")
+
+    try:
+        # MCP-13: create storage directory tree first (idempotent), then DB row
+        # If DB row creation fails, the empty storage directory is harmless.
+        # If tree creation fails, no DB row is created.
+        get_workspace_storage_manager().create_workspace_tree(safe_ws_id)
+
+        db = DatabaseManager()
+        ws = db.create_workspace(workspace_id=safe_ws_id, name=name or safe_ws_id)
+
+        return {
+            "workspace_id": ws.workspace_id,
+            "name": ws.name,
+            "status": ws.status,
+            "active_mesh_asset_id": ws.active_mesh_asset_id,
+            "created_at": ws.created_at.isoformat() if ws.created_at else None,
+            "updated_at": ws.updated_at.isoformat() if ws.updated_at else None,
+        }
+    except Exception as exc:
+        logger.error("Failed to create workspace %s: %s", safe_ws_id, exc)
+        raise HTTPException(status_code=500, detail="Failed to create workspace")
 
 
 @router.get(

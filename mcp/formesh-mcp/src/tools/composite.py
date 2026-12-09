@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import uuid
+import hashlib
+import json
 from typing import Any
 
 from fastmcp import FastMCP
@@ -15,22 +16,17 @@ from .common import backend_call, validate_id
 
 # ===== Shared helpers (defined once) =====
 
-async def _model_info(backend: BackendClient, model_id: str) -> dict:
-    try:
-        r = await backend_call(backend.request_json("GET", f"/api/v1/models/{model_id}/parameters"))
-        return r if isinstance(r, dict) else {}
-    except Exception:
-        return {}
-
 async def _models(backend: BackendClient, feature: str | None = None) -> dict:
     try:
         r = await backend_call(backend.request_json("GET", "/api/v1/models", params={"feature": feature}))
         return r if isinstance(r, dict) else {}
-    except Exception:
-        return {}
+    except BackendError as exc:
+        if exc.status_code == 404:
+            return {}
+        raise
 
 async def _model_details(backend: BackendClient, feature: str) -> dict[str, dict]:
-    """Get model details from list_models response."""
+    """Get model details from list_models response (includes weights_available)."""
     m = await _models(backend, feature)
     if not isinstance(m, dict):
         return {}
@@ -39,21 +35,19 @@ async def _model_details(backend: BackendClient, feature: str) -> dict[str, dict
         return {mid: info for mid, info in details.items() if isinstance(info, dict)}
     return {}
 
-async def _model_info(backend: BackendClient, model_id: str) -> dict:
-    try:
-        r = await backend_call(backend.request_json("GET", f"/api/v1/models/{model_id}/parameters"))
-        return r if isinstance(r, dict) else {}
-    except Exception:
-        return {}
-
 async def _validate_wf(backend: BackendClient, ws: str, defn: dict) -> dict:
     return await backend_call(backend.request_json("POST", "/api/v1/workflows/validate", payload={
         "definition": defn, "workspace_id": ws, "require_model_weights": True
     }))
 
+def _idem(ws: str, defn: dict, inputs: dict) -> str:
+    """Deterministic idempotency key so retries deduplicate instead of duplicating."""
+    raw = json.dumps([ws, defn, inputs], sort_keys=True).encode()
+    return "cmp_" + hashlib.sha256(raw).hexdigest()[:24]
+
 async def _run_wf(backend: BackendClient, ws: str, defn: dict, inputs: dict) -> str:
     r = await backend_call(backend.request_json("POST", "/api/v1/workflows/runs", payload={
-        "workspace_id": ws, "idempotency_key": f"cmp_{uuid.uuid4().hex[:16]}",
+        "workspace_id": ws, "idempotency_key": _idem(ws, defn, inputs),
         "definition": defn, "runtime_inputs": inputs, "require_model_weights": True
     }))
     if not isinstance(r, dict) or "run" not in r:
@@ -63,34 +57,40 @@ async def _run_wf(backend: BackendClient, ws: str, defn: dict, inputs: dict) -> 
 async def _poll(backend: BackendClient, run_id: str, timeout=600) -> dict:
     for _ in range(timeout // 10):
         await asyncio.sleep(10)
-        s = await backend_call(backend.request_json("GET", f"/api/v1/system/jobs/{run_id}"))
-        state = s.get("state")
-        if state == "completed": return s
-        if state == "failed": raise ToolError(f"Failed: {s.get('error', 'unknown')}")
+        s = await backend_call(backend.request_json("GET", f"/api/v1/workflows/runs/{run_id}"))
+        run = s.get("run", {})
+        status = run.get("status")
+        if status == "completed": return s
+        if status in ("failed", "cancelled"):
+            raise ToolError(f"Workflow {status}: {run.get('error') or 'unknown'}")
     raise ToolError(f"Timed out after {timeout}s")
 
 async def _output_file(backend: BackendClient, run_id: str) -> str | None:
     try:
         r = await backend_call(backend.request_json("GET", f"/api/v1/workflows/runs/{run_id}"))
         if isinstance(r, dict):
-            return r.get("run", {}).get("output_file_id") or r.get("run", {}).get("output_asset_id")
+            attempts = r.get("attempts", [])
+            # Prefer the final output node
+            for a in reversed(attempts):
+                if a.get("output_asset_id"):
+                    return a["output_asset_id"]
     except Exception:
         pass
-    try:
-        s = await backend_call(backend.request_json("GET", f"/api/v1/system/jobs/{run_id}"))
-        return s.get("output_file_id")
-    except Exception:
-        return None
+    return None
 
 async def _asset_meta(backend: BackendClient, fid: str) -> dict:
     try:
         m = await backend_call(backend.request_json("GET", f"/api/v1/file-upload/metadata/{fid}"))
         return m if isinstance(m, dict) else {}
-    except Exception:
-        return {}
+    except BackendError as exc:
+        if exc.status_code == 404:
+            return {}
+        raise
 
-async def _check_model(backend: BackendClient, model_id: str) -> str | None:
-    info = await _model_info(backend, model_id)
+async def _check_model(backend: BackendClient, model_id: str, feature: str | None = None) -> str | None:
+    """Check if model weights are available. Reads from model_details which has weights_available."""
+    details = await _model_details(backend, feature or "")
+    info = details.get(model_id, {})
     if not info.get("weights_available"):
         return f"Model '{model_id}' weights missing: {info.get('readiness_reason', 'not installed')}."
     return None
@@ -118,7 +118,7 @@ def _build_gen_wf(img: str, model: str, poly: int, ops: dict) -> tuple[dict, dic
         last, last_out = nid, "mesh"
     nodes.append({"id": "out", "type": "output_mesh"})
     edges.append({"id": f"e{idx+1}", "source": {"node_id": last, "port_id": last_out}, "target": {"node_id": "out", "port_id": "mesh"}})
-    return {"nodes": nodes, "edges": edges}, {"image_file_id": img}
+    return {"nodes": nodes, "edges": edges}, {"img_in": {"asset_id": img}}
 
 def _build_tex_wf(mesh: str, img: str | None, model: str, mat: str, res: int) -> tuple[dict, dict]:
     nodes, edges = [{"id": "mesh_in", "type": "mesh_input"}], []
@@ -135,9 +135,9 @@ def _build_tex_wf(mesh: str, img: str | None, model: str, mat: str, res: int) ->
     nodes.append({"id": "out", "type": "output_mesh"})
     edges.append({"id": "e_out", "source": {"node_id": "tex", "port_id": "mesh"}, "target": {"node_id": "out", "port_id": "mesh"}})
     wf = {"nodes": nodes, "edges": edges}
-    inputs = {"mesh_file_id": mesh}
+    inputs = {"mesh_in": {"asset_id": mesh}}
     if img:
-        inputs["image_file_id"] = img
+        inputs["img_in"] = {"asset_id": img}
     return wf, inputs
 
 def _build_rig_wf(mesh: str, model: str, faces: int | None, extra: dict) -> tuple[dict, dict]:
@@ -154,24 +154,25 @@ def _build_rig_wf(mesh: str, model: str, faces: int | None, extra: dict) -> tupl
         {"id": "e1", "source": {"node_id": "mesh_in", "port_id": "mesh"}, "target": {"node_id": "rig", "port_id": "mesh"}},
         {"id": "e2", "source": {"node_id": "rig", "port_id": "mesh"}, "target": {"node_id": "out", "port_id": "mesh"}},
     ]
-    return {"nodes": nodes, "edges": edges}, {"mesh_file_id": mesh}
+    return {"nodes": nodes, "edges": edges}, {"mesh_in": {"asset_id": mesh}}
 
-def _build_simple_wf(mesh: str, ntype: str, model: str, params: dict) -> tuple[dict, dict]:
+def _build_simple_wf(mesh: str, ntype: str, model: str, params: dict, node_id: str | None = None) -> tuple[dict, dict]:
     """Generic single-node workflow for refine, unwrap, segment."""
+    nid = node_id or ntype[:4]
     nodes = [
         {"id": "mesh_in", "type": "mesh_input"},
-        {"id": ntype[:4], "type": ntype, "parameters": {"model_id": model, **params}},
+        {"id": nid, "type": ntype, "parameters": {"model_id": model, **params}},
         {"id": "out", "type": "output_mesh"},
     ]
     edges = [
-        {"id": "e1", "source": {"node_id": "mesh_in", "port_id": "mesh"}, "target": {"node_id": ntype[:4], "port_id": "mesh"}},
-        {"id": "e2", "source": {"node_id": ntype[:4], "port_id": "mesh"}, "target": {"node_id": "out", "port_id": "mesh"}},
+        {"id": "e1", "source": {"node_id": "mesh_in", "port_id": "mesh"}, "target": {"node_id": nid, "port_id": "mesh"}},
+        {"id": "e2", "source": {"node_id": nid, "port_id": "mesh"}, "target": {"node_id": "out", "port_id": "mesh"}},
     ]
-    return {"nodes": nodes, "edges": edges}, {"mesh_file_id": mesh}
+    return {"nodes": nodes, "edges": edges}, {"mesh_in": {"asset_id": mesh}}
 
-async def _exec(backend: BackendClient, ws: str, defn: dict, inputs: dict, model: str) -> dict:
+async def _exec(backend: BackendClient, ws: str, defn: dict, inputs: dict, model: str, feature: str | None = None) -> dict:
     ws = validate_id(ws, "workspace_id")
-    if warn := await _check_model(backend, model):
+    if warn := await _check_model(backend, model, feature):
         return {"warning": warn, "model_used": model}
     v = await _validate_wf(backend, ws, defn)
     if not v.get("valid"):
@@ -195,16 +196,35 @@ async def _select_model(backend: BackendClient, feature: str, model_id: str | No
     if not models:
         raise ToolError(f"No models for feature '{feature}'")
     details = await _model_details(backend, feature)
+
+    def _ready(mid: str) -> bool:
+        info = details.get(mid, {})
+        return bool(info.get("enabled") and info.get("weights_available") and info.get("status") == "ready")
+
+    # Explicit model_id: return it even if not marked ready (caller knows best)
     if model_id and model_id in models:
         return model_id, details.get(model_id, {})
+
     if model_id is None:
-        if avail_vram is None:
-            return models[0], details.get(models[0], {})
-        for mid in models:
+        ready_models = [mid for mid in models if _ready(mid)]
+        candidates = ready_models if ready_models else models
+        # Prefer default_for_feature
+        default_id = None
+        for mid in candidates:
             info = details.get(mid, {})
-            if info.get("vram_requirement", 0) <= avail_vram:
-                return mid, details.get(mid, {})
-        return models[-1], details.get(models[-1], {})
+            if info.get("default_for_feature"):
+                default_id = mid
+                break
+        if default_id:
+            return default_id, details.get(default_id, {})
+        # Then VRAM fit
+        if avail_vram is not None:
+            for mid in candidates:
+                info = details.get(mid, {})
+                if info.get("vram_requirement", 0) <= avail_vram:
+                    return mid, details.get(mid, {})
+        return candidates[0], details.get(candidates[0], {})
+
     raise ToolError(f"Model '{model_id}' not in {feature}")
 
 
@@ -221,15 +241,15 @@ async def generate_mesh(backend: BackendClient, workspace_id: str, image_file_id
         "retopo": retopo, "texture": texture, "rig": rig, "refine": refine,
         "texture_params": texture_params, "refine_params": refine_params,
     })
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "image_to_3d")
 
 async def texture_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                        image_file_id: str | None = None, model_id: str | None = None,
                        available_vram_mb: int | None = None,
                        material_style: str = "realistic", texture_resolution: int = 2048) -> dict:
     model_id, _ = await _select_model(backend, "image_mesh_painting", model_id, available_vram_mb)
-    defn, inputs = _build_tex_wf(mesh_file_id, image_file_id, model_id, "realistic", 2048)
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    defn, inputs = _build_tex_wf(mesh_file_id, image_file_id, model_id, material_style, texture_resolution)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "image_mesh_painting")
 
 async def auto_rig_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                         model_id: str | None = None, available_vram_mb: int | None = None,
@@ -237,7 +257,7 @@ async def auto_rig_mesh(backend: BackendClient, workspace_id: str, mesh_file_id:
     model_id, _ = await _select_model(backend, "auto_rig", model_id, available_vram_mb)
     defn, inputs = _build_rig_wf(mesh_file_id, model_id, faces_target_count,
                                  {k: v for k, v in extra.items() if k not in ["workspace_id", "mesh_file_id", "model_id", "available_vram_mb", "faces_target_count"]})
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "auto_rig")
 
 async def retopologize_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                             model_id: str | None = None, available_vram_mb: int | None = None,
@@ -247,7 +267,7 @@ async def retopologize_mesh(backend: BackendClient, workspace_id: str, mesh_file
     if target_polycount:
         params["target_polycount"] = target_polycount
     defn, inputs = _build_simple_wf(mesh_file_id, "retopology", model_id, params)
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "mesh_retopology")
 
 async def refine_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                       image_file_id: str, model_id: str | None = None,
@@ -256,12 +276,12 @@ async def refine_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: s
                       remove_background: bool = False) -> dict:
     model_id, _ = await _select_model(backend, "mesh_refinement", model_id, available_vram_mb)
     params = {"model_id": model_id, "resolution": resolution, "num_inference_steps": num_inference_steps, "remove_background": remove_background}
-    defn, inputs = _build_simple_wf(mesh_file_id, "mesh_refinement", model_id, params)
+    defn, inputs = _build_simple_wf(mesh_file_id, "mesh_refinement", model_id, params, node_id="refi")
     if image_file_id:
-        inputs["image_file_id"] = image_file_id
+        inputs["img_in"] = {"asset_id": image_file_id}
         defn["nodes"].insert(0, {"id": "img_in", "type": "image_input"})
         defn["edges"].insert(0, {"id": "e_img", "source": {"node_id": "img_in", "port_id": "image"}, "target": {"node_id": "refi", "port_id": "image"}})
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "mesh_refinement")
 
 async def unwrap_uv(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                     model_id: str | None = None, available_vram_mb: int | None = None,
@@ -269,7 +289,7 @@ async def unwrap_uv(backend: BackendClient, workspace_id: str, mesh_file_id: str
     model_id, _ = await _select_model(backend, "uv_unwrapping", model_id, available_vram_mb)
     params = {"model_id": model_id, "distortion_threshold": distortion_threshold, "pack_method": pack_method}
     defn, inputs = _build_simple_wf(mesh_file_id, "uv_unwrap", model_id, params)
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "uv_unwrap")
 
 async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                        model_id: str | None = None, available_vram_mb: int | None = None,
@@ -277,30 +297,19 @@ async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: 
     model_id, _ = await _select_model(backend, "mesh_segmentation", model_id, available_vram_mb)
     params = {"model_id": model_id, "num_parts": num_parts, "method": method}
     defn, inputs = _build_simple_wf(mesh_file_id, "segmentation", model_id, params)
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "mesh_segmentation")
 
 async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str,
                           model_id: str | None = None, available_vram_mb: int | None = None,
                           duration: float | None = None, checkpoint: str | None = None) -> dict:
-    model_id, _ = await _select_model(backend, "motion_generation", model_id, available_vram_mb)
-    params = {"model_id": model_id, "prompt": prompt}
-    if duration:
-        params["duration"] = duration
-    if checkpoint:
-        params["checkpoint"] = checkpoint
-    defn = {
-        "nodes": [
-            {"id": "txt_in", "type": "text_input", "parameters": {"prompt": prompt}},
-            {"id": "mot", "type": "motion_generation", "parameters": params},
-            {"id": "out", "type": "output_mesh"},
-        ],
-        "edges": [
-            {"id": "e1", "source": {"node_id": "txt_in", "port_id": "text"}, "target": {"node_id": "mot", "port_id": "text"}},
-            {"id": "e2", "source": {"node_id": "mot", "port_id": "motion"}, "target": {"node_id": "out", "port_id": "motion"}},
-        ],
-    }
-    inputs = {}
-    return await _exec(backend, workspace_id, defn, inputs, model_id)
+    # MCP-08: motion_generation is not a registered workflow node type in the
+    # backend catalog (11 node types, no motion node). Fail honestly until a
+    # real motion node + output port exists or the motion API is wired here.
+    raise ToolError(
+        "Motion generation is not yet available as a composite workflow tool. "
+        "The backend catalog has no 'motion_generation' node type. "
+        "Use the ForMesh3D UI or the backend motion API directly."
+    )
 
 
 def register_composite_tools(server: FastMCP, backend: BackendClient) -> None:

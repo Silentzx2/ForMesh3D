@@ -1,35 +1,57 @@
 # MCP operations
 
+## Deployment architecture
+
+The MCP server runs **inside** the FastAPI application process, mounted at `/mcp`. It is **not** a separate process and does not have its own port.
+
+- **Single-worker mode**: `backend/api/main_singleworker.py` mounts MCP at `/mcp` during FastAPI lifespan
+- **Multi-worker mode**: `backend/api/main_multiworker.py` mounts MCP at `/mcp` during FastAPI lifespan
+- MCP uses **stateless HTTP** mode so it is safe behind multiple uvicorn workers
+- Backend port: `7842` (default); MCP path: `/mcp`
+
 ## Configuration
 
-The MCP listener is supervised as a separate process in the existing Python 3.10 environment.
+| Variable | Default | Description |
+|---|---|---|
+| `FORMESH_MCP_ENABLED` | `false` | When `false`, `/mcp` returns 404 until a token is generated |
+| `FORMESH_MCP_TOKEN` | *(none)* | Bearer token, >= 32 characters when enabled |
+| `FORMESH_MCP_BACKEND_URL` | `http://127.0.0.1:7842` | Backend origin for MCP tool calls |
+| `FORMESH_MCP_HOST` | `127.0.0.1` / `0.0.0.0` (Docker) | Only used for standalone `python -m server` |
+| `FORMESH_MCP_PORT` | `8765` | Only used for standalone `python -m server` |
+| `FORMESH_MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Exact host names; no wildcards |
+| `FORMESH_MCP_ALLOWED_ORIGINS` | *(none)* | Exact HTTP(S) origins; no paths or wildcards |
+| `P3D_API_KEY` | *(none)* | Internal backend API calls only |
 
-- `FORMESH_MCP_ENABLED=false` by default until a token is generated; the process can still return a hidden 404 from `/mcp`.
-- `FORMESH_MCP_TOKEN` must contain at least 32 characters when enabled.
-- The header MCP card generates a 256-bit random token and writes it to the project root `.env`; the file is atomically replaced with mode `0600`.
-- Token rotation is applied by re-reading the managed values from `.env` on each authentication attempt. A process restart is not required.
-- The token status endpoint returns only a configured boolean. Plaintext is returned only by the successful generate/rotate response and is never logged.
-- Token-management POST requests enforce same-origin browser checks as CSRF protection, not user identity. Anyone who can reach the ForMesh3D web UI can invoke token generation or rotation; keep the web UI private or behind your own access restriction. The Bearer token is the access boundary for `/mcp`, not for the management UI/API.
-- `FORMESH_MCP_BACKEND_URL` defaults to `http://127.0.0.1:7842`.
-- `P3D_API_KEY`, when configured, is used for internal backend API calls only. The remote MCP token is never forwarded to FastAPI.
-- Host and Origin checks are enabled. Add the HTTPS reverse-proxy hostname to `FORMESH_MCP_ALLOWED_HOSTS`.
-- `FORMESH_MCP_ALLOWED_ORIGINS` enables CORS at the MCP ASGI app only for exact browser origins (scheme + host + optional port, no path or wildcard). Native MCP clients do not need it.
-- A bare-host launch defaults to `127.0.0.1`; inside Docker the default is `0.0.0.0` so the container port is reachable. Docker Compose publishes that port only on host loopback (`127.0.0.1:8765`).
-- Backend error details and workflow failure text redact bearer credentials and common API-key/token/password environment variables.
-- Image uploads are capped at 2 MiB to fit FastMCP 3.4.x's default 4 MiB Streamable HTTP request-body limit. JSON backend responses are capped at 16 MiB; error bodies at 64 KiB.
+## Token management
 
-Requests to `/mcp` with no token, an invalid token, or a disabled MCP flag return HTTP 404. `/health` remains a process-liveness endpoint and does not expose token configuration.
+Token generation and rotation happen through the ForMesh3D header **MCP** control:
 
-## Process behavior
+- **Generate Token**: creates a 256-bit random token, writes `FORMESH_MCP_ENABLED=true` and `FORMESH_MCP_TOKEN` to root `.env` (mode `0600`), returns plaintext once
+- **Rotate Token**: atomically replaces the token in `.env`; previous token rejected on next request; no restart needed
+- Token status endpoint returns only a configured boolean; plaintext is never logged
+- Token-management POST requests enforce same-origin browser checks as CSRF protection
 
-The MCP server is a separately supervised process started by `scripts/start.sh`. It uses the Python executable resolved by `backend/scripts/python_env.sh` and is checked to be Python 3.10. It has a dedicated PID file and log at `.pids/mcp.pid` and `logs/mcp.log`. It is never started from FastAPI lifespan or per worker.
+Token rotation is applied by re-reading managed values from `.env` on each authentication attempt. A process restart is **not** required.
 
-A bad MCP config or failed MCP startup is non-fatal to the frontend and FastAPI. Stop/restart of MCP must not stop FastAPI or interrupt existing jobs.
+## CORS and host protection
+
+- Host and Origin checks are enabled by default (`host_origin_protection=True`)
+- Add the HTTPS reverse-proxy hostname to `FORMESH_MCP_ALLOWED_HOSTS`
+- Add browser client origins to `FORMESH_MCP_ALLOWED_ORIGINS` (exact origins only, no wildcards)
+- Native MCP clients do not need CORS configuration
+
+## Image upload limits
+
+- Image uploads capped at 2 MiB to fit FastMCP 3.4.x's default 4 MiB Streamable HTTP request-body limit
+- JSON backend responses capped at 16 MiB; error bodies at 64 KiB
+- Asset download capped at 10 MiB as Base64; larger files return a download URL
 
 ## Health
 
-The local process health endpoint is `http://127.0.0.1:8765/health`. It reports only process liveness. Tool-level `backend_health` checks the FastAPI backend separately.
+- `GET /mcp/health` — MCP service liveness (no configuration details exposed)
+- `GET /api/v1/system/health` — Backend health with accurate uptime (duration since process start)
+- `GET /health` — FastAPI-level health with accurate uptime
 
 ## Rollback
 
-Set `FORMESH_MCP_ENABLED=false` in the root `.env` to immediately reject all MCP Bearer tokens. Run `bash scripts/stop.sh` to stop the listener. Remove only the MCP-specific source/configuration and dependency entries when reverting the feature; do not remove or modify ForMesh3D workspace data, SQLite records, model files, or user storage.
+Set `FORMESH_MCP_ENABLED=false` in the root `.env` to immediately reject all MCP Bearer tokens. Restart FastAPI to stop the listener. Remove only MCP-specific source/configuration when reverting; do not remove or modify ForMesh3D workspace data, SQLite records, model files, or user storage.

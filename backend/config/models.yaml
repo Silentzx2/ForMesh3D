@@ -757,6 +757,11 @@ mesh_retopology:
       multi_gpu: true
       multi_gpu_strategy: accelerate_auto_device_map
     model_type: retopology
+    output_format: glb
+    required_weight_paths:
+      - flow_model.safetensors
+      - sdf_vae.safetensors
+      - nvv_vae.safetensors
 uv_unwrapping:
 
   ## ============================================================================

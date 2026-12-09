@@ -189,4 +189,8 @@ def register_workflow_tools(server: FastMCP, backend: BackendClient) -> None:
         )
         if not isinstance(result, dict):
             raise ToolError("ForMesh3D backend returned an invalid workflow cancellation response")
-        return {"run": _required_run(result.get("run"))}
+        # MCP-20: surface already-completed runs instead of returning success
+        run_data = result.get("run", {})
+        if isinstance(run_data, dict) and run_data.get("status") == "completed":
+            return {"run": _required_run(run_data), "cancelled": False, "reason": "already completed"}
+        return {"run": _required_run(result.get("run")), "cancelled": True}

@@ -35,7 +35,15 @@ def pick_fields(value: Any, allowed: tuple[str, ...]) -> dict[str, Any]:
 def safe_error(value: Any) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
+    original = value
     value = redact_sensitive_text(value)
+    # If it's an auth header, token param, or password field - return generic to avoid any auth leakage
+    if re.search(r'(?i)(authorization\s+bearer|token\s*=|password\s*=)', original):
+        return "The operation failed. Inspect the ForMesh3D UI for details."
+    # If secrets were redacted, return the redacted message (truncated)
+    if "[REDACTED]" in value:
+        return value[:500]
+    # If it contains path separators that could leak internal paths
     if "/" in value or "\\" in value:
         return "The operation failed. Inspect the ForMesh3D UI for details."
     return value[:500]
@@ -90,7 +98,8 @@ def safe_run(value: Any) -> dict[str, Any]:
 def safe_attempts(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
-    fields = ("node_id", "node_type", "status", "attempt", "started_at", "completed_at")
+    fields = ("node_id", "node_type", "status", "attempt", "started_at", "completed_at",
+              "output_asset_id", "output_file_id", "input_asset_ids")
     output = []
     for item in value[:200]:
         entry = pick_fields(item, fields)

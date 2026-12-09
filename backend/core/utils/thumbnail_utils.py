@@ -397,3 +397,28 @@ def generate_mesh_thumbnail(
         azimuth_angle,
         overwrite=overwrite,
     )
+
+
+def generate_image_thumbnail(
+    image_path: str,
+    output_path: str,
+    max_size: int = 256,
+    overwrite: bool = False,
+) -> bool:
+    """Generate a resized image thumbnail (max edge `max_size` px) using PIL.
+
+    Returns True on success, False on failure.
+    """
+    try:
+        target = Path(output_path)
+        if not overwrite and target.exists() and target.stat().st_size > 0:
+            return True
+
+        img = Image.open(image_path)
+        img = img.convert("RGB")
+        img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        img.save(target, format="PNG")
+        return True
+    except Exception:
+        logger.exception("Failed to generate image thumbnail for %s", image_path)
+        return False
