@@ -11,6 +11,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from backend.client import BackendClient
+from backend.errors import BackendError
 from .common import backend_call, validate_id
 
 
@@ -289,7 +290,7 @@ async def unwrap_uv(backend: BackendClient, workspace_id: str, mesh_file_id: str
     model_id, _ = await _select_model(backend, "uv_unwrapping", model_id, available_vram_mb)
     params = {"model_id": model_id, "distortion_threshold": distortion_threshold, "pack_method": pack_method}
     defn, inputs = _build_simple_wf(mesh_file_id, "uv_unwrap", model_id, params)
-    return await _exec(backend, workspace_id, defn, inputs, model_id, "uv_unwrap")
+    return await _exec(backend, workspace_id, defn, inputs, model_id, "uv_unwrapping")
 
 async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                        model_id: str | None = None, available_vram_mb: int | None = None,
@@ -298,18 +299,6 @@ async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: 
     params = {"model_id": model_id, "num_parts": num_parts, "method": method}
     defn, inputs = _build_simple_wf(mesh_file_id, "segmentation", model_id, params)
     return await _exec(backend, workspace_id, defn, inputs, model_id, "mesh_segmentation")
-
-async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str,
-                          model_id: str | None = None, available_vram_mb: int | None = None,
-                          duration: float | None = None, checkpoint: str | None = None) -> dict:
-    # MCP-08: motion_generation is not a registered workflow node type in the
-    # backend catalog (11 node types, no motion node). Fail honestly until a
-    # real motion node + output port exists or the motion API is wired here.
-    raise ToolError(
-        "Motion generation is not yet available as a composite workflow tool. "
-        "The backend catalog has no 'motion_generation' node type. "
-        "Use the ForMesh3D UI or the backend motion API directly."
-    )
 
 
 async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str,
@@ -344,7 +333,7 @@ async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str
         payload["input_asset_id"] = input_asset_id
     
     result = await backend_call(
-        backend.request_json("POST", "/motion", payload=payload)
+        backend.request_json("POST", "/api/v1/motion", payload=payload)
     )
     if not isinstance(result, dict) or "job_id" not in result:
         raise ToolError("Invalid motion generation response")
