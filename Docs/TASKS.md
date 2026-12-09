@@ -142,7 +142,7 @@ Some minimal integration references may be required outside this directory—for
 - Initial remote transport: **Streamable HTTP**.
 - Remote use must be protected by HTTPS and authentication.
 - Do not build the deprecated legacy HTTP+SSE transport as a separate implementation.
-- Local STDIO support, desktop installers, per-client plugins, and local connector bridges are deferred.
+- Within this server repository, local STDIO support, desktop installers, per-client plugins, and connector bridges are deferred; the optional local STDIO consumer bridge is maintained separately in `Silentzx2/ForMesh3D-mcp`.
 - At implementation time, verify the FastMCP release's support for the current MCP protocol and backward compatibility with the actual clients chosen for testing.
 
 ### 2.8 Existing backend remains the source of truth
@@ -184,7 +184,7 @@ Some minimal integration references may be required outside this directory—for
 - Arbitrary filesystem, shell, terminal, process, clipboard, or remote-desktop tools.
 - Broad destructive administration tools.
 - A generic plugin marketplace or per-agent installer system.
-- Local STDIO bridge or desktop connector in the initial milestone.
+- Local STDIO bridge or desktop connector shipped by this server repository in the initial milestone (the optional consumer bridge is maintained separately in `Silentzx2/ForMesh3D-mcp`).
 - Replacing existing FastAPI routes, frontend flows, scheduler, Redis, workers, or data storage.
 
 ## 4. Architecture overview
@@ -1367,7 +1367,7 @@ This section corrects earlier composite-tool and VRAM suggestions. The server re
 - Return canonical backend IDs and explicit states. Never claim inference completion when a workflow/job is only queued.
 - Use backend model readiness and YAML parameter schemas.
 - Report remote scheduler VRAM as advisory context; never use the agent machine's local VRAM as remote capacity.
-- Keep the custom client, client installer, skills, and slash-command distribution in the separate consumer-repository scope. They are not required to make the server's MCP tools work.
+- Keep the local STDIO consumer bridge and its installer in the separate `Silentzx2/ForMesh3D-mcp` repository; neither is required to make this server's MCP tools work. That consumer repo currently provides bridge setup and agent registration only; it does not ship a skills bundle, slash commands, or an `--install-skills` option.
 
 ### 28.2 Composite tool contract
 
@@ -1437,7 +1437,7 @@ Motion is different: it submits to `POST /api/v1/motion`, returns a scheduler Jo
 
 - No `skills/formesh3d/commands/` directory or automatic skill installer is shipped by this server.
 - MCP initialize instructions provide the tool-selection, multi-call, model-readiness, VRAM, workflow, and ID rules to compatible clients.
-- Slash commands and `fm3d --install-skills` belong to the separate consumer/client integration. Do not document them as implemented until that repository contains a versioned skill bundle and client-specific installation tests.
+- The separate consumer bridge does not currently ship slash commands or a versioned skill bundle; `fm3d --install-skills` is not an available CLI option. Do not advertise those capabilities unless a future approved scope adds the bundle and client-specific installation tests.
 - Do not create a custom MCP client in this server phase; use existing MCP clients for interoperability checks.
 
 ### 28.8 Verified implementation changes
