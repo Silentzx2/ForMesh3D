@@ -120,7 +120,7 @@ export const MCPConnectionManager: React.FC = () => {
   };
 
   const mcpUrl = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : 'https://YOUR_DOMAIN/mcp';
-  const maskToken = (value: string) => `${value.slice(0, 4)}${'*'.repeat(Math.max(0, value.length - 4))}`;
+  const maskToken = (value: string) => `${value.slice(0, 4)}${'*'.repeat(Math.min(16, Math.max(0, value.length - 4)))}`;
   const displayConfig = JSON.stringify(
     {
       url: mcpUrl,
@@ -237,7 +237,7 @@ export const MCPConnectionManager: React.FC = () => {
               </div>
             </div>
             <p>Use your server's HTTPS URL and send the generated token as a Bearer authorization header.</p>
-            <pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{displayConfig}</pre>
+            <pre className="whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{displayConfig}</pre>
             <p className="text-zinc-400">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
             <p className="text-amber-300">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
           </section>
