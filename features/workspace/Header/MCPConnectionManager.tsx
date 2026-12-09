@@ -120,7 +120,18 @@ export const MCPConnectionManager: React.FC = () => {
   };
 
   const mcpUrl = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : 'https://YOUR_DOMAIN/mcp';
-  const configExample = JSON.stringify(
+  const maskToken = (value: string) => `${value.slice(0, 4)}${'*'.repeat(Math.max(0, value.length - 4))}`;
+  const displayConfig = JSON.stringify(
+    {
+      url: mcpUrl,
+      headers: {
+        Authorization: `Bearer ${token ? maskToken(token) : '<your-generated-token>'}`,
+      },
+    },
+    null,
+    2,
+  );
+  const copyConfig = JSON.stringify(
     {
       url: mcpUrl,
       headers: {
@@ -133,7 +144,7 @@ export const MCPConnectionManager: React.FC = () => {
 
   const handleCopyConfig = async () => {
     try {
-      await navigator.clipboard.writeText(configExample);
+      await navigator.clipboard.writeText(copyConfig);
       setConfigCopyStatus('copied');
     } catch {
       setConfigCopyStatus('error');
@@ -198,7 +209,7 @@ export const MCPConnectionManager: React.FC = () => {
               <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] p-3">
                 <p className="font-semibold text-emerald-200">Your new token — copy it now</p>
                 <p className="text-zinc-400">For security, this value is shown only until you close this card. It cannot be retrieved later.</p>
-                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-emerald-100">{token}</code>
+                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-emerald-100">{maskToken(token)}</code>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" size="sm" onClick={handleCopyToken}>Copy token</Button>
                   {copyStatus === 'copied' && <span role="status" className="text-emerald-300">Copied</span>}
@@ -226,7 +237,7 @@ export const MCPConnectionManager: React.FC = () => {
               </div>
             </div>
             <p>Use your server's HTTPS URL and send the generated token as a Bearer authorization header.</p>
-            <pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{configExample}</pre>
+            <pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{displayConfig}</pre>
             <p className="text-zinc-400">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
             <p className="text-amber-300">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
           </section>
