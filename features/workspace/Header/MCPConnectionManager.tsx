@@ -20,6 +20,7 @@ export const MCPConnectionManager: React.FC = () => {
   const [token, setToken] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [configCopyStatus, setConfigCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const actionLock = useRef(false);
   const dialogOpenRef = useRef(false);
   const dialogSessionRef = useRef(0);
@@ -29,6 +30,7 @@ export const MCPConnectionManager: React.FC = () => {
     setMessage(null);
     setToken(null);
     setCopyStatus('idle');
+    setConfigCopyStatus('idle');
     try {
       const response = await fetch('/api/mcp/token', {
         method: 'GET',
@@ -55,6 +57,7 @@ export const MCPConnectionManager: React.FC = () => {
       // Never retain a plaintext token after the dialog is dismissed.
       setToken(null);
       setCopyStatus('idle');
+      setConfigCopyStatus('idle');
       setMessage(null);
       setPhase('idle');
       return;
@@ -70,6 +73,7 @@ export const MCPConnectionManager: React.FC = () => {
     setMessage(null);
     setToken(null);
     setCopyStatus('idle');
+    setConfigCopyStatus('idle');
     try {
       const response = await fetch('/api/mcp/token', {
         method: 'POST',
@@ -112,6 +116,27 @@ export const MCPConnectionManager: React.FC = () => {
       setCopyStatus('copied');
     } catch {
       setCopyStatus('error');
+    }
+  };
+
+  const mcpUrl = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : 'https://YOUR_DOMAIN/mcp';
+  const configExample = JSON.stringify(
+    {
+      url: mcpUrl,
+      headers: {
+        Authorization: `Bearer ${token ?? '<your-generated-token>'}`,
+      },
+    },
+    null,
+    2,
+  );
+
+  const handleCopyConfig = async () => {
+    try {
+      await navigator.clipboard.writeText(configExample);
+      setConfigCopyStatus('copied');
+    } catch {
+      setConfigCopyStatus('error');
     }
   };
 
@@ -184,9 +209,24 @@ export const MCPConnectionManager: React.FC = () => {
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="font-semibold text-white">MCP client configuration</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-white">MCP client configuration</h3>
+              <div className="flex items-center gap-2">
+                {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-emerald-300">Copied</span>}
+                {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-amber-300">Copy failed</span>}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[10px]"
+                  onClick={handleCopyConfig}
+                >
+                  Copy
+                </Button>
+              </div>
+            </div>
             <p>Use your server's HTTPS URL and send the generated token as a Bearer authorization header.</p>
-            <pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{"{\n  \"url\": \"https://YOUR_DOMAIN/mcp\",\n  \"headers\": {\n    \"Authorization\": \"Bearer YOUR_FORMESH_MCP_TOKEN\"\n  }\n}"}</pre>
+            <pre className="overflow-x-auto rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{configExample}</pre>
             <p className="text-zinc-400">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
             <p className="text-amber-300">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
           </section>
