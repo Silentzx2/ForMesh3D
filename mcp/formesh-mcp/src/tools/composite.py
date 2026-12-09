@@ -29,6 +29,23 @@ async def _models(backend: BackendClient, feature: str | None = None) -> dict:
     except Exception:
         return {}
 
+async def _model_details(backend: BackendClient, feature: str) -> dict[str, dict]:
+    """Get model details from list_models response."""
+    m = await _models(backend, feature)
+    if not isinstance(m, dict):
+        return {}
+    details = m.get("model_details", {})
+    if isinstance(details, dict):
+        return {mid: info for mid, info in details.items() if isinstance(info, dict)}
+    return {}
+
+async def _model_info(backend: BackendClient, model_id: str) -> dict:
+    try:
+        r = await backend_call(backend.request_json("GET", f"/api/v1/models/{model_id}/parameters"))
+        return r if isinstance(r, dict) else {}
+    except Exception:
+        return {}
+
 async def _validate_wf(backend: BackendClient, ws: str, defn: dict) -> dict:
     return await backend_call(backend.request_json("POST", "/api/v1/workflows/validate", payload={
         "definition": defn, "workspace_id": ws, "require_model_weights": True
@@ -172,21 +189,22 @@ async def _exec(backend: BackendClient, ws: str, defn: dict, inputs: dict, model
         "job_id": run_id, "model_used": model,
     }
 
-async def _select_model(backend: BackendClient, feature: str, model_id: str | None, avail_vram: int | None) -> str:
+async def _select_model(backend: BackendClient, feature: str, model_id: str | None, avail_vram: int | None) -> tuple[str, dict]:
     m = await _models(backend, feature)
     models = m.get("models", []) if isinstance(m, dict) else []
     if not models:
         raise ToolError(f"No models for feature '{feature}'")
+    details = await _model_details(backend, feature)
     if model_id and model_id in models:
-        return model_id
+        return model_id, details.get(model_id, {})
     if model_id is None:
         if avail_vram is None:
-            return models[0]
+            return models[0], details.get(models[0], {})
         for mid in models:
-            info = await _model_info(backend, mid)
+            info = details.get(mid, {})
             if info.get("vram_requirement", 0) <= avail_vram:
-                return mid
-        return models[-1]
+                return mid, details.get(mid, {})
+        return models[-1], details.get(models[-1], {})
     raise ToolError(f"Model '{model_id}' not in {feature}")
 
 
@@ -197,9 +215,8 @@ async def generate_mesh(backend: BackendClient, workspace_id: str, image_file_id
                         retopo: bool = False, texture: bool = False, rig: bool = False,
                         refine: bool = False, polycount: int | None = None,
                         texture_params: dict | None = None, refine_params: dict | None = None) -> dict:
-    model_id = await _select_model(backend, "image_to_3d", model_id, available_vram_mb)
-    info = await _model_info(backend, model_id)
-    poly = polycount or info.get("default_parameters", {}).get("target_polycount", 50000)
+    model_id, details = await _select_model(backend, "image_to_3d", model_id, available_vram_mb)
+    poly = polycount or details.get("default_parameters", {}).get("target_polycount", 50000)
     defn, inputs = _build_gen_wf(image_file_id, model_id, poly, {
         "retopo": retopo, "texture": texture, "rig": rig, "refine": refine,
         "texture_params": texture_params, "refine_params": refine_params,
@@ -210,14 +227,14 @@ async def texture_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: 
                        image_file_id: str | None = None, model_id: str | None = None,
                        available_vram_mb: int | None = None,
                        material_style: str = "realistic", texture_resolution: int = 2048) -> dict:
-    model_id = await _select_model(backend, "image_mesh_painting", model_id, available_vram_mb)
-    defn, inputs = _build_tex_wf(mesh_file_id, image_file_id, model_id, material_style, texture_resolution)
+    model_id, _ = await _select_model(backend, "image_mesh_painting", model_id, available_vram_mb)
+    defn, inputs = _build_tex_wf(mesh_file_id, image_file_id, model_id, "realistic", 2048)
     return await _exec(backend, workspace_id, defn, inputs, model_id)
 
 async def auto_rig_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                         model_id: str | None = None, available_vram_mb: int | None = None,
                         faces_target_count: int | None = None, **extra) -> dict:
-    model_id = await _select_model(backend, "auto_rig", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "auto_rig", model_id, available_vram_mb)
     defn, inputs = _build_rig_wf(mesh_file_id, model_id, faces_target_count,
                                  {k: v for k, v in extra.items() if k not in ["workspace_id", "mesh_file_id", "model_id", "available_vram_mb", "faces_target_count"]})
     return await _exec(backend, workspace_id, defn, inputs, model_id)
@@ -225,7 +242,7 @@ async def auto_rig_mesh(backend: BackendClient, workspace_id: str, mesh_file_id:
 async def retopologize_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                             model_id: str | None = None, available_vram_mb: int | None = None,
                             quad_ratio: float = 0.95, target_polycount: int | None = None) -> dict:
-    model_id = await _select_model(backend, "mesh_retopology", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "mesh_retopology", model_id, available_vram_mb)
     params = {"model_id": model_id, "quad_ratio": quad_ratio}
     if target_polycount:
         params["target_polycount"] = target_polycount
@@ -237,7 +254,7 @@ async def refine_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: s
                       available_vram_mb: int | None = None,
                       resolution: int = 1024, num_inference_steps: int = 25,
                       remove_background: bool = False) -> dict:
-    model_id = await _select_model(backend, "mesh_refinement", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "mesh_refinement", model_id, available_vram_mb)
     params = {"model_id": model_id, "resolution": resolution, "num_inference_steps": num_inference_steps, "remove_background": remove_background}
     defn, inputs = _build_simple_wf(mesh_file_id, "mesh_refinement", model_id, params)
     if image_file_id:
@@ -249,7 +266,7 @@ async def refine_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: s
 async def unwrap_uv(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                     model_id: str | None = None, available_vram_mb: int | None = None,
                     distortion_threshold: float = 1.25, pack_method: str = "blender") -> dict:
-    model_id = await _select_model(backend, "uv_unwrapping", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "uv_unwrapping", model_id, available_vram_mb)
     params = {"model_id": model_id, "distortion_threshold": distortion_threshold, "pack_method": pack_method}
     defn, inputs = _build_simple_wf(mesh_file_id, "uv_unwrap", model_id, params)
     return await _exec(backend, workspace_id, defn, inputs, model_id)
@@ -257,7 +274,7 @@ async def unwrap_uv(backend: BackendClient, workspace_id: str, mesh_file_id: str
 async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: str,
                        model_id: str | None = None, available_vram_mb: int | None = None,
                        num_parts: int = 8, method: str = "semantic") -> dict:
-    model_id = await _select_model(backend, "mesh_segmentation", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "mesh_segmentation", model_id, available_vram_mb)
     params = {"model_id": model_id, "num_parts": num_parts, "method": method}
     defn, inputs = _build_simple_wf(mesh_file_id, "segmentation", model_id, params)
     return await _exec(backend, workspace_id, defn, inputs, model_id)
@@ -265,7 +282,7 @@ async def segment_mesh(backend: BackendClient, workspace_id: str, mesh_file_id: 
 async def generate_motion(backend: BackendClient, workspace_id: str, prompt: str,
                           model_id: str | None = None, available_vram_mb: int | None = None,
                           duration: float | None = None, checkpoint: str | None = None) -> dict:
-    model_id = await _select_model(backend, "motion_generation", model_id, available_vram_mb)
+    model_id, _ = await _select_model(backend, "motion_generation", model_id, available_vram_mb)
     params = {"model_id": model_id, "prompt": prompt}
     if duration:
         params["duration"] = duration
