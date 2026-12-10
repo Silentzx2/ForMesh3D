@@ -5,6 +5,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
+# Parse flags for tunnels
+DO_TUNNEL_API=false
+DO_TUNNEL_MCP=false
+PUBLIC_DOMAIN=""
+
+for arg in "$@"; do
+    case $arg in
+        --tunnel-api) DO_TUNNEL_API=true ;;
+        --tunnel-mcp) DO_TUNNEL_MCP=true ;;
+        --tunnel-all) DO_TUNNEL_API=true; DO_TUNNEL_MCP=true ;;
+        --public-domain=*) PUBLIC_DOMAIN="${arg#*=}" ;;
+        --public-domain) shift; PUBLIC_DOMAIN="$1" ;;
+    esac
+done
+
 # shellcheck source=scripts/lib/mcp_config.sh
 source "$PROJECT_ROOT/scripts/lib/mcp_config.sh"
 
@@ -354,20 +369,96 @@ start_mcp() {
   return 0
 }
 
+# Cloudflare tunnel functions
+start_tunnel() {
+    local port="$1"
+    local name="$2"
+    local log_file="$LOG_DIR/tunnel_${name}.log"
+    local pid_file="$PID_DIR/tunnel_${name}.pid"
+    local url_var_name="TUNNEL_${name^^}_URL"
+
+    if ! command -v cloudflared >/dev/null 2>&1; then
+        warn "cloudflared not installed; skipping $name tunnel. Install: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/"
+        return 0
+    fi
+
+    info "Starting cloudflare tunnel for $name (port $port)..."
+    nohup cloudflared tunnel --url "http://localhost:$port" > "$log_file" 2>&1 &
+    local tunnel_pid=$!
+    disown "$tunnel_pid" 2>/dev/null || true
+    echo "$tunnel_pid" > "$pid_file"
+
+    # Wait for tunnel URL
+    local tunnel_url=""
+    for _ in $(seq 1 30); do
+        if grep -q "trycloudflare.com" "$log_file" 2>/dev/null; then
+            tunnel_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log_file" | head -1)
+            break
+        fi
+        sleep 1
+    done
+
+    if [[ -n "$tunnel_url" ]]; then
+        info "$name tunnel: $tunnel_url"
+        printf -v "$url_var_name" "%s" "$tunnel_url"
+    else
+        warn "$name tunnel URL not captured yet; check $log_file"
+    fi
+}
+
+configure_public_domain() {
+    if [[ -z "$PUBLIC_DOMAIN" ]]; then
+        return 0
+    fi
+    log "Configuring for public domain: $PUBLIC_DOMAIN"
+    sed -i "s|^FORMESH_MCP_ALLOWED_HOSTS=.*|FORMESH_MCP_ALLOWED_HOSTS=$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
+    sed -i "s|^FORMESH_MCP_ALLOWED_ORIGINS=.*|FORMESH_MCP_ALLOWED_ORIGINS=https://$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
+    sed -i "s|^FORMESH_MCP_BACKEND_URL=.*|FORMESH_MCP_BACKEND_URL=https://$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
+}
+
 banner
 start_redis
 start_backend
 start_frontend
 start_mcp
 
+# Start tunnels if requested
+if [[ "$DO_TUNNEL_API" == "true" ]]; then
+    start_tunnel 7842 "api"
+fi
+if [[ "$DO_TUNNEL_MCP" == "true" ]]; then
+    start_tunnel 8765 "mcp"
+fi
+configure_public_domain
+
+# Determine display URLs
+API_DISPLAY_URL="$BACKEND_URL"
+MCP_DISPLAY_URL="http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp"
+
+if [[ -n "${TUNNEL_API_URL:-}" ]]; then
+    API_DISPLAY_URL="$TUNNEL_API_URL"
+fi
+if [[ -n "${TUNNEL_MCP_URL:-}" ]]; then
+    MCP_DISPLAY_URL="${TUNNEL_MCP_URL}/mcp"
+fi
+
 section "ForMesh 3D is Running"
 printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
-printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
-printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
-printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
+printf "  ${WHITE}${BOLD}Backend API${NC}   ${CYAN}%s${NC}\n" "$API_DISPLAY_URL"
+printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$API_DISPLAY_URL"
+printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$API_DISPLAY_URL"
 if [[ "$MCP_STARTED" == "true" ]]; then
-  printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp${NC} (use HTTPS reverse proxy remotely)\n"
+    printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}%s${NC}\n" "$MCP_DISPLAY_URL"
+fi
+if [[ -n "${TUNNEL_API_URL:-}" || -n "${TUNNEL_MCP_URL:-}" ]]; then
+    printf "\n  ${DIM}Tunnel logs:${NC} logs/tunnel_api.log, logs/tunnel_mcp.log\n"
 fi
 printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"
 printf "  ${DIM}Manager:${NC} bash manager.sh\n"
+
+# Auto-generate client config hint
+if [[ "$MCP_STARTED" == "true" && -n "${FORMESH_MCP_TOKEN:-}" ]]; then
+    printf "\n  ${YELLOW}Quick client config:${NC}\n"
+    printf "  ${DIM}bash scripts/gen_client_config.sh --url %s --token %s --agent cursor${NC}\n" "$MCP_DISPLAY_URL" "${FORMESH_MCP_TOKEN}"
+fi
