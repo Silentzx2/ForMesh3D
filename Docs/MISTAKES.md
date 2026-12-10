@@ -57,3 +57,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-10] [USER-BAN] Do not modify unrelated MCP tools or working subsystems during an upload-tool task -> restrict edits to the upload tool contract, its direct prompt/catalog consumers, and focused tests/docs.
 
 - [2026-12-10] [MISTAKE] Do not claim a named review agent/tool ran unless its invocation was available and completed -> verify tool availability; label a manual review as manual.
+- [2026-12-10] [MISTAKE] Git tree commits must use the current branch HEAD tree, not an older ancestor tree -> verify the commit diff against its parent before moving the branch ref.
