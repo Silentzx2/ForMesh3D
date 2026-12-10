@@ -14,6 +14,13 @@ import {
   type NodeCatalogEntry,
 } from './workflowCore';
 
+export interface ConnectionValidationState {
+  sourceNodeId?: string;
+  sourceHandle?: string;
+  validTargets: string[];
+  invalidTargets: string[];
+}
+
 export const WorkflowNodeActionsContext = React.createContext<{
   catalog?: NodeCatalogEntry[];
   onDuplicate?: (nodeId: string) => void;
@@ -21,6 +28,7 @@ export const WorkflowNodeActionsContext = React.createContext<{
   onUploadFile?: (nodeId: string, file: File) => void;
   onClearInput?: (nodeId: string) => void;
   onOpenAssetInViewport?: (assetId: string) => void;
+  connectionValidation?: ConnectionValidationState;
 }>({});
 
 function formatBytes(bytes?: number): string | null {
@@ -70,7 +78,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
 };
 
 export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.memo(({ id, data, selected }) => {
-  const { catalog, onDuplicate, onDelete, onUploadFile, onClearInput, onOpenAssetInViewport } = React.useContext(WorkflowNodeActionsContext);
+  const { catalog, onDuplicate, onDelete, onUploadFile, onClearInput, onOpenAssetInViewport, connectionValidation } = React.useContext(WorkflowNodeActionsContext);
   const spec = getCatalogEntry(data.nodeType, catalog);
   const selectedModel = spec?.models?.find((m) => m.id === data.modelId);
   const isUnavailable = Boolean(selectedModel && (!selectedModel.enabled || !selectedModel.ready));
@@ -430,13 +438,24 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
       <div className="py-2 space-y-1.5">
         {inputs.map((port) => {
           const meta = PORT_TYPE_META[port.dataType];
+          const targetKey = `${id}:${port.id}`;
+          const isValidTarget = connectionValidation?.validTargets?.includes(targetKey);
+          const isInvalidTarget = connectionValidation?.invalidTargets?.includes(targetKey);
+          const isTargetHighlighted = connectionValidation?.sourceNodeId && 
+            (isValidTarget || isInvalidTarget);
+          
           return (
             <div key={`in-${port.id}`} className="relative flex items-center justify-between px-3 py-0.5 text-[11px]">
               <Handle
                 type="target"
                 position={Position.Left}
                 id={port.id}
-                style={{ backgroundColor: meta.color, borderColor: 'hsl(var(--surface-0))' }}
+                style={{ 
+                  backgroundColor: isValidTarget ? 'hsl(var(--primary))' : isInvalidTarget ? 'hsl(var(--destructive))' : meta.color, 
+                  borderColor: isTargetHighlighted ? (isValidTarget ? 'hsl(var(--primary))' : 'hsl(var(--destructive))') : 'hsl(var(--surface-0))',
+                  boxShadow: isValidTarget ? '0 0 8px hsl(var(--primary))' : isInvalidTarget ? '0 0 8px hsl(var(--destructive))' : 'none',
+                  transition: 'all 150ms ease',
+                }}
                 className="!w-2.5 !h-2.5 !border-2 !-left-[5px]"
               />
               <span className="text-[hsl(var(--foreground))] truncate">
@@ -452,6 +471,9 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
 
         {outputs.map((port) => {
           const meta = PORT_TYPE_META[port.dataType];
+          const isSourceHighlighted = connectionValidation?.sourceNodeId === id && 
+            connectionValidation?.sourceHandle === port.id;
+          
           return (
             <div key={`out-${port.id}`} className="relative flex items-center justify-between px-3 py-0.5 text-[11px]">
               <span className="text-[10px] font-mono" style={{ color: meta.color }}>
@@ -462,7 +484,12 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 type="source"
                 position={Position.Right}
                 id={port.id}
-                style={{ backgroundColor: meta.color, borderColor: 'hsl(var(--surface-0))' }}
+                style={{ 
+                  backgroundColor: meta.color, 
+                  borderColor: isSourceHighlighted ? 'hsl(var(--primary))' : 'hsl(var(--surface-0))',
+                  boxShadow: isSourceHighlighted ? '0 0 8px hsl(var(--primary))' : 'none',
+                  transition: 'all 150ms ease',
+                }}
                 className="!w-2.5 !h-2.5 !border-2 !-right-[5px]"
               />
             </div>

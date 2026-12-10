@@ -1804,8 +1804,11 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     const routeIdentity = job.workspaceId || job.backendJobId;
     if (routeIdentity) setWorkspaceId(job.workspaceId || null);
     if (typeof window !== 'undefined' && routeIdentity) {
-      const toolRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
-      window.history.replaceState(null, '', `${toolRoute}/${routeIdentity}`);
+      // Only update URL for tool routes when on the workspace main nav.
+      if (mainNavRef.current === 'workspace') {
+        const toolRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
+        window.history.replaceState(null, '', `${toolRoute}/${routeIdentity}`);
+      }
       if (job.workspaceId && job.backendJobId) {
         localStorage.setItem(`fm3d:job:${job.workspaceId}`, job.backendJobId);
       }
@@ -2129,9 +2132,14 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setExecutionStep('Queued');
     setActiveTask(task);
 
+    // Only update URL for tool routes when on the workspace main nav.
+    // On workflows/assets/jobs/logs routes, keep the current route.
     if (typeof window !== 'undefined' && workspaceIdRef.current) {
-      const toolRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
-      window.history.replaceState(null, '', `${toolRoute}/${workspaceIdRef.current}`);
+      // Use mainNav state directly (via ref that's kept in sync) to avoid stale closure
+      if (mainNavRef.current === 'workspace') {
+        const toolRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
+        window.history.replaceState(null, '', `${toolRoute}/${workspaceIdRef.current}`);
+      }
     }
     setJobsById(prev => ({ ...prev, [taskId]: task }));
     return taskId;

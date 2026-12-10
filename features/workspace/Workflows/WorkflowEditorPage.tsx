@@ -14,6 +14,10 @@ import {
   useReactFlow,
   type Connection,
   type NodeTypes,
+  ConnectionMode,
+  ConnectionLineType,
+  MarkerType,
+  type OnConnectStart,
 } from '@xyflow/react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +29,7 @@ import {
   Play,
   ShieldCheck,
   Trash2,
+  Layout,
 } from '@hugeicons/core-free-icons';
 import { Copy, Download, Eye, FilePlus2, FolderOpen, Image as ImageIcon, Loader2, Maximize2, PanelLeft, Plus, RotateCcw, Save, Search, SlidersHorizontal, Square, Upload, X } from 'lucide-react';
 import type { ModelRuntimeDetails } from '@/types/api';
@@ -33,7 +38,7 @@ import { normalizeModelAsset } from '../types';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { mintWorkspaceId } from '../lib/workspaceRouteContract';
 import { mergeSchemaDefaults, ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
-import { WorkflowNodeActionsContext, WorkflowNodeCard } from './WorkflowNodeCard';
+import { WorkflowNodeActionsContext, WorkflowNodeCard, ConnectionValidationState } from './WorkflowNodeCard';
 import {
   CATEGORY_LABELS,
   findOpenNodePosition,
@@ -213,8 +218,6 @@ const WorkflowEditorInner: React.FC = () => {
     refreshAssets,
   } = useWorkspaceAssets();
   const { navigateToMain } = useWorkspaceTool();
-  const assetsRef = useRef(assets);
-  assetsRef.current = assets;
   const queryClient = useQueryClient();
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const meshUploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -246,8 +249,17 @@ const WorkflowEditorInner: React.FC = () => {
       : null,
   );
   const [runAttempts, setRunAttempts] = useState<WorkflowAttemptRecord[]>([]);
+
+  // Progress bar state for workflow execution
+  const [runProgress, setRunProgress] = useState<{
+    status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled';
+    progress: number; // 0-100
+    currentNode?: string;
+  }>({ status: 'idle', progress: 0 });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [autoLayoutOnlyUnpositioned, setAutoLayoutOnlyUnpositioned] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<'validation' | 'execution'>('validation');
   const [diagnostics, setDiagnostics] = useState<ValidationDiagnostic[]>([]);
@@ -257,14 +269,28 @@ const WorkflowEditorInner: React.FC = () => {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowFlowNode>(initialDraft?.nodes ?? INITIAL_NODES);
   const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowFlowEdge>(initialDraft?.edges ?? INITIAL_EDGES);
-  const nodesRef = useRef(nodes);
-  nodesRef.current = nodes;
-  const edgesRef = useRef(edges);
-  edgesRef.current = edges;
-  const catalogRef = useRef(catalog);
-  catalogRef.current = catalog;
-  const workspaceIdRef = useRef<string | null>(currentWorkspaceId);
-  workspaceIdRef.current = currentWorkspaceId;
+  const nodesRef = useRef<WorkflowFlowNode[]>([]);
+  const edgesRef = useRef<WorkflowFlowEdge[]>([]);
+  const catalogRef = useRef<NodeCatalogEntry[]>([]);
+  const assetsRef = useRef<typeof assets>([]);
+  const workspaceIdRef = useRef<string | null>(null);
+
+  // Sync refs with state/props - avoid assigning during render
+  useEffect(() => { nodesRef.current = nodes; }, [nodes]);
+  useEffect(() => { edgesRef.current = edges; }, [edges]);
+  useEffect(() => { catalogRef.current = catalog; }, [catalog]);
+  useEffect(() => { assetsRef.current = assets; }, [assets]);
+  useEffect(() => { workspaceIdRef.current = currentWorkspaceId; }, [currentWorkspaceId]);
+
+  // Connection validation state for visual feedback during drag
+  const [connectionValidation, setConnectionValidation] = useState<{
+    sourceNodeId?: string;
+    sourceHandle?: string;
+    validTargets: string[];
+    invalidTargets: string[];
+  }>({ validTargets: [], invalidTargets: [] });
+  const workspaceIdRef2 = useRef<string | null>(currentWorkspaceId);
+  useEffect(() => { workspaceIdRef2.current = currentWorkspaceId; }, [currentWorkspaceId]);
   const workspaceCreationRef = useRef<Promise<string> | null>(null);
 
   const createWorkflowWorkspace = useCallback(async () => {
@@ -276,7 +302,7 @@ const WorkflowEditorInner: React.FC = () => {
     if (created?.workspace_id !== workspaceId) {
       throw new Error('Backend did not confirm the workflow workspace.');
     }
-    workspaceIdRef.current = workspaceId;
+    workspaceIdRef2.current = workspaceId;
     setWorkspaceId(workspaceId);
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', `/workspace/workflows/${workspaceId}`);
@@ -286,14 +312,14 @@ const WorkflowEditorInner: React.FC = () => {
   }, [workflowName, setWorkspaceId]);
 
   const ensureWorkspace = useCallback(async () => {
-    if (workspaceIdRef.current) return workspaceIdRef.current;
+    if (workspaceIdRef2.current) return workspaceIdRef2.current;
     if (workspaceCreationRef.current) return workspaceCreationRef.current;
 
     const pending = ensureWorkflowWorkspace(null, createWorkflowWorkspace);
     workspaceCreationRef.current = pending;
     try {
       const workspaceId = await pending;
-      workspaceIdRef.current = workspaceId;
+      workspaceIdRef2.current = workspaceId;
       return workspaceId;
     } finally {
       if (workspaceCreationRef.current === pending) {
@@ -383,6 +409,7 @@ const WorkflowEditorInner: React.FC = () => {
   }, []);
 
   // Poll active workflow run until terminal and sync attempt statuses onto node cards
+  // Adaptive polling: 1.5s initial, 5s backoff after 2 minutes; pauses when tab hidden
   useEffect(() => {
     const runId = activeRun?.run_id;
     const isActive = activeRun?.status === 'queued' || activeRun?.status === 'running';
@@ -390,8 +417,14 @@ const WorkflowEditorInner: React.FC = () => {
 
     let cancelled = false;
     let inFlight = false;
+    let pollingStartTime: number | null = null;
+    const INITIAL_INTERVAL = 1500;
+    const BACKOFF_INTERVAL = 5000;
+    const BACKOFF_DELAY = 120000; // 2 minutes
+    let timer: number | null = null;
+
     const syncRun = async () => {
-      if (inFlight) return;
+      if (cancelled || inFlight) return;
       inFlight = true;
       try {
         const res = await getApiClient().getWorkflowRun(runId);
@@ -401,6 +434,22 @@ const WorkflowEditorInner: React.FC = () => {
         setRunAttempts(attempts);
 
         const byNode = new Map(attempts.map((a) => [a.node_id, a]));
+
+        // Update progress bar based on attempts
+        const totalNodes = nodes.length;
+        const completedAttempts = attempts.filter(a => a.status === 'completed' || a.status === 'failed' || a.status === 'cancelled').length;
+        const runningAttempt = attempts.find(a => a.status === 'running');
+        const currentNodeId = runningAttempt?.node_id;
+        const progress = totalNodes > 0 ? Math.round((completedAttempts / totalNodes) * 100) : 0;
+
+        setRunProgress({
+          status: res.run.status === 'completed' ? 'completed' :
+                  res.run.status === 'failed' ? 'failed' :
+                  res.run.status === 'cancelled' ? 'cancelled' : 'running',
+          progress,
+          currentNode: currentNodeId,
+        });
+
         setNodes((nds) => {
           let changed = false;
           const next = nds.map((n) => {
@@ -441,6 +490,7 @@ const WorkflowEditorInner: React.FC = () => {
           return changed ? next : nds;
         });
 
+        const terminal = res.run.status === 'completed' || res.run.status === 'failed' || res.run.status === 'cancelled';
         if (res.run.status === 'completed') {
           toast.success('Workflow run completed.');
           void refreshAssets();
@@ -450,6 +500,16 @@ const WorkflowEditorInner: React.FC = () => {
         } else if (res.run.status === 'cancelled') {
           toast.info('Workflow run cancelled.');
         }
+
+        if (terminal) {
+          cancelled = true;
+          if (timer) clearTimeout(timer);
+          // Keep progress bar visible for 2s before fading to idle
+          setTimeout(() => {
+            setRunProgress(p => ({ ...p, status: 'idle', progress: 0 }));
+          }, 2000);
+          return;
+        }
       } catch {
         // Keep polling on transient network errors
       } finally {
@@ -457,11 +517,41 @@ const WorkflowEditorInner: React.FC = () => {
       }
     };
 
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (pollingStartTime === null) pollingStartTime = Date.now();
+      const elapsed = Date.now() - pollingStartTime;
+      const interval = elapsed >= BACKOFF_DELAY ? BACKOFF_INTERVAL : INITIAL_INTERVAL;
+      timer = window.setTimeout(async () => {
+        if (cancelled) return;
+        // Pause if tab is hidden
+        if (typeof document !== 'undefined' && document.hidden) return;
+        await syncRun();
+        scheduleNext();
+      }, interval);
+    };
+
+    // Initial poll
     void syncRun();
-    const timer = window.setInterval(syncRun, 1000);
+    scheduleNext();
+
+    const handleVisibilityChange = () => {
+      if (!cancelled && !document.hidden) {
+        // Tab became visible: poll immediately
+        void syncRun();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
     };
   }, [activeRun?.run_id, activeRun?.status, queryClient, refreshAssets, setNodes]);
 
@@ -585,11 +675,75 @@ const WorkflowEditorInner: React.FC = () => {
     [setNodes, fitView],
   );
 
+  // Cache for valid targets per source node+handle to avoid recomputation during drag
+  const validTargetsCacheRef = useRef<Map<string, { valid: string[]; invalid: string[] }>>(new Map());
+  const CACHE_MAX_SIZE = 100;
+  
+  const computeValidTargets = useCallback((sourceNodeId: string, sourceHandle: string) => {
+    const cacheKey = `${sourceNodeId}:${sourceHandle}`;
+    const cached = validTargetsCacheRef.current.get(cacheKey);
+    if (cached) return cached;
+    
+    const validTargets: string[] = [];
+    const invalidTargets: string[] = [];
+    
+    for (const node of nodesRef.current) {
+      const targetSpec = getCatalogEntry(node.data.nodeType, catalogRef.current);
+      if (!targetSpec) continue;
+      
+      for (const input of targetSpec.inputs) {
+        const testConn = { source: sourceNodeId, sourceHandle, target: node.id, targetHandle: input.id } as Connection;
+        const check = validateConnection(testConn, nodesRef.current, edgesRef.current, catalogRef.current);
+        if (check.valid) {
+          validTargets.push(`${node.id}:${input.id}`);
+        } else {
+          invalidTargets.push(`${node.id}:${input.id}`);
+        }
+      }
+    }
+    
+    const result = { valid: validTargets, invalid: invalidTargets };
+    
+    // LRU eviction: if cache is full, remove oldest entry (first key)
+    if (validTargetsCacheRef.current.size >= CACHE_MAX_SIZE) {
+      const firstKey = validTargetsCacheRef.current.keys().next().value;
+      if (firstKey) validTargetsCacheRef.current.delete(firstKey);
+    }
+    
+    validTargetsCacheRef.current.set(cacheKey, result);
+    return result;
+  }, []);
+  
+  const clearValidTargetsCache = useCallback(() => {
+    validTargetsCacheRef.current.clear();
+  }, []);
+  
+  // Called when connection drag starts - set up validation highlighting
+  const onConnectStart = useCallback((event: any, params: any) => {
+    if (params.source && params.sourceHandle) {
+      const { valid, invalid } = computeValidTargets(params.source, params.sourceHandle);
+      setConnectionValidation({
+        sourceNodeId: params.source,
+        sourceHandle: params.sourceHandle,
+        validTargets: valid,
+        invalidTargets: invalid,
+      });
+    }
+  }, [computeValidTargets]);
+  
+  // Pure validation - no side effects, called during drag to determine valid drop targets
   const isValidConnection = useCallback(
-    (conn: WorkflowFlowEdge | Connection) =>
-      validateConnection(conn, nodesRef.current, edgesRef.current, catalogRef.current).valid,
+    (conn: WorkflowFlowEdge | Connection) => {
+      return validateConnection(conn, nodesRef.current, edgesRef.current, catalogRef.current).valid;
+    },
     [],
   );
+  
+  // Clear cache and validation state when connection drag ends
+  const onConnectEnd = useCallback(() => {
+    clearValidTargetsCache();
+    setConnectionValidation({ validTargets: [], invalidTargets: [] });
+  }, [clearValidTargetsCache]);
 
   const onConnect = useCallback(
     (conn: Connection) => {
@@ -598,7 +752,17 @@ const WorkflowEditorInner: React.FC = () => {
         toast.error(check.reason || 'Invalid connection.');
         return;
       }
-      setEdges((eds) => addEdge(conn, eds));
+      // Add edge with deletable flag for custom edge component
+      const newEdge = {
+        id: `edge-${Date.now()}`,
+        source: conn.source,
+        target: conn.target,
+        sourceHandle: conn.sourceHandle,
+        targetHandle: conn.targetHandle,
+        type: 'workflowEdge',
+        data: { deletable: true },
+      } as WorkflowFlowEdge;
+      setEdges((eds) => addEdge(newEdge, eds));
       setIsDirty(true);
     },
     [setEdges],
@@ -1038,6 +1202,7 @@ const WorkflowEditorInner: React.FC = () => {
       clearCanvasRunState();
       setActiveRun(res.run);
       setRunAttempts(res.attempts || []);
+      setRunProgress({ status: 'running', progress: 0, currentNode: undefined });
       setDrawerOpen(true);
       setDrawerTab('execution');
       toast.success(`Started run ${res.run.run_id}`);
@@ -1055,6 +1220,7 @@ const WorkflowEditorInner: React.FC = () => {
     try {
       const res = await getApiClient().cancelWorkflowRun(activeRun.run_id);
       setActiveRun(res.run);
+      setRunProgress({ status: 'cancelled', progress: 0, currentNode: undefined });
       toast.info('Cancellation requested.');
     } catch {
       toast.error('Failed to cancel workflow run.');
@@ -1100,6 +1266,125 @@ const WorkflowEditorInner: React.FC = () => {
     setIsDirty(false);
     requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }));
   }, [revokeUnusedBlobUrls, setNodes, setEdges, fitView]);
+
+// Layout constants (module-level to avoid reallocation)
+const LAYER_SPACING_X = 340;
+const NODE_SPACING_Y = 180;
+const START_X = 80;
+const START_Y = 120;
+
+  // Auto-layout using topological sort + layered layout (Sugiyama-style)
+  // Only repositions nodes that appear "unpositioned" (at default origin or overlapping)
+  const handleAutoLayout = useCallback((options?: { onlyUnpositioned?: boolean }) => {
+    const currentNodes = nodesRef.current;
+    const currentEdges = edgesRef.current;
+    if (currentNodes.length === 0) return;
+
+    // Build adjacency and reverse adjacency
+    const adj = new Map<string, string[]>();
+    const radj = new Map<string, string[]>();
+
+    for (const n of currentNodes) {
+      adj.set(n.id, []);
+      radj.set(n.id, []);
+    }
+    for (const e of currentEdges) {
+      const src = adj.get(e.source) ?? [];
+      src.push(e.target);
+      adj.set(e.source, src);
+      const tgt = radj.get(e.target) ?? [];
+      tgt.push(e.source);
+      radj.set(e.target, tgt);
+    }
+
+    // Find all roots (nodes with no incoming edges)
+    const roots = currentNodes.filter(n => (radj.get(n.id) ?? []).length === 0);
+    if (roots.length === 0 && currentNodes.length > 0) {
+      roots.push(currentNodes[0]);
+    }
+
+    // Topological sort (Kahn's algorithm) to get execution order
+    const indegree = new Map<string, number>();
+    for (const n of currentNodes) indegree.set(n.id, (radj.get(n.id) ?? []).length);
+    const queue = [...roots.map(r => r.id)];
+    const topoOrder: string[] = [];
+    const visited = new Set<string>();
+
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      topoOrder.push(id);
+      for (const neighbor of adj.get(id) ?? []) {
+        const deg = (indegree.get(neighbor) ?? 1) - 1;
+        indegree.set(neighbor, deg);
+        if (deg === 0) queue.push(neighbor);
+      }
+    }
+    // Add any remaining nodes not in topo order (cycles, disconnected)
+    for (const n of currentNodes) {
+      if (!visited.has(n.id)) {
+        topoOrder.push(n.id);
+        visited.add(n.id);
+      }
+    }
+
+    // Assign layers: longest path from any root
+    const layer = new Map<string, number>();
+    for (const id of topoOrder) {
+      const preds = radj.get(id) ?? [];
+      let maxPredLayer = -1;
+      for (const p of preds) {
+        const pl = layer.get(p);
+        if (pl !== undefined && pl > maxPredLayer) maxPredLayer = pl;
+      }
+      layer.set(id, maxPredLayer + 1);
+    }
+
+    // Group nodes by layer
+    const layers = new Map<number, string[]>();
+    for (const [id, l] of layer) {
+      const arr = layers.get(l) ?? [];
+      arr.push(id);
+      layers.set(l, arr);
+    }
+
+    // Determine which nodes to reposition
+    const shouldReposition = (node: WorkflowFlowNode) => {
+      if (!options?.onlyUnpositioned) return true;
+      // Consider unpositioned if at default origin (0,0) or overlapping with another node
+      const isAtOrigin = node.position.x === 0 && node.position.y === 0;
+      const isOverlapping = currentNodes.some(
+        other => other.id !== node.id &&
+          Math.abs(other.position.x - node.position.x) < 300 &&
+          Math.abs(other.position.y - node.position.y) < 150
+      );
+      return isAtOrigin || isOverlapping;
+    };
+
+    // Position nodes: center each layer vertically
+    const newPositions = new Map<string, { x: number; y: number }>();
+    for (const [l, layerNodes] of layers) {
+      const x = START_X + l * LAYER_SPACING_X;
+      const totalHeight = (layerNodes.length - 1) * NODE_SPACING_Y;
+      const startY = START_Y - totalHeight / 2;
+      for (let i = 0; i < layerNodes.length; i++) {
+        const id = layerNodes[i];
+        newPositions.set(id, { x, y: startY + i * NODE_SPACING_Y });
+      }
+    }
+
+    // Apply new positions (only to nodes that should be repositioned)
+    setNodes(nds => nds.map(n => {
+      if (!shouldReposition(n)) return n;
+      const pos = newPositions.get(n.id);
+      return pos ? { ...n, position: pos } : n;
+    }));
+    setIsDirty(true);
+
+    // Fit view after layout
+    requestAnimationFrame(() => fitView({ padding: 0.3, duration: 400 }));
+  }, [fitView]);
 
   const focusNode = useCallback(
     (nodeId: string) => {
@@ -1172,17 +1457,40 @@ const WorkflowEditorInner: React.FC = () => {
       }
       onNodesChange(changes);
       if (changes.some((c) => c.type === 'position' || c.type === 'remove')) setIsDirty(true);
+      // Invalidate connection validation cache when nodes change
+      clearValidTargetsCache();
     },
-    [onNodesChange, revokeUnusedBlobUrls],
+    [onNodesChange, revokeUnusedBlobUrls, clearValidTargetsCache],
   );
 
   const handleEdgesChange = useCallback(
     (changes: Parameters<typeof onEdgesChange>[0]) => {
       onEdgesChange(changes);
       if (changes.some((c) => c.type === 'remove')) setIsDirty(true);
+      // Invalidate connection validation cache when edges change
+      clearValidTargetsCache();
     },
-    [onEdgesChange],
+    [onEdgesChange, clearValidTargetsCache],
   );
+
+  // Handle edge deletion via keyboard (Delete/Backspace on selected edge)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (selectedEdgeId && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        setEdges((eds) => eds.filter((edge) => edge.id !== selectedEdgeId));
+        setSelectedEdgeId(null);
+        setIsDirty(true);
+      }
+      // Clear selected edge on Escape
+      if (e.key === 'Escape') {
+        setSelectedEdgeId(null);
+        setSelectedNodeId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedEdgeId, setEdges, setIsDirty]);
 
   const handleSelectionChange = useCallback(({ nodes: selNodes }: { nodes: WorkflowFlowNode[] }) => {
     const nextId = selNodes[0]?.id ?? null;
@@ -1197,8 +1505,9 @@ const WorkflowEditorInner: React.FC = () => {
       onUploadFile: uploadNodeInputFile,
       onClearInput: clearNodeInput,
       onOpenAssetInViewport: handleOpenAssetInViewport,
+      connectionValidation,
     }),
-    [catalog, handleDuplicateNode, handleDeleteNode, uploadNodeInputFile, clearNodeInput, handleOpenAssetInViewport],
+    [catalog, handleDuplicateNode, handleDeleteNode, uploadNodeInputFile, clearNodeInput, handleOpenAssetInViewport, connectionValidation],
   );
 
   return (
@@ -1319,6 +1628,27 @@ const WorkflowEditorInner: React.FC = () => {
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
+
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleAutoLayout({ onlyUnpositioned: autoLayoutOnlyUnpositioned })}
+              aria-label="Auto-layout graph"
+              disabled={nodes.length === 0}
+              className="h-8 px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+            >
+              <HugeiconsIcon icon={Layout} size={14} />
+            </button>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[hsl(var(--muted-foreground))] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoLayoutOnlyUnpositioned}
+                onChange={(e) => setAutoLayoutOnlyUnpositioned(e.target.checked)}
+                className="w-3 h-3 rounded border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] accent-[hsl(var(--primary))]"
+              />
+              <span>Only unpositioned</span>
+            </label>
+          </div>
 
           {isRunActive ? (
             <button
@@ -1456,13 +1786,30 @@ const WorkflowEditorInner: React.FC = () => {
               onNodesChange={handleNodesChange}
               onEdgesChange={handleEdgesChange}
               onConnect={onConnect}
+              onConnectStart={onConnectStart}
+              onEdgeClick={(e, edge) => {
+                e.stopPropagation();
+                setSelectedEdgeId(prev => prev === edge.id ? null : edge.id);
+              }}
+              onPaneClick={() => {
+                setSelectedEdgeId(null);
+                setSelectedNodeId(null);
+              }}
+              onConnectEnd={onConnectEnd}
               isValidConnection={isValidConnection}
+              connectionMode={ConnectionMode.Loose}
               onSelectionChange={handleSelectionChange}
               fitView
               onlyRenderVisibleElements
               deleteKeyCode={DELETE_KEY_CODES}
               colorMode="dark"
               proOptions={PRO_OPTIONS}
+              connectionLineType={ConnectionLineType.Bezier}
+              connectionLineStyle={{
+                stroke: 'hsl(var(--primary))',
+                strokeWidth: 2,
+                strokeDasharray: '8 4',
+              }}
             >
               <Background gap={20} size={1} color="hsl(var(--border))" />
               <Controls showInteractive={false} />
@@ -1476,6 +1823,38 @@ const WorkflowEditorInner: React.FC = () => {
               />
             </ReactFlow>
           </div>
+
+          {/* Progress Bar - Bottom left of workflow panel */}
+          {runProgress.status !== 'idle' && (
+            <div
+              className="absolute bottom-0 left-0 right-0 h-1.5 bg-[hsl(var(--border))] transition-all duration-300 ease-out z-10"
+              role="progressbar"
+              aria-valuenow={runProgress.progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={runProgress.status === 'running' ? `Workflow executing: ${runProgress.progress}%` :
+                           runProgress.status === 'completed' ? 'Workflow completed' :
+                           runProgress.status === 'failed' ? 'Workflow failed' :
+                           'Workflow cancelled'}
+            >
+              <div
+                className="h-full rounded-none transition-all duration-300 ease-out"
+                style={{
+                  width: `${runProgress.progress}%`,
+                  backgroundColor:
+                    runProgress.status === 'running' ? 'hsl(var(--primary))' :
+                    runProgress.status === 'completed' ? 'hsl(var(--primary))' :
+                    runProgress.status === 'failed' ? 'hsl(var(--destructive))' :
+                    'hsl(var(--muted-foreground))',
+                }}
+              />
+              {runProgress.status === 'running' && runProgress.currentNode && (
+                <div className="absolute right-2 top-[-20px] text-[10px] font-mono text-[hsl(var(--muted-foreground))] whitespace-nowrap bg-[hsl(var(--surface-1))] px-1.5 py-0.5 rounded border border-[hsl(var(--border))]">
+                  {runProgress.currentNode}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* E. Bottom Execution / Validation Drawer */}
           <section

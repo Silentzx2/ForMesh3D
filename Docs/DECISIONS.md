@@ -16,3 +16,23 @@ Each model in `backend/config/models.yaml` references one isolated `backend/conf
 ## ADR-MCP-001 — Optional Python FastMCP integration (active)
 
 The MCP service runs in the existing Python 3.10 environment and Docker container as a separately supervised process launched by `scripts/start.sh`; FastAPI workers do not mount it. FastMCP 3.4.13 provides Streamable HTTP on the separate listener (default port 8765). `FORMESH_MCP_ENABLED=false` is an access lock: the process may remain supervised while `/mcp` returns 404. The header MCP card generates or rotates one personal Bearer token in the root `.env`; the verifier re-reads the atomically replaced file on each authentication attempt, so rotation takes effect without restart. Status APIs never return the secret. No OAuth, user system, scopes, RBAC, or token database is introduced by design. The MCP server calls only reviewed FastAPI routes and does not own inference, GPU scheduling, SQLite, or workspace storage. The current allowlist has 29 tools, including remote scheduler resource discovery, seven asynchronous workflow composite tools, and direct motion submission. Independent read-only calls may run in parallel; dependent mutations remain sequential. The scheduler remains authoritative for VRAM admission, multi-GPU placement, and offload.
+
+## ADR-WFE-001 — Workflow Editor Adaptive Polling & Progress Visualization (active)
+
+The Node Workflow Editor polls `/api/v1/workflows/runs/{run_id}` with adaptive cadence: 1.5s initial interval, backoff to 5s after 120s of active polling; pauses when tab hidden (`document.hidden`), resumes immediately on visibility restore. Progress bar renders at bottom of workflow panel: gold for running/completed, red for failed, gray for cancelled; fills based on completed/total node attempts; shows current executing node label; fades to idle after 2s on terminal state. Terminal states (completed/failed/cancelled) stop polling entirely. This replaces the previous fixed 1000ms interval.
+
+## ADR-WFE-002 — Connection Validation Caching with Visual Feedback (active)
+
+During connection drag, `isValidConnection` is called per-frame by React Flow. To avoid O(N×M) re-validation per frame, valid/invalid targets are cached per `sourceNodeId:sourceHandle` using `Map` with LRU eviction (max 100 entries). Cache populated on `onConnectStart` (drag start), cleared on `onConnectEnd`, node/edge changes. `WorkflowNodeCard` reads validation state via context: valid targets glow green (`hsl(var(--primary))`), invalid glow red (`hsl(var(--destructive))`), active source port glows yellow; all colors use design tokens.
+
+## ADR-WFE-003 — Auto-Layout with Unpositioned-Node Preservation (active)
+
+Auto-layout button runs Sugiyama-style layered layout: Kahn's topological sort → longest-path layering → centered vertical packing per layer. "Only unpositioned" mode (checkbox in toolbar) repositions only nodes at origin (0,0) or overlapping within 300×150px; manually placed nodes preserved. Layout constants: 340px layer spacing, 180px node spacing, start at (80,120). Fit-view animation (400ms) after layout.
+
+## ADR-WFE-004 — Edge Keyboard Deletion & Selection (active)
+
+Edges selectable via click (`onEdgeClick`); Delete/Backspace removes selected edge; Escape clears edge and node selection; click pane background clears all. No custom edge component needed — uses React Flow default edges with `onEdgeClick`/`onPaneClick` handlers and `connectionLineStyle`.
+
+## ADR-URL-002 — URL Rewrite Guard by Main Nav Context (active)
+
+URL rewrites (tool route + workspace ID) only occur when `mainNav === 'workspace'`. When user runs workflow from workflows/assets/logs panels, URL stays on current route. Implemented in `startTask` and `selectJobToView` via `mainNavRef.current === 'workspace'` guard. Prevents unwanted navigation during cross-panel operations.

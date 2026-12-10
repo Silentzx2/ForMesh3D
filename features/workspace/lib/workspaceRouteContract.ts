@@ -3,7 +3,7 @@ const WORKSPACE_TOOL_SEGMENTS = new Set([
   'smart-uv', 'segmentation', 'animate', 'rigging', 'refine',
 ]);
 
-const WORKSPACE_VIEW_SEGMENTS = new Set(['assets', 'jobs', 'workflows']);
+const WORKSPACE_VIEW_SEGMENTS = new Set(['assets', 'jobs', 'logs', 'workflows']);
 
 const JOB_ID_PATTERN = /^[a-zA-Z0-9_\-\.]{3,128}$/;
 

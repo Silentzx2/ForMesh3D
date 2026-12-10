@@ -1,7 +1,24 @@
 # Changelog
 
 
-## 2026-12-10 — Live MCP sweep fixes: resource status, asset metadata, workspace names
+## 2026-12-10 — Workflow Editor Enhancements + Live MCP Sweep Fixes
+
+### Workflow Editor (Node Workflow UI)
+- **Adaptive polling** with backoff: 1.5s initial → 5s after 2 minutes; pauses when tab hidden (`document.hidden`), immediate poll on focus.
+- **Progress bar** at bottom of workflow panel: gold (running/completed), red (failed), gray (cancelled); shows current executing node; 2s fade-out after terminal state.
+- **Connection validation caching** with visual feedback: during drag, valid target ports glow green, invalid glow red, active source port highlights yellow; cached per source handle with LRU eviction (max 100 entries).
+- **Auto-layout (Sugiyama-style)**: topological sort + layered layout; "Only unpositioned" option preserves manual positions (nodes at origin or overlapping within 300×150px); smooth fit-view animation.
+- **Edge deletion & selection**: click edge → Delete/Backspace removes it; Escape clears selection; click pane background clears all.
+- **Route-contract fix**: `/workspace/logs` direct navigation now works (added `logs` to `WORKSPACE_VIEW_SEGMENTS`).
+- **URL guards**: only rewrite URL on tool routes when `mainNav === 'workspace'`; prevents unwanted navigation when running from workflows/assets/logs panels.
+
+### Live MCP Sweep Fixes
+- `get_resource_status` now degrades to `available: false` with a message when the backend does not expose per-GPU capacity (multi-worker/settings-only mode) instead of raising a tool error; added regression test.
+- Uploaded-asset metadata now retains and returns `workspace_id` and `asset_id`, and images report a `thumbnail_url`; older metadata records are enriched from the database on read.
+- Uploading an image into an existing workspace no longer renames it or overwrites its `active_mesh_asset_id`; new workspaces keep the previous naming behaviour.
+- Workflow validation now rejects an empty graph (`empty-graph` diagnostic) instead of reporting it as valid; added regression test.
+- Cancelling a workflow run now also marks its in-flight operations `cancelled`, so they no longer stay `queued` forever; added regression test.
+- MCP agent instructions now include a first-attempt argument cheat sheet (exact tool/parameter names, workflow graph shape) and explicit parallel-vs-sequential call rules for both the bundled server and the stdio bridge.
 
 - `get_resource_status` now degrades to `available: false` with a message when the backend does not expose per-GPU capacity (multi-worker/settings-only mode) instead of raising a tool error; added regression test.
 - Uploaded-asset metadata now retains and returns `workspace_id` and `asset_id`, and images report a `thumbnail_url`; older metadata records are enriched from the database on read.

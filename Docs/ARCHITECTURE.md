@@ -154,6 +154,47 @@ The following historical designs are not current contracts:
 
 Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.
 
+### Node Workflow Editor Architecture
+
+The Node Workflow Editor (`features/workspace/Workflows/WorkflowEditorPage.tsx`) is a React Flow-based DAG editor for constructing and executing `formesh3d.workflow` v1 graphs.
+
+**State Management:**
+- Nodes/edges managed via `@xyflow/react` `useNodesState`/`useEdgesState` hooks
+- Draft snapshots persisted to `sessionStorage` (debounced 250ms) for crash recovery
+- Active run state (`activeRun`, `runAttempts`) tracked locally, synced via adaptive polling
+- Validation diagnostics (`diagnostics[]`) stored per-node for inline error display
+
+**Adaptive Polling (`useEffect` at ~line 410):**
+- Initial 1500ms interval → 5000ms after 120s (backoff)
+- Pauses on `document.hidden` (tab visibility API), resumes on visibility restore
+- Terminal states (completed/failed/cancelled) stop polling, trigger 2s progress bar fade
+- Progress bar state (`runProgress`) derived from attempt completion ratio; shows current executing node
+
+**Connection Validation (`isValidConnection`, `onConnectStart`, `onConnectEnd`):**
+- Cached valid/invalid targets per `sourceNodeId:sourceHandle` (LRU, max 100)
+- `onConnectStart` populates validation state → `WorkflowNodeCard` highlights ports
+- `isValidConnection` pure (no side effects) for React Flow drag validation
+- `onConnectEnd` clears cache + validation state
+- Cache invalidated on node/edge add/remove/position changes
+
+**Auto-Layout (Sugiyama-style):**
+- Kahn's topological sort → longest-path layering → centered vertical packing
+- "Only unpositioned" mode: repositions only origin/overlapping nodes (300×150px threshold)
+- Layer spacing: 340px X, 180px Y; start at (80,120)
+- Fit-view animation (400ms) post-layout
+
+**Edge Interaction:**
+- `onEdgeClick` → selects edge (toggle)
+- Delete/Backspace → removes selected edge
+- Escape → clears edge + node selection
+- Click pane → clears all selection
+- No custom edge component — uses default edges with `connectionLineStyle` + `onEdgeClick`/`onPaneClick`
+
+**Progress Bar:**
+- Absolute bottom bar (1.5px), ARIA role=progressbar
+- States: running (gold), completed (gold, 100%), failed (red), cancelled (gray)
+- 2s fade-out to idle after terminal state
+
 ### Optional MCP process
 
 `mcp/formesh-mcp/src/` implements the optional FastMCP service. `scripts/start.sh` launches it as a separately supervised Python 3.10 process in the existing container; FastAPI workers do not mount or instantiate MCP. The listener uses port `8765` by default while FastAPI remains on `7842`. `FORMESH_MCP_ENABLED=false` locks the transport with HTTP 404; the supervised listener may remain alive in locked mode. The service calls reviewed FastAPI routes through its typed HTTP client and does not import GPU/model code or access SQLite/workspace files directly. `bash scripts/stop_mcp.sh` stops only the verified MCP PID; `scripts/stop.sh` remains the full-project shutdown command. Its one personal Bearer token is stored in the root `.env`, distinct from optional internal `P3D_API_KEY`. The header UI generates/rotates it; the verifier re-reads the atomically replaced environment file on each authentication attempt. MCP exposes remote scheduler capacity as an advisory snapshot; actual GPU admission, multi-GPU placement, and CPU offload remain scheduler-owned. Composite mesh tools validate and enqueue workflows asynchronously and return Workflow Run IDs; motion submission returns a scheduler Job ID and optional Operation ID. Remote access must terminate TLS at a trusted reverse proxy; keep the raw listener private.
