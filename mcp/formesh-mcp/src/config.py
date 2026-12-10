@@ -91,20 +91,14 @@ class MCPConfig:
             "FORMESH_MCP_ALLOWED_HOSTS", ("localhost", "127.0.0.1")
         )
         allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS")
-        # Allow "*" as a single value to accept any host/origin (for reverse proxy / tunnel setups)
-        if not allowed_hosts or (len(allowed_hosts) == 1 and allowed_hosts[0] == "*"):
-            allowed_hosts = ["*"]
-        elif any(
+        if not allowed_hosts:
+            raise ConfigurationError("FORMESH_MCP_ALLOWED_HOSTS must contain at least one exact host name")
+        if any(
             "*" in item or "/" in item or any(ch.isspace() for ch in item)
             for item in allowed_hosts
         ):
-            raise ConfigurationError(
-                "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names, or a single '*'"
-            )
+            raise ConfigurationError("FORMESH_MCP_ALLOWED_HOSTS must contain exact host names without wildcards")
         for origin in allowed_origins:
-            if origin == "*":
-                allowed_origins = ["*"]
-                break
             parsed_origin = urlsplit(origin)
             try:
                 parsed_origin.port

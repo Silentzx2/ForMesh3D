@@ -56,6 +56,13 @@ def test_enabled_server_requires_allowed_hosts(monkeypatch: pytest.MonkeyPatch) 
         MCPConfig.from_env()
 
 
+def test_exact_allowed_hosts_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ENABLED", "false")
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_HOSTS", "studio.example,localhost")
+    config = MCPConfig.from_env()
+    assert config.allowed_hosts == ("studio.example", "localhost")
+
+
 
 def test_empty_enabled_flag_uses_disabled_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_ENABLED", "   ")

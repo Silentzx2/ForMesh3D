@@ -98,6 +98,8 @@ class FileMetadataResponse(BaseModel):
     filename: str = Field(..., description="Original filename")
     file_type: str = Field(..., description="Type of file (image/mesh)")
     file_size_mb: float = Field(..., description="File size in MB")
+    file_size_bytes: Optional[int] = Field(None, description="Exact file size in bytes")
+    sha256: Optional[str] = Field(None, description="SHA-256 digest of the file contents")
     upload_time: datetime = Field(..., description="Upload timestamp")
     expires_at: Optional[datetime] = Field(None, description="File expiration time")
     is_available: bool = Field(..., description="Whether the file is still available")
@@ -1710,6 +1712,8 @@ async def get_file_metadata_endpoint(
                 filename=asset.original_filename,
                 file_type=asset.file_type,
                 file_size_mb=asset.byte_size / (1024 * 1024),
+                file_size_bytes=asset.byte_size,
+                sha256=getattr(asset, "sha256", None),
                 upload_time=asset.created_at,
                 expires_at=None,
                 is_available=is_avail,
@@ -1752,6 +1756,8 @@ async def get_file_metadata_endpoint(
         filename=metadata["filename"],
         file_type=metadata["file_type"],
         file_size_mb=metadata["file_size_mb"],
+        file_size_bytes=metadata.get("file_size_bytes"),
+        sha256=metadata.get("sha256"),
         upload_time=upload_time,
         expires_at=expires_at,
         is_available=is_available,
@@ -1869,6 +1875,8 @@ async def list_files(
             filename=metadata["filename"],
             file_type=metadata["file_type"],
             file_size_mb=metadata["file_size_mb"],
+            file_size_bytes=metadata.get("file_size_bytes"),
+            sha256=metadata.get("sha256"),
             upload_time=upload_time,
             expires_at=expires_at,
             is_available=is_available,

@@ -114,6 +114,8 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
                 "filename",
                 "file_type",
                 "file_size_mb",
+                "file_size_bytes",
+                "sha256",
                 "upload_time",
                 "expires_at",
                 "is_available",
@@ -159,4 +161,6 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
             "available": True,
             "download_url": f"/api/v1/file-upload/download/{safe_file_id}",
             "file_size_mb": metadata.get("file_size_mb"),
+            "file_size_bytes": metadata.get("file_size_bytes"),
+            "sha256": metadata.get("sha256"),
         }
