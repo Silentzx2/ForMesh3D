@@ -91,20 +91,26 @@ class MCPConfig:
             "FORMESH_MCP_ALLOWED_HOSTS", ("localhost", "127.0.0.1")
         )
         allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS")
-        if not allowed_hosts or any(
+        # Allow "*" as a single value to accept any host/origin (for reverse proxy / tunnel setups)
+        if not allowed_hosts or (len(allowed_hosts) == 1 and allowed_hosts[0] == "*"):
+            allowed_hosts = ["*"]
+        elif any(
             "*" in item or "/" in item or any(ch.isspace() for ch in item)
             for item in allowed_hosts
         ):
             raise ConfigurationError(
-                "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names; wildcards are not allowed"
+                "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names, or a single '*'"
             )
         for origin in allowed_origins:
+            if origin == "*":
+                allowed_origins = ["*"]
+                break
             parsed_origin = urlsplit(origin)
             try:
                 parsed_origin.port
             except ValueError as exc:
                 raise ConfigurationError(
-                    "FORMESH_MCP_ALLOWED_ORIGINS must contain valid HTTP(S) origins"
+                    "FORMESH_MCP_ALLOWED_ORIGINS must contain valid HTTP(S) origins, or a single '*'"
                 ) from exc
             if (
                 parsed_origin.scheme not in {"http", "https"}
@@ -117,7 +123,7 @@ class MCPConfig:
                 or "*" in origin
             ):
                 raise ConfigurationError(
-                    "FORMESH_MCP_ALLOWED_ORIGINS must contain exact HTTP(S) origins without paths or wildcards"
+                    "FORMESH_MCP_ALLOWED_ORIGINS must contain exact HTTP(S) origins without paths or wildcards, or a single '*'"
                 )
 
         return cls(
