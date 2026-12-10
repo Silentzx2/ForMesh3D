@@ -153,7 +153,7 @@ bash scripts/start.sh
 
 ### Docker build & setup
 
-Portable all-in-one image (Redis, Scheduler, FastAPI `7842`, Next.js `3000`). The container stays idle; you start/stop services manually from a terminal inside it.
+Portable all-in-one image (Redis, Scheduler, private FastAPI `7842`, Next.js `3000`). The container stays idle; you start/stop services manually from a terminal inside it.
 
 **Fresh Ubuntu GPU host setup (one-time):** Make sure `nvidia-smi` and Docker (`docker compose version`) work on your host, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then configure Docker for GPU access:
 
@@ -179,7 +179,7 @@ bash scripts/stop.sh                    # stop everything
 Plain `docker run` equivalent:
 
 ~~~bash
-docker run -d --init --gpus all --shm-size=8g --name formesh3d -p 3000:3000 -p 7842:7842 \
+docker run -d --init --gpus all --shm-size=8g --name formesh3d -p 127.0.0.1:3000:3000 -e NEXT_HOST=0.0.0.0 \
   -v formesh3d_storage:/app/backend/storage -v formesh3d_pretrained:/app/backend/pretrained \
   -v formesh3d_cache:/root/.cache formesh3d:latest
 ~~~
@@ -189,9 +189,9 @@ The production image is built explicitly in CUDA mode by default (`--build-arg S
 | Service | Local URL |
 |---|---|
 | Studio | http://localhost:3000 |
-| FastAPI | http://localhost:7842 |
-| Swagger UI | http://localhost:7842/docs |
-| OpenAPI schema | http://localhost:7842/openapi.json |
+| FastAPI | Internal only (proxied through the Studio UI) |
+| Swagger UI | Not published by default (container-local only) |
+| OpenAPI schema | Not published by default (container-local only) |
 
 ## Project structure
 

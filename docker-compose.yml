@@ -17,8 +17,7 @@ services:
     stdin_open: true
     shm_size: "8gb"
     ports:
-      - "3000:3000"
-      - "7842:7842"
+      - "127.0.0.1:3000:3000"
       # MCP is reachable only on host loopback; remote clients must use an HTTPS reverse proxy.
       - "127.0.0.1:8765:8765"
     volumes:
@@ -29,6 +28,7 @@ services:
       # NOTE: do NOT set CUDA_VISIBLE_DEVICES=all (invalid; hides every GPU). scripts/start.sh sets it from nvidia-smi.
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+      - NEXT_HOST=0.0.0.0
       - STORAGE_LOCAL_PATH=/app/backend/storage
       - MODEL_STORAGE_ROOT=/app/backend/pretrained
       - ENVIRONMENT=production

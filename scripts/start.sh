@@ -230,8 +230,9 @@ start_frontend(){
     cmd=(npm run start)
   fi
 
-  info "Launching frontend on http://localhost:3000"
-  setsid env BACKEND_URL="$BACKEND_URL" AI_PROVIDER=3d_aigc_api RUNTIME_MODE=3d_aigc_api \
+  local next_host="${NEXT_HOST:-127.0.0.1}"
+  info "Launching frontend on http://localhost:3000 (bind: $next_host)"
+  setsid env BACKEND_URL="$BACKEND_URL" NEXT_HOST="$next_host" AI_PROVIDER=3d_aigc_api RUNTIME_MODE=3d_aigc_api \
     "${cmd[@]}" >> "$LOG_DIR/master.log" 2>&1 &
   write_pid "$PID_DIR/frontend.pid" "$!"
   sleep 2

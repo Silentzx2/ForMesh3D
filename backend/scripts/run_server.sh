@@ -68,7 +68,7 @@ while [[ $# -gt 0 ]]; do
             echo ""
             echo "Environment Variables:"
             echo "  P3D_REDIS_URL          Redis connection URL (default: redis://localhost:6379)"
-            echo "  P3D_HOST               API host address (default: 0.0.0.0)"
+            echo "  P3D_HOST               API host address (default: 127.0.0.1)"
             echo "  P3D_PORT               API port (default: 7842)"
             echo "  P3D_WORKERS            Number of API workers (default: 4)"
             echo "  P3D_LOG_LEVEL          Logging level (default: info)"
@@ -122,7 +122,7 @@ export P3D_DEBUG="$DEBUG_MODE"
 
 # Configuration
 REDIS_URL=${P3D_REDIS_URL:-"redis://localhost:6379"}
-API_HOST=${P3D_HOST:-"0.0.0.0"}
+API_HOST=${P3D_HOST:-"127.0.0.1"}
 API_PORT=${P3D_PORT:-7842}
 
 # Worker configuration:
