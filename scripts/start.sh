@@ -29,6 +29,7 @@ DO_TUNNEL_MCP="${FORMESH_MCP_TUNNEL_MCP:-${FORMESH_MCP_TUNNEL_AUTO:-true}}"
 PUBLIC_DOMAIN="${FORMESH_MCP_PUBLIC_DOMAIN:-}"
 
 # Flags override env (for manual control)
+INTERACTIVE_MODE=false
 for arg in "$@"; do
     case $arg in
         --tunnel-api) DO_TUNNEL_API=true ;;
@@ -37,6 +38,7 @@ for arg in "$@"; do
         --no-tunnel) DO_TUNNEL_API=false; DO_TUNNEL_MCP=false ;;
         --public-domain=*) PUBLIC_DOMAIN="${arg#*=}" ;;
         --public-domain) shift; PUBLIC_DOMAIN="$1" ;;
+        --interactive|-i) INTERACTIVE_MODE=true ;;
     esac
 done
 
@@ -474,8 +476,68 @@ printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"
 printf "  ${DIM}Manager:${NC} bash manager.sh\n"
 
-# Auto-generate client config hint
+# Auto-generate client config hint (token is read from environment/keyring, not shown)
 if [[ "$MCP_STARTED" == "true" && -n "${FORMESH_MCP_TOKEN:-}" ]]; then
     printf "\n  ${YELLOW}Quick client config:${NC}\n"
-    printf "  ${DIM}bash scripts/gen_client_config.sh --url %s --token %s --agent cursor${NC}\n" "$MCP_DISPLAY_URL" "${FORMESH_MCP_TOKEN}"
+    printf "  ${DIM}bash scripts/gen_client_config.sh --url %s --agent cursor${NC}\n" "$MCP_DISPLAY_URL"
+    printf "  ${DIM}(Token will be read from environment/keyring automatically)${NC}\n"
+fi
+
+# Interactive mode: wait for tunnel URLs, display them, and wait for Enter to return to menu
+if [[ "$INTERACTIVE_MODE" == "true" ]]; then
+    # Wait for tunnel URLs to be available
+    if [[ "$DO_TUNNEL_API" == "true" || "$DO_TUNNEL_MCP" == "true" ]]; then
+        info "Waiting for Cloudflare tunnel URLs..."
+        for i in $(seq 1 30); do
+            if [[ "$DO_TUNNEL_API" == "true" && -z "${TUNNEL_API_URL:-}" ]]; then
+                if grep -q "trycloudflare.com" "$LOG_DIR/tunnel_api.log" 2>/dev/null; then
+                    TUNNEL_API_URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG_DIR/tunnel_api.log" | head -1)
+                fi
+            fi
+            if [[ "$DO_TUNNEL_MCP" == "true" && -z "${TUNNEL_MCP_URL:-}" ]]; then
+                if grep -q "trycloudflare.com" "$LOG_DIR/tunnel_mcp.log" 2>/dev/null; then
+                    TUNNEL_MCP_URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG_DIR/tunnel_mcp.log" | head -1)
+                fi
+            fi
+            if [[ -n "${TUNNEL_API_URL:-}" || -n "${TUNNEL_MCP_URL:-}" ]]; then
+                break
+            fi
+            sleep 1
+        done
+    fi
+
+    # Update display URLs with tunnel URLs if available
+    if [[ -n "${TUNNEL_API_URL:-}" ]]; then
+        API_DISPLAY_URL="$TUNNEL_API_URL"
+    fi
+    if [[ -n "${TUNNEL_MCP_URL:-}" ]]; then
+        MCP_DISPLAY_URL="${TUNNEL_MCP_URL}/mcp"
+    fi
+
+    # Print final URLs
+    echo
+    section "ForMesh 3D is Running (Interactive Mode)"
+    printf "  ${WHITE}${BOLD}Frontend${NC}       ${CYAN}%s${NC}\n" "$FRONTEND_URL"
+    printf "  ${WHITE}${BOLD}Backend API${NC}    ${CYAN}%s${NC}\n" "$API_DISPLAY_URL"
+    printf "  ${WHITE}${BOLD}API Docs${NC}       ${CYAN}%s/docs${NC}\n" "$API_DISPLAY_URL"
+    printf "  ${WHITE}${BOLD}Health${NC}         ${CYAN}%s/health${NC}\n" "$API_DISPLAY_URL"
+    if [[ "$MCP_STARTED" == "true" ]]; then
+        printf "  ${WHITE}${BOLD}MCP${NC}            ${CYAN}%s${NC}\n" "$MCP_DISPLAY_URL"
+    fi
+    if [[ -n "${TUNNEL_API_URL:-}" || -n "${TUNNEL_MCP_URL:-}" ]]; then
+        printf "\n  ${DIM}Tunnel logs:${NC} logs/tunnel_api.log, logs/tunnel_mcp.log\n"
+    fi
+
+    if [[ "$MCP_STARTED" == "true" && -n "${FORMESH_MCP_TOKEN:-}" ]]; then
+        printf "\n  ${YELLOW}Quick client config:${NC}\n"
+        printf "  ${DIM}bash scripts/gen_client_config.sh --url %s --agent cursor${NC}\n" "$MCP_DISPLAY_URL"
+        printf "  ${DIM}(Token will be read from environment/keyring automatically)${NC}\n"
+    fi
+
+    echo
+    printf "  ${YELLOW}${BOLD}Press Enter to return to main menu...${NC}"
+    read -r _ || true
+
+    # Return to manager.sh (exit with success)
+    exit 0
 fi

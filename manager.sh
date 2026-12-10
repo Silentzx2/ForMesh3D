@@ -337,8 +337,8 @@ run_cuda_installer(){
 }
 
 run_start(){
-  bash "$PROJECT_ROOT/scripts/start.sh"
-  pause
+  bash "$PROJECT_ROOT/scripts/start.sh" --interactive
+  # start.sh --interactive handles its own pause and returns to menu
 }
 
 run_stop(){
