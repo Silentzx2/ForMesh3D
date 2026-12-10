@@ -71,12 +71,11 @@ def build_server(config: MCPConfig) -> FastMCP:
             "never repeat an identical poll or replay an ambiguous mutation before checking state.\n\n"
             "First-attempt arguments: use these exact names so the first call succeeds. Asset "
             "tools take file_id, never asset_id: get_asset_metadata(file_id), "
-            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the existing relative backend download route for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(filename, file_type, file_size_bytes, workspace_id?) "
-            "creates a short-lived upload ticket; the local bridge streams file bytes directly over HTTPS. "
+            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the existing relative backend download route for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(file_path, workspace_id?) "
+            "reads the local file_path, auto-detects image vs mesh from the extension, and calls /api/v1/file-upload/image or /api/v1/file-upload/mesh directly. "
             "get_job_status(job_id) and get_operation_status(operation_id). list_models(feature?), "
             "get_model_parameters(model_id), create_workspace(workspace_id, name?), "
-            "get_workspace(workspace_id). upload_image(filename, file_type, file_size_bytes, workspace_id?) "
-            "is a deprecated compatibility alias; prefer upload. validate_workflow(definition, workspace_id?, "
+            "get_workspace(workspace_id). validate_workflow(definition, workspace_id?, "
             "runtime_inputs?, require_model_weights?). run_workflow(workspace_id, idempotency_key, "
             "exactly one of workflow_id or definition, runtime_inputs?, require_model_weights?) "
             "where idempotency_key is 8-128 safe characters. get_workflow_run(run_id), "
@@ -130,7 +129,7 @@ def build_server(config: MCPConfig) -> FastMCP:
         # Deliberately returns no configuration, host, token, or backend details.
         return JSONResponse({"status": "ok", "service": "formesh-mcp", "version": __version__})
 
-    register_tools(server, backend)
+    register_tools(server, backend, config.backend_url)
     return server
 
 

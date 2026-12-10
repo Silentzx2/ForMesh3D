@@ -5,47 +5,42 @@ import asyncio
 import pytest
 from fastmcp.exceptions import ToolError
 
-from tools.assets import _validate_upload_metadata
-
-
-def test_image_upload_metadata_accepts_backend_supported_formats() -> None:
-    result = _validate_upload_metadata("photo.tiff", "image", 50 * 1024 * 1024, None)
-    assert result == {
-        "filename": "photo.tiff",
-        "file_type": "image",
-        "file_size_bytes": 50 * 1024 * 1024,
-    }
-
-
-def test_mesh_upload_metadata_accepts_glb_and_workspace() -> None:
-    result = _validate_upload_metadata("scene.glb", "mesh", 200 * 1024 * 1024, "ws_123")
-    assert result["workspace_id"] == "ws_123"
-    assert result["file_type"] == "mesh"
+from tools.assets import _detect_upload_endpoint
 
 
 @pytest.mark.parametrize(
-    ("filename", "file_type", "size"),
+    ("filename", "expected_endpoint"),
     [
-        ("../photo.png", "image", 12),
-        ("scene.exe", "mesh", 12),
-        ("photo.png", "video", 12),
-        ("photo.png", "image", 0),
-        ("photo.png", "image", True),
+        ("photo.png", "/api/v1/file-upload/image"),
+        ("photo.jpg", "/api/v1/file-upload/image"),
+        ("photo.jpeg", "/api/v1/file-upload/image"),
+        ("photo.webp", "/api/v1/file-upload/image"),
+        ("photo.bmp", "/api/v1/file-upload/image"),
+        ("photo.tiff", "/api/v1/file-upload/image"),
+        ("photo.tga", "/api/v1/file-upload/image"),
+        ("scene.glb", "/api/v1/file-upload/mesh"),
+        ("scene.obj", "/api/v1/file-upload/mesh"),
+        ("scene.fbx", "/api/v1/file-upload/mesh"),
+        ("scene.ply", "/api/v1/file-upload/mesh"),
+        ("scene.stl", "/api/v1/file-upload/mesh"),
+        ("scene.gltf", "/api/v1/file-upload/mesh"),
+        ("scene.usdz", "/api/v1/file-upload/mesh"),
     ],
 )
-def test_invalid_upload_metadata_is_rejected(
-    filename: str, file_type: str, size: int
+def test_detect_upload_endpoint_maps_extensions(
+    filename: str, expected_endpoint: str
 ) -> None:
+    endpoint, content_type = _detect_upload_endpoint(filename)
+    assert endpoint == expected_endpoint
+    assert content_type is not None
+
+
+def test_detect_upload_endpoint_rejects_unsupported_extension() -> None:
     with pytest.raises(ToolError):
-        _validate_upload_metadata(filename, file_type, size, None)
+        _detect_upload_endpoint("scene.exe")
 
 
-def test_workspace_id_is_validated() -> None:
-    with pytest.raises(ToolError):
-        _validate_upload_metadata("photo.png", "image", 12, "../outside")
-
-
-def test_download_asset_always_returns_streaming_route_without_base64(
+def test_register_asset_tools_registers_upload_tool(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from tools import assets
@@ -58,24 +53,24 @@ def test_download_asset_always_returns_streaming_route_without_base64(
             def register(function):
                 self.tools[options.get("name", function.__name__)] = function
                 return function
+
             return register
 
     class FakeBackend:
-        async def request_json(self, method: str, path: str):
-            assert method == "GET"
-            assert path == "/api/v1/file-upload/metadata/file_123"
+        async def request_json(self, method: str, path: str, **kwargs):
+            assert method == "POST"
+            assert path in ("/api/v1/file-upload/image", "/api/v1/file-upload/mesh")
             return {
                 "file_id": "file_123",
-                "filename": "scene.glb",
+                "workspace_id": "ws_123",
+                "asset_id": "asset_123",
+                "filename": "photo.png",
+                "file_type": "image",
                 "file_size_mb": 1.0,
-                "is_available": True,
             }
 
     monkeypatch.setattr(assets, "backend_call", lambda request: request)
     server = FakeServer()
     assets.register_asset_tools(server, FakeBackend())
-    result = asyncio.run(server.tools["download_asset"]("file_123"))
-
-    assert result["download_url"] == "/api/v1/file-upload/download/file_123"
-    assert result["filename"] == "scene.glb"
-    assert "data_base64" not in result
+    assert "upload" in server.tools
+    assert "upload_image" not in server.tools

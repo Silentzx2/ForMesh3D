@@ -93,11 +93,6 @@ class MCPConfig:
         allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS")
         if not allowed_hosts:
             raise ConfigurationError("FORMESH_MCP_ALLOWED_HOSTS must contain at least one exact host name")
-        if any(
-            "*" in item or "/" in item or any(ch.isspace() for ch in item)
-            for item in allowed_hosts
-        ):
-            raise ConfigurationError("FORMESH_MCP_ALLOWED_HOSTS must contain exact host names without wildcards")
         for origin in allowed_origins:
             parsed_origin = urlsplit(origin)
             try:
@@ -107,14 +102,16 @@ class MCPConfig:
                     "FORMESH_MCP_ALLOWED_ORIGINS must contain valid HTTP(S) origins, or a single '*'"
                 ) from exc
             if (
-                parsed_origin.scheme not in {"http", "https"}
-                or not parsed_origin.hostname
-                or parsed_origin.username
-                or parsed_origin.password
-                or parsed_origin.path
-                or parsed_origin.query
-                or parsed_origin.fragment
-                or "*" in origin
+                origin != "*"
+                and (
+                    parsed_origin.scheme not in {"http", "https"}
+                    or not parsed_origin.hostname
+                    or parsed_origin.username
+                    or parsed_origin.password
+                    or parsed_origin.path
+                    or parsed_origin.query
+                    or parsed_origin.fragment
+                )
             ):
                 raise ConfigurationError(
                     "FORMESH_MCP_ALLOWED_ORIGINS must contain exact HTTP(S) origins without paths or wildcards, or a single '*'"

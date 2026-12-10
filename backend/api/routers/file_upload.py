@@ -26,9 +26,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import anyio
 import aiofiles
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+
+try:
+    import trimesh
+except ImportError:
+    trimesh = None
 
 from api.dependencies import get_file_store, verify_api_key
 from core.file_store import FileStore
@@ -2018,10 +2023,14 @@ async def get_thumbnail(
 @router.get("/download/{file_id}")
 async def download_file(
     file_id: str,
+    format: Optional[str] = Query(
+        None,
+        description="Convert mesh to this format (glb, obj, fbx, ply, stl, gltf, usdz)",
+    ),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
-    Download an uploaded file.
+    Download an uploaded file. Optionally convert mesh to a different format.
     """
     db = DatabaseManager()
     asset = db.get_asset(file_id)
@@ -2029,6 +2038,10 @@ async def download_file(
         storage_base = get_storage_base_dir().resolve()
         full_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
         if full_path.is_file() and full_path.is_relative_to(storage_base):
+            if format:
+                return _convert_mesh_download(
+                    full_path, format, asset.original_filename, file_id
+                )
             return FileResponse(
                 path=str(full_path),
                 filename=asset.original_filename,
@@ -2058,6 +2071,11 @@ async def download_file(
 
     if not file_path or not (is_uploaded_source or is_registered_job_mesh):
         raise HTTPException(status_code=404, detail="File not found on disk")
+
+    if format:
+        return _convert_mesh_download(
+            file_path, format, metadata["filename"], file_id
+        )
 
     return FileResponse(
         path=str(file_path),
@@ -2183,3 +2201,48 @@ async def resolve_input_reference_async(
         if resolved:
             return resolved
     return None
+
+
+def _convert_mesh_download(
+    file_path: Path,
+    target_format: str,
+    original_filename: str,
+    file_id: str,
+) -> FileResponse:
+    """
+    Convert a mesh file to a different format using trimesh and return as FileResponse.
+    The converted file is written to a temp file and cleaned up after the response is sent.
+    """
+    if trimesh is None:
+        raise HTTPException(status_code=500, detail="Mesh conversion not available on this server")
+
+    target_ext = "." + target_format.lower().lstrip(".")
+    if target_ext not in SUPPORTED_MESH_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported format: {target_format}. Supported: {', '.join(SUPPORTED_MESH_FORMATS)}",
+        )
+
+    try:
+        mesh = trimesh.load(str(file_path))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to load mesh: {str(exc)}")
+
+    # Create temp file for converted output
+    tmp_dir = tempfile.mkdtemp(prefix="formesh3d_convert_")
+    new_filename = Path(original_filename).stem + target_ext
+    tmp_path = Path(tmp_dir) / new_filename
+
+    try:
+        mesh.export(str(tmp_path), file_type=target_ext.lstrip("."))
+    except Exception as exc:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"Failed to convert mesh: {str(exc)}")
+
+    media_type = mimetypes.guess_type(str(tmp_path))[0] or "application/octet-stream"
+
+    return FileResponse(
+        path=str(tmp_path),
+        filename=new_filename,
+        media_type=media_type,
+    )
