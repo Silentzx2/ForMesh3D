@@ -5,23 +5,40 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-# Parse flags for tunnels
-DO_TUNNEL_API=false
-DO_TUNNEL_MCP=false
-PUBLIC_DOMAIN=""
+# shellcheck source=scripts/lib/mcp_config.sh
+source "$PROJECT_ROOT/scripts/lib/mcp_config.sh"
 
+# Load .env first so env vars are available for flag defaults
+if [[ ! -f "$PROJECT_ROOT/.env" && -f "$PROJECT_ROOT/.env.example" ]]; then
+  cp "$PROJECT_ROOT/.env.example" "$PROJECT_ROOT/.env"
+  log "Created .env from .env.example"
+fi
+if [[ -f "$PROJECT_ROOT/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$PROJECT_ROOT/.env"
+  set +a
+fi
+
+# Tunnel config from .env (default: ON)
+# FORMESH_MCP_TUNNEL_AUTO=true  -> start both tunnels
+# FORMESH_MCP_TUNNEL_API=true   -> start API tunnel only
+# FORMESH_MCP_TUNNEL_MCP=true   -> start MCP tunnel only
+DO_TUNNEL_API="${FORMESH_MCP_TUNNEL_API:-${FORMESH_MCP_TUNNEL_AUTO:-true}}"
+DO_TUNNEL_MCP="${FORMESH_MCP_TUNNEL_MCP:-${FORMESH_MCP_TUNNEL_AUTO:-true}}"
+PUBLIC_DOMAIN="${FORMESH_MCP_PUBLIC_DOMAIN:-}"
+
+# Flags override env (for manual control)
 for arg in "$@"; do
     case $arg in
         --tunnel-api) DO_TUNNEL_API=true ;;
         --tunnel-mcp) DO_TUNNEL_MCP=true ;;
         --tunnel-all) DO_TUNNEL_API=true; DO_TUNNEL_MCP=true ;;
+        --no-tunnel) DO_TUNNEL_API=false; DO_TUNNEL_MCP=false ;;
         --public-domain=*) PUBLIC_DOMAIN="${arg#*=}" ;;
         --public-domain) shift; PUBLIC_DOMAIN="$1" ;;
     esac
 done
-
-# shellcheck source=scripts/lib/mcp_config.sh
-source "$PROJECT_ROOT/scripts/lib/mcp_config.sh"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; MAGENTA='\033[0;35m'; WHITE='\033[1;37m'; DIM='\033[2m'; BOLD='\033[1m'; NC='\033[0m'
 log(){ printf "${GREEN}[START]${NC} %s\n" "$*"; }
