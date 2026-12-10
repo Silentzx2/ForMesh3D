@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from api.dependencies import get_current_settings
 from api.routers import system
+from core.utils.file_utils import WorkspaceStorageManager
 import core.scheduler.database_manager as database_manager
 
 
@@ -52,7 +53,7 @@ def test_archive_includes_only_selected_category_for_registered_workspace(monkey
             pass
 
     monkeypatch.setattr(database_manager, "DatabaseManager", ExistingWorkspaceDatabase)
-    monkeypatch.setattr(system, "get_storage_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(system, "get_workspace_storage_manager", lambda: WorkspaceStorageManager(tmp_path))
 
     response = system.download_workspace_archive(workspace_id, include="mesh")
     archive_path = Path(response.path)
@@ -92,3 +93,65 @@ def test_archive_requires_configured_bearer_key(monkeypatch):
         headers={"Authorization": "Bearer test-secret"},
     )
     assert authenticated.status_code == 404
+
+
+def test_archive_rejects_workspace_root_symlink(monkeypatch, tmp_path):
+    workspace_id = "ws_symlink"
+    storage_root = tmp_path / "storage"
+    storage_root.mkdir()
+    outside = tmp_path / "outside"
+    (outside / "mesh").mkdir(parents=True)
+    (outside / "mesh" / "secret.glb").write_bytes(b"private")
+    (storage_root / workspace_id).symlink_to(outside, target_is_directory=True)
+
+    class ExistingWorkspaceDatabase:
+        def get_workspace(self, requested_id):
+            assert requested_id == workspace_id
+            return object()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database_manager, "DatabaseManager", ExistingWorkspaceDatabase)
+    monkeypatch.setattr(
+        system, "get_workspace_storage_manager",
+        lambda: WorkspaceStorageManager(storage_root),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        system.download_workspace_archive(workspace_id, include="mesh")
+
+    assert exc_info.value.status_code == 404
+    assert (outside / "mesh" / "secret.glb").read_bytes() == b"private"
+
+
+def test_archive_does_not_follow_category_symlink_to_sibling_workspace(monkeypatch, tmp_path):
+    storage_root = tmp_path / "storage"
+    workspace_id = "ws_archive"
+    other_id = "ws_other"
+    workspace_dir = storage_root / workspace_id
+    other_mesh = storage_root / other_id / "mesh"
+    workspace_dir.mkdir(parents=True)
+    other_mesh.mkdir(parents=True)
+    (other_mesh / "private.glb").write_bytes(b"private")
+    (workspace_dir / "mesh").symlink_to(other_mesh, target_is_directory=True)
+
+    class ExistingWorkspaceDatabase:
+        def get_workspace(self, requested_id):
+            assert requested_id == workspace_id
+            return object()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database_manager, "DatabaseManager", ExistingWorkspaceDatabase)
+    monkeypatch.setattr(
+        system, "get_workspace_storage_manager",
+        lambda: WorkspaceStorageManager(storage_root),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        system.download_workspace_archive(workspace_id, include="mesh")
+
+    assert exc_info.value.status_code == 404
+    assert (other_mesh / "private.glb").read_bytes() == b"private"

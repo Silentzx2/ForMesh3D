@@ -54,7 +54,7 @@ Prefix: `/api/v1/file-upload`.
 - `GET /download/{file_id}`
 - `GET /supported-formats`
 
-Direct uploads validate declared file size and type when issuing a ticket, then verify the actual byte count and SHA-256 digest while streaming. Metadata responses expose exact `file_size_bytes` and `sha256` values for download integrity checks.
+Direct uploads validate declared file size and type when issuing a ticket, then verify the actual byte count and SHA-256 digest while streaming. Metadata responses expose exact `file_size_bytes` and `sha256` values for download integrity checks. Database-backed asset paths are resolved inside their owning workspace; absolute image-source paths are accepted only from that asset's `storage/uploads/<asset_id>/` directory.
 
 A regular mesh upload creates a new workspace. A workflow Mesh Input upload can send an existing `workspace_id` without an `asset_id` to add a new mesh asset to that workspace without changing its active mesh. The orientation-save flow sends both `workspace_id` and `asset_id` to replace that retained GLB while preserving its asset identity.
 

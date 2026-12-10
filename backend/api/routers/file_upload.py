@@ -55,6 +55,7 @@ from core.utils.file_utils import (
     validate_mesh_file,
     get_file_type_from_extension,
     WorkspaceStorageManager,
+    resolve_workspace_asset_path,
 )
 from core.utils.thumbnail_utils import generate_image_thumbnail, generate_mesh_thumbnail
 
@@ -171,49 +172,103 @@ def _storage_path(path: str | Path) -> Optional[Path]:
         return None
 
 
-def _is_uploaded_source(file_id: str, file_type: str, file_path: Path) -> bool:
+def _is_uploaded_source(
+    file_id: str,
+    file_type: str,
+    file_path: Path,
+    workspace_id: Optional[str] = None,
+    asset_id: Optional[str] = None,
+) -> bool:
     if not (
         re.fullmatch(r"[0-9a-fA-F-]{36}", file_id)
         or re.fullmatch(r"ast_[0-9a-fA-F]{12}", file_id)
         or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", file_id)
     ):
         return False
-    storage_base = get_storage_base_dir().resolve()
-    try:
-        resolved = file_path.resolve(strict=True)
-        if resolved.is_relative_to(storage_base) and resolved.is_file():
-            if file_type == "image" and resolved.suffix.lower() in SUPPORTED_IMAGE_FORMATS:
-                return True
-            if file_type == "mesh" and resolved.suffix.lower() in SUPPORTED_MESH_FORMATS:
-                return True
-    except (ValueError, OSError):
-        pass
+
+    if workspace_id and asset_id:
+        try:
+            resolved = resolve_workspace_asset_path(
+                workspace_id, file_path, asset_id=asset_id, file_type=file_type
+            )
+            return resolved == file_path.resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            return False
+
+    # Legacy uploads have exact, file-ID-derived locations. Do not treat any
+    # arbitrary file under storage/ as an uploaded asset.
     uploads_root = UPLOAD_BASE_DIR / file_type / file_id[:2]
-    if file_type == "image" and file_path.parent == uploads_root:
-        return (
-            file_path.stem == f"upload_{file_id}"
-            and file_path.suffix.lower() in SUPPORTED_IMAGE_FORMATS
-        )
-    if file_type == "mesh":
-        if file_path.parent == uploads_root:
+    allowed_extensions = (
+        SUPPORTED_IMAGE_FORMATS if file_type == "image"
+        else SUPPORTED_MESH_FORMATS if file_type == "mesh"
+        else ()
+    )
+    if file_path.parent == uploads_root:
+        try:
+            if uploads_root.is_symlink() or uploads_root.resolve() != uploads_root:
+                return False
+            resolved = _storage_path(file_path)
             return (
-                file_path.stem == f"upload_{file_id}"
+                resolved is not None
+                and resolved.parent == uploads_root
+                and file_path.stem == f"upload_{file_id}"
+                and file_path.suffix.lower() in allowed_extensions
+            )
+        except (OSError, ValueError):
+            return False
+    if file_type == "mesh":
+        legacy_workspace = get_storage_base_dir() / f"upload_{file_id}"
+        legacy_mesh_dir = legacy_workspace / "mesh"
+        try:
+            if (
+                legacy_workspace.is_symlink()
+                or legacy_mesh_dir.is_symlink()
+                or legacy_workspace.resolve() != legacy_workspace
+                or legacy_mesh_dir.resolve() != legacy_mesh_dir
+            ):
+                return False
+            resolved = _storage_path(file_path)
+            return (
+                file_path.parent == legacy_mesh_dir
+                and resolved is not None
+                and resolved.parent == legacy_mesh_dir
                 and file_path.suffix.lower() in SUPPORTED_MESH_FORMATS
             )
-        workspace = storage_base / f"upload_{file_id}"
-        if (
-            file_path.parent == workspace / "mesh"
-            and file_path.suffix.lower() in SUPPORTED_MESH_FORMATS
-        ):
-            return True
-        # Allow registered meshes inside storage workspace directories
-        try:
-            file_path.resolve(strict=True).relative_to(storage_base)
-            return file_path.suffix.lower() in SUPPORTED_MESH_FORMATS
-        except (ValueError, OSError):
-            pass
-        return False
+        except (OSError, ValueError):
+            return False
     return False
+
+
+def _resolve_metadata_file_path(metadata: Dict) -> Optional[Path]:
+    """Resolve cached upload metadata within its owning workspace or legacy upload slot."""
+    file_path = metadata.get("file_path")
+    if not file_path:
+        return None
+    workspace_id = metadata.get("workspace_id")
+    asset_id = metadata.get("asset_id")
+    file_type = metadata.get("file_type", "")
+    if workspace_id and asset_id:
+        try:
+            return resolve_workspace_asset_path(
+                workspace_id, file_path, asset_id=asset_id, file_type=file_type
+            )
+        except (OSError, RuntimeError, ValueError):
+            return None
+    file_id = str(metadata.get("file_id", ""))
+    if file_id.startswith("job-"):
+        job_id = file_id.removeprefix("job-")
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+            workspace = _find_job_workspace(job_id, file_id, metadata)
+            candidate = _storage_path(file_path)
+            if candidate and workspace and candidate.is_relative_to(workspace):
+                return candidate
+            return None
+    candidate = _storage_path(file_path)
+    if candidate and file_type in {"image", "mesh"} and not _is_uploaded_source(
+        str(metadata.get("file_id", "")), file_type, candidate
+    ):
+        return None
+    return candidate
 
 
 def _upload_manifest_path(file_id: str, file_type: str) -> Path:
@@ -452,7 +507,7 @@ async def get_file_path_impl(
     """
     metadata = await get_file_metadata_impl(file_store, file_id)
     if metadata and metadata.get("is_available", True):
-        file_path = _storage_path(metadata.get("file_path", ""))
+        file_path = _resolve_metadata_file_path(metadata)
         if file_path:
             if artifact_format is None:
                 return str(file_path)
@@ -480,18 +535,15 @@ async def get_file_path_impl(
         storage_base = get_storage_base_dir().resolve()
 
         asset = db.get_asset(clean_id)
-        if asset and asset.relative_path:
-            candidate = Path(asset.relative_path)
-            if not candidate.is_absolute():
-                if getattr(asset, "workspace_id", None):
-                    ws_cand = (storage_base / asset.workspace_id / candidate).resolve()
-                    if ws_cand.is_file() and ws_cand.is_relative_to(storage_base):
-                        return str(ws_cand)
-                candidate = (storage_base / candidate).resolve()
-            else:
-                candidate = candidate.resolve(strict=False)
-            if candidate.is_file() and candidate.is_relative_to(storage_base):
+        if asset and asset.relative_path and asset.workspace_id:
+            try:
+                candidate = resolve_workspace_asset_path(
+                    asset.workspace_id, asset.relative_path,
+                    asset_id=asset.asset_id, file_type=asset.file_type,
+                )
                 return str(candidate)
+            except (OSError, RuntimeError, ValueError):
+                pass
 
         op = db.get_operation(clean_id)
         if op:
@@ -500,22 +552,31 @@ async def get_file_path_impl(
                     op_res = json.loads(op.result_json)
                     if isinstance(op_res, dict):
                         out_p = op_res.get("output_path")
-                        if out_p:
-                            cand = Path(out_p).resolve()
-                            if cand.is_file() and cand.is_relative_to(storage_base):
+                        if out_p and op.workspace_id:
+                            try:
+                                cand = resolve_workspace_asset_path(op.workspace_id, out_p)
                                 return str(cand)
+                            except (OSError, RuntimeError, ValueError):
+                                pass
                         rel_p = op_res.get("relative_mesh_path")
                         if rel_p and op.workspace_id:
-                            cand = (storage_base / op.workspace_id / rel_p).resolve()
-                            if cand.is_file() and cand.is_relative_to(storage_base):
+                            try:
+                                cand = resolve_workspace_asset_path(op.workspace_id, rel_p)
                                 return str(cand)
+                            except (OSError, RuntimeError, ValueError):
+                                pass
                         op_ast_id = op_res.get("asset_id")
                         if op_ast_id:
                             op_ast = db.get_asset(op_ast_id)
                             if op_ast and op_ast.relative_path and op_ast.workspace_id:
-                                cand = (storage_base / op_ast.workspace_id / op_ast.relative_path).resolve()
-                                if cand.is_file() and cand.is_relative_to(storage_base):
+                                try:
+                                    cand = resolve_workspace_asset_path(
+                                        op_ast.workspace_id, op_ast.relative_path,
+                                        asset_id=op_ast.asset_id, file_type=op_ast.file_type,
+                                    )
                                     return str(cand)
+                                except (OSError, RuntimeError, ValueError):
+                                    pass
                 except Exception:
                     pass
             if op.workspace_id:
@@ -523,17 +584,27 @@ async def get_file_path_impl(
                 if ws and ws.active_mesh_asset_id:
                     act_ast = db.get_asset(ws.active_mesh_asset_id)
                     if act_ast and act_ast.relative_path:
-                        cand = (storage_base / ws.workspace_id / act_ast.relative_path).resolve()
-                        if cand.is_file() and cand.is_relative_to(storage_base):
+                        try:
+                            cand = resolve_workspace_asset_path(
+                                ws.workspace_id, act_ast.relative_path,
+                                asset_id=act_ast.asset_id, file_type=act_ast.file_type,
+                            )
                             return str(cand)
+                        except (OSError, RuntimeError, ValueError):
+                            pass
 
         ws = db.get_workspace(clean_id)
         if ws and ws.active_mesh_asset_id:
             act_ast = db.get_asset(ws.active_mesh_asset_id)
             if act_ast and act_ast.relative_path:
-                cand = (storage_base / ws.workspace_id / act_ast.relative_path).resolve()
-                if cand.is_file() and cand.is_relative_to(storage_base):
+                try:
+                    cand = resolve_workspace_asset_path(
+                        ws.workspace_id, act_ast.relative_path,
+                        asset_id=act_ast.asset_id, file_type=act_ast.file_type,
+                    )
                     return str(cand)
+                except (OSError, RuntimeError, ValueError):
+                    pass
     except Exception:
         pass
 
@@ -1173,10 +1244,17 @@ async def upload_image(
     # (flat, persistent — no temp dir, no storage-root clutter).
     # During generation, it is copied to <workspace_id>/input/source_image<ext>.
     # workspace_id is the single source of truth for storage layout.
-    uploads_root = get_storage_base_dir() / "uploads"
+    storage_root = get_storage_base_dir().resolve()
+    uploads_root = storage_root / "uploads"
+    if uploads_root.is_symlink():
+        raise HTTPException(status_code=500, detail="Upload storage path is unsafe")
     uploads_root.mkdir(parents=True, exist_ok=True)
     upload_dir = uploads_root / asset_id
+    if upload_dir.is_symlink():
+        raise HTTPException(status_code=500, detail="Upload destination is unsafe")
     upload_dir.mkdir(parents=True, exist_ok=True)
+    if upload_dir.resolve() != upload_dir:
+        raise HTTPException(status_code=500, detail="Upload destination is not canonical")
     target_path = upload_dir / f"source_image{file_ext}"
 
     max_size_bytes = MAX_IMAGE_UPLOAD_SIZE_MB * 1024 * 1024
@@ -1549,7 +1627,9 @@ async def upload_mesh(
         ws_dir = ws_manager.get_workspace_dir(workspace_id)
         if not ws_dir.is_dir():
             raise HTTPException(status_code=404, detail="Workspace storage not found")
-        mesh_dir = ws_dir / "mesh" / "uploads"
+        mesh_dir = ws_manager.resolve_workspace_path(
+            workspace_id, "mesh/uploads", strict=False
+        )
         mesh_dir.mkdir(parents=True, exist_ok=True)
         mesh_filename = f"{asset_id}{file_ext}"
         thumbnail_filename = f"{asset_id}.png"
@@ -1708,9 +1788,14 @@ async def get_file_metadata_endpoint(
         db = DatabaseManager()
         asset = db.get_asset(file_id)
         if asset:
-            storage_base = get_storage_base_dir().resolve()
-            full_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-            is_avail = full_path.is_file() and full_path.is_relative_to(storage_base)
+            try:
+                full_path = resolve_workspace_asset_path(
+                    asset.workspace_id, asset.relative_path,
+                    asset_id=asset.asset_id, file_type=asset.file_type,
+                )
+                is_avail = full_path.is_file()
+            except (OSError, RuntimeError, ValueError):
+                is_avail = False
             thumb_url = f"/api/v1/file-upload/thumbnail/{asset.asset_id}" if asset.thumbnail_path or asset.file_type == "image" else None
             return FileMetadataResponse(
                 file_id=asset.asset_id,
@@ -1728,10 +1813,6 @@ async def get_file_metadata_endpoint(
             )
         raise HTTPException(status_code=404, detail="File not found")
 
-    # Check if file still exists on disk
-    file_path = metadata.get("file_path")
-    is_available = metadata.get("is_available", True) and _storage_path(file_path or "") is not None
-
     # Older metadata records may predate workspace/asset linkage.
     if not metadata.get("workspace_id"):
         asset = DatabaseManager().get_asset(metadata["file_id"])
@@ -1741,6 +1822,9 @@ async def get_file_metadata_endpoint(
                 "workspace_id": asset.workspace_id,
                 "asset_id": asset.asset_id,
             }
+
+    # Check the file only after attaching authoritative SQLite workspace identity.
+    is_available = metadata.get("is_available", True) and _resolve_metadata_file_path(metadata) is not None
     thumbnail_url = (
         f"/api/v1/file-upload/thumbnail/{metadata['file_id']}"
         if metadata.get("file_type") == "image"
@@ -1793,10 +1877,8 @@ async def delete_file(
     if not metadata:
         return {"message": f"File {file_id} is already deleted"}
 
-    file_path = _storage_path(metadata.get("file_path", ""))
-    if not file_path or not _is_uploaded_source(
-        file_id, metadata.get("file_type", ""), file_path
-    ):
+    file_path = _resolve_metadata_file_path(metadata)
+    if not file_path:
         manifest_path = _upload_manifest_path(file_id, metadata.get("file_type", ""))
         if metadata.get("is_available") is False and not manifest_path.exists():
             return {"message": f"File {file_id} is already deleted"}
@@ -1862,7 +1944,7 @@ async def list_files(
     
     result = []
     for metadata in files:
-        file_path = _storage_path(metadata.get("file_path", ""))
+        file_path = _resolve_metadata_file_path(metadata)
         is_available = metadata.get("is_available", True) and file_path is not None
         
         upload_time = metadata.get("upload_time")
@@ -1916,10 +1998,16 @@ async def get_thumbnail(
     db = DatabaseManager()
     asset = db.get_asset(file_id)
     if asset:
-        storage_base = get_storage_base_dir().resolve()
-        if asset.file_type == "image":
-            img_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-            if img_path.is_file() and img_path.is_relative_to(storage_base):
+        try:
+            asset_path = resolve_workspace_asset_path(
+                asset.workspace_id, asset.relative_path,
+                asset_id=asset.asset_id, file_type=asset.file_type,
+            )
+        except (OSError, RuntimeError, ValueError):
+            asset_path = None
+        if asset.file_type == "image" and asset_path is not None:
+            img_path = asset_path
+            if img_path.is_file():
                 # MCP-18: generate a resized thumbnail instead of returning the full original
                 thumb_path = img_path.parent / f"{img_path.stem}_thumb.png"
                 if generate_image_thumbnail(str(img_path), str(thumb_path)):
@@ -1934,9 +2022,12 @@ async def get_thumbnail(
                     media_type="image/*",
                     filename=f"{file_id}_thumb",
                 )
-        if asset.thumbnail_path:
-            thumb_path = (storage_base / asset.workspace_id / asset.thumbnail_path).resolve()
-            if thumb_path.is_file() and thumb_path.is_relative_to(storage_base):
+        if asset.thumbnail_path and asset.workspace_id:
+            try:
+                thumb_path = resolve_workspace_asset_path(asset.workspace_id, asset.thumbnail_path)
+            except (OSError, RuntimeError, ValueError):
+                thumb_path = None
+            if thumb_path is not None and thumb_path.is_file():
                 return FileResponse(
                     path=str(thumb_path),
                     media_type="image/png",
@@ -1945,16 +2036,26 @@ async def get_thumbnail(
         # MCP-17: probe canonical _thumb.png sibling when thumbnail_path is null
         if asset.file_type == "mesh" and asset.workspace_id and asset.relative_path:
             rel = Path(asset.relative_path)
-            thumb_candidate = (storage_base / asset.workspace_id / rel.with_name(rel.stem + "_thumb.png")).resolve()
-            if thumb_candidate.is_file() and thumb_candidate.is_relative_to(storage_base):
+            try:
+                thumb_candidate = resolve_workspace_asset_path(
+                    asset.workspace_id, rel.with_name(rel.stem + "_thumb.png")
+                )
+            except (OSError, RuntimeError, ValueError):
+                thumb_candidate = None
+            if thumb_candidate is not None and thumb_candidate.is_file():
                 return FileResponse(
                     path=str(thumb_candidate),
                     media_type="image/png",
                     filename=f"{file_id}_thumb.png",
                 )
             # Also try "thumbnail.png" next to the mesh
-            thumb_candidate2 = (storage_base / asset.workspace_id / rel.with_name("thumbnail.png")).resolve()
-            if thumb_candidate2.is_file() and thumb_candidate2.is_relative_to(storage_base):
+            try:
+                thumb_candidate2 = resolve_workspace_asset_path(
+                    asset.workspace_id, rel.with_name("thumbnail.png")
+                )
+            except (OSError, RuntimeError, ValueError):
+                thumb_candidate2 = None
+            if thumb_candidate2 is not None and thumb_candidate2.is_file():
                 return FileResponse(
                     path=str(thumb_candidate2),
                     media_type="image/png",
@@ -1965,10 +2066,8 @@ async def get_thumbnail(
     if not metadata:
         raise HTTPException(status_code=404, detail="File not found")
 
-    file_path = _storage_path(metadata.get("file_path", ""))
-    if metadata.get("file_type") not in ("mesh", "image") or not file_path or not _is_uploaded_source(
-        file_id, metadata.get("file_type", ""), file_path
-    ):
+    file_path = _resolve_metadata_file_path(metadata)
+    if metadata.get("file_type") not in ("mesh", "image") or not file_path:
         raise HTTPException(status_code=404, detail="File not found on disk")
 
     # For images, generate a thumbnail instead of serving the full original (MCP-18)
@@ -2034,10 +2133,15 @@ async def download_file(
     """
     db = DatabaseManager()
     asset = db.get_asset(file_id)
-    if asset:
-        storage_base = get_storage_base_dir().resolve()
-        full_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-        if full_path.is_file() and full_path.is_relative_to(storage_base):
+    if asset and asset.workspace_id:
+        try:
+            full_path = resolve_workspace_asset_path(
+                asset.workspace_id, asset.relative_path,
+                asset_id=asset.asset_id, file_type=asset.file_type,
+            )
+        except (OSError, RuntimeError, ValueError):
+            full_path = None
+        if full_path is not None and full_path.is_file():
             if format:
                 return _convert_mesh_download(
                     full_path, format, asset.original_filename, file_id
@@ -2052,10 +2156,8 @@ async def download_file(
     if not metadata:
         raise HTTPException(status_code=404, detail="File not found")
 
-    file_path = _storage_path(metadata.get("file_path", ""))
-    is_uploaded_source = file_path is not None and _is_uploaded_source(
-        file_id, metadata.get("file_type", ""), file_path
-    )
+    file_path = _resolve_metadata_file_path(metadata)
+    is_uploaded_source = file_path is not None
     is_registered_job_mesh = False
     if (
         file_path

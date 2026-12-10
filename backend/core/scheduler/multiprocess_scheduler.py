@@ -2422,11 +2422,11 @@ class MultiprocessModelScheduler:
                                 raise ValueError(
                                     "Derived mesh operation requires an existing workspace_id"
                                 )
+                            if not _db.get_workspace(_ws_id):
+                                raise ValueError("Derived mesh operation workspace does not exist")
                             _ws_dir = _ws_mgr.get_workspace_dir(_ws_id)
-                            try:
-                                _relative_path = _src.resolve().relative_to(_ws_dir.resolve()).as_posix()
-                            except ValueError:
-                                _relative_path = _src.name
+                            _src_resolved = _src.resolve(strict=True)
+                            _relative_path = _src_resolved.relative_to(_ws_dir).as_posix()
 
                             # Adapter output is already at its final workspace location.
                             _dst = _src
@@ -2478,7 +2478,9 @@ class MultiprocessModelScheduler:
                                 final_result.update(_part_artifacts)
                                 _part_asset_ids = []
                                 for _part_relative_path in _part_artifacts["individual_part_relative_paths"]:
-                                    _part_path = (_workspace_dir / _part_relative_path).resolve()
+                                    _part_path = _ws_mgr.resolve_workspace_path(
+                                        _ws_id, _part_relative_path, strict=True
+                                    )
                                     _part_digest = hashlib.sha256()
                                     with _part_path.open("rb") as _part_handle:
                                         for _chunk in iter(lambda: _part_handle.read(1024 * 1024), b""):
@@ -2544,19 +2546,32 @@ class MultiprocessModelScheduler:
                                     pass
                         elif _feature == "motion_generation":
                             from core.utils.file_utils import get_workspace_storage_manager
+                            from core.scheduler.database_manager import DatabaseManager
 
                             _ws_mgr = get_workspace_storage_manager()
                             _ws_id = _target_ws_id
                             if not _ws_id and _op_id:
-                                from core.scheduler.database_manager import DatabaseManager
-                                _op_rec = DatabaseManager().get_operation(_op_id)
+                                _op_db = DatabaseManager()
+                                try:
+                                    _op_rec = _op_db.get_operation(_op_id)
+                                finally:
+                                    _op_db.close()
                                 _ws_id = _op_rec.workspace_id if _op_rec else None
-                            target_root = (
-                                _ws_mgr.get_workspace_dir(_ws_id)
-                                if _ws_id
-                                else canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                            if _ws_id:
+                                _ws_db = DatabaseManager()
+                                try:
+                                    _workspace_record = _ws_db.get_workspace(_ws_id)
+                                finally:
+                                    _ws_db.close()
+                                if not _workspace_record:
+                                    raise ValueError("Motion workspace does not exist")
+                                target_root = _ws_mgr.get_workspace_dir(_ws_id)
+                            else:
+                                legacy_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                target_root = _ws_mgr.get_workspace_dir(legacy_root.name)
+                            motion_dir = _ws_mgr.resolve_workspace_path(
+                                target_root.name, "animation", strict=False
                             )
-                            motion_dir = target_root / "animation"
                             motion_dir.mkdir(parents=True, exist_ok=True)
                             _dst = motion_dir / _src.name
                             if not _dst.exists() or _src.resolve() != _dst.resolve():
@@ -2627,14 +2642,16 @@ class MultiprocessModelScheduler:
                                 from core.utils.file_utils import get_workspace_storage_manager
                                 canonical_root = get_workspace_storage_manager().get_workspace_dir(_target_ws_id)
                             else:
-                                canonical_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                legacy_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                canonical_root = get_workspace_storage_manager().get_workspace_dir(legacy_root.name)
                             canonical_root.mkdir(parents=True, exist_ok=True)
                             # Persist every base-mesh generation as an immutable workspace version.
-                            mesh_dir = canonical_root / "mesh"
-                            mesh_dir.mkdir(parents=True, exist_ok=True)
-                            from core.utils.file_utils import get_workspace_storage_manager
                             _workspace_storage = get_workspace_storage_manager()
                             _workspace_id_for_mesh = _target_ws_id or job_id
+                            mesh_dir = _workspace_storage.resolve_workspace_path(
+                                _workspace_id_for_mesh, "mesh", strict=False
+                            )
+                            mesh_dir.mkdir(parents=True, exist_ok=True)
                             _dst = _workspace_storage.get_version_mesh_path(
                                 _workspace_id_for_mesh,
                                 "generate",
@@ -2671,7 +2688,11 @@ class MultiprocessModelScheduler:
                                 _textured_suffix = _textured_source.suffix or _dst.suffix
                                 _textured_name = f"{_dst.stem}_textured{_textured_suffix}"
                                 _textured_dst = mesh_dir / _textured_name
-                                _texture_dst = canonical_root / "texture" / _textured_name
+                                _texture_dir = _workspace_storage.resolve_workspace_path(
+                                    _workspace_id_for_mesh, "texture", strict=False
+                                )
+                                _texture_dir.mkdir(parents=True, exist_ok=True)
+                                _texture_dst = _texture_dir / _textured_name
                                 _src_for_textured = _dst if _same_as_base_mesh else _textured_source
                                 try:
                                     if not _textured_dst.exists():

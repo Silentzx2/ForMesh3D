@@ -180,10 +180,14 @@ class BaseModel(ABC):
 
             storage_manager = get_workspace_storage_manager()
             storage_manager.assert_safe_id(str(workspace_id))
-            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
             subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
-            subdir = ws_dir / subdir_name
+            subdir = storage_manager.resolve_workspace_path(
+                str(workspace_id), subdir_name, strict=False
+            )
             subdir.mkdir(parents=True, exist_ok=True)
+            storage_manager.resolve_workspace_path(
+                str(workspace_id), subdir_name, strict=True
+            )
             work_dir = subdir / f"{safe_prefix}_{uuid.uuid4().hex[:8]}"
             work_dir.mkdir(parents=True, exist_ok=False)
             return work_dir
@@ -214,10 +218,14 @@ class BaseModel(ABC):
 
             storage_manager = get_workspace_storage_manager()
             storage_manager.assert_safe_id(str(workspace_id))
-            ws_dir = storage_manager.get_workspace_dir(str(workspace_id))
             subdir_name = storage_manager._TOOL_FOLDER_MAP.get(operation_type, operation_type)
-            subdir = ws_dir / subdir_name
+            subdir = storage_manager.resolve_workspace_path(
+                str(workspace_id), subdir_name, strict=False
+            )
             subdir.mkdir(parents=True, exist_ok=True)
+            storage_manager.resolve_workspace_path(
+                str(workspace_id), subdir_name, strict=True
+            )
             return storage_manager.get_version_mesh_path(
                 workspace_id, operation_type, extension, subdir
             )

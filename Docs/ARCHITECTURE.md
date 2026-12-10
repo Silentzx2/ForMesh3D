@@ -203,3 +203,8 @@ The Node Workflow Editor (`features/workspace/Workflows/WorkflowEditorPage.tsx`)
 ## 10. Network exposure defaults
 
 Native startup binds the Next.js frontend and FastAPI backend to `127.0.0.1` by default. Docker publishes only the Studio UI on host loopback (`127.0.0.1:3000`); the frontend binds `0.0.0.0` inside the container so Docker port forwarding works, while FastAPI remains bound to container loopback and port `7842` is not published. The browser reaches FastAPI through the same-origin `/api/v1` proxy. MCP transport and its existing loopback-only port mapping are independent and unchanged.
+
+
+## 11. Workspace file boundaries
+
+Workspace directories are canonical storage identities: a workspace root that resolves through a symlink is rejected, and relative workspace paths are resolved and checked against that workspace root (not merely the global storage root). Database-backed asset reads, operation artifact lookups, derived-output publication, motion assets, thumbnails, downloads, and workspace archives use these workspace-boundary checks. The only absolute asset-path compatibility exception is an image source stored beneath its exact `storage/uploads/<asset_id>/` directory. Archive traversal skips symlinks and files whose resolved paths leave the selected workspace.

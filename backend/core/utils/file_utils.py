@@ -867,25 +867,54 @@ class WorkspaceStorageManager:
                 return candidate
 
     def get_workspace_dir(self, workspace_id: str) -> Path:
-        """Resolve workspace directory and ensure no path traversal escaping storage root."""
+        """Resolve a workspace directory without following a workspace-root symlink."""
         self.assert_safe_id(workspace_id)
-        target = (self.storage_root / workspace_id).resolve()
+        expected = self.storage_root / workspace_id
+        try:
+            target = expected.resolve()
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Workspace directory cannot be resolved: {workspace_id}") from exc
+        if target != expected:
+            raise ValueError(f"Workspace directory must not be a symlink: {workspace_id}")
         if not target.is_relative_to(self.storage_root):
             raise ValueError(f"Path traversal detected: {workspace_id}")
         return target
+
+    def resolve_workspace_path(
+        self, workspace_id: str, relative_path: Union[str, Path], *, strict: bool = False
+    ) -> Path:
+        """Resolve a relative path and reject any escape from its owning workspace."""
+        workspace_dir = self.get_workspace_dir(workspace_id)
+        relative = Path(relative_path)
+        if not str(relative_path) or relative.is_absolute():
+            raise ValueError("Workspace file path must be relative and non-empty")
+        resolved = (workspace_dir / relative).resolve(strict=strict)
+        if not resolved.is_relative_to(workspace_dir):
+            raise ValueError("Workspace file path is outside its workspace")
+        return resolved
 
     def create_workspace_tree(self, workspace_id: str, create_subdirs: bool = True) -> Path:
         """Create Section 21 workspace directory structure."""
         ws_dir = self.get_workspace_dir(workspace_id)
         ws_dir.mkdir(parents=True, exist_ok=True)
         if create_subdirs:
-            (ws_dir / "input").mkdir(exist_ok=True)
-            (ws_dir / "mesh").mkdir(exist_ok=True)
+            for relative in ("input", "mesh"):
+                subdir = self.resolve_workspace_path(workspace_id, relative)
+                subdir.mkdir(parents=True, exist_ok=True)
+                self.resolve_workspace_path(workspace_id, relative, strict=True)
         return ws_dir
 
 
     def get_version_mesh_path(self, workspace_id: str, operation_type: str, ext: str, dest_dir: Path) -> Path:
-        """Generate collision-safe/version-safe mesh filename (_v002, _v003, etc.)."""
+        """Generate a versioned mesh path only inside its owning workspace."""
+        self.assert_safe_id(operation_type)
+        if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", ext):
+            raise ValueError("Invalid mesh file extension")
+        workspace_dir = self.get_workspace_dir(workspace_id)
+        dest_dir = Path(dest_dir).resolve()
+        if not dest_dir.is_relative_to(workspace_dir):
+            raise ValueError("Mesh destination is outside its workspace")
+        dest_dir.mkdir(parents=True, exist_ok=True)
         if operation_type == "generate":
             final_mesh_path = dest_dir / f"{workspace_id}{ext}"
             if final_mesh_path.exists():
@@ -1034,7 +1063,10 @@ class WorkspaceStorageManager:
     def read_manifest(self, workspace_id: str) -> Optional[Dict[str, Any]]:
         """Read unified workspace metadata.json."""
         ws_dir = self.get_workspace_dir(workspace_id)
-        manifest_path = ws_dir / "metadata.json"
+        try:
+            manifest_path = self.resolve_workspace_path(workspace_id, "metadata.json")
+        except ValueError:
+            return None
         if not manifest_path.is_file():
             return None
         try:
@@ -1072,7 +1104,7 @@ class WorkspaceStorageManager:
                     "sha256": a.sha256,
                     "thumbnail_path": a.thumbnail_path,
                     "is_retained": bool(a.is_retained),
-                    "verified_on_disk": (ws_dir / a.relative_path).exists(),
+                    "verified_on_disk": _workspace_asset_exists(self, workspace_id, a),
                 }
                 for a in assets
             ],
@@ -1096,9 +1128,13 @@ class WorkspaceStorageManager:
         match (exact-stem match preferred over versioned ones).
         """
         self.assert_safe_id(workspace_id)
+        self.assert_safe_id(operation_type)
         ws_dir = self.get_workspace_dir(str(workspace_id))
         subdir_name = self._TOOL_FOLDER_MAP.get(operation_type, operation_type)
-        subdir = ws_dir / subdir_name
+        try:
+            subdir = self.resolve_workspace_path(workspace_id, subdir_name, strict=True)
+        except (OSError, ValueError):
+            return None
         if not subdir.is_dir():
             return None
 
@@ -1112,6 +1148,12 @@ class WorkspaceStorageManager:
         best_score = -1
         for candidate in subdir.iterdir():
             if not candidate.is_file() or candidate.is_symlink():
+                continue
+            try:
+                candidate = candidate.resolve(strict=True)
+                if not candidate.is_relative_to(ws_dir):
+                    continue
+            except (OSError, RuntimeError, ValueError):
                 continue
             if candidate.suffix.lower() != ext_lower:
                 continue
@@ -1231,6 +1273,58 @@ class WorkspaceStorageManager:
             if source is not None:
                 return self.convert_mesh_file(source, fmt)
         return None, None
+
+
+def resolve_workspace_asset_path(
+    workspace_id: str,
+    relative_path: Union[str, Path],
+    *,
+    asset_id: Optional[str] = None,
+    file_type: Optional[str] = None,
+    strict: bool = True,
+    storage_manager: Optional[WorkspaceStorageManager] = None,
+) -> Path:
+    """Resolve an asset only inside its workspace or its exact uploaded-image source directory."""
+    manager = storage_manager or get_workspace_storage_manager()
+    workspace_dir = manager.get_workspace_dir(workspace_id)
+    raw_path = Path(relative_path)
+    if not str(relative_path):
+        raise ValueError("Asset path is empty")
+
+    if raw_path.is_absolute():
+        resolved = raw_path.resolve(strict=strict)
+        if resolved.is_relative_to(workspace_dir):
+            return resolved
+        if file_type == "image" and asset_id:
+            manager.assert_safe_id(asset_id)
+            uploads_root = manager.storage_root / "uploads"
+            upload_dir = uploads_root / asset_id
+            if uploads_root.is_symlink() or upload_dir.is_symlink():
+                raise ValueError("Uploaded source path contains a symlink")
+            if upload_dir.resolve() != upload_dir:
+                raise ValueError("Uploaded source directory is not canonical")
+            if resolved.is_relative_to(upload_dir):
+                return resolved
+        raise ValueError("Asset path is outside its workspace")
+
+    return manager.resolve_workspace_path(workspace_id, raw_path, strict=strict)
+
+
+def _workspace_asset_exists(
+    manager: WorkspaceStorageManager, workspace_id: str, asset: Any
+) -> bool:
+    try:
+        path = resolve_workspace_asset_path(
+            workspace_id,
+            asset.relative_path,
+            asset_id=getattr(asset, "asset_id", None),
+            file_type=getattr(asset, "file_type", None),
+            strict=True,
+            storage_manager=manager,
+        )
+        return path.is_file()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return False
 
 
 _workspace_storage_instance: Optional[WorkspaceStorageManager] = None

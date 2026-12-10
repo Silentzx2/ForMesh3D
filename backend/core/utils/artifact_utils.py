@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
@@ -62,7 +63,11 @@ def canonical_asset_workspace(
     # workspace_id is the canonical directory name. asset_name is kept only
     # in metadata for readability, never in the filesystem path.
     clean_job_id = _safe_name(job_id)
-    return _storage_root() / clean_job_id
+    storage_root = _storage_root().resolve()
+    workspace_root = storage_root / clean_job_id
+    if workspace_root.resolve() != workspace_root:
+        raise ValueError("Workspace root must not be a symlink")
+    return workspace_root
 
 
 def prepare_asset_job_workspace(source_path: Path | str, job_id: str) -> tuple[Path, Path]:
@@ -72,36 +77,51 @@ def prepare_asset_job_workspace(source_path: Path | str, job_id: str) -> tuple[P
         raise FileNotFoundError(f"Source mesh is missing: {source}")
 
     meshes_root = _storage_root().resolve()
+
+    def _canonical_workspace_dir(path: Path) -> Path:
+        if path.parent != meshes_root or path.is_symlink():
+            raise ValueError("Asset workspace must be a direct, non-symlink child of storage")
+        resolved = path.resolve(strict=False)
+        if resolved != path or not resolved.is_relative_to(meshes_root):
+            raise ValueError("Asset workspace path is outside storage or uses a symlink")
+        return resolved
+
     asset_root = None
     for parent in source.parents:
         if parent.parent == meshes_root and any(
             (parent / "metadata" / name).is_file()
             for name in ("job.json", "asset.json")
         ):
-            asset_root = parent.resolve(strict=True)
+            asset_root = _canonical_workspace_dir(parent)
             break
 
     if asset_root is None:
         # Deterministic name: reuse existing workspace for same source stem if present
         candidate = meshes_root / _safe_name(source.stem)
         if candidate.is_dir():
-            asset_root = candidate
+            asset_root = _canonical_workspace_dir(candidate)
         else:
-            asset_root = meshes_root / f"{_safe_name(source.stem)}_{_safe_name(job_id)}"
+            asset_root = _canonical_workspace_dir(
+                meshes_root / f"{_safe_name(source.stem)}_{_safe_name(job_id)}"
+            )
             asset_root.mkdir(parents=True, exist_ok=True)
 
-    asset_root.relative_to(meshes_root)
-    # Write source mesh to mesh subdirectory using the source filename.
-    mesh_dir = asset_root / "mesh"
+    mesh_dir = (asset_root / "mesh").resolve(strict=False)
+    input_dir = (asset_root / "input").resolve(strict=False)
+    if not mesh_dir.is_relative_to(asset_root) or not input_dir.is_relative_to(asset_root):
+        raise ValueError("Asset workspace subdirectory escapes its workspace")
     mesh_dir.mkdir(parents=True, exist_ok=True)
+    input_dir.mkdir(parents=True, exist_ok=True)
+    if mesh_dir.resolve() != mesh_dir or input_dir.resolve() != input_dir:
+        raise ValueError("Asset workspace subdirectories must not be symlinks")
     mesh_path = mesh_dir / source.name
+    input_path = input_dir / source.name
+    if mesh_path.is_symlink() or input_path.is_symlink():
+        raise ValueError("Workspace input/output files must not be symlinks")
     if source != mesh_path.resolve():
         shutil.copy2(source, mesh_path)
 
     # Ensure original source is also placed in input directory for downstream steps.
-    input_dir = asset_root / "input"
-    input_dir.mkdir(parents=True, exist_ok=True)
-    input_path = input_dir / source.name
     if source != input_path.resolve():
         shutil.copy2(source, input_path)
 
@@ -116,11 +136,13 @@ def register_asset_job_manifest(
     artifacts: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Path:
     """Persist a per-job artifact declaration without replacing the asset manifest."""
-    root = Path(asset_root).resolve(strict=True)
-    try:
-        root.relative_to(_storage_root().resolve())
-    except ValueError:
-        raise ValueError("asset_root must be within storage root")
+    raw_root = Path(asset_root)
+    storage_root = _storage_root().resolve()
+    if raw_root.is_symlink():
+        raise ValueError("asset_root must not be a symlink")
+    root = raw_root.resolve(strict=True)
+    if root != raw_root or root.parent != storage_root:
+        raise ValueError("asset_root must be a canonical workspace directly under storage")
     mesh = Path(mesh_path).resolve(strict=True)
     try:
         mesh.relative_to(root)
@@ -141,10 +163,14 @@ def register_asset_job_manifest(
             "path": path.relative_to(root).as_posix(),
         }
 
-    metadata_dir = root / "metadata" / "jobs"
+    metadata_dir = (root / "metadata" / "jobs").resolve(strict=False)
+    if not metadata_dir.is_relative_to(root):
+        raise ValueError("Job manifest directory is outside asset_root")
     metadata_dir.mkdir(parents=True, exist_ok=True)
+    if metadata_dir.resolve() != metadata_dir:
+        raise ValueError("Job manifest directory must not be a symlink")
     manifest_path = metadata_dir / f"{_safe_name(job_id)}.json"
-    temporary_path = manifest_path.with_suffix(".tmp")
+    temporary_path = metadata_dir / f".{_safe_name(job_id)}.{uuid.uuid4().hex}.tmp"
     manifest_payload = {
         "manifest_version": "1",
         "job_id": job_id,
@@ -156,7 +182,9 @@ def register_asset_job_manifest(
     _write_json(temporary_path, manifest_payload)
     temporary_path.replace(manifest_path)
     job_manifest_path = root / "metadata" / "job.json"
-    _write_json(job_manifest_path, manifest_payload)
+    job_manifest_tmp = root / "metadata" / f".job.{uuid.uuid4().hex}.tmp"
+    _write_json(job_manifest_tmp, manifest_payload)
+    job_manifest_tmp.replace(job_manifest_path)
     return manifest_path
 
 

@@ -31,7 +31,10 @@ from starlette.background import BackgroundTask
 from api.dependencies import get_current_settings, get_scheduler, sanitize_error_message, verify_api_key
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.artifact_utils import first_result_path, resolve_declared_artifact, resolve_manifest_path
-from core.utils.file_utils import encode_file_to_base64, get_file_size_mb, get_storage_base_dir, get_workspace_storage_manager, validate_mesh_file
+from core.utils.file_utils import (
+    encode_file_to_base64, get_file_size_mb, get_storage_base_dir,
+    get_workspace_storage_manager, resolve_workspace_asset_path, validate_mesh_file,
+)
 
 DEFAULT_MESH_THUMBNAIL_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">'
@@ -1409,8 +1412,8 @@ async def get_job_status(job_id: str, request: Request):
                     auto_thumb = m_p.parent / f"{m_p.stem}_thumb.png"
                     if not auto_thumb.exists():
                         generate_mesh_thumbnail(str(mesh_path), str(auto_thumb))
-                    if auto_thumb.exists() and auto_thumb.stat().st_size > 0:
-                        thumbnail_path = str(auto_thumb)
+                    if resolved_thumb.exists() and resolved_thumb.stat().st_size > 0:
+                        thumbnail_path = str(resolved_thumb)
                         result["thumbnail_path"] = thumbnail_path
                 except Exception as auto_thumb_err:
                     logger.debug("Failed to auto-render thumbnail for mesh: %s", auto_thumb_err)
@@ -1491,9 +1494,14 @@ async def get_job_status(job_id: str, request: Request):
                 active_asset = db.get_asset(ws.active_mesh_asset_id)
                 if active_asset:
                     job_status["active_mesh_asset"] = active_asset.to_dict()
-                    storage_base = get_storage_base_dir().resolve()
-                    active_path = (storage_base / ws.workspace_id / active_asset.relative_path).resolve()
-                    if active_path.is_file() and active_path.is_relative_to(storage_base):
+                    try:
+                        active_path = resolve_workspace_asset_path(
+                            ws.workspace_id, active_asset.relative_path,
+                            asset_id=active_asset.asset_id, file_type=active_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        active_path = None
+                    if active_path is not None and active_path.is_file():
                         job_status.setdefault("result", {})
                         if not job_status["result"].get("mesh_url"):
                             active_ext = active_path.suffix.lower().lstrip(".") or "glb"
@@ -1622,11 +1630,16 @@ async def get_workspace_route_lookup(workspace_id: str, request: Request):
     operations = db.list_workspace_operations(workspace_id)
     active_mesh = db.get_asset(ws.active_mesh_asset_id) if ws.active_mesh_asset_id else None
 
-    storage_base = get_storage_base_dir().resolve()
     mesh_url = None
     if active_mesh:
-        active_path = (storage_base / ws.workspace_id / active_mesh.relative_path).resolve()
-        if active_path.is_file() and active_path.is_relative_to(storage_base):
+        try:
+            active_path = resolve_workspace_asset_path(
+                ws.workspace_id, active_mesh.relative_path,
+                asset_id=active_mesh.asset_id, file_type=active_mesh.file_type,
+            )
+        except (OSError, RuntimeError, ValueError):
+            active_path = None
+        if active_path is not None and active_path.is_file():
             active_ext = active_path.suffix.lower().lstrip(".") or "glb"
             if active_ext == "gltf":
                 active_ext = "glb"
@@ -1937,8 +1950,14 @@ async def _serve_asset_file(
     filename: Optional[str],
 ) -> Optional[FileResponse]:
     """Serve an asset's stored file, converting it when another mesh format is asked for."""
-    file_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-    if not (file_path.is_file() and file_path.is_relative_to(storage_base)):
+    try:
+        file_path = resolve_workspace_asset_path(
+            asset.workspace_id, asset.relative_path,
+            asset_id=asset.asset_id, file_type=asset.file_type,
+        )
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not file_path.is_file():
         return None
 
     mgr = get_workspace_storage_manager()
@@ -2020,9 +2039,13 @@ async def download_job_result(
                 relative_archive = operation_result.get("parts_archive_relative_path")
                 if not relative_archive:
                     return None
-                workspace_root = (storage_base / asset_record.workspace_id).resolve()
-                archive_path = (workspace_root / relative_archive).resolve()
-                if archive_path.is_file() and archive_path.is_relative_to(workspace_root):
+                try:
+                    archive_path = get_workspace_storage_manager().resolve_workspace_path(
+                        asset_record.workspace_id, relative_archive, strict=True
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    return None
+                if archive_path.is_file():
                     return archive_path
                 return None
 
@@ -2042,8 +2065,14 @@ async def download_job_result(
             elif ws and ws.source_asset_id:
                 source_asset = db.get_asset(ws.source_asset_id)
                 if source_asset and source_asset.file_type == "image":
-                    source_path = Path(source_asset.relative_path).resolve()
-                    if source_path.is_file() and not source_path.is_relative_to(storage_base):
+                    try:
+                        source_path = resolve_workspace_asset_path(
+                            source_asset.workspace_id, source_asset.relative_path,
+                            asset_id=source_asset.asset_id, file_type=source_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        source_path = None
+                    if source_path is not None and source_path.is_file():
                         return FileResponse(path=str(source_path), filename=filename or source_asset.original_filename, media_type=get_content_type_for_file(str(source_path)))
             asset = db.get_asset(job_id)
             if asset:
@@ -2076,9 +2105,13 @@ async def download_job_result(
                             if requested_artifact_format == "zip" and op.workspace_id:
                                 relative_archive = op_res.get("parts_archive_relative_path")
                                 if relative_archive:
-                                    workspace_root = (storage_base / op.workspace_id).resolve()
-                                    archive_path = (workspace_root / relative_archive).resolve()
-                                    if archive_path.is_file() and archive_path.is_relative_to(workspace_root):
+                                    try:
+                                        archive_path = get_workspace_storage_manager().resolve_workspace_path(
+                                            op.workspace_id, relative_archive, strict=True
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        archive_path = None
+                                    if archive_path is not None and archive_path.is_file():
                                         return FileResponse(
                                             path=str(archive_path),
                                             filename=filename or f"{op.operation_id}_parts.zip",
@@ -2087,9 +2120,12 @@ async def download_job_result(
                                 if op.operation_type in {"segmentation", "mesh_segmentation"}:
                                     raise HTTPException(status_code=404, detail="Individual segmentation parts were not saved for this operation")
                             out_p = op_res.get("output_path")
-                            if out_p:
-                                out_p_path = Path(out_p).resolve()
-                                if out_p_path.is_file() and out_p_path.is_relative_to(storage_base):
+                            if out_p and op.workspace_id:
+                                try:
+                                    out_p_path = resolve_workspace_asset_path(op.workspace_id, out_p)
+                                except (OSError, RuntimeError, ValueError):
+                                    out_p_path = None
+                                if out_p_path is not None and out_p_path.is_file():
                                     return FileResponse(
                                         path=str(out_p_path),
                                         filename=filename or out_p_path.name,
@@ -2098,9 +2134,12 @@ async def download_job_result(
                             # Serve the textured mesh when requested (artifact_format=textured).
                             if requested_artifact_format == "textured":
                                 textured_p = op_res.get("textured_mesh_path")
-                                if textured_p:
-                                    textured_path = Path(textured_p).resolve()
-                                    if textured_path.is_file():
+                                if textured_p and op.workspace_id:
+                                    try:
+                                        textured_path = resolve_workspace_asset_path(op.workspace_id, textured_p)
+                                    except (OSError, RuntimeError, ValueError):
+                                        textured_path = None
+                                    if textured_path is not None and textured_path.is_file():
                                         return FileResponse(
                                             path=str(textured_path),
                                             filename=filename or textured_path.name,
@@ -2109,15 +2148,25 @@ async def download_job_result(
                                 # Fallback: scan workspace mesh directory for any textured mesh
                                 # (no hardcoded filename).
                                 if op.workspace_id:
-                                    mesh_dir = (storage_base / op.workspace_id / "mesh").resolve()
-                                    if mesh_dir.is_dir():
+                                    try:
+                                        mesh_dir = get_workspace_storage_manager().resolve_workspace_path(
+                                            op.workspace_id, "mesh", strict=True
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        mesh_dir = None
+                                    if mesh_dir is not None and mesh_dir.is_dir():
                                         matches = [
                                             p for p in sorted(mesh_dir.iterdir())
                                             if p.is_file() and not p.is_symlink()
                                         ]
                                         if matches:
                                             textured_ws = matches[0]
-                                            if textured_ws.is_relative_to(storage_base):
+                                            try:
+                                                textured_ws = textured_ws.resolve(strict=True)
+                                                textured_ws.relative_to(mesh_dir)
+                                            except (OSError, RuntimeError, ValueError):
+                                                textured_ws = None
+                                            if textured_ws is not None:
                                                 return FileResponse(
                                                     path=str(textured_ws),
                                                     filename=filename or textured_ws.name,
@@ -2125,8 +2174,11 @@ async def download_job_result(
                                                 )
                             rel_p = op_res.get("relative_mesh_path")
                             if rel_p and op.workspace_id:
-                                rel_path = (storage_base / op.workspace_id / rel_p).resolve()
-                                if rel_path.is_file() and rel_path.is_relative_to(storage_base):
+                                try:
+                                    rel_path = resolve_workspace_asset_path(op.workspace_id, rel_p)
+                                except (OSError, RuntimeError, ValueError):
+                                    rel_path = None
+                                if rel_path is not None and rel_path.is_file():
                                     return FileResponse(
                                         path=str(rel_path),
                                         filename=filename or rel_path.name,
@@ -2135,9 +2187,15 @@ async def download_job_result(
                             op_asset_id = op_res.get("asset_id")
                             if op_asset_id:
                                 op_ast = db.get_asset(op_asset_id)
-                                if op_ast:
-                                    ast_file = (storage_base / op_ast.workspace_id / op_ast.relative_path).resolve()
-                                    if ast_file.is_file() and ast_file.is_relative_to(storage_base):
+                                if op_ast and op_ast.workspace_id and op_ast.relative_path:
+                                    try:
+                                        ast_file = resolve_workspace_asset_path(
+                                            op_ast.workspace_id, op_ast.relative_path,
+                                            asset_id=op_ast.asset_id, file_type=op_ast.file_type,
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        ast_file = None
+                                    if ast_file is not None and ast_file.is_file():
                                         return FileResponse(
                                             path=str(ast_file),
                                             filename=filename or op_ast.original_filename,
@@ -2150,8 +2208,14 @@ async def download_job_result(
                     if op_ws and op_ws.active_mesh_asset_id:
                         active_ast = db.get_asset(op_ws.active_mesh_asset_id)
                         if active_ast and active_ast.relative_path:
-                            ast_file = (storage_base / op.workspace_id / active_ast.relative_path).resolve()
-                            if ast_file.is_file() and ast_file.is_relative_to(storage_base):
+                            try:
+                                ast_file = resolve_workspace_asset_path(
+                                    op.workspace_id, active_ast.relative_path,
+                                    asset_id=active_ast.asset_id, file_type=active_ast.file_type,
+                                )
+                            except (OSError, RuntimeError, ValueError):
+                                ast_file = None
+                            if ast_file is not None and ast_file.is_file():
                                 return FileResponse(
                                     path=str(ast_file),
                                     filename=filename or active_ast.original_filename,
@@ -2172,8 +2236,10 @@ async def download_job_result(
                             background=BackgroundTask(shutil.rmtree, str(converted_tmp), ignore_errors=True) if converted_tmp else None,
                         )
                 mgr = get_workspace_storage_manager()
-                temp_dir = Path(op.temp_dir) if op.temp_dir else (mgr.temp_root / job_id)
-                temp_dir = temp_dir.resolve()
+                temp_root = mgr.temp_root.resolve()
+                temp_dir = Path(getattr(op, "temp_dir", None) or (temp_root / job_id)).resolve()
+                if temp_dir == temp_root or not temp_dir.is_relative_to(temp_root):
+                    raise HTTPException(status_code=404, detail="Operation temporary files not found")
                 if temp_dir.is_dir():
                     artifact_ext = (requested_artifact_format or "").strip().lower()
                     if artifact_ext:
@@ -2233,7 +2299,29 @@ async def download_job_result(
 
         models_root = get_storage_base_dir().resolve()
         asset_root_path = Path(asset_root).resolve() if asset_root else None
-        if asset_root_path and (asset_root_path == models_root or not asset_root_path.is_relative_to(models_root)):
+        reported_workspace_id = (
+            result.get("workspace_id")
+            or job_status.get("workspace_id")
+            or (job_status.get("inputs") or {}).get("workspace_id")
+            or (job_status.get("metadata") or {}).get("workspace_id")
+            or job_id
+        )
+        try:
+            from core.scheduler.database_manager import DatabaseManager
+
+            expected_asset_root = get_workspace_storage_manager().get_workspace_dir(
+                reported_workspace_id
+            )
+            with closing(DatabaseManager()) as workspace_db:
+                workspace_record = workspace_db.get_workspace(reported_workspace_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="Job workspace not found") from exc
+        if not workspace_record or not expected_asset_root.is_dir():
+            raise HTTPException(status_code=404, detail="Job workspace not found")
+        if asset_root_path is not None and asset_root_path != expected_asset_root:
+            raise HTTPException(status_code=400, detail="Job artifact belongs to a different workspace")
+        asset_root_path = expected_asset_root
+        if asset_root_path == models_root or not asset_root_path.is_relative_to(models_root):
             raise HTTPException(status_code=400, detail="Invalid asset workspace")
 
         if canonical_format in {"fbx", "rigged_fbx"}:
@@ -2326,10 +2414,7 @@ async def download_job_result(
             try:
                 resolved_rigged.relative_to(models_root)
                 if asset_root_path:
-                    try:
-                        resolved_rigged.relative_to(asset_root_path)
-                    except ValueError:
-                        pass
+                    resolved_rigged.relative_to(asset_root_path)
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid rigged artifact path")
             output_path = resolved_rigged
@@ -2678,11 +2763,11 @@ def download_workspace_archive(
     if not workspace_record:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    storage_base = get_storage_base_dir().resolve()
-    workspace_dir = storage_base / workspace_id
-
-    # Verify workspace exists
-    if not workspace_dir.is_dir() or not workspace_dir.is_relative_to(storage_base):
+    try:
+        workspace_dir = get_workspace_storage_manager().get_workspace_dir(workspace_id)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Workspace not found") from exc
+    if not workspace_dir.is_dir():
         raise HTTPException(status_code=404, detail="Workspace not found")
 
     # Parse include parameter
@@ -2708,17 +2793,28 @@ def download_workspace_archive(
     files_to_archive: list[tuple[Path, str]] = []  # (absolute_path, archive_relative_path)
 
     def _add_file(abs_path: Path):
-        """Add a regular, non-symlink file under the workspace to the archive list."""
-        if abs_path.is_file() and not abs_path.is_symlink():
-            files_to_archive.append((abs_path, str(abs_path.relative_to(workspace_dir))))
+        """Add a regular file only after resolving it inside this workspace."""
+        if abs_path.is_symlink():
+            return
+        try:
+            resolved = abs_path.resolve(strict=True)
+            relative = resolved.relative_to(workspace_dir)
+        except (OSError, RuntimeError, ValueError):
+            return
+        if resolved.is_file():
+            files_to_archive.append((resolved, relative.as_posix()))
 
     def _iter_files(abs_dir: Path):
-        """Yield regular files under a workspace subdirectory."""
-        if not abs_dir.is_dir():
+        """Yield regular files whose resolved paths remain inside this workspace."""
+        try:
+            resolved_dir = abs_dir.resolve(strict=True)
+            resolved_dir.relative_to(workspace_dir)
+        except (OSError, RuntimeError, ValueError):
             return
-        for f in sorted(abs_dir.rglob("*")):
-            if f.is_file() and not f.is_symlink():
-                yield f
+        if not resolved_dir.is_dir():
+            return
+        for candidate in sorted(resolved_dir.rglob("*")):
+            _add_file(candidate)
 
     # Map include categories to workspace subdirectories.
     category_dirs = {
@@ -2828,9 +2924,16 @@ async def download_job_thumbnail(
                     asset = db.get_asset(job_id)
                 if asset:
                     asset_workspace = db.get_workspace(asset.workspace_id)
-                    workspace_root = (storage_base / asset.workspace_id).resolve()
-                    if not workspace_root.is_relative_to(storage_base):
-                        raise HTTPException(status_code=404, detail="Asset workspace not found")
+                    try:
+                        workspace_root = get_workspace_storage_manager().get_workspace_dir(
+                            asset.workspace_id
+                        )
+                        asset_path = resolve_workspace_asset_path(
+                            asset.workspace_id, asset.relative_path,
+                            asset_id=asset.asset_id, file_type=asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        raise HTTPException(status_code=404, detail="Asset workspace not found") from None
                     if not asset_workspace:
                         raise HTTPException(status_code=404, detail="Asset workspace not found")
                     candidates = []
@@ -2838,8 +2941,7 @@ async def download_job_thumbnail(
                         candidates.append(workspace_root / asset.thumbnail_path)
 
                     try:
-                        asset_path = (workspace_root / asset.relative_path).resolve()
-                        if asset_path.is_file() and asset_path.is_relative_to(workspace_root):
+                        if asset_path.is_file():
                             candidates.extend([
                                 asset_path.with_name(f"{asset_path.stem}_thumb.png"),
                                 asset_path.with_name(f"{asset_path.stem}_preview.png"),
@@ -2900,45 +3002,100 @@ async def download_job_thumbnail(
                 status_code=404, detail="No result available for this job"
             )
 
-        # Get thumbnail path
-        thumbnail_path = result.get("thumbnail_path") or result.get("thumbnail")
-        if not thumbnail_path and result.get("asset_root"):
-            root = Path(result["asset_root"])
-            for candidate in [
-                root / "previews" / "thumbnail.png",
-                root / "previews" / "preview.jpg",
-                root / "previews" / "thumbnail.jpg",
-                root / "previews" / "preview.png",
-                root / "previews" / "reference.png",
-                root / "reference.png",
-                root / "input.png",
-                root / "input_image.png",
+        reported_workspace_id = (
+            result.get("workspace_id")
+            or job_status.get("workspace_id")
+            or (job_status.get("inputs") or {}).get("workspace_id")
+            or (job_status.get("metadata") or {}).get("workspace_id")
+            or job_id
+        )
+        reported_workspace_id = str(reported_workspace_id)
+        try:
+            from core.scheduler.database_manager import DatabaseManager
+
+            workspace_root = get_workspace_storage_manager().get_workspace_dir(
+                reported_workspace_id
+            )
+            with closing(DatabaseManager()) as workspace_db:
+                workspace_record = workspace_db.get_workspace(reported_workspace_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="Job workspace not found") from exc
+        if not workspace_record or not workspace_root.is_dir():
+            raise HTTPException(status_code=404, detail="Job workspace not found")
+        reported_asset_root = result.get("asset_root")
+        if reported_asset_root:
+            raw_asset_root = Path(reported_asset_root)
+            if raw_asset_root.is_symlink() or raw_asset_root.resolve() != workspace_root:
+                raise HTTPException(status_code=400, detail="Job thumbnail belongs to a different workspace")
+
+        # Resolve every candidate through the workspace boundary before reading it.
+        thumbnail_path = None
+        raw_thumbnail_path = result.get("thumbnail_path") or result.get("thumbnail")
+        if raw_thumbnail_path:
+            try:
+                thumbnail_path = str(resolve_workspace_asset_path(
+                    reported_workspace_id, raw_thumbnail_path
+                ))
+            except (OSError, RuntimeError, ValueError):
+                thumbnail_path = None
+
+        if not thumbnail_path:
+            for relative in [
+                "previews/thumbnail.png",
+                "previews/preview.jpg",
+                "previews/thumbnail.jpg",
+                "previews/preview.png",
+                "previews/reference.png",
+                "reference.png",
+                "input.png",
+                "input_image.png",
             ]:
-                if candidate.exists():
+                try:
+                    candidate = get_workspace_storage_manager().resolve_workspace_path(
+                        reported_workspace_id, relative, strict=True
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if candidate.is_file():
                     thumbnail_path = str(candidate)
                     break
-        if not thumbnail_path and (result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")):
-            m_path = Path(result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path"))
-            for candidate in [
-                m_path.parent / f"{m_path.stem}_thumb.png",
-                m_path.parent / f"{m_path.stem}_preview.png",
-                m_path.parent / "previews" / "thumbnail.png",
-                m_path.parent / "input.png",
-            ]:
-                if candidate.exists():
-                    thumbnail_path = str(candidate)
-                    break
+
+        raw_mesh_path = result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")
+        if not thumbnail_path and raw_mesh_path:
+            try:
+                m_path = resolve_workspace_asset_path(reported_workspace_id, raw_mesh_path)
+            except (OSError, RuntimeError, ValueError):
+                m_path = None
+            if m_path is not None:
+                for candidate in [
+                    m_path.parent / f"{m_path.stem}_thumb.png",
+                    m_path.parent / f"{m_path.stem}_preview.png",
+                    m_path.parent / "previews" / "thumbnail.png",
+                    m_path.parent / "input.png",
+                ]:
+                    try:
+                        candidate = candidate.resolve(strict=True)
+                        candidate.relative_to(workspace_root)
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+                    if candidate.is_file():
+                        thumbnail_path = str(candidate)
+                        break
 
         # Prioritize auto-generating 3D thumbnail from the mesh
         if not thumbnail_path or not os.path.exists(thumbnail_path):
             cand_mesh = result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")
-            if cand_mesh and os.path.exists(cand_mesh):
+            if cand_mesh:
                 try:
                     from core.utils.thumbnail_utils import generate_mesh_thumbnail
-                    m_p = Path(cand_mesh)
+                    m_p = resolve_workspace_asset_path(reported_workspace_id, cand_mesh)
                     auto_thumb = m_p.parent / f"{m_p.stem}_thumb.png"
-                    if not auto_thumb.exists():
-                        generate_mesh_thumbnail(str(cand_mesh), str(auto_thumb))
+                    if auto_thumb.is_symlink():
+                        raise ValueError("Thumbnail destination must not be a symlink")
+                    resolved_thumb = auto_thumb.resolve(strict=False)
+                    resolved_thumb.relative_to(workspace_root)
+                    if not resolved_thumb.exists():
+                        generate_mesh_thumbnail(str(m_p), str(resolved_thumb))
                     if auto_thumb.exists() and auto_thumb.stat().st_size > 0:
                         thumbnail_path = str(auto_thumb)
                 except Exception as auto_err:
@@ -2946,10 +3103,28 @@ async def download_job_thumbnail(
 
         # Fallback to reference input image only if mesh thumbnail is unavailable
         if not thumbnail_path or not os.path.exists(thumbnail_path):
-            inputs_dict = job_status.get("inputs", {})
+            inputs_dict = job_status.get("inputs") or {}
             cand_input = inputs_dict.get("image_path") or inputs_dict.get("image") or inputs_dict.get("texture_image_path")
-            if cand_input and os.path.exists(cand_input):
-                thumbnail_path = str(cand_input)
+            input_asset_id = inputs_dict.get("image_file_id") or inputs_dict.get("input_asset_id")
+            input_path = None
+            if input_asset_id:
+                with closing(DatabaseManager()) as input_db:
+                    input_asset = input_db.get_asset(input_asset_id)
+                if input_asset:
+                    try:
+                        input_path = resolve_workspace_asset_path(
+                            input_asset.workspace_id, input_asset.relative_path,
+                            asset_id=input_asset.asset_id, file_type=input_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        input_path = None
+            elif cand_input:
+                try:
+                    input_path = resolve_workspace_asset_path(reported_workspace_id, cand_input)
+                except (OSError, RuntimeError, ValueError):
+                    input_path = None
+            if input_path is not None and input_path.is_file():
+                thumbnail_path = str(input_path)
 
         # Determine the response format
         response_format = format or "file"

@@ -27,7 +27,7 @@ from core.scheduler.database_manager import DatabaseManager, ProcessFileLock
 from core.scheduler.database_models import generate_asset_id, generate_operation_id
 from core.scheduler.job_queue import JobRequest
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
-from core.utils.file_utils import get_storage_base_dir, get_workspace_storage_manager
+from core.utils.file_utils import get_storage_base_dir, get_workspace_storage_manager, resolve_workspace_asset_path
 from services.motion_clips import (
     MAX_COMPRESSED_UPLOAD_BYTES,
     MotionClipError,
@@ -357,12 +357,13 @@ async def _resolve_job_or_asset_motion_npz(
     if asset is not None:
         if asset.file_type != "motion":
             raise HTTPException(status_code=404, detail="Motion clip not found")
-        candidate = (storage_base / asset.workspace_id / asset.relative_path)
-        if candidate.is_symlink():
-            raise HTTPException(status_code=404, detail="Motion clip not found")
-        resolved = candidate.resolve()
-        if not resolved.is_relative_to(storage_base) or not resolved.is_file():
-            raise HTTPException(status_code=404, detail="Motion clip not found")
+        try:
+            resolved = resolve_workspace_asset_path(
+                asset.workspace_id, asset.relative_path,
+                asset_id=asset.asset_id, file_type=asset.file_type,
+            )
+        except (OSError, RuntimeError, ValueError):
+            raise HTTPException(status_code=404, detail="Motion clip not found") from None
         return resolved, asset.original_filename or clip_id
 
     # 2. Try job_id (accepting either raw job_id or "job-<job_id>")
@@ -376,15 +377,24 @@ async def _resolve_job_or_asset_motion_npz(
     result = job_status.get("result") or {}
     if result.get("artifact_type") != "motion":
         raise HTTPException(status_code=404, detail="Motion clip not found")
+    result_workspace_id = (
+        result.get("workspace_id")
+        or job_status.get("workspace_id")
+        or (job_status.get("inputs") or {}).get("workspace_id")
+        or (job_status.get("metadata") or {}).get("workspace_id")
+    )
 
     if result.get("asset_id"):
         asset = db.get_asset(str(result["asset_id"]))
         if asset is not None and asset.file_type == "motion":
-            candidate = storage_base / asset.workspace_id / asset.relative_path
-            if not candidate.is_symlink():
-                resolved = candidate.resolve()
-                if resolved.is_relative_to(storage_base) and resolved.is_file():
-                    return resolved, asset.original_filename or clip_id
+            try:
+                resolved = resolve_workspace_asset_path(
+                    asset.workspace_id, asset.relative_path,
+                    asset_id=asset.asset_id, file_type=asset.file_type,
+                )
+                return resolved, asset.original_filename or clip_id
+            except (OSError, RuntimeError, ValueError):
+                pass
 
     for path_key in ("output_motion_path", "output_path", "file_path"):
         raw_path = result.get(path_key)
@@ -394,10 +404,17 @@ async def _resolve_job_or_asset_motion_npz(
         if candidate.is_symlink():
             continue
         try:
-            resolved = candidate.resolve(strict=True)
-        except OSError:
+            if result_workspace_id:
+                resolved = resolve_workspace_asset_path(
+                    result_workspace_id, candidate, file_type="motion"
+                )
+            else:
+                resolved = candidate.resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
             continue
-        if resolved.is_relative_to(storage_base) and resolved.is_file():
+        if resolved.is_file() and (
+            result_workspace_id or resolved.is_relative_to(storage_base)
+        ):
             return resolved, resolved.stem
 
     raise HTTPException(status_code=404, detail="Motion clip not found")

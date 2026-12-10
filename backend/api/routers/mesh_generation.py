@@ -36,6 +36,7 @@ from core.config import validate_quality_tier
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.file_utils import (
     get_workspace_storage_manager,
+    resolve_workspace_asset_path,
     save_base64_file,
     save_upload_file,
     SUPPORTED_MESH_FORMATS,
@@ -758,11 +759,11 @@ async def process_file_input(
                     asset = db.get_asset(file_id)
                     logger.info("process_file_input file_id=%s, asset=%s", file_id, asset)
                     if asset:
-                        storage_base = get_storage_base_dir().resolve()
-                        candidate = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-                        logger.info("candidate path=%s, is_file=%s", candidate, candidate.is_file())
-                        if candidate.is_file() and candidate.is_relative_to(storage_base):
-                            resolved_path = str(candidate)
+                        candidate = resolve_workspace_asset_path(
+                            asset.workspace_id, asset.relative_path,
+                            asset_id=asset.asset_id, file_type=asset.file_type,
+                        )
+                        resolved_path = str(candidate)
                 except Exception as ex:
                     logger.error("Fallback asset resolution error: %s", ex, exc_info=True)
             if not resolved_path:
