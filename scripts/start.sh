@@ -8,39 +8,6 @@ cd "$PROJECT_ROOT"
 # shellcheck source=scripts/lib/mcp_config.sh
 source "$PROJECT_ROOT/scripts/lib/mcp_config.sh"
 
-# Load .env first so env vars are available for flag defaults
-if [[ ! -f "$PROJECT_ROOT/.env" && -f "$PROJECT_ROOT/.env.example" ]]; then
-  cp "$PROJECT_ROOT/.env.example" "$PROJECT_ROOT/.env"
-  log "Created .env from .env.example"
-fi
-if [[ -f "$PROJECT_ROOT/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$PROJECT_ROOT/.env"
-  set +a
-fi
-
-# Tunnel config from .env (default: ON)
-# FORMESH_MCP_TUNNEL_AUTO=true  -> start both tunnels
-# FORMESH_MCP_TUNNEL_API=true   -> start API tunnel only
-# FORMESH_MCP_TUNNEL_MCP=true   -> start MCP tunnel only
-DO_TUNNEL_API="${FORMESH_MCP_TUNNEL_API:-${FORMESH_MCP_TUNNEL_AUTO:-true}}"
-DO_TUNNEL_MCP="${FORMESH_MCP_TUNNEL_MCP:-${FORMESH_MCP_TUNNEL_AUTO:-true}}"
-PUBLIC_DOMAIN="${FORMESH_MCP_PUBLIC_DOMAIN:-}"
-
-# Flags override env (for manual control)
-INTERACTIVE_MODE=true
-for arg in "$@"; do
-    case $arg in
-        --tunnel-api) DO_TUNNEL_API=true ;;
-        --tunnel-mcp) DO_TUNNEL_MCP=true ;;
-        --tunnel-all) DO_TUNNEL_API=true; DO_TUNNEL_MCP=true ;;
-        --no-tunnel) DO_TUNNEL_API=false; DO_TUNNEL_MCP=false; INTERACTIVE_MODE=false ;;
-        --public-domain=*) PUBLIC_DOMAIN="${arg#*=}" ;;
-        --public-domain) shift; PUBLIC_DOMAIN="$1" ;;
-    esac
-done
-
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; MAGENTA='\033[0;35m'; WHITE='\033[1;37m'; DIM='\033[2m'; BOLD='\033[1m'; NC='\033[0m'
 log(){ printf "${GREEN}[START]${NC} %s\n" "$*"; }
 info(){ printf "${CYAN}[INFO]${NC}  %s\n" "$*"; }
@@ -387,115 +354,20 @@ start_mcp() {
   return 0
 }
 
-# Cloudflare tunnel functions
-start_tunnel() {
-    local port="$1"
-    local name="$2"
-    local log_file="$LOG_DIR/tunnel_${name}.log"
-    local pid_file="$PID_DIR/tunnel_${name}.pid"
-    local url_var_name="TUNNEL_${name^^}_URL"
-
-    if ! command -v cloudflared >/dev/null 2>&1; then
-        warn "cloudflared not installed; skipping $name tunnel. Install: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/"
-        return 0
-    fi
-
-    info "Starting cloudflare tunnel for $name (port $port)..."
-    nohup cloudflared tunnel --url "http://localhost:$port" > "$log_file" 2>&1 &
-    local tunnel_pid=$!
-    disown "$tunnel_pid" 2>/dev/null || true
-    echo "$tunnel_pid" > "$pid_file"
-
-    # Wait for tunnel URL
-    local tunnel_url=""
-    for _ in $(seq 1 30); do
-        if grep -q "trycloudflare.com" "$log_file" 2>/dev/null; then
-            tunnel_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log_file" | head -1)
-            break
-        fi
-        sleep 1
-    done
-
-    if [[ -n "$tunnel_url" ]]; then
-        info "$name tunnel: $tunnel_url"
-        printf -v "$url_var_name" "%s" "$tunnel_url"
-    else
-        warn "$name tunnel URL not captured yet; check $log_file"
-    fi
-}
-
-configure_public_domain() {
-    if [[ -z "$PUBLIC_DOMAIN" ]]; then
-        return 0
-    fi
-    log "Configuring for public domain: $PUBLIC_DOMAIN"
-    sed -i "s|^FORMESH_MCP_ALLOWED_HOSTS=.*|FORMESH_MCP_ALLOWED_HOSTS=$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
-    sed -i "s|^FORMESH_MCP_ALLOWED_ORIGINS=.*|FORMESH_MCP_ALLOWED_ORIGINS=https://$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
-    sed -i "s|^FORMESH_MCP_BACKEND_URL=.*|FORMESH_MCP_BACKEND_URL=https://$PUBLIC_DOMAIN|" "$PROJECT_ROOT/.env"
-}
-
 banner
 start_redis
 start_backend
 start_frontend
 start_mcp
 
-# Start tunnels if requested
-if [[ "$DO_TUNNEL_API" == "true" ]]; then
-    start_tunnel 7842 "api"
-fi
-if [[ "$DO_TUNNEL_MCP" == "true" ]]; then
-    start_tunnel 8765 "mcp"
-fi
-configure_public_domain
-
-# Determine display URLs
-API_DISPLAY_URL="$BACKEND_URL"
-MCP_DISPLAY_URL="http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp"
-
-if [[ -n "${TUNNEL_API_URL:-}" ]]; then
-    API_DISPLAY_URL="$TUNNEL_API_URL"
-fi
-if [[ -n "${TUNNEL_MCP_URL:-}" ]]; then
-    MCP_DISPLAY_URL="${TUNNEL_MCP_URL}/mcp"
-fi
-
 section "ForMesh 3D is Running"
 printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
-printf "  ${WHITE}${BOLD}Backend API${NC}   ${CYAN}%s${NC}\n" "$API_DISPLAY_URL"
-printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$API_DISPLAY_URL"
-printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$API_DISPLAY_URL"
+printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
+printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
+printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
 if [[ "$MCP_STARTED" == "true" ]]; then
-    printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}%s${NC}\n" "$MCP_DISPLAY_URL"
-fi
-if [[ -n "${TUNNEL_API_URL:-}" || -n "${TUNNEL_MCP_URL:-}" ]]; then
-    printf "\n  ${DIM}Tunnel logs:${NC} logs/tunnel_api.log, logs/tunnel_mcp.log\n"
+  printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp${NC} (use HTTPS reverse proxy remotely)\n"
 fi
 printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"
 printf "  ${DIM}Manager:${NC} bash manager.sh\n"
-
-# Auto-generate client config hint (token is read from environment/keyring, not shown)
-if [[ "$MCP_STARTED" == "true" && -n "${FORMESH_MCP_TOKEN:-}" ]]; then
-    printf "\n  ${YELLOW}Quick client config:${NC}\n"
-    printf "  ${DIM}bash scripts/gen_client_config.sh --url %s --agent cursor${NC}\n" "$MCP_DISPLAY_URL"
-    printf "  ${DIM}(Token will be read from environment/keyring automatically)${NC}\n"
-fi
-
-# Print Cloudflare tunnel URLs if available
-if [[ -n "${TUNNEL_API_URL:-}" || -n "${TUNNEL_MCP_URL:-}" ]]; then
-    printf "\n  ${CYAN}Cloudflare Tunnel URLs:${NC}\n"
-    if [[ -n "${TUNNEL_API_URL:-}" ]]; then
-        printf "  ${CYAN}API:${NC} %s\n" "$TUNNEL_API_URL"
-    fi
-    if [[ -n "${TUNNEL_MCP_URL:-}" ]]; then
-        printf "  ${CYAN}MCP:${NC} %s/mcp\n" "$TUNNEL_MCP_URL"
-    fi
-fi
-
-# If tunnel not running but enabled in config, show status
-if [[ "$DO_TUNNEL_API" == "true" || "$DO_TUNNEL_MCP" == "true" ]]; then
-    if ! pgrep -f "cloudflared" >/dev/null 2>&1; then
-        printf "\n  ${YELLOW}Cloudflare Tunnel: Not running (tunnels will start in background)${NC}\n"
-    fi
-fi

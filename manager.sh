@@ -341,60 +341,11 @@ run_start(){
   printf "${WHITE}${BOLD}STARTING FORMESH 3D...${NC}\n\n"
   bash "$PROJECT_ROOT/scripts/start.sh"
   
-  # Wait for Cloudflare tunnel URLs to be available
-  local tunnel_api_log="$PROJECT_ROOT/logs/tunnel_api.log"
-  local tunnel_mcp_log="$PROJECT_ROOT/logs/tunnel_mcp.log"
-  local api_url=""
-  local mcp_url=""
-  
-  # Wait for tunnel URLs to be available (max 60 seconds)
-  if pgrep -f "cloudflared" >/dev/null 2>&1; then
-    printf "${CYAN}[INFO]${NC} Waiting for Cloudflare tunnel URLs to be ready..."
-    for i in $(seq 1 30); do
-      if [[ -f "$PROJECT_ROOT/logs/tunnel_api.log" ]]; then
-        api_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$PROJECT_ROOT/logs/tunnel_api.log" | head -1)
-      fi
-      if [[ -f "$PROJECT_ROOT/logs/tunnel_mcp.log" ]]; then
-        mcp_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$PROJECT_ROOT/logs/tunnel_mcp.log" | head -1)
-      fi
-      if [[ -n "$api_url" || -n "$mcp_url" ]]; then
-        printf " ${GREEN}done${NC}\n"
-        break
-      fi
-      printf "."
-      sleep 2
-    done
-    echo
-  fi
-  
-  # Print Cloudflare tunnel URLs if available
-  local tunnel_api_log="$PROJECT_ROOT/logs/tunnel_api.log"
-  local tunnel_mcp_log="$PROJECT_ROOT/logs/tunnel_mcp.log"
-  local api_url=""
-  local mcp_url=""
-  if [[ -f "$PROJECT_ROOT/logs/tunnel_api.log" ]]; then
-    api_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$PROJECT_ROOT/logs/tunnel_api.log" | head -1)
-  fi
-  if [[ -f "$PROJECT_ROOT/logs/tunnel_mcp.log" ]]; then
-    mcp_url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$PROJECT_ROOT/logs/tunnel_mcp.log" | head -1)
-  fi
   echo
   printf "${WHITE}${BOLD}ACCESS URLS${NC}\n"
-  if [[ -n "$api_url" ]]; then
-    printf "  ${CYAN}Backend API (Cloudflare):${NC} %s\n" "$api_url"
-    printf "  ${CYAN}API Docs:${NC} %s/docs\n" "$api_url"
-  else
-    printf "  ${CYAN}Backend API (Local):${NC} %s\n" "$BACKEND_URL"
-    printf "  ${CYAN}API Docs:${NC} %s/docs\n" "$BACKEND_URL"
-  fi
-  if [[ -n "$mcp_url" ]]; then
-    printf "  ${CYAN}MCP Server (Cloudflare):${NC} %s/mcp\n" "$mcp_url"
-  else
-    printf "  ${CYAN}MCP Server (Local):${NC} http://127.0.0.1:8765/mcp\n"
-  fi
-  if ! pgrep -f "cloudflared" >/dev/null 2>&1; then
-    printf "  ${YELLOW}Cloudflare Tunnel: Not running (set FORMESH_MCP_TUNNEL_AUTO=true to enable)${NC}\n"
-  fi
+  printf "  ${CYAN}Backend API (Local):${NC} %s\n" "$BACKEND_URL"
+  printf "  ${CYAN}API Docs:${NC} %s/docs\n" "$BACKEND_URL"
+  printf "  ${CYAN}MCP Server (Local):${NC} http://127.0.0.1:8765/mcp\n"
   printf "  ${CYAN}Frontend:${NC} %s\n" "$FRONTEND_URL"
   echo
   pause

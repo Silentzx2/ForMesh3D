@@ -111,20 +111,6 @@ kill_by_port 3000 "Frontend port 3000"
 
 stop_local_redis
 
-# Stop cloudflare tunnels
-for name in api mcp; do
-    pid_file="$PID_DIR/tunnel_${name}.pid"
-    [[ -f "$pid_file" ]] || continue
-    pid=$(cat "$pid_file" 2>/dev/null || true)
-    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-        info "Stopping $name tunnel (PID $pid)..."
-        kill -TERM "$pid" 2>/dev/null || true
-        sleep 1
-        kill -KILL "$pid" 2>/dev/null || true
-    fi
-    rm -f "$pid_file"
-    log "$name tunnel stopped."
-done
-
 rm -f "$PID_DIR"/*.pid "$BACKEND_RUN_DIR"/*.pid 2>/dev/null || true
-log "ForMesh 3D services stopped (including tunnels)."
+# Note: Cloudflare tunnels (.cloudflare_tunnels) are independent and intentionally preserved.
+log "ForMesh 3D services stopped. (Cloudflare tunnels remain active)"
