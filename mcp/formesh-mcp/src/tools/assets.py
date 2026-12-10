@@ -59,7 +59,7 @@ def _decode_image(filename: str, image_base64: str) -> tuple[str, bytes, str]:
 
 def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
     @server.tool()
-    async def upload_image(
+    async def upload(
         filename: str,
         image_base64: str,
         workspace_id: str | None = None,
@@ -99,6 +99,18 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
                 "mesh_stats",
             ),
         )
+
+    @server.tool(
+        name="upload_image",
+        description="Deprecated compatibility alias for upload; use upload instead.",
+    )
+    async def upload_image(
+        filename: str,
+        image_base64: str,
+        workspace_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Deprecated compatibility alias; use upload."""
+        return await upload(filename, image_base64, workspace_id)
 
     @server.tool()
     async def get_asset_metadata(file_id: str) -> dict[str, Any]:
