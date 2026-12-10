@@ -136,15 +136,23 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                 assert listed.status_code == 200
                 listed_tools = _rpc_result(listed)["result"]["tools"]
                 tool_names = {item["name"] for item in listed_tools}
-                assert len(listed_tools) == 29
+                assert len(listed_tools) == 30
                 assert {
                     "backend_health",
+                    "upload",
                     "upload_image",
                     "run_workflow",
                     "get_resource_status",
                     "generate_mesh_tool",
                     "generate_motion_tool",
                 } <= tool_names
+                by_name = {tool["name"]: tool for tool in listed_tools}
+                assert by_name["upload"]["inputSchema"]["required"] == [
+                    "filename", "file_type", "file_size_bytes"
+                ]
+                assert by_name["upload_image"]["inputSchema"]["required"] == [
+                    "filename", "file_type", "file_size_bytes"
+                ]
                 for tool in listed_tools:
                     properties = tool.get("inputSchema", {}).get("properties", {})
                     assert "available_vram_mb" not in properties

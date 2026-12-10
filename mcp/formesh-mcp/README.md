@@ -38,7 +38,7 @@ Use **Rotate Token** to replace it. The verifier re-reads the managed environmen
 
 Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. Do not expose the raw MCP listener publicly; use HTTPS through a trusted reverse proxy for remote clients.
 
-## Canonical tool inventory (29 tools)
+## Tool inventory (30 tools: 29 canonical tools plus one deprecated alias)
 
 | Group | Tools |
 |---|---|
@@ -47,7 +47,7 @@ Same-origin checks on token-management POST requests are CSRF protection, not us
 | Workspace | `get_workspace`, `create_workspace` |
 | Job and operation status | `get_job_status`, `get_operation_status` |
 | Workflows | `workflow_catalog`, `list_workflows`, `get_workflow`, `validate_workflow`, `run_workflow`, `list_workflow_runs`, `get_workflow_run`, `cancel_workflow_run` |
-| Assets | `upload_image`, `get_asset_metadata`, `get_asset_thumbnail`, `download_asset` |
+| Assets | `upload` (canonical), `upload_image` (deprecated alias), `get_asset_metadata`, `get_asset_thumbnail`, `download_asset` |
 | Composite operations | `generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`, `generate_motion_tool` |
 
 The live MCP `tools/list` response is authoritative for exact names and JSON schemas. MCP is an allowlisted typed interface, not an arbitrary HTTP proxy.
@@ -86,10 +86,12 @@ The live MCP `tools/list` response is authoritative for exact names and JSON sch
 
 ## Transfer limits
 
-- `upload_image`: PNG/JPEG/WebP, 2 MiB maximum.
-- `get_asset_thumbnail`: 5 MiB maximum.
-- `download_asset`: 10 MiB maximum for Base64 transfer.
-- Larger files return a relative backend download route, not a signed one-time external URL. A remote MCP client may need a separately authenticated browser/backend download path; do not treat that relative route as a ready-to-use public URL.
+- `upload` (and deprecated `upload_image`): accepts filename, file type, byte count and optional workspace ID only. The server issues a short-lived, single-use ticket; the local bridge streams actual image or mesh bytes directly to the backend over HTTPS in 8 MiB chunks. MCP JSON arguments never contain file bytes.
+- `get_asset_thumbnail`: 5 MiB maximum; thumbnails remain small Base64 MCP results.
+- `download_asset(file_id)`: returns the existing backend download route for every file size. The local `fm3d` bridge adapts it to `download_asset(file_id, destination_path)` and streams bytes over same-origin HTTPS in 8 MiB chunks directly to disk; file bytes never enter MCP JSON.
+- Image uploads support backend PNG/JPEG/WebP/BMP/TIFF/TGA formats up to 50 MiB; mesh uploads support GLB/OBJ/FBX/PLY/STL/GLTF/USDZ up to 200 MiB. The backend is authoritative and returns a compression/reduction instruction when a file exceeds its limit.
+- The bridge accepts a local absolute filesystem path or a `file://` URI (including an attachment materialized by the MCP host). The host must expose an attachment as a readable local file; raw attachment bytes are never copied into MCP arguments.
+- The download route is the existing relative backend route, not a signed URL, and has no per-download ticket or MCP bearer check. The bridge resolves it against the configured HTTPS server origin; keep the backend behind the same trusted HTTPS reverse proxy and treat `file_id` as access-bearing.
 - Backend JSON responses are capped at 16 MiB and error bodies at 64 KiB.
 
 ## Health and lifecycle
@@ -103,6 +105,6 @@ The live MCP `tools/list` response is authoritative for exact names and JSON sch
 ## Known limitations
 
 - Real authenticated MCP-client interoperability and live GPU generation have not been certified by unit/mock tests.
-- Large-file handoff is not a signed authenticated transfer.
+- Large-file downloads use the existing relative backend route, not a signed URL; keep the backend behind the trusted HTTPS reverse proxy.
 - Browser viewport snapshots are not exposed.
 - Client-side skills and slash-command installation are not shipped by this server; that requires a separately scoped consumer/client integration.

@@ -140,7 +140,7 @@ The bridge handles authentication securely via OS keyring — no token in client
 
 After configuration, restart your MCP client and verify:
 
-1. **Tool list loads** — you should see 29 ForMesh3D tools
+1. **Tool list loads** — you should see 30 ForMesh3D tools (29 canonical tools plus the deprecated upload alias)
 2. **Health check works** — call `backend_health()` → returns `{"status": "healthy"}`
 3. **Discovery works** — call `list_features()` → returns feature groups
 
@@ -161,10 +161,10 @@ After configuration, restart your MCP client and verify:
 - Server version mismatch: update ForMesh3D server
 - Network proxy stripping headers: check proxy config
 
-### Large file downloads
-- `download_asset` returns Base64 for ≤10 MiB files
-- Larger files return a relative backend route (e.g., `/api/v1/assets/ast_xxx/download`)
-- This is **not** a signed public URL — use authenticated browser/download path
+### File downloads
+- With the local `fm3d` bridge, call `download_asset(file_id, destination_path)` using a local absolute path or `file://` URI.
+- The bridge streams every file size over HTTPS in 8 MiB chunks and saves it directly to disk; no file Base64 is sent through MCP.
+- Direct remote MCP clients receive the existing relative backend download route. It is not a signed URL and has no per-download ticket or MCP bearer check; resolve it against the same trusted HTTPS server origin and keep the backend behind a trusted reverse proxy.
 
 ## Security notes
 

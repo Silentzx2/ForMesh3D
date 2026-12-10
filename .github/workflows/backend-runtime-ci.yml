@@ -95,6 +95,7 @@ jobs:
           pytest -q
           backend/tests/test_workflows_api.py
           backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace
+          backend/tests/test_mcp_direct_upload.py
 
       - name: Run GPU resource planner strategy tests
         env:

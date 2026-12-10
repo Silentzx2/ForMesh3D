@@ -121,14 +121,14 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 
 The Streamable HTTP MCP endpoint is `/mcp` on the separately supervised listener (default port `8765`), not on the FastAPI worker port `7842`. It is an allowlisted typed interface, not a generic API proxy.
 
-The 29 tools map to these existing API contracts:
+The 30 tools (29 canonical tools plus the deprecated upload alias) map to these existing API contracts:
 
 - Health: `GET /api/v1/system/health`.
 - Discovery/resources: `GET /api/v1/models`, `/models/{id}/parameters`, `/features`, and `/system/scheduler-status`. The scheduler-status response includes `resources.gpu_capacity` with per-GPU `available_mb`.
 - Workspace/status: `GET /api/v1/system/workspace/{id}`, `POST /api/v1/workspaces`, scheduler job status, and workspace operation status.
 - Workflows: `/api/v1/workflows/catalog`, `/validate`, `/runs`, and `/runs/{run_id}`. Seven composite mesh tools validate and submit workflows asynchronously; they return a canonical `run_id`.
 - Motion: `POST /api/v1/motion` returns a scheduler `job_id` and may return an `operation_id`.
-- Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}`, with MCP-side transfer limits.
+- Assets: `/api/v1/file-upload/image`, `/metadata/{file_id}`, `/thumbnail/{file_id}`, and `/download/{file_id}`. MCP downloads return this existing route for every file size; the local bridge streams it over HTTPS to the requested local path. Only small thumbnails remain Base64. The route has no per-download ticket or MCP bearer check; keep it behind a trusted HTTPS reverse proxy.
 
 Composite workflow runtime inputs use the canonical `file_id` key for uploaded `image_file_id` and `mesh_file_id` arguments. On completion, workflow attempts expose `output_asset_id`; call the workspace tool to resolve it to a canonical `file_id` before metadata/download. Do not interchange File IDs, Asset IDs, Workflow Run IDs, Job IDs, Operation IDs, or Workspace IDs.
 
@@ -136,4 +136,4 @@ The scheduler resource snapshot is advisory, not a reservation. `available_mb` i
 
 The MCP initialize instructions allow parallel independent read-only calls when the client supports multiple tool calls. Dependent operations and writes to the same workspace/asset remain sequential.
 
-The remote caller authenticates to MCP using one Bearer token. Missing/invalid tokens and locked access return HTTP 404. The internal FastAPI key, when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private. Exact tool schemas and transfer limits are maintained in `mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md`.
+The remote caller authenticates to MCP using one Bearer token. Missing/invalid tokens and locked access return HTTP 404. The internal FastAPI key, when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private. Exact tool schemas are exposed by the live MCP `tools/list` response; transfer behavior is documented in `mcp/formesh-mcp/README.md` and `mcp/formesh-mcp/CLIENT_SETUP.md`.

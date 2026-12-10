@@ -15,7 +15,9 @@ import logging
 import mimetypes
 import os
 import re
+import secrets
 import shutil
+import tempfile
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -78,6 +80,15 @@ class FileUploadResponse(BaseModel):
     mesh_stats: Optional[Dict] = Field(None, description="Mesh statistics (vertices, faces, etc.)")
     workspace_id: Optional[str] = Field(None, description="Workspace ID")
     asset_id: Optional[str] = Field(None, description="Asset ID")
+
+
+class DirectUploadTicketRequest(BaseModel):
+    """Metadata used to authorize one direct HTTPS file transfer."""
+
+    filename: str = Field(..., min_length=1, max_length=255)
+    file_type: str
+    file_size_bytes: int = Field(..., gt=0)
+    workspace_id: Optional[str] = None
 
 
 class FileMetadataResponse(BaseModel):
@@ -917,6 +928,200 @@ async def upload_file_with_validation(
 # ============================================================================
 # API Endpoints
 # ============================================================================
+
+
+def _direct_upload_ticket_dir() -> Path:
+    directory = get_storage_base_dir() / ".mcp_upload_tickets"
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        directory.chmod(0o700)
+    except OSError:
+        logger.warning("Could not restrict direct-upload ticket directory permissions")
+    stale_before = datetime.now().timestamp() - 600
+    for stale in directory.iterdir():
+        if stale.suffix not in {".json", ".claimed"}:
+            continue
+        try:
+            if stale.stat().st_mtime < stale_before:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            logger.debug("Could not prune an expired direct-upload ticket record")
+    return directory
+
+
+@router.post("/direct-ticket")
+async def create_direct_upload_ticket(
+    payload: DirectUploadTicketRequest,
+    _: bool = Depends(verify_api_key),
+):
+    """Issue a short-lived, single-use token for a direct HTTPS upload."""
+    filename = payload.filename
+    if (
+        Path(filename).name != filename
+        or "/" in filename
+        or "\\" in filename
+        or any(ord(char) < 32 or ord(char) == 127 for char in filename)
+    ):
+        raise HTTPException(status_code=400, detail="filename must be a plain filename")
+
+    if payload.file_type == "image":
+        allowed_extensions = SUPPORTED_IMAGE_FORMATS
+        max_size_bytes = MAX_IMAGE_UPLOAD_SIZE_MB * 1024 * 1024
+        limit_label = f"{MAX_IMAGE_UPLOAD_SIZE_MB} MiB image"
+    elif payload.file_type == "mesh":
+        allowed_extensions = SUPPORTED_MESH_FORMATS
+        max_size_bytes = MAX_MESH_UPLOAD_SIZE_MB * 1024 * 1024
+        limit_label = f"{MAX_MESH_UPLOAD_SIZE_MB} MiB mesh"
+    else:
+        raise HTTPException(status_code=400, detail="file_type must be image or mesh")
+
+    if Path(filename).suffix.lower() not in allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Unsupported {payload.file_type} format. "
+                f"Allowed extensions: {allowed_extensions}"
+            ),
+        )
+    if payload.file_size_bytes > max_size_bytes:
+        action = (
+            "Compress the image or reduce its resolution"
+            if payload.file_type == "image"
+            else "Compress the mesh or reduce its geometry"
+        )
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the backend limit of {limit_label}. {action} and try again.",
+        )
+    if payload.workspace_id is not None and not re.fullmatch(
+        r"[A-Za-z0-9_-]{1,128}", payload.workspace_id
+    ):
+        raise HTTPException(status_code=400, detail="workspace_id has an invalid format")
+
+    ticket_id = uuid.uuid4().hex
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.now() + timedelta(minutes=5)
+    record = {
+        "ticket_id": ticket_id,
+        "token_sha256": hashlib.sha256(token.encode("utf-8")).hexdigest(),
+        "filename": filename,
+        "file_type": payload.file_type,
+        "file_size_bytes": payload.file_size_bytes,
+        "workspace_id": payload.workspace_id,
+        "expires_at": expires_at.timestamp(),
+    }
+    ticket_path = _direct_upload_ticket_dir() / f"{ticket_id}.json"
+    descriptor = os.open(ticket_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, separators=(",", ":"))
+        handle.flush()
+        os.fsync(handle.fileno())
+
+    return {
+        "upload_path": f"/api/v1/file-upload/direct/{ticket_id}",
+        "upload_token": token,
+        "expires_at": expires_at.isoformat(),
+        "file_size_bytes": payload.file_size_bytes,
+    }
+
+
+@router.put("/direct/{ticket_id}")
+async def upload_direct_file(ticket_id: str, request: Request):
+    """Stream a single-use ticket body through the canonical image or mesh upload handler."""
+    if not re.fullmatch(r"[0-9a-f]{32}", ticket_id):
+        raise HTTPException(status_code=404, detail="Upload ticket not found")
+
+    authorization = request.headers.get("authorization", "")
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise HTTPException(status_code=401, detail="A valid upload ticket is required")
+
+    ticket_path = _direct_upload_ticket_dir() / f"{ticket_id}.json"
+    try:
+        record = json.loads(ticket_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="Upload ticket not found") from None
+
+    supplied_hash = hashlib.sha256(parts[1].encode("utf-8")).hexdigest()
+    if not secrets.compare_digest(supplied_hash, str(record.get("token_sha256", ""))):
+        raise HTTPException(status_code=401, detail="Invalid upload ticket")
+    if (
+        record.get("ticket_id") != ticket_id
+        or float(record.get("expires_at", 0)) < datetime.now().timestamp()
+    ):
+        ticket_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=410, detail="Upload ticket expired")
+
+    claim_path = ticket_path.with_suffix(".claimed")
+    try:
+        descriptor = os.open(claim_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(descriptor)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="Upload ticket is already in use") from None
+
+    upload_file = None
+    spool = tempfile.SpooledTemporaryFile(
+        max_size=1024 * 1024,
+        mode="w+b",
+        dir=get_storage_base_dir(),
+    )
+    try:
+        expected_size = int(record["file_size_bytes"])
+        content_length = request.headers.get("content-length")
+        if (
+            content_length is None
+            or not content_length.isdecimal()
+            or int(content_length) != expected_size
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Content-Length does not match the authorized file size",
+            )
+
+        total_bytes = 0
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            total_bytes += len(chunk)
+            if total_bytes > expected_size:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded bytes exceed the authorized file size",
+                )
+            await anyio.to_thread.run_sync(spool.write, chunk)
+
+        if total_bytes != expected_size:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded bytes do not match the authorized file size",
+            )
+
+        spool.seek(0)
+        upload_file = UploadFile(filename=record["filename"], file=spool, size=total_bytes)
+        file_store = await get_file_store(request)
+        if record["file_type"] == "image":
+            return await upload_image(
+                file=upload_file,
+                workspace_id=record.get("workspace_id"),
+                file_store=file_store,
+                _=True,
+            )
+        return await upload_mesh(
+            file=upload_file,
+            file_store=file_store,
+            workspace_id=record.get("workspace_id"),
+            asset_id=None,
+            background_tasks=None,
+            _=True,
+        )
+    finally:
+        if upload_file is not None:
+            await upload_file.close()
+        else:
+            spool.close()
+        ticket_path.unlink(missing_ok=True)
+        claim_path.unlink(missing_ok=True)
+
 
 @router.post("/image", response_model=FileUploadResponse)
 async def upload_image(

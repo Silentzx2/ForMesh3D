@@ -19,6 +19,7 @@
 - Workflow validation now rejects an empty graph (`empty-graph` diagnostic) instead of reporting it as valid; added regression test.
 - Cancelling a workflow run now also marks its in-flight operations `cancelled`, so they no longer stay `queued` forever; added regression test.
 - MCP agent instructions now include a first-attempt argument cheat sheet (exact tool/parameter names, workflow graph shape) and explicit parallel-vs-sequential call rules for both the bundled server and the stdio bridge.
+- MCP asset downloads now return the existing backend route for every file size; the local bridge streams to disk over HTTPS in 8 MiB chunks instead of returning file Base64. Upload streaming also uses 8 MiB chunks; thumbnail previews remain Base64.
 
 - `get_resource_status` now degrades to `available: false` with a message when the backend does not expose per-GPU capacity (multi-worker/settings-only mode) instead of raising a tool error; added regression test.
 - Uploaded-asset metadata now retains and returns `workspace_id` and `asset_id`, and images report a `thumbnail_url`; older metadata records are enriched from the database on read.
