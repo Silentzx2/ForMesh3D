@@ -62,10 +62,20 @@ def sanitize_resource_status(payload: Any) -> dict[str, Any]:
 
     resources = payload.get("resources")
     if not isinstance(resources, dict):
-        raise ToolError("Scheduler resource capacity is not exposed by the backend")
+        return {
+            "available": False,
+            "scheduler_running": True,
+            "gpu_capacity": [],
+            "message": "The backend does not expose scheduler resource capacity.",
+        }
     capacity = resources.get("gpu_capacity")
     if not isinstance(capacity, list):
-        raise ToolError("Scheduler GPU capacity has an invalid response shape")
+        return {
+            "available": False,
+            "scheduler_running": True,
+            "gpu_capacity": [],
+            "message": "The backend does not expose per-GPU capacity.",
+        }
 
     return {
         "available": True,

@@ -504,6 +504,14 @@ def validate_workflow_definition(
     diagnostics: List[WorkflowDiagnostic] = []
     catalog_map = {entry.node_type: entry for entry in catalog}
 
+    if not definition.nodes:
+        diagnostics.append(
+            WorkflowDiagnostic(
+                id="empty-graph",
+                severity="error",
+                message="Workflow must contain at least one node.",
+            )
+        )
     if len(definition.nodes) > MAX_WORKFLOW_NODES:
         diagnostics.append(
             WorkflowDiagnostic(
@@ -917,6 +925,18 @@ class WorkflowRunnerService:
                 except Exception as exc:
                     logger.warning("Failed to cancel scheduler job %s: %s", att.get("job_id"), exc)
             if att["status"] in ("pending", "queued", "running"):
+                if att.get("operation_id"):
+                    try:
+                        self.db.update_operation_execution_status(
+                            att["operation_id"],
+                            ExecutionStatus.CANCELLED.value,
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            "Failed to cancel operation %s: %s",
+                            att.get("operation_id"),
+                            exc,
+                        )
                 self.db.update_workflow_node_attempt(
                     att["attempt_id"],
                     status="cancelled",

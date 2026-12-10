@@ -85,3 +85,18 @@ def test_resource_status_does_not_claim_a_stopped_scheduler_is_available() -> No
     assert result["available"] is False
     assert result["scheduler_running"] is False
     assert "private detail" not in str(result)
+
+
+def test_resource_status_degrades_when_capacity_is_not_exposed() -> None:
+    from tools.discovery import sanitize_resource_status
+
+    for payload in (
+        {"scheduler": {"running": True}},
+        {"scheduler": {"running": True}, "resources": {"gpu_capacity": None}},
+    ):
+        result = sanitize_resource_status(payload)
+
+        assert result["available"] is False
+        assert result["scheduler_running"] is True
+        assert result["gpu_capacity"] == []
+        assert result["message"]

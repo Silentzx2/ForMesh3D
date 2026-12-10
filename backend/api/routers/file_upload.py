@@ -136,6 +136,8 @@ async def store_file_metadata_impl(
         "upload_time": upload_time,
         "expires_at": None if durable else (datetime.now() + timedelta(hours=24)).isoformat(),
         "is_available": True,
+        "workspace_id": file_info.get("workspace_id"),
+        "asset_id": file_info.get("asset_id"),
     }
 
     return await file_store.store_file_metadata(file_id, metadata) is True
@@ -999,11 +1001,16 @@ async def upload_image(
         # Image stored under storage/uploads/<asset_id>/ during upload.
         # During generation, it is copied to <workspace_id>/input/source_image<ext>.
         db = DatabaseManager()
+        existing_workspace = db.get_workspace(workspace_id)
         db.create_workspace(
             workspace_id=workspace_id,
-            name=stem,
+            name=existing_workspace.name if existing_workspace else stem,
             source_asset_id=asset_id,
-            active_mesh_asset_id=asset_id,
+            active_mesh_asset_id=(
+                existing_workspace.active_mesh_asset_id
+                if existing_workspace
+                else asset_id
+            ),
         )
         db.add_asset(
             asset_id=asset_id,
@@ -1511,6 +1518,21 @@ async def get_file_metadata_endpoint(
     file_path = metadata.get("file_path")
     is_available = metadata.get("is_available", True) and _storage_path(file_path or "") is not None
 
+    # Older metadata records may predate workspace/asset linkage.
+    if not metadata.get("workspace_id"):
+        asset = DatabaseManager().get_asset(metadata["file_id"])
+        if asset:
+            metadata = {
+                **metadata,
+                "workspace_id": asset.workspace_id,
+                "asset_id": asset.asset_id,
+            }
+    thumbnail_url = (
+        f"/api/v1/file-upload/thumbnail/{metadata['file_id']}"
+        if metadata.get("file_type") == "image"
+        else None
+    )
+
     # Parse datetime strings if they're strings (from Redis)
     upload_time = metadata.get("upload_time")
     expires_at = metadata.get("expires_at")
@@ -1528,6 +1550,7 @@ async def get_file_metadata_endpoint(
         upload_time=upload_time,
         expires_at=expires_at,
         is_available=is_available,
+        thumbnail_url=thumbnail_url,
         workspace_id=metadata.get("workspace_id"),
         asset_id=metadata.get("asset_id"),
     )

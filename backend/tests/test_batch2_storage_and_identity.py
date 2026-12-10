@@ -308,6 +308,25 @@ def test_upload_image_handler(sample_png_bytes):
     assert dl_resp.status_code == 200
     assert dl_resp.content == sample_png_bytes
 
+    # Metadata must expose workspace/asset linkage and an image thumbnail URL
+    md_resp = client.get(f"/api/v1/file-upload/metadata/{data['asset_id']}")
+    assert md_resp.status_code == 200, md_resp.text
+    md = md_resp.json()
+    assert md["workspace_id"] == data["workspace_id"]
+    assert md["asset_id"] == data["asset_id"]
+    assert md["thumbnail_url"] == f"/api/v1/file-upload/thumbnail/{data['asset_id']}"
+
+    # Uploading into an existing workspace must not rename it
+    db = DatabaseManager()
+    db.create_workspace(workspace_id="ws_keep_name_test", name="Keep Me")
+    keep_resp = client.post(
+        "/api/v1/file-upload/image",
+        files={"file": ("other.png", sample_png_bytes, "image/png")},
+        data={"workspace_id": "ws_keep_name_test"},
+    )
+    assert keep_resp.status_code == 200, keep_resp.text
+    assert db.get_workspace("ws_keep_name_test").name == "Keep Me"
+
 
 def test_upload_mesh_handler(sample_mesh_obj_bytes):
     client = TestClient(app)

@@ -1,6 +1,16 @@
 # Changelog
 
 
+## 2026-12-10 — Live MCP sweep fixes: resource status, asset metadata, workspace names
+
+- `get_resource_status` now degrades to `available: false` with a message when the backend does not expose per-GPU capacity (multi-worker/settings-only mode) instead of raising a tool error; added regression test.
+- Uploaded-asset metadata now retains and returns `workspace_id` and `asset_id`, and images report a `thumbnail_url`; older metadata records are enriched from the database on read.
+- Uploading an image into an existing workspace no longer renames it or overwrites its `active_mesh_asset_id`; new workspaces keep the previous naming behaviour.
+- Workflow validation now rejects an empty graph (`empty-graph` diagnostic) instead of reporting it as valid; added regression test.
+- Cancelling a workflow run now also marks its in-flight operations `cancelled`, so they no longer stay `queued` forever; added regression test.
+- MCP agent instructions now include a first-attempt argument cheat sheet (exact tool/parameter names, workflow graph shape) and explicit parallel-vs-sequential call rules for both the bundled server and the stdio bridge.
+
+
 ## 2026-12-09 — MCP async workflow, model readiness, and VRAM contract
 
 - Node Workflow Editor now creates a workspace automatically on first Run when none is selected; Mesh Input upload provisions that workspace first, and the canonical workspace ID is retained in editor context and route.

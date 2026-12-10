@@ -204,6 +204,21 @@ def test_normalize_and_validate_graph_and_cycles(tmp_path):
     assert res.valid is True
     assert res.execution_order == ["n-img", "n-gen", "n-retopo"]
 
+    empty_res = validate_workflow_definition(
+        normalize_workflow_definition(
+            {
+                "format": "formesh3d.workflow",
+                "schema_version": 1,
+                "metadata": {"name": "Empty"},
+                "nodes": [],
+                "edges": [],
+            }
+        ),
+        catalog,
+    )
+    assert empty_res.valid is False
+    assert any(d.id == "empty-graph" for d in empty_res.diagnostics)
+
     # Cycle detection via graphlib.TopologicalSorter
     cyclic = _sample_valid_graph()
     cyclic["edges"].append(
@@ -387,6 +402,33 @@ def test_sequential_execution_handoff_fail_fast_and_recovery(tmp_path):
     assert db.recover_orphaned_workflow_runs(stale_after_seconds=60) == 1
     stale = db.get_workflow_run(run_live["run_id"])
     assert stale is not None and stale[0]["status"] == "interrupted"
+
+
+def test_cancel_run_cancels_queued_operation(tmp_path):
+    db = DatabaseManager(f"sqlite:///{tmp_path / 'cancel-op.db'}")
+    run, attempts, _ = db.create_workflow_run(
+        workspace_id="ws_cancel_op",
+        snapshot={"definition": {}},
+        node_specs=[("n-gen", "image_to_3d")],
+    )
+    op_id = "op_test_cancel_1"
+    db.enqueue_operation(
+        operation_id=op_id,
+        workspace_id="ws_cancel_op",
+        operation_type="image_to_3d",
+    )
+    db.update_workflow_node_attempt(
+        attempts[0]["attempt_id"], status="queued", operation_id=op_id
+    )
+
+    runner = WorkflowRunnerService(db=db, poll_interval_s=0.01)
+    asyncio.run(runner.cancel_run(run["run_id"]))
+
+    assert db.get_operation(op_id).execution_status == "cancelled"
+    loaded = db.get_workflow_run(run["run_id"])
+    assert loaded is not None
+    assert loaded[0]["status"] == "cancelled"
+    assert loaded[1][0]["status"] == "cancelled"
 
 
 def test_workflows_api_crud_revisions_import_export_and_openapi(tmp_path):
