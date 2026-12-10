@@ -59,7 +59,7 @@ def _decode_image(filename: str, image_base64: str) -> tuple[str, bytes, str]:
 
 def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
     @server.tool()
-    async def upload_image(
+    async def upload(
         filename: str,
         image_base64: str,
         workspace_id: str | None = None,

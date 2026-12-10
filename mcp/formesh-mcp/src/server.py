@@ -71,7 +71,7 @@ def build_server(config: MCPConfig) -> FastMCP:
             "never repeat an identical poll or replay an ambiguous mutation before checking state.\n\n"
             "First-attempt arguments: use these exact names so the first call succeeds. Asset "
             "tools take file_id, never asset_id: get_asset_metadata(file_id), "
-            "get_asset_thumbnail(file_id), download_asset(file_id). upload_image(filename, "
+            "get_asset_thumbnail(file_id), download_asset(file_id). upload(filename, "
             "image_base64, workspace_id?) takes raw Base64 without a data: prefix. "
             "get_job_status(job_id) and get_operation_status(operation_id). list_models(feature?), "
             "get_model_parameters(model_id), create_workspace(workspace_id, name?), "

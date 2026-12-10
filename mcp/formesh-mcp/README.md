@@ -47,7 +47,7 @@ Same-origin checks on token-management POST requests are CSRF protection, not us
 | Workspace | `get_workspace`, `create_workspace` |
 | Job and operation status | `get_job_status`, `get_operation_status` |
 | Workflows | `workflow_catalog`, `list_workflows`, `get_workflow`, `validate_workflow`, `run_workflow`, `list_workflow_runs`, `get_workflow_run`, `cancel_workflow_run` |
-| Assets | `upload_image`, `get_asset_metadata`, `get_asset_thumbnail`, `download_asset` |
+| Assets | `upload`, `get_asset_metadata`, `get_asset_thumbnail`, `download_asset` |
 | Composite operations | `generate_mesh_tool`, `texture_mesh_tool`, `auto_rig_mesh_tool`, `retopologize_mesh_tool`, `refine_mesh_tool`, `unwrap_uv_tool`, `segment_mesh_tool`, `generate_motion_tool` |
 
 The live MCP `tools/list` response is authoritative for exact names and JSON schemas. MCP is an allowlisted typed interface, not an arbitrary HTTP proxy.
@@ -86,7 +86,7 @@ The live MCP `tools/list` response is authoritative for exact names and JSON sch
 
 ## Transfer limits
 
-- `upload_image`: PNG/JPEG/WebP, 2 MiB maximum.
+- `upload`: PNG/JPEG/WebP, 2 MiB maximum. MCP tool arguments carry raw Base64 JSON; the server decodes the image and sends binary bytes to FastAPI as multipart/form-data.
 - `get_asset_thumbnail`: 5 MiB maximum.
 - `download_asset`: 10 MiB maximum for Base64 transfer.
 - Larger files return a relative backend download route, not a signed one-time external URL. A remote MCP client may need a separately authenticated browser/backend download path; do not treat that relative route as a ready-to-use public URL.

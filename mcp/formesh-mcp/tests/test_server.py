@@ -137,9 +137,10 @@ def test_streamable_http_authenticates_and_lists_registered_tools() -> None:
                 listed_tools = _rpc_result(listed)["result"]["tools"]
                 tool_names = {item["name"] for item in listed_tools}
                 assert len(listed_tools) == 29
+                assert "upload_image" not in tool_names
                 assert {
                     "backend_health",
-                    "upload_image",
+                    "upload",
                     "run_workflow",
                     "get_resource_status",
                     "generate_mesh_tool",
