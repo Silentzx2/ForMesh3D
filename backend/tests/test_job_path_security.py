@@ -446,6 +446,39 @@ def test_job_download_serves_legacy_meshes_root(monkeypatch, tmp_path):
     assert Path(response.path) == mesh.resolve()
 
 
+def test_job_download_serves_legacy_storage_root(monkeypatch, tmp_path):
+    from core.scheduler import database_manager
+
+    storage = tmp_path / "storage"
+    mesh_ext = SUPPORTED_MESH_FORMATS[0]
+    legacy = storage / "job_legacy_root"
+    mesh = legacy / "mesh" / f"mesh{mesh_ext}"
+    mesh.parent.mkdir(parents=True)
+    mesh.write_bytes(b"legacy-root-mesh")
+    status = {
+        "status": "completed",
+        "result": {"asset_root": str(legacy), "output_mesh_path": str(mesh)},
+        "inputs": {},
+    }
+    manager = WorkspaceStorageManager(storage)
+    monkeypatch.setattr(system, "get_scheduler", _legacy_job_scheduler(status))
+    monkeypatch.setattr(system, "get_storage_base_dir", lambda: storage)
+    monkeypatch.setattr(system, "get_workspace_storage_manager", lambda: manager)
+    monkeypatch.setattr(database_manager, "DatabaseManager", _MissingWorkspaceDatabase)
+
+    response = asyncio.run(
+        system.download_job_result(
+            "job_legacy_root",
+            None,
+            format="file",
+            artifact_format=mesh_ext.lstrip("."),
+            filename=None,
+        )
+    )
+
+    assert Path(response.path) == mesh.resolve()
+
+
 def test_job_download_rejects_unregistered_canonical_workspace(monkeypatch, tmp_path):
     from core.scheduler import database_manager
 
