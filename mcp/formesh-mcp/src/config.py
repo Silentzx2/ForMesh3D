@@ -13,7 +13,7 @@ class ConfigurationError(ValueError):
 
 
 def _default_host() -> str:
-    """Bind all interfaces; the MCP Bearer token protects protocol access."""
+    """Bind the public TCP proxy; the FastMCP HTTP listener stays loopback-only."""
     return "0.0.0.0"
 
 

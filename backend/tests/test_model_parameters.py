@@ -368,3 +368,47 @@ def test_upstream_adapter_forwarding_and_generation_info(tmp_path, monkeypatch):
     sf3d.get_versioned_output_path = lambda ws, op, ext: tmp_path / "sf3d.glb"
     sf3d._process_request({"image_path": str(img_path), "estimate_illumination": True})
     assert sf3d_calls[0]["estimate_illumination"] is True
+
+
+def test_retopology_output_format_options_match_adapter_contract():
+    """Adapter and /supported-formats expose obj/fbx/glb/ply; the schema must accept them."""
+    from pathlib import Path
+    config_dir = Path(__file__).resolve().parents[1] / "config"
+    parsed = load_models_config(str(config_dir / "models.yaml"))
+    cfg = parsed["mesh_retopology"]["triflow_retopology"]
+    schema = load_parameter_schema(config_dir, "triflow_retopology", cfg.parameter_file)
+    options = set(schema["output_format"]["options"])
+    assert {"obj", "fbx", "glb", "ply"} <= options
+    assert options <= set(cfg.supported_outputs)
+
+
+import asyncio
+
+from fastapi import HTTPException
+
+from api.routers import system
+
+
+class _Scheduler:
+    async def get_job_status(self, job_id):
+        return None
+
+
+@pytest.mark.parametrize(
+    "handler,args",
+    [
+        (system.get_job_result_info, ("job_missing",)),
+        (system.download_candidate_mesh, ("job_missing", 0)),
+        (system.download_candidate_thumbnail, ("job_missing", 0)),
+    ],
+)
+def test_job_routes_accept_request_param(monkeypatch, handler, args):
+    """Routes calling get_scheduler(request) must declare request, else NameError -> 500."""
+    async def fake_scheduler(request):
+        return _Scheduler()
+
+    monkeypatch.setattr(system, "get_scheduler", fake_scheduler)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(handler(*args, request=None, _=True))
+    assert exc.value.status_code == 404
+    assert "Job not found" in str(exc.value.detail)

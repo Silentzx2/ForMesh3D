@@ -24,13 +24,13 @@ FastAPI remains the business, persistence, and scheduler boundary. MCP does not 
 | `FORMESH_MCP_ENABLED` | `true` | Access gate. `false` disables `/mcp`; no configured token keeps requests locked with HTTP 404 |
 | `FORMESH_MCP_TOKEN` | *(none)* | Personal Bearer token; at least 32 characters |
 | `FORMESH_MCP_BACKEND_URL` | `http://127.0.0.1:7842` | Backend origin for MCP tool calls |
-| `FORMESH_MCP_HOST` | `0.0.0.0` | Public MCP listener bind host |
-| `FORMESH_MCP_PORT` | `8765` | Separate MCP listener port |
+| `FORMESH_MCP_HOST` | `0.0.0.0` | Public TCP proxy bind host |
+| `FORMESH_MCP_PORT` | `8765` | Public TCP proxy port; private HTTP listener uses an ephemeral loopback port |
 | `FORMESH_MCP_ALLOWED_HOSTS` | `*` | Host header allowlist; a single `*` disables Host filtering |
 | `FORMESH_MCP_ALLOWED_ORIGINS` | `*` | Browser Origin allowlist; a single `*` enables public browser origins |
 | `P3D_API_KEY` | *(none)* | Internal FastAPI authentication only |
 
-A single `*` is allowed for public Host/Origin handling; partial wildcards and mixing `*` with exact entries are rejected. Public transport does not bypass the mandatory Bearer token. Put port `8765` behind HTTPS at a trusted reverse proxy and firewall direct HTTP access.
+A single `*` is allowed for public Host/Origin handling; partial wildcards and mixing `*` with exact entries are rejected. Port `8765` is a TCP proxy; the FastMCP HTTP listener binds only to loopback on an ephemeral port, so it is not directly exposed. The proxy forwards the original MCP request unchanged and the existing Bearer-token verifier still authenticates every `/mcp` request. Use HTTPS at a trusted reverse proxy or secure tunnel; do not send the token over public plain HTTP.
 
 `scripts/start.sh` starts the MCP process after the backend. With the default `enabled=true` but no token, the listener is alive and rejects MCP transport requests with 404. A bad MCP configuration or failed MCP startup is non-fatal to FastAPI and the frontend.
 
@@ -40,7 +40,7 @@ Open the **MCP** control in the ForMesh3D header and select **Generate Token**. 
 
 Use **Rotate Token** to replace it. The verifier re-reads the managed environment file on each authentication attempt, so the previous token is rejected without restarting the MCP process. Status APIs return only whether a token is configured; they never return the secret.
 
-Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. The listener is publicly reachable by default. Use HTTPS through a trusted reverse proxy and firewall the raw HTTP port; keep the Studio UI private.
+Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. The TCP proxy is reachable on the configured host/port by default; the inner FastMCP HTTP listener is loopback-only. Use HTTPS through a trusted reverse proxy or secure tunnel; keep the Studio UI private.
 
 ## Tool inventory (30 tools)
 
@@ -90,8 +90,8 @@ The live MCP `tools/list` response is authoritative for exact names and JSON sch
 
 ## Transfer limits
 
-- `upload(file_path, workspace_id?)`: reads a local image or mesh file from `file_path`, auto-detects image vs mesh from the extension, and calls `/api/v1/file-upload/image` or `/api/v1/file-upload/mesh` directly. No ticket system is used. Image uploads support backend PNG/JPEG/WebP/BMP/TIFF/TGA formats up to 50 MiB; mesh uploads support GLB/OBJ/FBX/PLY/STL/GLTF/USDZ up to 200 MiB.
-- `download_asset(file_id, destination_path?, format?)`: returns metadata and download URL. When `destination_path` is provided, the local bridge streams the file bytes over HTTPS to the local path. When `format` is provided, the backend converts the mesh before download (glb, obj, fbx, ply, stl, gltf, usdz). File bytes never enter MCP JSON.
+- `upload(file_path, workspace_id?)`: reads a local image or mesh file from `file_path`, auto-detects image vs mesh from the extension, and calls `/api/v1/file-upload/image` or `/api/v1/file-upload/mesh` directly. No ticket system is used, so the MCP server must share a filesystem with the file; a remote MCP client cannot upload until a streamed upload route exists. Image uploads support backend PNG/JPEG/WebP/BMP/TIFF/TGA formats up to 50 MiB; mesh uploads support GLB/OBJ/FBX/PLY/STL/GLTF/USDZ up to 200 MiB.
+- `download_asset(file_id, destination_path?)`: returns metadata and the original file's relative download route (`/api/v1/file-upload/download/<file_id>`). The MCP tool does not expose format conversion. When `destination_path` is provided, the local bridge streams the original file over HTTPS to the local path; the server only echoes the path. File bytes never enter MCP JSON.
 - `get_asset_thumbnail`: 5 MiB maximum; thumbnails remain small Base64 MCP results.
 - The bridge accepts a local absolute filesystem path or a `file://` URI (including an attachment materialized by the MCP host). The host must expose an attachment as a readable local file; raw attachment bytes are never copied into MCP arguments.
 - The download route is the existing relative backend route, not a signed URL, and has no per-download ticket or MCP bearer check. The bridge resolves it against the configured HTTPS server origin; keep the backend behind the same trusted HTTPS reverse proxy and treat `file_id` as access-bearing.
@@ -117,8 +117,8 @@ The live MCP `tools/list` response is authoritative for exact names and JSON sch
 ### `upload(file_path, workspace_id?)`
 Uploads a local image or mesh file. Reads `file_path` from disk, auto-detects image vs mesh by extension, and posts to `/api/v1/file-upload/image` or `/api/v1/file-upload/mesh` as multipart/form-data. Returns `{file_id, workspace_id, asset_id, filename, file_type, file_size_mb, upload_time, expires_at, mesh_stats?}`.
 
-### `download_asset(file_id, destination_path?, format?)`
-Returns metadata and download URL. When `destination_path` is provided, the bridge streams the file bytes over HTTPS to the local destination. When `format` is provided, the backend converts the mesh before download (glb, obj, fbx, ply, stl, gltf, usdz).
+### `download_asset(file_id, destination_path?)`
+Returns metadata and the original file's relative download route (`/api/v1/file-upload/download/<file_id>`). The MCP tool downloads only the original file format; conversion remains outside the MCP download contract. When `destination_path` is provided, the bridge streams the file bytes over HTTPS to the local destination; the server only echoes the path.
 
 ### `delete_file(file_id)`
 Deletes an uploaded file and its asset record. Calls `DELETE /api/v1/file-upload/{file_id}`. Removes the file from disk, its manifest, thumbnail, and the SQLite asset row (including workspace and operation references). Cannot delete generated workflow outputs.
@@ -175,7 +175,7 @@ Returns `{job_id, operation_id?}`. Poll `get_job_status(job_id)` and `get_operat
 2. generate_mesh_tool(workspace_id, image_file_id=file_id, model_id="<chosen_model>")
 3. Poll get_workflow_run(run_id) until terminal
 4. get_workspace(workspace_id) → output_asset_id → file_id
-5. download_asset(file_id, destination_path="/path/to/output.glb") or format=obj
+5. download_asset(file_id, destination_path="/path/to/output.glb")
 ```
 
 ### Existing Mesh → Texture / Rig / Retopo / UV / Segment / Refine

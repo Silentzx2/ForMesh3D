@@ -269,6 +269,15 @@ describe('workflowCore connection & DAG validation', () => {
       resolveKind('faces', -1, { parameter_ui: { faces: { widget: 'number', min: -1 } } }),
       { kind: 'number', min: -1 },
     );
+
+    assert.deepEqual(
+      resolveKind('resolution', 512, {}, { widget: 'select', options: [512, 1024] }),
+      { kind: 'select', options: [512, 1024] },
+    );
+    assert.deepEqual(
+      resolveKind('enabled_mode', true, {}, { widget: 'select', options: [true, false] }),
+      { kind: 'select', options: [true, false] },
+    );
   });
 
   it('backfills missing schema defaults on reopen without overwriting saved falsey values', () => {

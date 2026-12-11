@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import socket
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -129,12 +132,12 @@ def build_server(config: MCPConfig) -> FastMCP:
         # Deliberately returns no configuration, host, token, or backend details.
         return JSONResponse({"status": "ok", "service": "formesh-mcp", "version": __version__})
 
-    register_tools(server, backend, config.backend_url)
+    register_tools(server, backend)
     return server
 
 
 def build_http_app(server: FastMCP, config: MCPConfig, path: str = "/mcp"):
-    """Build public or explicitly allowlisted HTTP transport; MCP auth stays mandatory."""
+    """Build the private MCP HTTP app; Bearer-token authentication stays mandatory."""
     public_transport = "*" in config.allowed_hosts or "*" in config.allowed_origins
     middleware = [Middleware(HideMCPAuthFailuresMiddleware)]
     if config.allowed_origins:
@@ -168,23 +171,128 @@ def build_http_app(server: FastMCP, config: MCPConfig, path: str = "/mcp"):
     )
 
 
+async def _proxy_stream(
+    source: asyncio.StreamReader,
+    destination: asyncio.StreamWriter,
+) -> None:
+    while chunk := await source.read(64 * 1024):
+        destination.write(chunk)
+        await destination.drain()
+    if destination.can_write_eof():
+        destination.write_eof()
+        await destination.drain()
+
+
+async def _proxy_connection(
+    client_reader: asyncio.StreamReader,
+    client_writer: asyncio.StreamWriter,
+    backend_host: str,
+    backend_port: int,
+) -> None:
+    backend_writer: asyncio.StreamWriter | None = None
+    tasks: tuple[asyncio.Task[None], ...] = ()
+    try:
+        backend_reader, backend_writer = await asyncio.open_connection(
+            backend_host, backend_port
+        )
+        tasks = (
+            asyncio.create_task(_proxy_stream(client_reader, backend_writer)),
+            asyncio.create_task(_proxy_stream(backend_reader, client_writer)),
+        )
+        await asyncio.gather(*tasks)
+    except (ConnectionError, OSError) as exc:
+        logger.debug("MCP proxy connection closed (%s)", type(exc).__name__)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for writer in (backend_writer, client_writer):
+            if writer is None:
+                continue
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+
+async def _serve_proxy(app: Any, config: MCPConfig) -> None:
+    """Expose a TCP proxy while keeping the FastMCP HTTP listener loopback-only."""
+    backend_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    backend_server: uvicorn.Server | None = None
+    backend_task: asyncio.Task[None] | None = None
+    proxy_server: asyncio.Server | None = None
+    proxy_task: asyncio.Task[None] | None = None
+    try:
+        backend_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        backend_socket.bind(("127.0.0.1", 0))
+        backend_socket.listen(2048)
+        backend_socket.setblocking(False)
+        backend_host, backend_port = backend_socket.getsockname()[:2]
+
+        backend_server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                host=backend_host,
+                port=backend_port,
+                log_level="info",
+                access_log=False,
+                proxy_headers=False,
+            )
+        )
+        backend_task = asyncio.create_task(backend_server.serve(sockets=[backend_socket]))
+        while not backend_server.started:
+            if backend_task.done():
+                await backend_task
+                raise RuntimeError("Private MCP listener stopped before startup")
+            await asyncio.sleep(0.01)
+
+        proxy_server = await asyncio.start_server(
+            lambda reader, writer: _proxy_connection(
+                reader, writer, backend_host, backend_port
+            ),
+            host=config.host,
+            port=config.port,
+            backlog=2048,
+        )
+        logger.info(
+            "ForMesh3D MCP proxy listening on %s:%s; HTTP listener is loopback-only",
+            config.host,
+            config.port,
+        )
+        proxy_task = asyncio.create_task(proxy_server.serve_forever())
+        done, _pending = await asyncio.wait(
+            (proxy_task, backend_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in done:
+            await task
+        if backend_task in done:
+            raise RuntimeError("Private MCP listener stopped unexpectedly")
+    finally:
+        if proxy_server is not None:
+            proxy_server.close()
+            await proxy_server.wait_closed()
+        if proxy_task is not None and not proxy_task.done():
+            proxy_task.cancel()
+        if proxy_task is not None:
+            await asyncio.gather(proxy_task, return_exceptions=True)
+        if backend_server is not None:
+            backend_server.should_exit = True
+        if backend_task is not None and not backend_task.done():
+            await backend_task
+        backend_socket.close()
+
+
 def main() -> int:
     config = MCPConfig.from_env()
     if not config.enabled:
         logger.info("MCP listener is locked; /mcp returns 404 until a token is generated")
 
     server = build_server(config)
-    logger.info(
-        "Starting ForMesh3D MCP on %s:%s (Streamable HTTP); credentials are not logged",
-        config.host,
-        config.port,
-    )
-    uvicorn.run(
-        build_http_app(server, config),
-        host=config.host,
-        port=config.port,
-        log_level="info",
-    )
+    asyncio.run(_serve_proxy(build_http_app(server, config), config))
     return 0
 
 

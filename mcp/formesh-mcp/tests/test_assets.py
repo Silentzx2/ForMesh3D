@@ -71,6 +71,43 @@ def test_register_asset_tools_registers_upload_tool(
 
     monkeypatch.setattr(assets, "backend_call", lambda request: request)
     server = FakeServer()
-    assets.register_asset_tools(server, FakeBackend(), "http://127.0.0.1:7842")
+    assets.register_asset_tools(server, FakeBackend())
     assert "upload" in server.tools
     assert "upload_image" not in server.tools
+
+
+def _register_download_tools(monkeypatch: pytest.MonkeyPatch):
+    from tools import assets
+
+    class FakeServer:
+        def __init__(self) -> None:
+            self.tools = {}
+
+        def tool(self, **options):
+            def register(function):
+                self.tools[options.get("name", function.__name__)] = function
+                return function
+
+            return register
+
+    class FakeBackend:
+        async def request_json(self, method: str, path: str, **kwargs):
+            assert method == "GET"
+            assert path == "/api/v1/file-upload/metadata/file_123"
+            return {"is_available": True, "filename": "scene.glb", "file_size_bytes": 10}
+
+    monkeypatch.setattr(assets, "backend_call", lambda request: request)
+    server = FakeServer()
+    assets.register_asset_tools(server, FakeBackend())
+    return server.tools["download_asset"]
+
+
+def test_download_asset_returns_original_route_without_conversion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    download_asset = _register_download_tools(monkeypatch)
+    result = asyncio.run(download_asset("file_123"))
+    assert result["download_url"] == "/api/v1/file-upload/download/file_123"
+    assert "format" not in result
+    with pytest.raises(TypeError):
+        download_asset("file_123", None, "obj")

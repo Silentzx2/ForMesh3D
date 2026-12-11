@@ -106,8 +106,7 @@ class UniRigAdapter(BaseModel):
                     "import sys, runpy, json; "
                     f"sys.path.insert(0, {str(_REPO_ROOT)!r}); "
                     f"from patcher.unirig import apply_patch; apply_patch({self.gpu_id!r}); "
-                    f"with open({args_file!r}) as _f: sys.argv = json.load(_f); "
-                    "runpy.run_path('run.py', run_name='__main__')"
+                    f"_f = open({args_file!r}); sys.argv = json.load(_f); _f.close(); runpy.run_path('run.py', run_name='__main__')"
                 )
                 cmd = [sys.executable, "-c", boot]
             finally:

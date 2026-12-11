@@ -34,9 +34,7 @@ def _detect_upload_endpoint(filename: str) -> tuple[str, str]:
     raise ToolError(f"Unsupported file extension: {suffix}")
 
 
-def register_asset_tools(
-    server: FastMCP, backend: BackendClient, backend_url: str
-) -> None:
+def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
     @server.tool()
     async def upload(
         file_path: str,
@@ -149,14 +147,11 @@ def register_asset_tools(
     async def download_asset(
         file_id: str,
         destination_path: str | None = None,
-        format: str | None = None,
     ) -> dict[str, Any]:
-        """Return the backend streaming route for any available asset, or save locally.
+        """Return the original asset's relative backend streaming route.
 
-        When ``destination_path`` is omitted, returns metadata only. When provided,
-        the local bridge streams the file bytes over HTTPS to the destination path.
-        When ``format`` is provided, the backend converts the mesh to that format
-        before download (glb, obj, fbx, ply, stl, gltf, usdz).
+        ``destination_path`` is the local path the bridge saves to; the server only
+        echoes it. The MCP tool always downloads the original file format.
         """
         safe_file_id = validate_id(file_id, "file_id")
         metadata = await backend_call(
@@ -170,15 +165,13 @@ def register_asset_tools(
             "file_id": safe_file_id,
             "filename": metadata.get("filename"),
             "available": True,
-            "download_url": f"{backend_url.rstrip('/')}/api/v1/file-upload/download/{safe_file_id}",
+            "download_url": f"/api/v1/file-upload/download/{safe_file_id}",
             "file_size_mb": metadata.get("file_size_mb"),
             "file_size_bytes": metadata.get("file_size_bytes"),
             "sha256": metadata.get("sha256"),
         }
         if destination_path is not None:
             result["destination_path"] = destination_path
-        if format is not None:
-            result["format"] = format
         return result
 
     @server.tool()

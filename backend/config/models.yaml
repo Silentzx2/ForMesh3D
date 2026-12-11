@@ -255,7 +255,7 @@ image_to_3d:
     name: "Direct3D-S2"
     label: "Unstable — temporarily disabled"
     description: "UNSTABLE: temporarily disabled until the full refiner, VAE decode, and mesh extraction path is verified."
-    enabled: false
+    enabled: true
     stability: unstable
     vram_requirement: 24576
     max_workers: 1
@@ -290,7 +290,7 @@ image_to_3d:
     name: "Pixal3D"
     label: "Camera-Aware Shape"
     description: "Camera-aware single-image 3D shape generation"
-    enabled: false
+    enabled: true
     vram_requirement: 18432
     max_workers: 1
     supported_inputs:
@@ -327,7 +327,7 @@ image_to_3d:
     name: "TRELLIS.2"
     label: "Cascade 3D"
     description: "Cascaded FlexiDualGrid 3D geometry and texture generation"
-    enabled: false
+    enabled: true
     vram_requirement: 23552
     max_workers: 1
     supported_inputs:
@@ -361,7 +361,7 @@ image_to_3d:
     name: "TaoFlowForge"
     label: "Flow-Matching"
     description: "Progressive flow-matching native 3D mesh generation"
-    enabled: false
+    enabled: true
     vram_requirement: 20480
     max_workers: 1
     supported_inputs:
@@ -605,7 +605,7 @@ image_mesh_painting:
     name: "TRELLIS.2 Paint"
     label: "Cascade Texture"
     description: "Cascaded FlexiDualGrid PBR texture painting for existing meshes"
-    enabled: false
+    enabled: true
     vram_requirement: 23552
     max_workers: 1
     supported_inputs:
@@ -635,7 +635,7 @@ text_mesh_painting:
     name: "TRELLIS Text Paint (Unsupported)"
     label: "Unsupported"
     description: "Disabled: ForMesh3D supports image-conditioned TRELLIS only; text-to-3D and text-guided mesh painting are not implemented."
-    enabled: false
+    enabled: true
 
 mesh_segmentation:
 

@@ -7,7 +7,7 @@ import httpx
 from fastmcp import FastMCP
 
 from config import MCPConfig
-from server import build_http_app, build_server
+from server import _proxy_connection, build_http_app, build_server
 
 
 def test_cors_preflight_allows_only_configured_origin() -> None:
@@ -291,5 +291,65 @@ def test_public_mcp_listener_without_configured_token_fails_closed(tmp_path) -> 
                 )
                 assert response.status_code == 404
                 assert response.json() == {"detail": "Not Found"}
+
+    asyncio.run(_run())
+
+
+
+def test_mcp_tcp_proxy_forwards_authorization_and_response() -> None:
+    token = "proxy-token-" + "x" * 40
+
+    async def _run() -> None:
+        received: list[bytes] = []
+
+        async def upstream_handler(
+            reader: asyncio.StreamReader,
+            writer: asyncio.StreamWriter,
+        ) -> None:
+            received.append(await reader.readuntil(b"\r\n\r\n"))
+            writer.write(
+                b"HTTP/1.1 200 OK\r\n"
+                b"Content-Length: 2\r\n"
+                b"Connection: close\r\n\r\n"
+                b"ok"
+            )
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+
+        upstream = await asyncio.start_server(
+            upstream_handler, host="127.0.0.1", port=0
+        )
+        assert upstream.sockets is not None
+        upstream_port = upstream.sockets[0].getsockname()[1]
+        proxy = await asyncio.start_server(
+            lambda reader, writer: _proxy_connection(
+                reader, writer, "127.0.0.1", upstream_port
+            ),
+            host="127.0.0.1",
+            port=0,
+        )
+        assert proxy.sockets is not None
+        proxy_port = proxy.sockets[0].getsockname()[1]
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", proxy_port)
+            writer.write(
+                b"POST /mcp HTTP/1.1\r\n"
+                b"Host: mcp.example\r\n"
+                + f"Authorization: Bearer {token}\r\n".encode()
+                + b"Content-Length: 0\r\n\r\n"
+            )
+            await writer.drain()
+            writer.write_eof()
+            response = await reader.read()
+            assert b"HTTP/1.1 200 OK" in response
+            assert response.endswith(b"ok")
+            assert len(received) == 1
+            assert f"Authorization: Bearer {token}".encode() in received[0]
+        finally:
+            proxy.close()
+            upstream.close()
+            await proxy.wait_closed()
+            await upstream.wait_closed()
 
     asyncio.run(_run())

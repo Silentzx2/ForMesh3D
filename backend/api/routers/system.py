@@ -3330,9 +3330,10 @@ def download_workspace_archive(
                         detail="Workspace archive exceeds the 10 GiB uncompressed-size limit",
                     )
 
+        filename_value = filename if isinstance(filename, str) else None
         safe_name = re.sub(
             r"[^A-Za-z0-9._-]+", "_",
-            (filename or "").strip() or f"{workspace_id}_archive.tar.gz",
+            (filename_value or "").strip() or f"{workspace_id}_archive.tar.gz",
         ).strip("._") or f"{workspace_id}_archive"
         if not safe_name.endswith(".tar.gz"):
             safe_name += ".tar.gz"

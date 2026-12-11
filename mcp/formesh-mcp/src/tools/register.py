@@ -11,10 +11,10 @@ from .workflows import register_workflow_tools
 from .workspaces import register_workspace_tools
 
 
-def register_tools(server: FastMCP, backend: BackendClient, backend_url: str) -> None:
+def register_tools(server: FastMCP, backend: BackendClient) -> None:
     register_discovery_tools(server, backend)
     register_job_tools(server, backend)
     register_workspace_tools(server, backend)
     register_workflow_tools(server, backend)
-    register_asset_tools(server, backend, backend_url)
+    register_asset_tools(server, backend)
     register_composite_tools(server, backend)

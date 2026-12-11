@@ -22,6 +22,8 @@ import {
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   AlertCircle,
   ChevronDown,
@@ -266,10 +268,15 @@ const WorkflowEditorInner: React.FC = () => {
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [inspectorDragOver, setInspectorDragOver] = useState(false);
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [assetSearchQuery, setAssetSearchQuery] = useState('');
 
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowFlowNode>(initialDraft?.nodes ?? INITIAL_NODES);
   const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowFlowEdge>(initialDraft?.edges ?? INITIAL_EDGES);
   const nodesRef = useRef<WorkflowFlowNode[]>([]);
+  const uploadSequenceRef = useRef(new Map<string, number>());
+  const uploadAbortControllersRef = useRef(new Map<string, AbortController>());
+  const activeUploadCountRef = useRef(0);
   const edgesRef = useRef<WorkflowFlowEdge[]>([]);
   const catalogRef = useRef<NodeCatalogEntry[]>([]);
   const assetsRef = useRef<typeof assets>([]);
@@ -281,6 +288,12 @@ const WorkflowEditorInner: React.FC = () => {
   useEffect(() => { catalogRef.current = catalog; }, [catalog]);
   useEffect(() => { assetsRef.current = assets; }, [assets]);
   useEffect(() => { workspaceIdRef.current = currentWorkspaceId; }, [currentWorkspaceId]);
+
+  const invalidateNodeUpload = useCallback((nodeId: string) => {
+    uploadSequenceRef.current.set(nodeId, (uploadSequenceRef.current.get(nodeId) ?? 0) + 1);
+    uploadAbortControllersRef.current.get(nodeId)?.abort();
+    uploadAbortControllersRef.current.delete(nodeId);
+  }, []);
 
   // Connection validation state for visual feedback during drag
   const [connectionValidation, setConnectionValidation] = useState<{
@@ -595,6 +608,7 @@ const WorkflowEditorInner: React.FC = () => {
 
   const handleDeleteNode = useCallback(
     (nodeId: string) => {
+      invalidateNodeUpload(nodeId);
       setNodes((nds) => {
         const removed = nds.filter((n) => n.id === nodeId);
         const remaining = nds.filter((n) => n.id !== nodeId);
@@ -605,7 +619,7 @@ const WorkflowEditorInner: React.FC = () => {
       setSelectedNodeId((curr) => (curr === nodeId ? null : curr));
       setIsDirty(true);
     },
-    [setNodes, setEdges, revokeUnusedBlobUrls],
+    [setNodes, setEdges, revokeUnusedBlobUrls, invalidateNodeUpload],
   );
 
   const handleDuplicateNode = useCallback(
@@ -866,6 +880,10 @@ const WorkflowEditorInner: React.FC = () => {
   );
   const selectedSpec = selectedNode ? getCatalogEntry(selectedNode.data.nodeType, catalog) : undefined;
   const selectedModel = selectedSpec?.models?.find((m) => m.id === selectedNode?.data.modelId);
+  const selectedWorkspaceAsset = useMemo(
+    () => assets.find((asset) => asset.id === selectedNode?.data.inputBindings?.asset_id) ?? null,
+    [assets, selectedNode?.data.inputBindings?.asset_id],
+  );
 
   const updateSelectedNodeData = useCallback(
     (updater: (prev: WorkflowFlowNode['data']) => WorkflowFlowNode['data']) => {
@@ -889,8 +907,17 @@ const WorkflowEditorInner: React.FC = () => {
     );
   }, [searchQuery, catalog]);
 
+  const workspaceAssetMatches = useMemo(() => {
+    const query = assetSearchQuery.trim().toLowerCase();
+    const matches = assets.filter((asset) =>
+      `${asset.name} ${asset.format ?? ''} ${asset.id}`.toLowerCase().includes(query),
+    );
+    return { items: matches.slice(0, 50), hasMore: matches.length > 50 };
+  }, [assets, assetSearchQuery]);
+
   const clearNodeInput = useCallback(
     (nodeId: string) => {
+      invalidateNodeUpload(nodeId);
       setNodes((nds) =>
         nds.map((n) => {
           if (n.id !== nodeId) return n;
@@ -912,7 +939,7 @@ const WorkflowEditorInner: React.FC = () => {
       );
       setIsDirty(true);
     },
-    [setNodes],
+    [setNodes, invalidateNodeUpload],
   );
 
   const uploadNodeInputFile = useCallback(
@@ -929,6 +956,14 @@ const WorkflowEditorInner: React.FC = () => {
         return;
       }
 
+      invalidateNodeUpload(nodeId);
+      const uploadToken = uploadSequenceRef.current.get(nodeId) ?? 0;
+      const controller = new AbortController();
+      uploadAbortControllersRef.current.set(nodeId, controller);
+      const isCurrentUpload = () =>
+        uploadSequenceRef.current.get(nodeId) === uploadToken && !controller.signal.aborted;
+
+      activeUploadCountRef.current += 1;
       setIsUploadingInput(true);
       setNodes((nds) =>
         nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'uploading' } } : n)),
@@ -936,11 +971,13 @@ const WorkflowEditorInner: React.FC = () => {
 
       try {
         if (isImageNode) {
-          const res = await getApiClient().uploadImageFile(file);
+          const res = await getApiClient().uploadImageFile(file, undefined, controller.signal);
+          if (!isCurrentUpload()) return;
           const localPreview = URL.createObjectURL(file);
           let attached = false;
-          setNodes((nds) =>
-            nds.map((n) => {
+          setNodes((nds) => {
+            if (!isCurrentUpload()) return nds;
+            const next = nds.map((n): WorkflowFlowNode => {
               if (n.id !== nodeId) return n;
               attached = true;
               revokeUnusedBlobUrls([n], nds.filter((other) => other.id !== nodeId));
@@ -957,50 +994,60 @@ const WorkflowEditorInner: React.FC = () => {
                   errorMessage: undefined,
                 },
               };
-            }),
-          );
-          if (!attached) {
-            URL.revokeObjectURL(localPreview);
-          }
-          toast.success(`Uploaded ${file.name}`);
+            });
+            return next;
+          });
+          if (!attached) URL.revokeObjectURL(localPreview);
+          if (attached && isCurrentUpload()) toast.success(`Uploaded ${file.name}`);
         } else {
           const workspaceId = await ensureWorkspace();
-          const res = await getApiClient().uploadMeshFile(file, undefined, undefined, workspaceId);
-          setNodes((nds) =>
-            nds.map((n) =>
-              n.id === nodeId
-                ? {
-                    ...n,
-                    data: {
-                      ...n.data,
-                      inputBindings: {
-                        file_id: res.file_id,
-                        ...(res.asset_id ? { asset_id: res.asset_id } : {}),
-                      },
-                      inputLabel: file.name,
-                      fileMeta: { name: file.name, size: file.size, ext: ext.toUpperCase() },
-                      previewUrl: res.thumbnail_url || undefined,
-                      status: 'idle',
-                      hasError: false,
-                      errorMessage: undefined,
-                    },
-                  }
-                : n,
-            ),
-          );
-          toast.success(`Uploaded ${file.name}`);
+          if (!isCurrentUpload()) return;
+          const res = await getApiClient().uploadMeshFile(file, undefined, controller.signal, workspaceId);
+          if (!isCurrentUpload()) return;
+          let attached = false;
+          setNodes((nds) => {
+            if (!isCurrentUpload()) return nds;
+            const next = nds.map((n): WorkflowFlowNode => {
+              if (n.id !== nodeId) return n;
+              attached = true;
+              return {
+                ...n,
+                data: {
+                  ...n.data,
+                  inputBindings: {
+                    file_id: res.file_id,
+                    ...(res.asset_id ? { asset_id: res.asset_id } : {}),
+                  },
+                  inputLabel: file.name,
+                  fileMeta: { name: file.name, size: file.size, ext: ext.toUpperCase() },
+                  previewUrl: res.thumbnail_url || undefined,
+                  status: 'idle',
+                  hasError: false,
+                  errorMessage: undefined,
+                },
+              };
+            });
+            return next;
+          });
+          if (attached && isCurrentUpload()) toast.success(`Uploaded ${file.name}`);
         }
-        setIsDirty(true);
+        if (isCurrentUpload()) setIsDirty(true);
       } catch (err) {
-        setNodes((nds) =>
-          nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'idle' } } : n)),
-        );
-        toast.error(err instanceof Error ? err.message : 'Upload failed.');
+        if (isCurrentUpload()) {
+          setNodes((nds) =>
+            nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'idle' } } : n)),
+          );
+          toast.error(err instanceof Error ? err.message : 'Upload failed.');
+        }
       } finally {
-        setIsUploadingInput(false);
+        if (uploadAbortControllersRef.current.get(nodeId) === controller) {
+          uploadAbortControllersRef.current.delete(nodeId);
+        }
+        activeUploadCountRef.current -= 1;
+        setIsUploadingInput(activeUploadCountRef.current > 0);
       }
     },
-    [setNodes, ensureWorkspace],
+    [setNodes, ensureWorkspace, invalidateNodeUpload, revokeUnusedBlobUrls],
   );
 
   const handleSave = useCallback(async () => {
@@ -1055,6 +1102,7 @@ const WorkflowEditorInner: React.FC = () => {
 
   const handleLoadWorkflow = useCallback(
     (wf: any) => {
+      nodesRef.current.forEach((node) => invalidateNodeUpload(node.id));
       const hydrated = fromCanonicalWorkflowJson(wf.definition || {}, catalog);
       revokeUnusedBlobUrls(nodesRef.current, hydrated.nodes);
       nextIdRef.current = Math.max(
@@ -1077,7 +1125,7 @@ const WorkflowEditorInner: React.FC = () => {
       });
       toast.success(`Loaded "${wf.name}" (v${wf.current_revision})`);
     },
-    [catalog, setNodes, setEdges, setViewport, revokeUnusedBlobUrls],
+    [catalog, setNodes, setEdges, setViewport, revokeUnusedBlobUrls, invalidateNodeUpload],
   );
 
   const handleDeleteSavedWorkflow = useCallback(async (id: string) => {
@@ -1101,6 +1149,7 @@ const WorkflowEditorInner: React.FC = () => {
         const parsed = JSON.parse(text) as Record<string, any>;
         const res = await getApiClient().importWorkflow(parsed);
         const hydrated = fromCanonicalWorkflowJson(res.definition, catalog);
+        nodesRef.current.forEach((node) => invalidateNodeUpload(node.id));
         revokeUnusedBlobUrls(nodesRef.current, hydrated.nodes);
         nextIdRef.current = Math.max(
           nextIdRef.current,
@@ -1123,7 +1172,7 @@ const WorkflowEditorInner: React.FC = () => {
         toast.error(detail?.message || (typeof detail === 'string' ? detail : err?.message) || 'Invalid workflow JSON file.');
       }
     },
-    [catalog, setNodes, setEdges, fitView, revokeUnusedBlobUrls],
+    [catalog, setNodes, setEdges, fitView, revokeUnusedBlobUrls, invalidateNodeUpload],
   );
 
   const handleExportJson = useCallback(async () => {
@@ -1451,6 +1500,7 @@ const START_Y = 120;
     (changes: Parameters<typeof onNodesChange>[0]) => {
       const removedIds = new Set(changes.filter((c) => c.type === 'remove').map((c) => c.id));
       if (removedIds.size > 0) {
+        removedIds.forEach(invalidateNodeUpload);
         const removed = nodesRef.current.filter((n) => removedIds.has(n.id));
         const remaining = nodesRef.current.filter((n) => !removedIds.has(n.id));
         revokeUnusedBlobUrls(removed, remaining);
@@ -1460,7 +1510,7 @@ const START_Y = 120;
       // Invalidate connection validation cache when nodes change
       clearValidTargetsCache();
     },
-    [onNodesChange, revokeUnusedBlobUrls, clearValidTargetsCache],
+    [onNodesChange, revokeUnusedBlobUrls, clearValidTargetsCache, invalidateNodeUpload],
   );
 
   const handleEdgesChange = useCallback(
@@ -1482,15 +1532,19 @@ const START_Y = 120;
         setSelectedEdgeId(null);
         setIsDirty(true);
       }
-      // Clear selected edge on Escape
-      if (e.key === 'Escape') {
+      // Let open Radix popovers/dialogs consume Escape before clearing canvas selection.
+      const target = e.target;
+      const escapeHandledByOverlay = target instanceof Element &&
+        Boolean(target.closest('[data-radix-popper-content-wrapper], [role="dialog"]'));
+      if (e.key === 'Escape' && !e.defaultPrevented && !escapeHandledByOverlay) {
         setSelectedEdgeId(null);
         setSelectedNodeId(null);
+        setNodes((nds) => nds.map((node) => node.selected ? { ...node, selected: false } : node));
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedEdgeId, setEdges, setIsDirty]);
+  }, [selectedEdgeId, setEdges, setIsDirty, setNodes]);
 
   const handleSelectionChange = useCallback(({ nodes: selNodes }: { nodes: WorkflowFlowNode[] }) => {
     const nextId = selNodes[0]?.id ?? null;
@@ -2230,34 +2284,81 @@ const START_Y = 120;
                         <span className="text-[10.5px] text-[hsl(var(--muted-foreground))]">
                           Workspace Asset
                         </span>
-                        <select
-                          value={selectedNode.data.inputBindings?.asset_id || ''}
-                          onChange={(e) => {
-                            const asset = assets.find((a) => a.id === e.target.value);
-                            if (!asset) return;
-                            updateSelectedNodeData((prev) => ({
-                              ...prev,
-                              inputBindings: {
-                                asset_id: asset.id,
-                                ...(asset.fileId ? { file_id: asset.fileId } : {}),
-                              },
-                              inputLabel: asset.name,
-                              fileMeta: { name: asset.name, ext: asset.format?.toUpperCase() },
-                              previewUrl: asset.thumbnail || undefined,
-                              status: 'idle',
-                            }));
+                        <Popover
+                          open={assetPickerOpen}
+                          onOpenChange={(open) => {
+                            setAssetPickerOpen(open);
+                            if (!open) setAssetSearchQuery('');
                           }}
-                          className="w-full h-8 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
                         >
-                          <option value="">
-                            {assets.length === 0 ? 'No workspace meshes yet' : 'Select a workspace mesh...'}
-                          </option>
-                          {assets.map((asset) => (
-                            <option key={asset.id} value={asset.id}>
-                              {asset.name}
-                            </option>
-                          ))}
-                        </select>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              role="combobox"
+                              aria-label="Workspace Mesh"
+                              aria-expanded={assetPickerOpen}
+                              className="w-full h-8 rounded-lg px-2 text-xs inline-flex items-center justify-between gap-2 bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                            >
+                              <span className="truncate">
+                                {selectedWorkspaceAsset?.name || (assets.length === 0 ? 'No workspace meshes yet' : 'Select a workspace mesh...')}
+                              </span>
+                              <HugeiconsIcon icon={ChevronDown} size={14} className="shrink-0 text-[hsl(var(--muted-foreground))]" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="start"
+                            className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0 border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]"
+                          >
+                            <Command shouldFilter={false} className="bg-transparent text-[hsl(var(--foreground))]">
+                              <CommandInput
+                                value={assetSearchQuery}
+                                onValueChange={setAssetSearchQuery}
+                                aria-label="Search workspace meshes"
+                                placeholder="Search workspace meshes..."
+                                className="h-9 text-xs"
+                              />
+                              <CommandList className="max-h-60">
+                                {workspaceAssetMatches.items.length === 0 ? (
+                                  <CommandEmpty>
+                                    {assets.length === 0 ? 'No workspace meshes yet' : 'No matching workspace meshes'}
+                                  </CommandEmpty>
+                                ) : (
+                                  workspaceAssetMatches.items.map((asset) => (
+                                    <CommandItem
+                                      key={asset.id}
+                                      value={asset.id}
+                                      onSelect={() => {
+                                        updateSelectedNodeData((prev) => ({
+                                          ...prev,
+                                          inputBindings: {
+                                            asset_id: asset.id,
+                                            ...(asset.fileId ? { file_id: asset.fileId } : {}),
+                                          },
+                                          inputLabel: asset.name,
+                                          fileMeta: { name: asset.name, ext: asset.format?.toUpperCase() },
+                                          previewUrl: asset.thumbnail || undefined,
+                                          status: 'idle',
+                                        }));
+                                        setAssetPickerOpen(false);
+                                      }}
+                                      className="text-xs data-[selected=true]:bg-[hsl(var(--surface-3))] data-[selected=true]:text-[hsl(var(--foreground))]"
+                                    >
+                                      <span className="truncate">{asset.name}</span>
+                                      <span className="ml-auto shrink-0 text-[10px] text-[hsl(var(--muted-foreground))]">
+                                        {asset.format?.toUpperCase() || 'MESH'}
+                                      </span>
+                                    </CommandItem>
+                                  ))
+                                )}
+                              </CommandList>
+                              {workspaceAssetMatches.hasMore && (
+                                <div className="border-t border-[hsl(var(--border))] px-3 py-1.5 text-[10px] text-[hsl(var(--muted-foreground))]">
+                                  Showing first 50 matches. Refine your search.
+                                </div>
+                              )}
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
                       </label>
                     )}
 

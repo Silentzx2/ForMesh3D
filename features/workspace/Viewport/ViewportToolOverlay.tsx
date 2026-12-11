@@ -1266,30 +1266,35 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   aria-label={`Load ${out.filename}`}
                                   onClick={() => {
                                     if (!out.can_load_in_viewer || isOutputActive || isOutputLoading) return;
-                                    const viewerAsset = normalizeModelAsset({
-                                      id: out.asset_id,
-                                      asset_id: out.asset_id,
-                                      fileId: out.asset_id,
-                                      sourceAssetId: outputSourceAssetId || undefined,
-                                      workspace_id: workspaceId || undefined,
-                                      operation_id: op.operation_id,
-                                      operation_type: op.operation_type,
-                                      asset_type: out.asset_type || undefined,
-                                      is_base_mesh: false,
-                                      name: out.filename,
-                                      category: 'mesh',
-                                      thumbnail: out.thumbnail_url || '',
-                                      format: out.format.toUpperCase() as ModelAsset['format'],
-                                      source: {
-                                        filename: out.filename,
-                                        subfolder: '',
-                                        type: 'workspace',
-                                        viewUrl: out.download_url,
+                                    try {
+                                      const viewerAsset = normalizeModelAsset({
+                                        id: out.asset_id,
+                                        asset_id: out.asset_id,
                                         fileId: out.asset_id,
-                                      },
-                                      tags: ['Operation Output'],
-                                    });
-                                    setCurrentAsset(viewerAsset);
+                                        sourceAssetId: outputSourceAssetId || undefined,
+                                        workspace_id: workspaceId || undefined,
+                                        operation_id: op.operation_id,
+                                        operation_type: op.operation_type,
+                                        asset_type: out.asset_type || undefined,
+                                        is_base_mesh: false,
+                                        name: out.filename,
+                                        category: 'mesh',
+                                        thumbnail: out.thumbnail_url || '',
+                                        format: (out.format || 'GLB').toUpperCase() as ModelAsset['format'],
+                                        source: {
+                                          filename: out.filename,
+                                          subfolder: '',
+                                          type: 'workspace',
+                                          viewUrl: out.download_url || '',
+                                          fileId: out.asset_id,
+                                        },
+                                        tags: ['Operation Output'],
+                                      });
+                                      setCurrentAsset(viewerAsset);
+                                    } catch (err) {
+                                      console.error('[ViewportToolOverlay] Failed to load output:', err);
+                                      toast.error('Failed to load output: ' + (err instanceof Error ? err.message : String(err)));
+                                    }
                                   }}
                                   className="w-full h-full relative text-left cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                 >

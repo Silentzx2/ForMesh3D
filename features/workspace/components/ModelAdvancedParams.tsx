@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Select from '@radix-ui/react-select';
+import { ChevronDown } from 'lucide-react';
 import type { ModelParameterSpec, ModelRuntimeDetails } from '@/types/api';
 
 export interface ModelAdvancedParamsProps {
@@ -29,7 +31,7 @@ export type ParamKind =
   | { kind: 'pills'; options: (string | number)[] }
   | { kind: 'toggle' }
   | { kind: 'slider'; min: number; max: number; step: number }
-  | { kind: 'select'; options: string[] }
+  | { kind: 'select'; options: (string | number | boolean)[] }
   | { kind: 'number'; min?: number; max?: number; step?: number }
   | { kind: 'text' };
 
@@ -48,7 +50,7 @@ export function resolveKind(
   if (ui?.widget === 'slider' && typeof ui.min === 'number' && typeof ui.max === 'number') {
     return { kind: 'slider', min: ui.min, max: ui.max, step: Number(ui.step) || 1 };
   }
-  if (ui?.widget === 'select' && Array.isArray(ui.options)) return { kind: 'select', options: ui.options.map(String) };
+  if (ui?.widget === 'select' && Array.isArray(ui.options)) return { kind: 'select', options: ui.options };
   if (ui?.widget === 'text') return { kind: 'text' };
   if (ui?.widget === 'number') {
     const out: ParamKind = { kind: 'number' };
@@ -398,13 +400,48 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
         }
 
         if (kind.kind === 'select' && kind.options.length > 0) {
+          const selectedIndex = kind.options.findIndex((option) => Object.is(option, current));
           return (
             <label key={path} title={description} className="block space-y-1">
               <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
-              <select value={String(current)} onChange={(e) => doChange(path, e.target.value, true)}
-                className="w-full h-7 rounded-lg px-2 text-xs bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]">
-                {kind.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-              </select>
+              <Select.Root
+                value={selectedIndex >= 0 ? String(selectedIndex) : ''}
+                onValueChange={(rawIndex) => {
+                  const index = Number(rawIndex);
+                  if (Number.isInteger(index) && index >= 0 && index < kind.options.length) {
+                    doChange(path, kind.options[index], true);
+                  }
+                }}
+              >
+                <Select.Trigger
+                  aria-label={label}
+                  className="w-full h-7 rounded-lg px-2 text-xs inline-flex items-center justify-between gap-2 bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                >
+                  <Select.Value placeholder="Select an option" />
+                  <Select.Icon><ChevronDown className="h-3.5 w-3.5" /></Select.Icon>
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content
+                    position="popper"
+                    side="bottom"
+                    align="start"
+                    sideOffset={4}
+                    className="z-[100] w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
+                  >
+                    <Select.Viewport className="max-h-60 overflow-y-auto p-1">
+                      {kind.options.map((option, index) => (
+                        <Select.Item
+                          key={index}
+                          value={String(index)}
+                          className="relative flex min-h-8 select-none items-center rounded-md px-2 py-1.5 text-xs outline-none data-[highlighted]:bg-[hsl(var(--surface-3))]"
+                        >
+                          <Select.ItemText>{String(option)}</Select.ItemText>
+                        </Select.Item>
+                      ))}
+                    </Select.Viewport>
+                  </Select.Content>
+                </Select.Portal>
+              </Select.Root>
             </label>
           );
         }
@@ -424,7 +461,6 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
 
         if (kind.kind !== 'number') return null;
         const isInteger = spec ? spec.type === 'integer' : Number.isInteger(defaultValue);
-        const lowNum = lowestValue(path, defaultValue, caps, spec);
         const rawDisplay = Object.prototype.hasOwnProperty.call(drafts, path) ? drafts[path] : current;
         const numberInputValue = typeof rawDisplay === 'string'
           ? rawDisplay
@@ -433,7 +469,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
           <label key={path} title={description} className="block space-y-1">
             <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">{label}</span>
             <input type="number" value={numberInputValue} step={kind.step ?? (isInteger ? 1 : 'any')}
-              min={kind.min !== undefined ? kind.min : (typeof lowNum === 'number' ? Math.max(0, Number(lowNum)) : undefined)}
+              min={kind.min}
               max={kind.max}
               onChange={(e) => {
                 const raw = e.target.value;

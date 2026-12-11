@@ -18,7 +18,7 @@ services:
     shm_size: "8gb"
     ports:
       - "127.0.0.1:3000:3000"
-      # Public MCP transport; all /mcp requests still require the personal Bearer token.
+      # Public MCP TCP proxy; the FastMCP HTTP listener remains loopback-only.
       - "8765:8765"
     volumes:
       - formesh3d_storage:/app/backend/storage

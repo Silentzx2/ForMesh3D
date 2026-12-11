@@ -97,6 +97,8 @@ The Generate panel supports image input and mesh input, upload progress, model s
 - Preserve keyboard focus, Escape behavior, disabled/loading states, and touch usability.
 - Respect reduced-motion preferences and existing motion primitives.
 - Parameter changes in `ModelAdvancedParams.tsx` are debounced (150ms) so slider drags, toggle clicks, and text input do not trigger a full page re-render on every keystroke or pixel movement — this prevents main-thread blocking and UI freeze when configuring node parameters in the Workflow Editor inspector.
+- Workflow Inspector model and parameter dropdowns use portal-based Radix Select controls, not browser-native select popups. Workspace Mesh uses the existing searchable Command + Popover primitives and renders at most 50 matching assets at a time to keep large workspaces responsive.
+- Node input uploads are latest-request-wins per node. Replacing/clearing an input, deleting its node, or loading/importing another workflow aborts the stale request and prevents its response from overwriting the current binding.
 
 ## 7. Routes and navigation
 
@@ -107,7 +109,7 @@ Current workspace route ownership is implemented in WorkspaceShell.tsx and the A
 - /workspace/retopology, /workspace/smart-uv, /workspace/segmentation
 - /workspace/rigging, /workspace/animate
 - /workspace/assets, /workspace/jobs, /workspace/logs
-- /workspace/workflows (Node Workflow Editor via `WorkflowEditorPage.tsx` and `WorkflowNodeCard.tsx`, using `@xyflow/react` and project surface/gold tokens, wired to `/api/v1/workflows`, including `Output` preview sink nodes with `Open in 3D` viewport handoff, full `models.yaml`-derived parameters, and an accessible Radix model picker rendered in a portal rather than the browser-native select popup. If no workspace is selected, the first Run automatically creates one and binds it to the editor route/context; Mesh Input upload provisions the same workspace before uploading.)
+- /workspace/workflows (Node Workflow Editor via `WorkflowEditorPage.tsx` and `WorkflowNodeCard.tsx`, using `@xyflow/react` and project surface/gold tokens, wired to `/api/v1/workflows`, including `Output` preview sink nodes with `Open in 3D` viewport handoff, full `models.yaml`-derived parameters, and portal-based Radix model/parameter pickers plus a searchable Workspace Mesh picker (maximum 50 rendered matches). Workflow Inspector dropdowns do not use browser-native select popups. If no workspace is selected, the first Run automatically creates one and binds it to the editor route/context; Mesh Input upload provisions the same workspace before uploading.)
 
 Workspace deep links carry workspace identity in the route. The bare /workspace entry redirects to Generate. Consult route implementation before adding aliases.
 

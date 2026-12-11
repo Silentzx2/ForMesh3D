@@ -71,3 +71,8 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-11] [USER-BAN] Delete must be permanent and single-step; do not reintroduce a trash/restore/purge system or a "delete permanently" checkbox, and the deleted asset must vanish from the assets panel immediately -> remove rows+files in one backend call, refresh/invalidate panel state on success.
 - [2026-12-11] [MISTAKE] Switching a route body to `get_scheduler(request)`/`request` without adding the `request: Request` parameter makes FastAPI raise NameError at request time (500) while everything else looks fine -> after any handler signature refactor, grep `request` usage per route and smoke-call the endpoint.
 - [2026-12-11] [MISTAKE] A model parameter schema's `options` list can drift from the adapter/route's advertised formats and reject valid input before inference -> derive/assert format option lists against the model's declared supported outputs and cover the contract with a test.
+
+- [2026-12-11] [MISTAKE] Dismissing a review-flagged privacy issue as "design" left the bridge forwarding a client-local absolute path to non-loopback servers -> gate path-mode uploads on a loopback endpoint and return a clear error instead of leaking paths.
+
+- [2026-12-11] [MISTAKE] MCP server `download_asset` returned internal loopback URL and unvalidated `format` parameter after `e4dc2e9` refactor -> return relative route with validated `?format=`; drop unused `backend_url`; add tests.
+- [2026-12-11] [MISTAKE] `triflow_retopology` model enabled in config but weights missing on this host -> disable in `models.yaml` until weights are provisioned; remote GPU machine has them.

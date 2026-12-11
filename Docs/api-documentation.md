@@ -141,7 +141,7 @@ The 30 tools map to these existing API contracts:
 | MCP Tool | Backend Endpoint | Parameters |
 |----------|-----------------|------------|
 | `upload(file_path, workspace_id?)` | `POST /api/v1/file-upload/image` or `POST /api/v1/file-upload/mesh` | `file_path` (local path), optional `workspace_id`. Auto-detects image vs mesh from extension. |
-| `download_asset(file_id, destination_path?, format?)` | `GET /api/v1/file-upload/download/{file_id}?format=...` | `file_id`, optional `destination_path` for local save, optional `format` for mesh conversion (glb, obj, fbx, ply, stl, gltf, usdz). |
+| `download_asset(file_id, destination_path?)` | `GET /api/v1/file-upload/download/{file_id}` | `file_id`, optional `destination_path` (echoed for the local bridge, which saves the original file). The MCP tool does not expose format conversion. |
 | `delete_file(file_id)` | `DELETE /api/v1/file-upload/{file_id}` | `file_id` |
 | `get_asset_metadata(file_id)` | `GET /api/v1/file-upload/metadata/{file_id}` | `file_id` |
 | `get_asset_thumbnail(file_id)` | `GET /api/v1/file-upload/thumbnail/{file_id}` | `file_id`, returns Base64 thumbnail (5 MiB cap). |
@@ -166,13 +166,13 @@ Seven composite mesh tools validate and submit workflows asynchronously; they re
 
 ### Authentication
 
-The MCP listener is publicly reachable by default on port `8765`; every `/mcp` protocol request still requires the personal Bearer token (`FORMESH_MCP_TOKEN`). Missing/invalid tokens and an unconfigured token return HTTP 404. Host/Origin wildcards are accepted only as the single value `*`; partial or mixed wildcards are rejected. Use HTTPS through a trusted reverse proxy and firewall the raw HTTP port. The internal FastAPI key (`P3D_API_KEY`), when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private.
+The MCP TCP proxy is reachable by default on port `8765`; the FastMCP HTTP listener binds only to loopback on an ephemeral port. Every `/mcp` protocol request still requires the personal Bearer token (`FORMESH_MCP_TOKEN`). Missing/invalid tokens and an unconfigured token return HTTP 404. Host/Origin wildcards are accepted only as the single value `*`; partial or mixed wildcards are rejected. Use HTTPS through a trusted reverse proxy or secure tunnel; do not send the token over public plain HTTP. The internal FastAPI key (`P3D_API_KEY`), when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private.
 
 Exact tool schemas are exposed by the live MCP `tools/list` response; transfer behavior is documented in `mcp/formesh-mcp/README.md` and `mcp/formesh-mcp/CLIENT_SETUP.md`.
 
 ### MCP System Prompt
 
-The full agent instructions are stored in `mcp/formesh-mcp/src/system_prompt.py`. This is injected into every MCP session via `build_system_prompt()` and contains:
+The server injects its agent instructions inline from `mcp/formesh-mcp/src/server.py` (`build_server`). The separate local bridge adds its own static guidance from `src/system_prompt.py` in the bridge repository. The server instructions contain:
 
 - **Canonical tool names** — exact names callers must use
 - **First-attempt arguments** — exact argument names/values for each tool

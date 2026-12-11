@@ -159,19 +159,6 @@ export function downloadBlob(blob: Blob, filename: string): void {
 }
 
 /**
- * Starts a backend download without buffering it in a Blob first: the hidden
- * iframe navigates to the URL and the browser streams the attachment to disk.
- */
-export function startUrlDownload(url: string): void {
-  const frame = document.createElement('iframe');
-  frame.hidden = true;
-  frame.src = url;
-  document.body.appendChild(frame);
-  // Keep the frame alive while the browser receives headers; downloads survive removal.
-  setTimeout(() => frame.remove(), 10 * 60 * 1000);
-}
-
-/**
  * Combined helper: Exports a Three.js object and triggers browser download.
  */
 export async function triggerClientExport(

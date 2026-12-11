@@ -357,7 +357,7 @@ class ApiClient {
   }
 
   // NEW File Upload Endpoints
-  async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void): Promise<FileUploadResponse> {
+  async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void, signal?: AbortSignal): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -368,6 +368,7 @@ class ApiClient {
         headers: {
           'Content-Type': 'multipart/form-data'
         },
+        signal,
         onUploadProgress: (progressEvent) => {
           if (onProgress) onProgress(progressEvent.loaded, progressEvent.total);
         }
