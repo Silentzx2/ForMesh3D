@@ -58,3 +58,10 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 
 - [2026-12-10] [MISTAKE] Do not claim a named review agent/tool ran unless its invocation was available and completed -> verify tool availability; label a manual review as manual.
 - [2026-12-10] [MISTAKE] Git tree commits must use the current branch HEAD tree, not an older ancestor tree -> verify the commit diff against its parent before moving the branch ref.
+
+- [2026-12-10] [MISTAKE] Do not replace large router sections using the next route decorator as a boundary -> inspect the complete intervening route inventory and compare removed function names before creating the commit.
+- [2026-12-10] [MISTAKE] When directly invoking FastAPI route functions in tests, pass explicit values for Query defaults -> direct calls do not receive FastAPI's request-time default resolution.
+
+- [2026-12-11] [USER-BAN] Keep all S1-S4 security work on `security-fix`; do not write to `dev` -> verify the target branch and expected HEAD before every repository write.
+- [2026-12-11] [USER-BAN] Do not compress a detailed security roadmap to satisfy an arbitrary Docs/TASKS.md line cap -> remove the obsolete TASKS line limit from AGENTS.md and document the full phase scope, evidence and approval gates in Docs/TASKS.md.
+- [2026-12-11] [MISTAKE] Hardening a read path by requiring a new authority (DB record, canonical root) silently broke legacy data that other helpers still explicitly support -> before adding the gate, grep every legacy fallback and keep them working; wire the new regression tests into CI in the same change.

@@ -134,13 +134,14 @@ def build_server(config: MCPConfig) -> FastMCP:
 
 
 def build_http_app(server: FastMCP, config: MCPConfig, path: str = "/mcp"):
-    """Build the Streamable HTTP ASGI app with exact-origin browser CORS when configured."""
+    """Build public or explicitly allowlisted HTTP transport; MCP auth stays mandatory."""
+    public_transport = "*" in config.allowed_hosts or "*" in config.allowed_origins
     middleware = [Middleware(HideMCPAuthFailuresMiddleware)]
     if config.allowed_origins:
         middleware.append(
             Middleware(
                 CORSMiddleware,
-                allow_origins=list(config.allowed_origins),
+                allow_origins=["*"] if "*" in config.allowed_origins else list(config.allowed_origins),
                 allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
                 allow_headers=[
                     "Accept",
@@ -159,7 +160,9 @@ def build_http_app(server: FastMCP, config: MCPConfig, path: str = "/mcp"):
         path=path,
         middleware=middleware,
         stateless_http=True,
-        host_origin_protection=True,
+        # Wildcard public mode deliberately accepts public Host/Origin values;
+        # PersonalTokenVerifier remains mandatory for every /mcp protocol request.
+        host_origin_protection=not public_transport,
         allowed_hosts=list(config.allowed_hosts),
         allowed_origins=list(config.allowed_origins),
     )

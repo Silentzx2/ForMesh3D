@@ -155,3 +155,84 @@ def test_archive_does_not_follow_category_symlink_to_sibling_workspace(monkeypat
 
     assert exc_info.value.status_code == 404
     assert (other_mesh / "private.glb").read_bytes() == b"private"
+
+
+def _register_archive_workspace(monkeypatch, tmp_path, workspace_id):
+    class ExistingWorkspaceDatabase:
+        def get_workspace(self, requested_id):
+            assert requested_id == workspace_id
+            return object()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database_manager, "DatabaseManager", ExistingWorkspaceDatabase)
+    monkeypatch.setattr(
+        system, "get_workspace_storage_manager", lambda: WorkspaceStorageManager(tmp_path)
+    )
+
+
+def test_archive_skips_symlinked_files(monkeypatch, tmp_path):
+    workspace_id = "ws_symlink"
+    mesh_dir = tmp_path / workspace_id / "mesh"
+    mesh_dir.mkdir(parents=True)
+    (mesh_dir / "safe.glb").write_bytes(b"safe")
+    outside = tmp_path / "outside.glb"
+    outside.write_bytes(b"private")
+    (mesh_dir / "linked.glb").symlink_to(outside)
+    _register_archive_workspace(monkeypatch, tmp_path, workspace_id)
+
+    response = system.download_workspace_archive(workspace_id, include="mesh")
+    archive_path = Path(response.path)
+    try:
+        with tarfile.open(archive_path, "r:gz") as archive:
+            assert archive.getnames() == ["mesh/safe.glb"]
+    finally:
+        shutil.rmtree(archive_path.parent, ignore_errors=True)
+
+
+def test_archive_rejects_hardlinked_files(monkeypatch, tmp_path):
+    import os
+
+    workspace_id = "ws_hardlink"
+    mesh_dir = tmp_path / workspace_id / "mesh"
+    mesh_dir.mkdir(parents=True)
+    outside = tmp_path / "outside.glb"
+    outside.write_bytes(b"private")
+    os.link(outside, mesh_dir / "hardlink.glb")
+    _register_archive_workspace(monkeypatch, tmp_path, workspace_id)
+
+    with pytest.raises(HTTPException) as exc_info:
+        system.download_workspace_archive(workspace_id, include="mesh")
+
+    assert exc_info.value.status_code == 400
+    assert outside.read_bytes() == b"private"
+
+
+def test_archive_enforces_uncompressed_size_limit(monkeypatch, tmp_path):
+    workspace_id = "ws_size_limit"
+    mesh_dir = tmp_path / workspace_id / "mesh"
+    mesh_dir.mkdir(parents=True)
+    (mesh_dir / "large.glb").write_bytes(b"1234")
+    _register_archive_workspace(monkeypatch, tmp_path, workspace_id)
+    monkeypatch.setattr(system, "MAX_WORKSPACE_ARCHIVE_BYTES", 3)
+
+    with pytest.raises(HTTPException) as exc_info:
+        system.download_workspace_archive(workspace_id, include="mesh")
+
+    assert exc_info.value.status_code == 413
+
+
+def test_archive_enforces_file_count_limit(monkeypatch, tmp_path):
+    workspace_id = "ws_file_limit"
+    mesh_dir = tmp_path / workspace_id / "mesh"
+    mesh_dir.mkdir(parents=True)
+    (mesh_dir / "one.glb").write_bytes(b"1")
+    (mesh_dir / "two.glb").write_bytes(b"2")
+    _register_archive_workspace(monkeypatch, tmp_path, workspace_id)
+    monkeypatch.setattr(system, "MAX_WORKSPACE_ARCHIVE_FILES", 1)
+
+    with pytest.raises(HTTPException) as exc_info:
+        system.download_workspace_archive(workspace_id, include="mesh")
+
+    assert exc_info.value.status_code == 413

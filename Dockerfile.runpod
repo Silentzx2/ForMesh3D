@@ -113,6 +113,8 @@ ENV PYTHONPATH="/app/backend:/app"
 ENV CONDA_DEFAULT_ENV=3daigc-api
 ENV ENVIRONMENT=production
 ENV MODEL_STORAGE_ROOT=/app/backend/pretrained
+# Container images proxy the UI to the host; host exposure is still decided by the port mapping.
+ENV NEXT_HOST=0.0.0.0
 
 ENV http_proxy=""
 ENV https_proxy=""

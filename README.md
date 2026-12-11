@@ -18,11 +18,11 @@
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
 </p>
 
-## Optional MCP Server
+## MCP Server
 
-ForMesh3D includes a Python 3.10 FastMCP server using Streamable HTTP. Its listener is supervised as a separate process in the existing container. Until a personal Bearer token is generated and enabled, requests to `/mcp` return HTTP 404; missing or invalid tokens never receive an authentication challenge. Generate or rotate the one-time token from the header's **MCP** card. Remote access requires HTTPS through a trusted reverse proxy.
+ForMesh3D includes a Python 3.10 FastMCP server using Streamable HTTP. Its listener binds publicly by default, but `/mcp` stays locked until a personal Bearer token is generated; every protocol request requires that token. Missing or invalid tokens return HTTP 404. Generate or rotate the one-time token from the header's **MCP** card. Put the public listener behind HTTPS at a trusted reverse proxy.
 
-The 30-tool allowlist (29 canonical tools plus a deprecated upload alias) includes model/feature discovery, remote scheduler resource status, workspace/job/operation status, validated workflows, HTTPS asset upload/download, seven asynchronous mesh composite tools, and motion submission. Mesh tools validate and enqueue workflows, then return a canonical `run_id`; the agent polls the workflow and resolves the output asset to a `file_id`. Motion returns a scheduler `job_id` and optional `operation_id`. Independent read-only calls may run in parallel; dependent mutations remain sequential. Remote GPU/VRAM admission and placement stay with the backend scheduler—client-local VRAM is never passed to tools. See [MCP setup](mcp/formesh-mcp/README.md), [client guide](mcp/formesh-mcp/docs/CLIENT_SETUP.md), and [capability matrix](mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md).
+The 30-tool allowlist includes model/feature discovery, remote scheduler resource status, workspace/job/operation status, validated workflows, HTTPS asset upload/download, seven asynchronous mesh composite tools, and motion submission. Mesh tools validate and enqueue workflows, then return a canonical `run_id`; the agent polls the workflow and resolves the output asset to a `file_id`. Motion returns a scheduler `job_id` and optional `operation_id`. Independent read-only calls may run in parallel; dependent mutations remain sequential. Remote GPU/VRAM admission and placement stay with the backend scheduler—client-local VRAM is never passed to tools. See [MCP setup](mcp/formesh-mcp/README.md), [client guide](mcp/formesh-mcp/CLIENT_SETUP.md), and [capability matrix](mcp/formesh-mcp/docs/CAPABILITY_MATRIX.md).
 
 ## Enabled model lineup
 
@@ -231,7 +231,7 @@ Backend checks live in `.github/workflows/backend-runtime-ci.yml` (Python compil
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md): system boundaries and execution flow.
-- [ForMesh3D MCP Server](mcp/formesh-mcp/README.md): optional remote tool server, setup and capability limits.
+- [ForMesh3D MCP Server](mcp/formesh-mcp/README.md): remote tool server, setup and capability limits.
 - [Model YAML authoring guide](backend/config/models/README.md) & [example schema](backend/config/models/example.yaml): per-model parameter schema contract (`backend/config/models/<model_id>.yaml`).
 - [API route guide](Docs/api-documentation.md): route groups and compatibility notes.
 - [UI design system](Docs/DESIGN.md): workspace layout and interaction rules.

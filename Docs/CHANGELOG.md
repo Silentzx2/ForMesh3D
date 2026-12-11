@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-11 — S1–S3 audit follow-up
+- Canonical artifact resolution now anchors workspace-scoped post-processing to `workspace_id`; job-ID fallback is limited to legacy jobs without a workspace ID.
+- Restored public MCP transport defaults with mandatory personal Bearer authentication; only a single `*` is accepted for Host/Origin allowlists, and partial or mixed wildcards are rejected.
+- Hardened workspace/job artifact resolution, candidate promotion, input-image downloads, upload paths, trash, and intermediate cleanup. Retention eviction now preserves canonical workspace data and removes only legacy job-owned roots.
+- Bounded workspace archives to 10,000 files / 10 GiB uncompressed, with symlink/hardlink rejection and descriptor-based no-follow reads.
+- Added regression coverage for path traversal, symlinks, hardlinks, archive limits, legacy candidate promotion, workspace-ID artifact resolution, retained-workspace cleanup, active-workspace trash guards, active persistence guards, workflow-run trash restoration, and scheduler temporary-input lifecycle.
+- Trash, restore, purge, and empty-trash mutations now serialize with workspace writes and enqueue operations; active jobs, persistence saves, and workflow runs/attempts block destructive deletion.
+- Scheduler now registers per-job `mesh_gen_*` input directories, cleans them after job completion/cancellation, and skips stale cleanup while active jobs exist.
+- Image-upload failures roll back partial asset/workspace records and orphaned source files; Redis metadata-cache failures no longer turn a committed SQLite upload into a failed request.
+- Replaced silent optional artifact/log lookup failures with debug-level diagnostics while preserving fallback behavior.
+- S1–S2 review follow-up: container images set `NEXT_HOST=0.0.0.0` so Docker/RunPod port forwarding reaches the UI; legacy jobs keep result downloads and thumbnails through a single `_authorized_job_workspace_root()` that still requires the SQLite record for canonical workspaces.
+
+
 
 ## 2026-12-10 — Workflow Editor Enhancements + Live MCP Sweep Fixes
 

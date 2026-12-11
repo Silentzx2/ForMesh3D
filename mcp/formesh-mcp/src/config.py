@@ -1,4 +1,4 @@
-"""Environment-backed configuration for the optional ForMesh3D MCP process."""
+"""Environment-backed configuration for the public, token-protected ForMesh3D MCP process."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ class ConfigurationError(ValueError):
 
 
 def _default_host() -> str:
-    """Use a private listener on bare hosts and the container interface in Docker."""
-    return "0.0.0.0" if os.path.isfile("/.dockerenv") else "127.0.0.1"
+    """Bind all interfaces; the MCP Bearer token protects protocol access."""
+    return "0.0.0.0"
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -44,15 +44,15 @@ class MCPConfig:
     token: str | None = field(repr=False)
     backend_url: str = "http://127.0.0.1:7842"
     backend_api_key: str | None = field(default=None, repr=False)
-    host: str = "127.0.0.1"
+    host: str = "0.0.0.0"
     port: int = 8765
-    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
-    allowed_origins: tuple[str, ...] = ()
+    allowed_hosts: tuple[str, ...] = ("*",)
+    allowed_origins: tuple[str, ...] = ("*",)
     env_file: Path | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls) -> "MCPConfig":
-        enabled = _bool_env("FORMESH_MCP_ENABLED", False)
+        enabled = _bool_env("FORMESH_MCP_ENABLED", True)
         token = os.getenv("FORMESH_MCP_TOKEN", "").strip() or None
         backend_url = os.getenv(
             "FORMESH_MCP_BACKEND_URL", "http://127.0.0.1:7842"
@@ -88,11 +88,19 @@ class MCPConfig:
             raise ConfigurationError("FORMESH_MCP_PORT must be between 1 and 65535")
 
         allowed_hosts = _csv_env(
-            "FORMESH_MCP_ALLOWED_HOSTS", ("localhost", "127.0.0.1")
+            "FORMESH_MCP_ALLOWED_HOSTS", ("*",)
         )
-        allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS")
-        if not allowed_hosts:
-            raise ConfigurationError("FORMESH_MCP_ALLOWED_HOSTS must contain at least one exact host name")
+        allowed_origins = _csv_env("FORMESH_MCP_ALLOWED_ORIGINS", ("*",))
+        if (
+            not allowed_hosts
+            or ("*" in allowed_hosts and len(allowed_hosts) != 1)
+            or any("*" in item or "/" in item or any(ch.isspace() for ch in item) for item in allowed_hosts if item != "*")
+        ):
+            raise ConfigurationError(
+                "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names or a single '*'"
+            )
+        if "*" in allowed_origins and len(allowed_origins) != 1:
+            raise ConfigurationError("FORMESH_MCP_ALLOWED_ORIGINS must contain exact origins or a single '*'")
         for origin in allowed_origins:
             parsed_origin = urlsplit(origin)
             try:
@@ -104,7 +112,8 @@ class MCPConfig:
             if (
                 origin != "*"
                 and (
-                    parsed_origin.scheme not in {"http", "https"}
+                    "*" in origin
+                    or parsed_origin.scheme not in {"http", "https"}
                     or not parsed_origin.hostname
                     or parsed_origin.username
                     or parsed_origin.password

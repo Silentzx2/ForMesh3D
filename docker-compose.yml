@@ -18,8 +18,8 @@ services:
     shm_size: "8gb"
     ports:
       - "127.0.0.1:3000:3000"
-      # MCP is reachable only on host loopback; remote clients must use an HTTPS reverse proxy.
-      - "127.0.0.1:8765:8765"
+      # Public MCP transport; all /mcp requests still require the personal Bearer token.
+      - "8765:8765"
     volumes:
       - formesh3d_storage:/app/backend/storage
       - formesh3d_pretrained:/app/backend/pretrained
@@ -35,13 +35,13 @@ services:
       - P3D_DEBUG=${P3D_DEBUG:-false}
       # Optional internal FastAPI service credential; separate from the MCP client token.
       - P3D_API_KEY=${P3D_API_KEY:-}
-      - FORMESH_MCP_ENABLED=${FORMESH_MCP_ENABLED:-false}
+      - FORMESH_MCP_ENABLED=${FORMESH_MCP_ENABLED:-true}
       - FORMESH_MCP_TOKEN=${FORMESH_MCP_TOKEN:-}
       - FORMESH_MCP_BACKEND_URL=${FORMESH_MCP_BACKEND_URL:-http://127.0.0.1:7842}
       - FORMESH_MCP_HOST=${FORMESH_MCP_HOST:-0.0.0.0}
       - FORMESH_MCP_PORT=${FORMESH_MCP_PORT:-8765}
-      - FORMESH_MCP_ALLOWED_HOSTS=${FORMESH_MCP_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      - FORMESH_MCP_ALLOWED_ORIGINS=${FORMESH_MCP_ALLOWED_ORIGINS:-}
+      - FORMESH_MCP_ALLOWED_HOSTS=${FORMESH_MCP_ALLOWED_HOSTS:-*}
+      - FORMESH_MCP_ALLOWED_ORIGINS=${FORMESH_MCP_ALLOWED_ORIGINS:-*}
     deploy:
       resources:
         reservations:

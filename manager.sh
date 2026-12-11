@@ -345,7 +345,7 @@ run_start(){
   printf "${WHITE}${BOLD}ACCESS URLS${NC}\n"
   printf "  ${CYAN}Backend API (Local):${NC} %s\n" "$BACKEND_URL"
   printf "  ${CYAN}API Docs:${NC} %s/docs\n" "$BACKEND_URL"
-  printf "  ${CYAN}MCP Server (Local):${NC} http://127.0.0.1:8765/mcp\n"
+  printf "  ${CYAN}MCP Server (Bearer token required):${NC} http://127.0.0.1:8765/mcp\n"
   printf "  ${CYAN}Frontend:${NC} %s\n" "$FRONTEND_URL"
   echo
   pause
@@ -483,7 +483,15 @@ docker_run() {
       --name formesh3d \
       $gpu_flag \
       -p 127.0.0.1:3000:3000 \
+      -p 8765:8765 \
       -e NEXT_HOST=0.0.0.0 \
+      -e FORMESH_MCP_ENABLED="${FORMESH_MCP_ENABLED:-true}" \
+      -e FORMESH_MCP_TOKEN="${FORMESH_MCP_TOKEN:-}" \
+      -e FORMESH_MCP_BACKEND_URL="${FORMESH_MCP_BACKEND_URL:-http://127.0.0.1:7842}" \
+      -e FORMESH_MCP_HOST="${FORMESH_MCP_HOST:-0.0.0.0}" \
+      -e FORMESH_MCP_PORT="${FORMESH_MCP_PORT:-8765}" \
+      -e FORMESH_MCP_ALLOWED_HOSTS="${FORMESH_MCP_ALLOWED_HOSTS:-*}" \
+      -e FORMESH_MCP_ALLOWED_ORIGINS="${FORMESH_MCP_ALLOWED_ORIGINS:-*}" \
       -v "$PROJECT_ROOT/backend/storage:/app/backend/storage" \
       -v "$PROJECT_ROOT/backend/pretrained:/app/backend/pretrained" \
       -v "$PROJECT_ROOT/backend/models:/app/backend/models" \

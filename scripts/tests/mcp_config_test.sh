@@ -17,9 +17,17 @@ assert_state() {
 for value in true TRUE True TrUe 1 yes YeS on " On "; do
   assert_state 0 "$value"
 done
-for value in false FALSE False 0 no No off " Off " "" "   "; do
+for value in false FALSE False 0 no No off " Off "; do
   assert_state 1 "$value"
 done
+for value in "" "   "; do
+  assert_state 0 "$value"
+done
+
+# Omitting the argument uses the public-enabled default.
+default_status=0
+formesh_mcp_enabled_state || default_status=$?
+[[ "$default_status" == 0 ]] || { echo "FAIL: missing MCP flag should default to enabled" >&2; exit 1; }
 for value in enabled ture "true false"; do
   assert_state 2 "$value"
 done

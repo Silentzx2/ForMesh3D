@@ -60,13 +60,22 @@ def canonical_asset_workspace(
     outputs live at `{workspace_id}/mesh/<workspace_id>.<ext>` (versioned).
     """
     job_inputs = job_inputs or {}
-    # workspace_id is the canonical directory name. asset_name is kept only
-    # in metadata for readability, never in the filesystem path.
-    clean_job_id = _safe_name(job_id)
+    # Workspace ID is authoritative for workspace-scoped jobs. Only legacy
+    # jobs without that field fall back to their job ID.
+    workspace_id = job_inputs.get("workspace_id")
+    if workspace_id is None:
+        workspace_id = job_id
+    if not isinstance(workspace_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", workspace_id):
+        raise ValueError("Invalid workspace identifier for asset workspace")
+
     storage_root = _storage_root().resolve()
-    workspace_root = storage_root / clean_job_id
-    if workspace_root.resolve() != workspace_root:
-        raise ValueError("Workspace root must not be a symlink")
+    workspace_root = storage_root / workspace_id
+    if (
+        workspace_root.is_symlink()
+        or workspace_root.resolve() != workspace_root
+        or not workspace_root.is_relative_to(storage_root)
+    ):
+        raise ValueError("Workspace root must be a canonical direct child of storage")
     return workspace_root
 
 

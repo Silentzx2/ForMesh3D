@@ -406,6 +406,9 @@ def test_sequential_execution_handoff_fail_fast_and_recovery(tmp_path):
 
 def test_cancel_run_cancels_queued_operation(tmp_path):
     db = DatabaseManager(f"sqlite:///{tmp_path / 'cancel-op.db'}")
+    with db.get_session() as session:
+        session.add(WorkspaceModel(workspace_id="ws_cancel_op", name="Cancel operation"))
+        session.commit()
     run, attempts, _ = db.create_workflow_run(
         workspace_id="ws_cancel_op",
         snapshot={"definition": {}},

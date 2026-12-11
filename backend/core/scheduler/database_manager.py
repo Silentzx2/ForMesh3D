@@ -1205,31 +1205,34 @@ class DatabaseManager:
     ) -> OperationModel:
         """Register a synchronous persistence action without exposing it to worker queue claims."""
         now = datetime.utcnow()
-        with self.get_session() as session:
-            if session.query(OperationModel).filter_by(operation_id=operation_id).first():
-                raise ValueError("Operation ID already exists")
-            operation = OperationModel(
-                operation_id=operation_id,
-                workspace_id=workspace_id,
-                input_asset_id=input_asset_id,
-                parent_operation_id=None,
-                operation_type=operation_type,
-                execution_status=ExecutionStatus.PROCESSING,
-                persistence_status=PersistenceStatus.SAVING,
-                progress=0.05,
-                worker_lease=None,
-                lease_heartbeat=None,
-                settings_snapshot=json.dumps(settings or {}),
-                result_json=None,
-                error_json=None,
-                created_at=now,
-                completed_at=None,
-            )
-            session.add(operation)
-            session.commit()
-            session.refresh(operation)
-            session.expunge(operation)
-            return operation
+        with ProcessFileLock():
+            with self.get_session() as session:
+                if session.query(WorkspaceModel).filter_by(workspace_id=workspace_id).first() is None:
+                    raise ValueError(f"Workspace not found: {workspace_id}")
+                if session.query(OperationModel).filter_by(operation_id=operation_id).first():
+                    raise ValueError("Operation ID already exists")
+                operation = OperationModel(
+                    operation_id=operation_id,
+                    workspace_id=workspace_id,
+                    input_asset_id=input_asset_id,
+                    parent_operation_id=None,
+                    operation_type=operation_type,
+                    execution_status=ExecutionStatus.PROCESSING,
+                    persistence_status=PersistenceStatus.SAVING,
+                    progress=0.05,
+                    worker_lease=None,
+                    lease_heartbeat=None,
+                    settings_snapshot=json.dumps(settings or {}),
+                    result_json=None,
+                    error_json=None,
+                    created_at=now,
+                    completed_at=None,
+                )
+                session.add(operation)
+                session.commit()
+                session.refresh(operation)
+                session.expunge(operation)
+                return operation
 
     def enqueue_operation(
         self,
@@ -1284,6 +1287,8 @@ class DatabaseManager:
                 completed_at=None,
             )
             with self.get_session() as session:
+                if session.query(WorkspaceModel).filter_by(workspace_id=workspace_id).first() is None:
+                    raise ValueError(f"Workspace not found: {workspace_id}")
                 session.add(op)
                 session.commit()
                 session.refresh(op)
@@ -1698,11 +1703,33 @@ class DatabaseManager:
         revision_number: Optional[int] = None,
         idempotency_key: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
+        with ProcessFileLock():
+            return self._create_workflow_run_locked(
+                workspace_id,
+                snapshot,
+                node_specs,
+                workflow_id,
+                revision_number,
+                idempotency_key,
+            )
+
+    def _create_workflow_run_locked(
+        self,
+        workspace_id: str,
+        snapshot: Dict[str, Any],
+        node_specs: List[Tuple[str, str]],
+        workflow_id: Optional[str] = None,
+        revision_number: Optional[int] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
         """
         Create an immutable workflow run + initial pending node attempts.
         Returns (run_dict, attempt_dicts, is_new).
         """
         with self.get_session() as session:
+            if session.query(WorkspaceModel).filter_by(workspace_id=workspace_id).first() is None:
+                raise ValueError(f"Workspace not found: {workspace_id}")
+
             def _existing_result(existing: WorkflowRunModel):
                 if (
                     existing.workflow_id != workflow_id

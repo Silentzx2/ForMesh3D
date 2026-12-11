@@ -123,3 +123,13 @@ def test_versioned_mesh_destination_is_workspace_bound(tmp_path: Path) -> None:
         manager.get_version_mesh_path(
             "workspace_a", "generate", "/../../escape.glb", workspace_a / "mesh"
         )
+
+
+def test_workspace_path_symlink_loop_is_rejected(tmp_path: Path) -> None:
+    manager = WorkspaceStorageManager(tmp_path / "storage")
+    workspace = manager.create_workspace_tree("workspace_a")
+    loop = workspace / "loop"
+    loop.symlink_to(loop)
+
+    with pytest.raises(ValueError, match="cannot be resolved"):
+        manager.resolve_workspace_path("workspace_a", "loop", strict=True)

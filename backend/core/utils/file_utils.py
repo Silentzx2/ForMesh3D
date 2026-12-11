@@ -186,12 +186,23 @@ def validate_image_file(
                     "mode": mode,
                     "file_size_mb": get_file_size_mb(file_path),
                 }
-        except Exception as pil_err:
-            # Fallback to OpenCV if PIL WebP decoder fails on specific WebP payloads
+        except OSError as pil_err:
+            # OpenCV is only a decoder fallback for WebP. Never use it to bypass
+            # PIL's resolution/decompression-bomb validation for other formats.
+            if Path(file_path).suffix.lower() != ".webp":
+                return {"valid": False, "error": str(pil_err)}
             import cv2
             cv_img = cv2.imread(file_path, cv2.IMREAD_UNCHANGED)
             if cv_img is not None:
                 h, w = cv_img.shape[:2]
+                if w > max_resolution[0] or h > max_resolution[1]:
+                    return {
+                        "valid": False,
+                        "error": (
+                            f"Image resolution {w}x{h} exceeds maximum "
+                            f"{max_resolution[0]}x{max_resolution[1]}"
+                        ),
+                    }
                 return {
                     "valid": True,
                     "width": w,
@@ -888,7 +899,10 @@ class WorkspaceStorageManager:
         relative = Path(relative_path)
         if not str(relative_path) or relative.is_absolute():
             raise ValueError("Workspace file path must be relative and non-empty")
-        resolved = (workspace_dir / relative).resolve(strict=strict)
+        try:
+            resolved = (workspace_dir / relative).resolve(strict=strict)
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("Workspace file path cannot be resolved") from exc
         if not resolved.is_relative_to(workspace_dir):
             raise ValueError("Workspace file path is outside its workspace")
         return resolved
@@ -1292,7 +1306,10 @@ def resolve_workspace_asset_path(
         raise ValueError("Asset path is empty")
 
     if raw_path.is_absolute():
-        resolved = raw_path.resolve(strict=strict)
+        try:
+            resolved = raw_path.resolve(strict=strict)
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("Asset path cannot be resolved") from exc
         if resolved.is_relative_to(workspace_dir):
             return resolved
         if file_type == "image" and asset_id:
@@ -1301,7 +1318,11 @@ def resolve_workspace_asset_path(
             upload_dir = uploads_root / asset_id
             if uploads_root.is_symlink() or upload_dir.is_symlink():
                 raise ValueError("Uploaded source path contains a symlink")
-            if upload_dir.resolve() != upload_dir:
+            try:
+                upload_dir_resolved = upload_dir.resolve()
+            except (OSError, RuntimeError) as exc:
+                raise ValueError("Uploaded source directory cannot be resolved") from exc
+            if upload_dir_resolved != upload_dir:
                 raise ValueError("Uploaded source directory is not canonical")
             if resolved.is_relative_to(upload_dir):
                 return resolved

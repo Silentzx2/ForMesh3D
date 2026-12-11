@@ -253,11 +253,11 @@ mcp_is_healthy() {
 }
 
 start_mcp() {
-  section "Optional MCP Server"
+  section "MCP Server"
   local mcp_enabled_status=0
-  formesh_mcp_enabled_state "${FORMESH_MCP_ENABLED:-false}" || mcp_enabled_status=$?
+  formesh_mcp_enabled_state "${FORMESH_MCP_ENABLED:-true}" || mcp_enabled_status=$?
   if (( mcp_enabled_status == 1 )); then
-    info "MCP listener will start in locked mode; /mcp returns 404 until a token is generated."
+    info "MCP is disabled by configuration; /mcp will return 404."
   elif (( mcp_enabled_status != 0 )); then
     warn "Invalid FORMESH_MCP_ENABLED value. MCP remains stopped; API and UI continue."
     return 0
@@ -313,7 +313,7 @@ start_mcp() {
   fi
 
   local mcp_pythonpath="$PROJECT_ROOT/mcp/formesh-mcp/src:$PROJECT_ROOT/backend:$PROJECT_ROOT"
-  info "Launching the optional MCP process with the backend Python 3.10 interpreter..."
+  info "Launching MCP on its configured public interface; every /mcp request requires a Bearer token."
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup env PYTHONPATH="$mcp_pythonpath" PYTHONUNBUFFERED=1 \
       "$FORMESH_PYTHON_BIN" -m server >> "$LOG_DIR/mcp.log" 2>&1 &
