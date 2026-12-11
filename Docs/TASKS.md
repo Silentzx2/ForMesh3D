@@ -389,3 +389,75 @@ Independent review of `b64143b` (S1) and `6184e21` (S2) against HEAD `95993ac`. 
 | 11 | S2 | Low | Regression coverage missed legacy job download/thumbnail and the unregistered-workspace gate. | Fixed: `backend/tests/test_job_path_security.py` now covers legacy download, legacy thumbnail, the canonical orphan-workspace rejection and a legacy job reading a sibling workspace. |
 
 Verification for these fixes: `python -m pytest tests/test_job_path_security.py -q` (20 passed), `tests/test_workspace_path_security.py` (8 passed), `tests/test_workspace_archive_api.py` (9 passed), plus the upload/legacy job suites (37 passed). Docker/RunPod deployment and real legacy data were not executed.
+
+## 12. S5 — TAR.GZ/Zip extraction security (approved 2026-12-11)
+
+**Objective:** prevent malicious archive contents from escaping the intended extraction root, overwriting unrelated files or exhausting disk, memory or CPU.
+
+### 12.1 Extraction inventory (actual, not assumed)
+
+| Path | Format | Direction | Current Validation |
+|------|--------|-----------|-------------------|
+| `motion_clips.py:460` `ZipFile(io.BytesIO(raw_bytes), "r")` | NPZ (ZIP) | **Import** (motion clip upload) | Extensive: rejects absolute paths, traversal, symlinks, dirs, encrypted, unsupported compression, duplicate names; enforces entry count (1000), per-entry (50MB) and total (200MB) uncompressed limits; streams in chunks to verify actual size |
+| `system.py:3218-3271` `tarfile.open(..., "w:gz")` | tar.gz | **Export** (workspace archive) | S3-hardened: 10k files / 10 GiB limits; `O_NOFOLLOW` descriptor writes; rejects symlinks/hardlinks; validates member paths via `PurePosixPath` |
+| `segmentation_artifacts.py:62` `ZipFile(..., "w")` | ZIP | **Export** (parts archive) | No validation needed (controlled creation) |
+| `restore_trash_item()` | N/A (shutil.move) | **Restore** | Moves pre-validated payload directory; uses `_ensure_contained` |
+
+**No other extraction paths found** — no tar/zip import for workspaces, assets, models, or MCP.
+
+### 12.2 Threat model
+
+| Vector | Where | Impact |
+|--------|-------|--------|
+| Path traversal | Motion clips NPZ import | Member `../../etc/passwd` → write outside destination |
+| Absolute paths | Any future tar/zip import | `/etc/passwd` → root write |
+| Symlink escape | Future tar import | Symlink in archive → write through to arbitrary location |
+| Hardlink escape | Future tar import | Hardlink to sensitive file → overwrite |
+| Decompression bomb | Motion clips / future | 1KB compressed → 10GB extracted → OOM/disk exhaustion |
+| Case-folding collision | Future import | `File.txt` + `FILE.TXT` on case-insensitive FS → overwrite |
+| Unicode normalization | Future import | `café.npy` (NFC) + `cafe\u0301.npy` (NFD) → collision |
+| Zip slip (CVE-2018-20852) | Any zip extraction | Traversal via `../` in member names |
+| TOCTOU symlink swap | Future extraction | Validate → symlink swap → write to wrong location |
+
+### 12.3 Minimal plan (Ponytail)
+
+| # | Fix | File(s) | Effort |
+|---|-----|---------|--------|
+| 1 | **Extract NPZ validation into reusable helper** — `safe_extract_zip(src, dest, limits)` with all current checks + case-folding, Unicode NFC, max depth (16), max path len (255) | `motion_clips.py` + new `core/utils/archive_utils.py` | ~60 lines |
+| 2 | **Add `safe_extract_tar()`** — same limits + `O_NOFOLLOW` descriptor extraction like S3 archive export | New `core/utils/archive_utils.py` | ~80 lines |
+| 3 | **Harden motion clips NPZ import** — use new helper; add missing checks (case-folding, Unicode, depth, path len) | `motion_clips.py` | ~15 lines |
+| 4 | **Document no archive import endpoints** — workspace/model import via archive not implemented | `Docs/TASKS.md` | ~5 lines |
+
+### 12.4 Expected files changed
+
+- `backend/core/utils/archive_utils.py` (new) — `safe_extract_zip()`, `safe_extract_tar()`, limits constants
+- `backend/services/motion_clips.py` — use new helper; add missing checks
+- `Docs/TASKS.md` — record scope, note no archive import endpoints exist
+
+### 12.5 Compatibility risks
+
+| Risk | Mitigation |
+|------|------------|
+| Motion clips NPZ import behavior change | Tests cover valid ARDY NPZ; only rejects previously-accepted malicious archives |
+| New helper API | Internal only; not exposed via API |
+
+### 12.6 Test matrix
+
+| Test | Malicious Fixture | Expected |
+|------|-------------------|----------|
+| Traversal | `../../etc/passwd` in member | Rejected |
+| Absolute path | `/etc/passwd` | Rejected |
+| Symlink | Unix symlink in tar | Rejected |
+| Hardlink | Hardlink in tar | Rejected |
+| Case collision | `File.txt` + `FILE.TXT` | Rejected (policy) |
+| Unicode NFC/NFD | `café.npy` + `cafe\u0301.npy` | Rejected |
+| Decompression bomb | 1KB → 10GB | Size limit enforced during streaming |
+| Duplicate names | Two entries `data.npy` | Rejected |
+| Max depth | `a/b/c/.../file.npy` (depth 20) | Rejected (>16) |
+| Max path len | 300-char name | Rejected (>255) |
+| Valid NPZ | ARDY motion clip | Extracts successfully |
+| Valid tar.gz | Workspace export | Not tested (export only) |
+
+### 12.7 Approval
+
+Owner approved: "ok task md me likh aur start kar impliment"
