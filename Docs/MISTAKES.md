@@ -65,3 +65,5 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-11] [USER-BAN] Keep all S1-S4 security work on `security-fix`; do not write to `dev` -> verify the target branch and expected HEAD before every repository write.
 - [2026-12-11] [USER-BAN] Do not compress a detailed security roadmap to satisfy an arbitrary Docs/TASKS.md line cap -> remove the obsolete TASKS line limit from AGENTS.md and document the full phase scope, evidence and approval gates in Docs/TASKS.md.
 - [2026-12-11] [MISTAKE] Hardening a read path by requiring a new authority (DB record, canonical root) silently broke legacy data that other helpers still explicitly support -> before adding the gate, grep every legacy fallback and keep them working; wire the new regression tests into CI in the same change.
+
+- [2026-12-11] [MISTAKE] Handing a server secret to the browser (public key endpoint or client header code) breaks the trust boundary that the key exists to protect -> inject server-only credentials inside the server-side proxy route; keep client requests key-free.

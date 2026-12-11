@@ -171,12 +171,7 @@ export async function POST(
     
     let body: BodyInit | undefined;
     const headers: Record<string, string> = {};
-    
-    
-    
-    // Forward authorization header if present
-    const auth = request.headers.get('authorization');
-    if (auth) headers['authorization'] = auth;
+    Object.assign(headers, getAuthHeader(request));
 
     const isMultipart = contentType.includes('multipart/form-data');
     if (isMultipart) {
@@ -313,17 +308,19 @@ function getForwardingHeaders(request: NextRequest): HeadersInit {
   const contentType = request.headers.get('content-type');
   if (contentType) headers['content-type'] = contentType;
 
-  const auth = request.headers.get('authorization');
-  if (auth) headers['authorization'] = auth;
+  Object.assign(headers, getAuthHeader(request));
 
   return headers;
 }
 
-// Helper: Get just the auth header if present
+// Helper: backend auth. Prefer the caller's token; otherwise inject the
+// server-side P3D_API_KEY so the browser never sees the key.
 function getAuthHeader(request: NextRequest): HeadersInit {
   const headers: HeadersInit = {};
   const auth = request.headers.get('authorization');
+  const key = process.env.P3D_API_KEY?.trim();
   if (auth) headers['authorization'] = auth;
+  else if (key) headers['authorization'] = `Bearer ${key}`;
   return headers;
 }
 
@@ -408,9 +405,8 @@ async function streamResponse(targetUrl: string, request: NextRequest): Promise<
       accept: 'text/event-stream',
       'cache-control': 'no-cache',
     };
-    const authorization = request.headers.get('authorization');
     const lastEventId = request.headers.get('last-event-id');
-    if (authorization) sseHeaders.authorization = authorization;
+    Object.assign(sseHeaders, getAuthHeader(request));
     if (lastEventId) sseHeaders['last-event-id'] = lastEventId;
 
     const response = await fetchWithBackendFallback(targetUrl, {
