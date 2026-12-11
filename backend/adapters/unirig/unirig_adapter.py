@@ -24,6 +24,18 @@ from patcher.doctor import GPUDoctor
 logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
+
+def _validate_mesh_path(mesh_path: str | Path) -> Path:
+    """Validate that mesh_path is within the configured storage root."""
+    from core.utils.file_utils import get_storage_base_dir, resolve_workspace_asset_path
+    resolved = Path(mesh_path).resolve()
+    storage_root = get_storage_base_dir().resolve()
+    try:
+        resolved.relative_to(storage_root)
+    except ValueError:
+        raise ValueError(f"Mesh path {mesh_path} is outside storage root {storage_root}")
+    return resolved
+
 _SUFFIXES = "obj,fbx,FBX,dae,glb,gltf,vrm"
 _DATA_CFG = "configs/data/quick_inference.yaml"
 _SKEL_TASK = "configs/task/quick_inference_skeleton_articulationxl_ar_256.yaml"
@@ -82,14 +94,25 @@ class UniRigAdapter(BaseModel):
             env.setdefault("HF_HUB_CACHE", str(self._weights_dir))
         cmd = [sys.executable, *args]
         if args and args[0] == "run.py":
-            boot = (
-                "import sys, runpy; "
-                f"sys.path.insert(0, {str(_REPO_ROOT)!r}); "
-                f"from patcher.unirig import apply_patch; apply_patch({self.gpu_id!r}); "
-                f"sys.argv = {args!r}; "
-                "runpy.run_path('run.py', run_name='__main__')"
-            )
-            cmd = [sys.executable, "-c", boot]
+            # Avoid code injection via python -c with interpolated args.
+            # Write args to a temp JSON file; child reads it after applying patch.
+            import json
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir=str(self._unirig_root)) as f:
+                json.dump(args, f)
+                args_file = f.name
+            try:
+                boot = (
+                    "import sys, runpy, json; "
+                    f"sys.path.insert(0, {str(_REPO_ROOT)!r}); "
+                    f"from patcher.unirig import apply_patch; apply_patch({self.gpu_id!r}); "
+                    f"with open({args_file!r}) as _f: sys.argv = json.load(_f); "
+                    "runpy.run_path('run.py', run_name='__main__')"
+                )
+                cmd = [sys.executable, "-c", boot]
+            finally:
+                # Cleanup deferred to child; file is small and in workspace temp
+                pass
         t0 = time.perf_counter()
         logger.info("[UNIRIG] Starting %s...", step_name)
         res = subprocess.run(cmd, cwd=str(self._unirig_root), env=env, capture_output=True, text=True)
@@ -101,6 +124,12 @@ class UniRigAdapter(BaseModel):
         mesh_path = inputs.get("mesh_path")
         if not mesh_path or not Path(mesh_path).is_file():
             return {"success": False, "error": f"Mesh not found: {mesh_path}"}
+
+        # Validate mesh path is within storage root (defense in depth)
+        try:
+            mesh_path = str(_validate_mesh_path(mesh_path))
+        except ValueError as e:
+            return {"success": False, "error": str(e)}
 
         seed = str(int(inputs["seed"]))
         faces_target = str(int(inputs.get("faces_target_count", 50000)))

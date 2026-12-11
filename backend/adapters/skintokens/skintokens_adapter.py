@@ -27,6 +27,18 @@ from patcher.skintokens import apply_patch, bpy_server_popen_args
 logger = logging.getLogger(__name__)
 
 
+def _validate_mesh_path(mesh_path: str | Path) -> Path:
+    """Validate that mesh_path is within the configured storage root."""
+    from core.utils.file_utils import get_storage_base_dir
+    resolved = Path(mesh_path).resolve()
+    storage_root = get_storage_base_dir().resolve()
+    try:
+        resolved.relative_to(storage_root)
+    except ValueError:
+        raise ValueError(f"Mesh path {mesh_path} is outside storage root {storage_root}")
+    return resolved
+
+
 class SkinTokensAdapter(BaseModel):
     MODEL_KEY = "SkinTokens"
     FEATURE_TYPE = "auto_rig"
@@ -128,6 +140,12 @@ class SkinTokensAdapter(BaseModel):
         mesh_path = inputs.get("mesh_path")
         if not mesh_path or not Path(mesh_path).is_file():
             return {"success": False, "error": f"Mesh not found: {mesh_path}"}
+
+        # Validate mesh path is within storage root (defense in depth)
+        try:
+            mesh_path = str(_validate_mesh_path(mesh_path))
+        except ValueError as e:
+            return {"success": False, "error": str(e)}
 
         seed = int(inputs["seed"])
         torch.manual_seed(seed)
