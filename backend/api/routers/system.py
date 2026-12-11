@@ -732,7 +732,7 @@ async def shutdown_server(_: bool = Depends(verify_api_key)):
 
 
 @router.post("/logs", summary="Log client-side activity")
-async def post_client_log(request: Request):
+async def post_client_log(request: Request, _: bool = Depends(verify_api_key)):
     """Receive and record client-side activity events"""
     try:
         data = await request.json()
@@ -1286,7 +1286,7 @@ async def delete_log_file(filename: str, _: bool = Depends(verify_api_key)):
 
 
 @router.get("/scheduler-status", summary="Get scheduler status")
-async def get_scheduler_status(request: Request):
+async def get_scheduler_status(request: Request, _: bool = Depends(verify_api_key)):
     """Get detailed scheduler and model status"""
     try:
         scheduler = await get_scheduler(request)
@@ -1319,7 +1319,7 @@ async def get_jobs_history(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
-    request: Request = None,
+    _: bool = Depends(verify_api_key),
 ):
     """
     Get historical jobs with filtering support.
@@ -1521,7 +1521,7 @@ async def get_jobs_history(
 
 
 @router.get("/jobs/{job_id}", summary="Get job status")
-async def get_job_status(job_id: str, request: Request):
+async def get_job_status(job_id: str, request: Request, _: bool = Depends(verify_api_key)):
     """Get status of a specific job with visitable URLs for files"""
     try:
         scheduler = await get_scheduler(request)
@@ -1897,7 +1897,7 @@ async def get_job_status(job_id: str, request: Request):
 
 
 @router.get("/workspace/operations/{operation_id}", summary="Get SQLite-backed workspace operation status")
-async def get_workspace_operation_status(operation_id: str):
+async def get_workspace_operation_status(operation_id: str, _: bool = Depends(verify_api_key)):
     """Read workspace operation progress directly from SQLite."""
     from core.scheduler.database_manager import DatabaseManager
     from core.scheduler.database_models import ExecutionStatus
@@ -1940,7 +1940,7 @@ async def get_workspace_operation_status(operation_id: str):
 
 
 @router.post("/workspace/operations/{operation_id}/cancel", summary="Cancel a workspace operation")
-async def cancel_workspace_operation(operation_id: str):
+async def cancel_workspace_operation(operation_id: str, _: bool = Depends(verify_api_key)):
     """Cancel a queued or processing workspace operation in the authoritative SQLite state machine."""
     from core.scheduler.database_manager import DatabaseManager
     from core.scheduler.database_models import ExecutionStatus
@@ -1971,7 +1971,7 @@ async def cancel_workspace_operation(operation_id: str):
 
 @router.get("/workspace/generate/{workspace_id}", summary="Get workspace state for deep link")
 @router.get("/workspace/{workspace_id}", summary="Get workspace state")
-async def get_workspace_route_lookup(workspace_id: str, request: Request):
+async def get_workspace_route_lookup(workspace_id: str, _: bool = Depends(verify_api_key)):
     """
     Support route lookup /workspace/generate/{workspace_id} from authoritative SQLite DB without rerunning inference.
     """
@@ -2233,7 +2233,7 @@ def get_source_operation_outputs(
 
 
 @router.get("/adapters", summary="List registered adapters")
-async def list_adapters(request: Request):
+async def list_adapters(request: Request, _: bool = Depends(verify_api_key)):
     """List all registered model adapters"""
     try:
         scheduler = await get_scheduler(request)
@@ -2348,6 +2348,7 @@ async def download_job_result(
         description="Canonical artifact format",
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the result file of a completed job.
@@ -3300,12 +3301,12 @@ def download_workspace_archive(
 @router.get("/jobs/{job_id}/thumbnail", summary="Download job thumbnail")
 async def download_job_thumbnail(
     job_id: str,
-    request: Request,
     format: Optional[str] = Query(
         None, description="Response format: 'file' (default) or 'base64'"
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
     scheduler=Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the thumbnail image of a completed job.
@@ -3635,6 +3636,7 @@ async def download_job_input(
         None, description="Response format: 'file' (default) or 'base64'"
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the input image of a job.
@@ -3785,7 +3787,7 @@ def _count_glb_triangles(glb_path: str | Path) -> int | None:
 
 
 @router.get("/jobs/{job_id}/info", summary="Get job result information")
-async def get_job_result_info(job_id: str, request: Request):
+async def get_job_result_info(job_id: str, _: bool = Depends(verify_api_key)):
     """
     Get detailed information about a job's result without downloading the file.
 
@@ -3896,7 +3898,7 @@ async def get_job_result_info(job_id: str, request: Request):
 async def download_candidate_mesh(
     job_id: str,
     candidate_id: int,
-    request: Request,
+    _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
     job_status = await scheduler.get_job_status(job_id)
@@ -3921,7 +3923,7 @@ async def download_candidate_mesh(
 async def download_candidate_thumbnail(
     job_id: str,
     candidate_id: int,
-    request: Request,
+    _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
     job_status = await scheduler.get_job_status(job_id)
@@ -4031,7 +4033,16 @@ async def select_candidate_mesh(
             )
             if resolved_candidate in {chosen_mesh, master_source_path}:
                 continue
-            resolved_candidate.unlink()
+            # TOCTOU-safe unlink using O_NOFOLLOW (if available)
+            try:
+                parent_fd = os.open(resolved_candidate.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+                try:
+                    os.unlink(resolved_candidate.name, dir_fd=parent_fd)
+                finally:
+                    os.close(parent_fd)
+            except (OSError, AttributeError):
+                # Fallback for platforms without O_NOFOLLOW support
+                resolved_candidate.unlink(missing_ok=True)
             cleaned += 1
         except HTTPException:
             logger.warning("Skipping unselected candidate outside workspace for job %s", job_id)
@@ -4086,7 +4097,7 @@ def _dir_size_bytes(path: Path) -> int:
 
 
 @router.get("/storage-breakdown", summary="Get storage usage breakdown by category")
-async def get_storage_breakdown():
+async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
     """Calculate real disk usage by category: master, game_ready, textures, lods, rigging, temp."""
     storage_base_dir = get_storage_base_dir()
 
@@ -4153,50 +4164,53 @@ async def cleanup_intermediate_storage(
     _: bool = Depends(verify_api_key),
 ):
     """Clean old scratch outputs only from canonical temp/export directories."""
-    cutoff_time = time.time() - (days_old * 86400)
-    storage_root = get_storage_base_dir().resolve()
-    freed_bytes = 0
-    files_affected = 0
+    # Serialize with trash/operation submission to prevent races with active uploads
+    from backend.core.scheduler.database_manager import ProcessFileLock
+    with ProcessFileLock():
+        cutoff_time = time.time() - (days_old * 86400)
+        storage_root = get_storage_base_dir().resolve()
+        freed_bytes = 0
+        files_affected = 0
 
-    for folder_name in ("temp", "exports"):
-        root = storage_root / folder_name
-        if root.is_symlink():
-            raise HTTPException(status_code=400, detail=f"Refusing cleanup through symlink: {folder_name}")
-        try:
-            if root.resolve(strict=False) != root:
-                raise HTTPException(status_code=400, detail=f"Refusing non-canonical cleanup root: {folder_name}")
-        except (OSError, RuntimeError) as exc:
-            raise HTTPException(status_code=400, detail=f"Unsafe cleanup root: {folder_name}") from exc
-        if not root.is_dir():
-            continue
-
-        for path in list(root.iterdir()):
+        for folder_name in ("temp", "exports"):
+            root = storage_root / folder_name
+            if root.is_symlink():
+                raise HTTPException(status_code=400, detail=f"Refusing cleanup through symlink: {folder_name}")
             try:
-                if "source." in path.name.lower() or "mesh" in path.name.lower():
-                    continue
-                info = path.lstat()
-                if info.st_mtime > cutoff_time:
-                    continue
+                if root.resolve(strict=False) != root:
+                    raise HTTPException(status_code=400, detail=f"Refusing non-canonical cleanup root: {folder_name}")
+            except (OSError, RuntimeError) as exc:
+                raise HTTPException(status_code=400, detail=f"Unsafe cleanup root: {folder_name}") from exc
+            if not root.is_dir():
+                continue
 
-                if stat.S_ISLNK(info.st_mode):
-                    size = info.st_size
-                    if not dry_run:
-                        path.unlink()
-                elif stat.S_ISREG(info.st_mode):
-                    size = info.st_size
-                    if not dry_run:
-                        path.unlink()
-                elif stat.S_ISDIR(info.st_mode):
-                    size = _dir_size_bytes(path)
-                    if not dry_run:
-                        shutil.rmtree(path)
-                else:
-                    continue
+            for path in list(root.iterdir()):
+                try:
+                    if "source." in path.name.lower() or "mesh" in path.name.lower():
+                        continue
+                    info = path.lstat()
+                    if info.st_mtime > cutoff_time:
+                        continue
 
-                freed_bytes += size
-                files_affected += 1
-            except OSError as exc:
-                logger.debug("Could not process cleanup for %s: %s", path, exc)
+                    if stat.S_ISLNK(info.st_mode):
+                        size = info.st_size
+                        if not dry_run:
+                            path.unlink()
+                    elif stat.S_ISREG(info.st_mode):
+                        size = info.st_size
+                        if not dry_run:
+                            path.unlink()
+                    elif stat.S_ISDIR(info.st_mode):
+                        size = _dir_size_bytes(path)
+                        if not dry_run:
+                            shutil.rmtree(path)
+                    else:
+                        continue
+
+                    freed_bytes += size
+                    files_affected += 1
+                except OSError as exc:
+                    logger.debug("Could not process cleanup for %s: %s", path, exc)
 
     freed_mb = round(freed_bytes / (1024 * 1024), 2)
     return {
@@ -4256,10 +4270,19 @@ async def delete_job_result(
         raise HTTPException(status_code=400, detail="Result path is not a regular file")
 
     file_size_mb = get_file_size_mb(resolved)
+    # TOCTOU-safe unlink using O_NOFOLLOW (if available)
     try:
-        resolved.unlink()
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail="Failed to delete job result file") from exc
+        parent_fd = os.open(resolved.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            os.unlink(resolved.name, dir_fd=parent_fd)
+        finally:
+            os.close(parent_fd)
+    except (OSError, AttributeError) as exc:
+        # Fallback for platforms without O_NOFOLLOW support
+        try:
+            resolved.unlink(missing_ok=True)
+        except OSError as exc2:
+            raise HTTPException(status_code=500, detail="Failed to delete job result file") from exc2
 
     return {
         "job_id": job_id,
@@ -4287,6 +4310,75 @@ async def delete_job(
             if result.get("asset_root")
             else None
         )
+
+        # Determine workspace_id for idle check
+        inputs = job_status.get("inputs") if isinstance(job_status.get("inputs"), dict) else {}
+        metadata = job_status.get("metadata") if isinstance(job_status.get("metadata"), dict) else {}
+        workspace_id = (
+            result.get("workspace_id")
+            or job_status.get("workspace_id")
+            or inputs.get("workspace_id")
+            or metadata.get("workspace_id")
+        )
+
+        # If job has a workspace, ensure no active jobs/operations on it before deleting
+        if workspace_id:
+            # First check: if the job being deleted is still active, reject
+            job_status_val = job_status.get("status")
+            if job_status_val in ("queued", "processing", "running"):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Cannot delete job while it is {job_status_val}; wait for completion or cancel first"
+                )
+            
+            # Second check: ask scheduler if there are other active jobs for this workspace
+            try:
+                active_jobs = await scheduler.job_queue.get_jobs_by_status("processing")
+                workspace_active = any(
+                    (job.inputs or {}).get("workspace_id") == workspace_id
+                    or (job.metadata or {}).get("workspace_id") == workspace_id
+                    for job in active_jobs
+                )
+                if workspace_active:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Workspace {workspace_id} has other active jobs; wait for them to finish before deleting"
+                    )
+            except Exception:
+                # If scheduler check fails, fall back to database check
+                from backend.services.workspace_trash import _assert_workspace_idle, WorkspaceBusyError
+                from core.scheduler.database_manager import DatabaseManager
+                from core.scheduler.database_models import (
+                    JobModel,
+                    OperationModel,
+                    WorkflowRunModel,
+                    WorkflowNodeAttemptModel,
+                )
+                db = DatabaseManager()
+                try:
+                    with db.get_session() as session:
+                        operations = session.query(OperationModel).filter(
+                            OperationModel.workspace_id == workspace_id
+                        ).all()
+                        jobs = session.query(JobModel).filter(
+                            JobModel.job_metadata.op('->>')('workspace_id') == workspace_id
+                        ).all()
+                        workflow_runs = session.query(WorkflowRunModel).filter(
+                            WorkflowRunModel.workspace_id == workspace_id
+                        ).all()
+                        workflow_run_ids = [row.run_id for row in workflow_runs]
+                        workflow_attempts = (
+                            session.query(WorkflowNodeAttemptModel)
+                            .filter(WorkflowNodeAttemptModel.run_id.in_(workflow_run_ids))
+                            .all()
+                            if workflow_run_ids else []
+                        )
+                        _assert_workspace_idle(operations, jobs, workflow_runs, workflow_attempts)
+                except WorkspaceBusyError as exc:
+                    raise HTTPException(status_code=409, detail=str(exc))
+                finally:
+                    db.close()
+
         job_info = {
             "status": job_status.get("status"),
             "feature": job_status.get("feature"),

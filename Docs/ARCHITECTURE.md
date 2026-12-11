@@ -105,6 +105,19 @@ Execution and persistence are separate state dimensions. Successful mesh outputs
 
 Both raise `ArchiveError(code, message)` with HTTP-compatible codes (400, 413, 415). Currently used by motion clips NPZ import (`motion_clips.py`); no workspace/model tar/zip import endpoints exist.
 
+**Destructive-operation safeguards (S6):** All deletion/cleanup paths now enforce ownership, idempotency, and race safety:
+
+- **TOCTOU-safe unlink**: `DELETE /jobs/{job_id}/result` and candidate cleanup use `os.open(O_NOFOLLOW)` + `os.unlink(dir_fd)` (fallback to `unlink()` on Windows) to close the resolve-then-unlink window.
+- **Workspace idle check**: `DELETE /jobs/{job_id}` first rejects if the job itself is active, then asks the scheduler for other processing jobs in the same workspace; falls back to DB `_assert_workspace_idle()` if scheduler unavailable.
+- **Cleanup serialization**: `POST /storage-cleanup` acquires `ProcessFileLock` (same lock as trash/operations) to prevent races with active uploads.
+- **Explicit error handling**: Replaced `ignore_errors=True` with explicit `try/except` logging on all `rmtree`/`unlink`; failures are logged, not silently swallowed.
+- **Idempotent delete**: Second `DELETE /jobs/{job_id}` returns 404; DB `DELETE` is idempotent; FS errors are logged not raised.
+- **Legacy cleanup guard**: `cleanup_canonical_asset_workspace()` requires `expected_workspace_ids` set; only deletes legacy `storage/meshes/<job_id>` when the job ID is in the expected set.
+- **Trash/restore safety**: All trash operations (delete, restore, purge, empty) run under `ProcessFileLock`; DB transaction rollback on partial failure; `_assert_workspace_idle()` blocks destructive ops while jobs/ops/runs active.
+- **Candidate cleanup TOCTOU**: `POST /jobs/{job_id}/candidates/{candidate_id}/select` uses `O_NOFOLLOW` unlink for unselected candidates.
+
+Ownership remains SQLite-authoritative: every destructive operation verifies the target belongs to the caller's workspace via `_resolve_job_asset_file()` / `_ensure_contained()` before any filesystem mutation.
+
 **Source-aware operation outputs:** `GET /api/v1/system/workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=...` reads the existing SQLite workspace, asset, and operation records. It verifies the selected mesh belongs to the workspace, follows `parent_operation_id` and input-asset lineage, and returns only completed, saved, retained assets whose files resolve inside that workspace. Categories are fetched independently by the Outputs flyout; the generated `generate` operation is intentionally excluded. The existing job download/thumbnail routes serve registered assets, and the frontend switches the active derived asset through `setCurrentAsset()` only after an explicit user action, allowing the existing viewer selection lifecycle to load it. No new table, storage root, or viewer state is introduced.
 
 ### Operation lifecycle

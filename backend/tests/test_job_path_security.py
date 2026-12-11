@@ -498,7 +498,7 @@ def test_job_thumbnail_serves_legacy_meshes_thumbnail(monkeypatch, tmp_path):
 
     response = asyncio.run(
         system.download_job_thumbnail(
-            "job_legacy", None, format="file", filename=None, scheduler=scheduler
+            "job_legacy", format="file", filename=None, scheduler=scheduler
         )
     )
 
@@ -528,7 +528,7 @@ def test_job_thumbnail_does_not_read_sibling_workspace_for_legacy_job(monkeypatc
 
     response = asyncio.run(
         system.download_job_thumbnail(
-            "job_legacy", None, format="file", filename=None, scheduler=scheduler
+            "job_legacy", format="file", filename=None, scheduler=scheduler
         )
     )
 

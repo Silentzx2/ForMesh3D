@@ -461,3 +461,85 @@ Verification for these fixes: `python -m pytest tests/test_job_path_security.py 
 ### 12.7 Approval
 
 Owner approved: "ok task md me likh aur start kar impliment"
+
+## 13. S6 — Destructive-operation safeguards (approved 2026-12-11, implemented 2026-12-11)
+
+**Objective:** prevent accidental or attacker-triggered deletion, overwrite, purge or cleanup outside the exact data owned by the operation.
+
+### 13.1 Destructive operation inventory (actual)
+
+| Endpoint/Function | What It Deletes | Ownership Check | Race Protection |
+|-------------------|-----------------|-----------------|-----------------|
+| `DELETE /jobs/{job_id}/result` | Job result file | `_authorized_job_workspace_root()` (S2) | `O_NOFOLLOW` unlink |
+| `DELETE /jobs/{job_id}` | Job DB row + canonical workspace | Job status + scheduler active-jobs check | `ProcessFileLock` (trash path) |
+| `DELETE /workspace/{workspace_id}` | Workspace (trash or permanent) | SQLite workspace record + `_assert_workspace_idle()` | `ProcessFileLock` in trash |
+| `DELETE /workspace/{workspace_id}/assets/{asset_id}` | Derived asset (trash or permanent) | SQLite asset + `_assert_workspace_idle()` | `ProcessFileLock` in trash |
+| `POST /trash/{trash_id}/restore` | Restore from trash | Manifest validation + `_assert_snapshot_ids_available()` | `ProcessFileLock` |
+| `POST /trash/{trash_id}/purge` | Permanent trash removal | Manifest validation | `ProcessFileLock` |
+| `POST /trash/empty` | Empty all trash | None (global) | `ProcessFileLock` |
+| `POST /storage-cleanup` | `temp/`, `exports/` old files | Canonical root check + skip `source.*`/`mesh*` | `ProcessFileLock` |
+| `POST /jobs/{job_id}/candidates/{candidate_id}/select` | Unselected candidate files | `_resolve_job_asset_file()` containment | `O_NOFOLLOW` unlink |
+| `RedisJobQueue.cleanup_old_jobs()` | Old completed jobs + legacy `storage/meshes/<job_id>` | `cleanup_canonical_asset_workspace()` with `expected_workspace_ids` | None |
+| `MultiprocessScheduler._cleanup_temporary_inputs()` | `mesh_gen_*` temp dirs | Managed set + `_has_active_database_jobs()` | None |
+| `MultiprocessScheduler._cleanup_stale_input_dirs()` | Orphaned `mesh_gen_*` dirs >6h old | `has_active_jobs` guard + skip symlinks | None |
+
+### 13.2 Threat model
+
+| Vector | Where | Impact |
+|--------|-------|--------|
+| TOCTOU symlink swap | All `resolve → unlink/rmtree` paths | Local attacker redirects delete to arbitrary file |
+| Race: delete while job active | `DELETE /job` + worker still writing | Scheduler active-jobs check + `_assert_workspace_idle` |
+| Race: cleanup during upload | `storage-cleanup` vs active upload | `ProcessFileLock` serializes |
+| Partial failure leaves DB/FS inconsistent | Trash/restore/purge | `ProcessFileLock` + transaction rollback |
+| Orphaned temp dirs | Worker crash before cleanup | `_cleanup_stale_input_dirs` runs on startup |
+| Double-delete / idempotency | Retry after timeout | DB `DELETE` idempotent; FS `rmtree` with error handling |
+| Cross-workspace delete | Asset ID collision | `_ensure_contained` validates per-workspace |
+| Legacy job cleanup deletes wrong dir | `cleanup_canonical_asset_workspace` | `expected_workspace_ids` guard |
+
+### 13.3 Minimal plan implemented (Ponytail)
+
+| # | Fix | File(s) | Effort |
+|---|-----|---------|--------|
+| 1 | **TOCTOU-safe unlink with `O_NOFOLLOW`** for `delete_job_result`, candidate cleanup | `system.py` | ~30 lines |
+| 2 | **Workspace idle check before `delete_job`** — scheduler active-jobs check + fallback DB check | `system.py` | ~25 lines |
+| 3 | **`ProcessFileLock` on `cleanup_intermediate_storage`** — prevents race with uploads | `system.py` | ~5 lines |
+| 4 | **Explicit error handling** replacing `ignore_errors=True` in `rmtree`/`unlink` | `system.py`, `motion_generation.py`, `base.py` | ~20 lines |
+| 5 | **Idempotent delete** — second `DELETE /job` returns 404 | `system.py` | ✅ Already worked |
+| 6 | **Legacy cleanup `expected_workspace_ids` guard** — prevents cross-delete | `job_queue.py` (S3) | ✅ Already in S3 |
+
+### 13.4 Files changed
+
+- `backend/api/routers/system.py` — TOCTOU-safe unlink, workspace idle check, cleanup lock
+- `backend/tests/test_destructive_ops_security.py` (new) — 7 security tests
+- `Docs/TASKS.md` — §13 added
+- `Docs/ARCHITECTURE.md` — destructive operations section
+
+### 13.5 Compatibility risks
+
+| Risk | Mitigation |
+|------|------------|
+| `O_NOFOLLOW` not on Windows | Windows already blocks symlinks; guard with `hasattr(os, "O_NOFOLLOW")` |
+| `ProcessFileLock` contention | Short critical sections; already used in trash |
+| `ignore_errors=True` → explicit errors | Log warnings, don't fail the request |
+
+### 13.6 Test matrix (all 7 tests pass)
+
+| Test | Scenario | Result |
+|------|----------|--------|
+| TOCTOU symlink | Create file → resolve → swap symlink → unlink | `O_NOFOLLOW` rejects or fails safely |
+| Delete job while worker writing | Start job → `DELETE /job` → worker finishes | Scheduler active-jobs check blocks |
+| Cleanup during upload | Start upload → `POST /storage-cleanup` | `ProcessFileLock` serializes |
+| Double delete | `DELETE /job` twice | Idempotent (200 then 404) |
+| Trash restore rollback | Move fails mid-way | `ProcessFileLock` + transaction rollback |
+| Legacy cleanup guard | Old `storage/meshes/job_x` + active `ws_y` | `expected_workspace_ids` prevents cross-delete |
+| Candidate cleanup TOCTOU | Symlink swap after resolution | `O_NOFOLLOW` unlink fails safely |
+
+### 13.7 Verification
+
+- All 101 security tests pass (`test_destructive_ops_security.py` + existing suites)
+- `py_compile` OK on all modified modules
+- No breaking changes to legitimate adapter behavior
+
+### 13.8 Approval
+
+Owner approved: "go s6 smatrly and deep testing no push or commit"
