@@ -5,7 +5,7 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from '../Panels/MeshUploadStatus';
-import { AssetDeleteModal, TrashBinModal, type TrashItem } from '../components/AssetDeleteModal';
+import { AssetDeleteModal } from '../components/AssetDeleteModal';
 import type { ModelAsset } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -39,6 +39,7 @@ export const RightAssetsPanel: React.FC = () => {
     setAssetFilter,
     duplicateAsset,
     deleteAsset,
+    forgetAsset,
     updateAssetProperties,
     workspaceId,
   } = useWorkspaceAssets();
@@ -46,23 +47,6 @@ export const RightAssetsPanel: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [deleteTarget, setDeleteTarget] = useState<ModelAsset | null>(null);
-  const [trashOpen, setTrashOpen] = useState(false);
-  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
-  const [trashLoading, setTrashLoading] = useState(false);
-
-  const loadTrashItems = useCallback(async () => {
-    setTrashLoading(true);
-    try {
-      const res = await fetch('/api/v1/system/trash');
-      if (!res.ok) throw new Error("Could not load Trash");
-      const data = await res.json();
-      setTrashItems(Array.isArray(data?.items) ? data.items : []);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not load Trash");
-    } finally {
-      setTrashLoading(false);
-    }
-  }, []);
 
   const openDeleteModal = useCallback(async (asset: ModelAsset) => {
     if (asset.isLocalDuplicate) {
@@ -532,22 +516,9 @@ export const RightAssetsPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Pagination Footer + Trash Bin */}
+      {/* Pagination Footer */}
       <div className="px-3 py-2 border-t border-white/[0.08] bg-[hsl(var(--surface-1))] flex items-center justify-between text-xs text-zinc-400">
         <div className="flex items-center gap-2">
-          <SimpleTooltip label="Trash Bin" side="top">
-            <button
-              type="button"
-              aria-label="Open Trash Bin"
-              onClick={() => {
-                setTrashOpen(true);
-                loadTrashItems();
-              }}
-              className="p-1.5 rounded-lg bg-[hsl(var(--surface-2))]/70 hover:bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-rose-300 border border-white/[0.06] transition-colors cursor-pointer"
-            >
-              <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
-            </button>
-          </SimpleTooltip>
           <span className="text-[10px] text-zinc-500 font-mono">
             Page {safePage} of {totalPages}
           </span>
@@ -618,9 +589,11 @@ export const RightAssetsPanel: React.FC = () => {
     <AssetDeleteModal
       asset={deleteTarget}
       onClose={() => setDeleteTarget(null)}
-      onDeleteWorkspace={async (wsId, permanent) => {
+      onDeleteWorkspace={async (asset) => {
+        const wsId = asset.workspace_id;
+        if (!wsId) return false;
         const res = await fetch(
-          `/api/v1/system/workspace/${encodeURIComponent(wsId)}?permanent=${permanent ? 'true' : 'false'}`,
+          `/api/v1/system/workspace/${encodeURIComponent(wsId)}`,
           { method: 'DELETE' }
         );
         if (!res.ok) {
@@ -628,12 +601,13 @@ export const RightAssetsPanel: React.FC = () => {
           toast.error(err?.detail || 'Failed to delete workspace');
           return false;
         }
+        forgetAsset(asset.id);
         if (workspaceId === wsId) {
           navigateToTool(activeTool);
         }
         queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
         queryClient.invalidateQueries({ queryKey: ['history-assets'] });
-        toast.success(permanent ? 'Workspace permanently deleted.' : 'Workspace moved to Trash.');
+        toast.success('Workspace permanently deleted.');
         return true;
       }}
 
@@ -643,48 +617,6 @@ export const RightAssetsPanel: React.FC = () => {
       }}
     />
 
-    <TrashBinModal
-      open={trashOpen}
-      items={trashItems}
-      loading={trashLoading}
-      onClose={() => setTrashOpen(false)}
-      onRestore={async (trashId) => {
-        const res = await fetch(`/api/v1/system/trash/${encodeURIComponent(trashId)}/restore`, {
-          method: 'POST',
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          toast.error(err?.detail || 'Restore failed');
-          return;
-        }
-        toast.success('Restored from Trash.');
-        await loadTrashItems();
-        queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
-        queryClient.invalidateQueries({ queryKey: ['history-assets'] });
-      }}
-      onPurge={async (trashId) => {
-        const res = await fetch(`/api/v1/system/trash/${encodeURIComponent(trashId)}`, {
-          method: 'DELETE',
-        });
-        if (res.ok) {
-          toast.success('Permanently deleted.');
-          await loadTrashItems();
-        } else {
-          const err = await res.json().catch(() => ({}));
-          toast.error(err?.detail || 'Permanent delete failed');
-        }
-      }}
-      onEmpty={async () => {
-        const res = await fetch('/api/v1/system/trash', { method: 'DELETE' });
-        if (res.ok) {
-          toast.success('Trash emptied.');
-          await loadTrashItems();
-        } else {
-          const err = await res.json().catch(() => ({}));
-          toast.error(err?.detail || 'Could not empty Trash');
-        }
-      }}
-    />
 
     </>
   );

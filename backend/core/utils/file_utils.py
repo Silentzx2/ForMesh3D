@@ -1202,9 +1202,15 @@ class WorkspaceStorageManager:
         fmt = (extension or "").lower().lstrip(".")
         if fmt not in self.CONVERTIBLE_MESH_FORMATS:
             return None, None
-        if source.stat().st_size > self.MAX_CONVERT_BYTES:
+        source_bytes = source.stat().st_size
+        if source_bytes > self.MAX_CONVERT_BYTES:
             logger.warning("Mesh conversion skipped, file too large: %s", source)
             return None, None
+        started_at = time.time()
+        logger.info(
+            "Export conversion start: %s -> .%s (%d bytes)",
+            source.name, fmt, source_bytes,
+        )
 
         temp_dir: Optional[Path] = None
         try:
@@ -1237,6 +1243,11 @@ class WorkspaceStorageManager:
                 ).export(str(out_path), file_type=fmt)
 
             if out_path.is_file() and out_path.stat().st_size > 0:
+                logger.info(
+                    "Export conversion done: %s -> %s in %.2fs (%d bytes)",
+                    source.name, out_path.name, time.time() - started_at,
+                    out_path.stat().st_size,
+                )
                 return out_path, temp_dir
             logger.warning("Mesh conversion produced no output: %s -> %s", source, fmt)
         except Exception as exc:  # noqa: BLE001 - conversion must never 500 the download
@@ -1255,6 +1266,7 @@ class WorkspaceStorageManager:
         """
         fmt = (extension or "").lower().lstrip(".")
         if not fmt or artifact_path.suffix.lower() == f".{fmt}":
+            logger.info("Export reuse: serving existing %s without conversion", artifact_path.name)
             return artifact_path, None
         converted, temp_dir = self.convert_mesh_file(artifact_path, fmt)
         if converted is None:
@@ -1275,6 +1287,10 @@ class WorkspaceStorageManager:
         """
         found = self.find_artifact_in_workspace(workspace_id, operation_type, extension, stems)
         if found is not None:
+            logger.info(
+                "Export reuse: found native .%s artifact for workspace %s: %s",
+                extension.lower().lstrip("."), workspace_id, found.name,
+            )
             return found, None
 
         fmt = extension.lower().lstrip(".")
@@ -1285,6 +1301,10 @@ class WorkspaceStorageManager:
                 continue
             source = self.find_artifact_in_workspace(workspace_id, operation_type, source_ext, stems)
             if source is not None:
+                logger.info(
+                    "Export format missing: workspace %s has no .%s artifact, converting %s",
+                    workspace_id, fmt, source.name,
+                )
                 return self.convert_mesh_file(source, fmt)
         return None, None
 

@@ -1350,8 +1350,15 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                     e.stopPropagation();
                                     if (!workspaceId) return;
                                     try {
-                                      await fetch(`/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(out.asset_id)}?permanent=false`, { method: 'DELETE' });
+                                      const res = await fetch(`/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(out.asset_id)}`, { method: 'DELETE' });
+                                      if (!res.ok) {
+                                        const err = await res.json().catch(() => ({}));
+                                        toast.error(err?.detail || 'Failed to delete asset');
+                                        return;
+                                      }
                                       void categoryQuery.refetch();
+                                      queryClient.invalidateQueries({ queryKey: ['uploaded-assets'] });
+                                      queryClient.invalidateQueries({ queryKey: ['history-assets'] });
                                     } catch {
                                       // ignore
                                     }

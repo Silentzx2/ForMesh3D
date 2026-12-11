@@ -15,7 +15,7 @@ from backend.core.scheduler.database_models import (
     WorkflowRunModel,
     WorkspaceModel,
 )
-from backend.services import workspace_trash
+from backend.services import workspace_delete
 
 
 class _Database:
@@ -32,18 +32,18 @@ class _Database:
 
 
 @pytest.fixture
-def trash_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def delete_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     storage = tmp_path / "storage"
-    trash_root = tmp_path / "trash"
+    delete_root = tmp_path / "delete"
     storage.mkdir()
-    trash_root.mkdir()
+    delete_root.mkdir()
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "locks"))
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
-    monkeypatch.setattr(workspace_trash, "get_storage_base_dir", lambda: storage)
-    monkeypatch.setattr(workspace_trash, "get_trash_root", lambda: trash_root)
-    return _Database(factory), storage, trash_root, factory
+    monkeypatch.setattr(workspace_delete, "get_storage_base_dir", lambda: storage)
+    monkeypatch.setattr(workspace_delete, "get_delete_root", lambda: delete_root)
+    return _Database(factory), storage, delete_root, factory
 
 
 def _asset(asset_id: str, workspace_id: str, path: str, operation_type: str, operation_id=None):
@@ -61,8 +61,8 @@ def _asset(asset_id: str, workspace_id: str, path: str, operation_type: str, ope
     )
 
 
-def test_workspace_trash_and_restore_round_trip(trash_env):
-    db, storage, trash_root, factory = trash_env
+def test_delete_workspace_removes_files_and_db_rows(delete_env):
+    db, storage, delete_root, factory = delete_env
     workspace_id = "fox_abc123"
     workspace_dir = storage / workspace_id
     mesh_dir = workspace_dir / "mesh"
@@ -108,11 +108,10 @@ def test_workspace_trash_and_restore_round_trip(trash_env):
         ))
         session.commit()
 
-    result = workspace_trash.trash_workspace(db, workspace_id)
+    result = workspace_delete.delete_workspace(db, workspace_id)
     assert result["success"] is True
-    assert result["trash_id"]
     assert not workspace_dir.exists()
-    assert workspace_trash.list_trash()[0]["name"] == "Fox"
+    assert list(delete_root.iterdir()) == []
 
     with factory() as session:
         assert session.query(WorkspaceModel).filter_by(workspace_id=workspace_id).first() is None
@@ -124,23 +123,9 @@ def test_workspace_trash_and_restore_round_trip(trash_env):
         workflow = session.query(WorkflowDefinitionModel).filter_by(workflow_id="wf_fox").first()
         assert workflow is not None and workflow.deleted_at is not None
 
-    restored = workspace_trash.restore_trash_item(db, result["trash_id"])
-    assert restored["success"] is True
-    assert (workspace_dir / "mesh" / "fox.glb").read_bytes() == b"mesh"
-    with factory() as session:
-        assert session.query(WorkspaceModel).filter_by(workspace_id=workspace_id).first() is not None
-        assert session.query(AssetModel).filter_by(asset_id="ast_base").first() is not None
-        assert session.query(OperationModel).filter_by(operation_id="op_texture").first() is not None
-        assert session.query(JobModel).filter_by(job_id=workspace_id).first() is not None
-        assert session.query(WorkflowRunModel).filter_by(run_id="wfrun_fox").first() is not None
-        assert session.query(WorkflowNodeAttemptModel).filter_by(attempt_id="wfn_fox").first() is not None
-        workflow = session.query(WorkflowDefinitionModel).filter_by(workflow_id="wf_fox").first()
-        assert workflow is not None and workflow.deleted_at is None
-    assert workspace_trash.list_trash() == []
 
-
-def test_derived_asset_trash_preserves_shared_operation_and_restores_file(trash_env):
-    db, storage, trash_root, factory = trash_env
+def test_delete_derived_asset_removes_file_and_row(delete_env):
+    db, storage, delete_root, factory = delete_env
     workspace_id = "fox_abc123"
     workspace_dir = storage / workspace_id
     (workspace_dir / "mesh").mkdir(parents=True)
@@ -162,23 +147,18 @@ def test_derived_asset_trash_preserves_shared_operation_and_restores_file(trash_
         ))
         session.commit()
 
-    result = workspace_trash.trash_workspace_asset(db, workspace_id, "ast_one")
+    result = workspace_delete.delete_workspace_asset(db, workspace_id, "ast_one")
     assert result["success"] is True
     assert not (workspace_dir / "texture" / "one.glb").exists()
+    assert list(delete_root.iterdir()) == []
     with factory() as session:
         assert session.query(AssetModel).filter_by(asset_id="ast_one").first() is None
         assert session.query(AssetModel).filter_by(asset_id="ast_two").first() is not None
         assert session.query(OperationModel).filter_by(operation_id="op_shared").first() is not None
 
-    workspace_trash.restore_trash_item(db, result["trash_id"])
-    assert (workspace_dir / "texture" / "one.glb").read_bytes() == b"one"
-    with factory() as session:
-        assert session.query(AssetModel).filter_by(asset_id="ast_one").first() is not None
-        assert session.query(OperationModel).filter_by(operation_id="op_shared").first() is not None
 
-
-def test_base_mesh_cannot_be_deleted_as_a_single_version(trash_env):
-    db, storage, trash_root, factory = trash_env
+def test_base_mesh_cannot_be_deleted_as_a_single_version(delete_env):
+    db, storage, delete_root, factory = delete_env
     workspace_id = "fox_abc123"
     workspace_dir = storage / workspace_id
     (workspace_dir / "mesh").mkdir(parents=True)
@@ -189,28 +169,26 @@ def test_base_mesh_cannot_be_deleted_as_a_single_version(trash_env):
         session.commit()
 
     with pytest.raises(ValueError, match="Base mesh"):
-        workspace_trash.trash_workspace_asset(db, workspace_id, "ast_base")
+        workspace_delete.delete_workspace_asset(db, workspace_id, "ast_base")
     assert (workspace_dir / "mesh" / "base.glb").exists()
 
 
-def test_trash_rejects_dot_ids_and_workspace_symlinks(trash_env, tmp_path):
-    db, storage, trash_root, factory = trash_env
+def test_delete_rejects_dot_ids_and_workspace_symlinks(delete_env, tmp_path):
+    db, storage, delete_root, factory = delete_env
     with pytest.raises(ValueError, match="Invalid workspace_id"):
-        workspace_trash.trash_workspace(db, ".")
-    with pytest.raises(ValueError, match="Invalid trash_id"):
-        workspace_trash.purge_trash_item(".")
+        workspace_delete.delete_workspace(db, ".")
 
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "keep.glb").write_bytes(b"keep")
     (storage / "fox_abc123").symlink_to(outside, target_is_directory=True)
     with pytest.raises(ValueError, match="Symlink paths"):
-        workspace_trash.trash_workspace(db, "fox_abc123")
+        workspace_delete.delete_workspace(db, "fox_abc123")
     assert (outside / "keep.glb").read_bytes() == b"keep"
 
 
-def test_derived_asset_symlink_is_rejected(trash_env, tmp_path):
-    db, storage, trash_root, factory = trash_env
+def test_derived_asset_symlink_is_rejected(delete_env, tmp_path):
+    db, storage, delete_root, factory = delete_env
     workspace_id = "fox_abc123"
     workspace_dir = storage / workspace_id
     (workspace_dir / "texture").mkdir(parents=True)
@@ -224,12 +202,12 @@ def test_derived_asset_symlink_is_rejected(trash_env, tmp_path):
         session.commit()
 
     with pytest.raises(ValueError, match="Symlink paths"):
-        workspace_trash.trash_workspace_asset(db, workspace_id, "ast_derived")
+        workspace_delete.delete_workspace_asset(db, workspace_id, "ast_derived")
     assert outside.read_bytes() == b"keep"
 
 
-def test_asset_trash_cannot_target_workspace_root(trash_env):
-    db, storage, _trash_root, factory = trash_env
+def test_asset_delete_cannot_target_workspace_root(delete_env):
+    db, storage, _delete_root, factory = delete_env
     workspace_id = "fox_root"
     workspace_dir = storage / workspace_id
     (workspace_dir / "mesh").mkdir(parents=True)
@@ -240,14 +218,13 @@ def test_asset_trash_cannot_target_workspace_root(trash_env):
         session.commit()
 
     with pytest.raises(ValueError, match="workspace root"):
-        workspace_trash.trash_workspace_asset(db, workspace_id, "ast_root")
+        workspace_delete.delete_workspace_asset(db, workspace_id, "ast_root")
 
     assert workspace_dir.is_dir()
 
 
-
-def test_workspace_trash_rejects_active_operation_without_moving_data(trash_env):
-    db, storage, _trash_root, factory = trash_env
+def test_delete_workspace_rejects_active_operation_without_moving_data(delete_env):
+    db, storage, _delete_root, factory = delete_env
     workspace_id = "fox_active"
     workspace_dir = storage / workspace_id
     (workspace_dir / "mesh").mkdir(parents=True)
@@ -264,8 +241,8 @@ def test_workspace_trash_rejects_active_operation_without_moving_data(trash_env)
         ))
         session.commit()
 
-    with pytest.raises(workspace_trash.WorkspaceBusyError):
-        workspace_trash.trash_workspace(db, workspace_id)
+    with pytest.raises(workspace_delete.WorkspaceBusyError):
+        workspace_delete.delete_workspace(db, workspace_id)
 
     assert mesh.read_bytes() == b"active"
     with factory() as session:
@@ -273,8 +250,8 @@ def test_workspace_trash_rejects_active_operation_without_moving_data(trash_env)
         assert session.query(OperationModel).filter_by(operation_id="op_active").first() is not None
 
 
-def test_asset_trash_rejects_active_workflow_run(trash_env):
-    db, storage, _trash_root, factory = trash_env
+def test_asset_delete_rejects_active_workflow_run(delete_env):
+    db, storage, _delete_root, factory = delete_env
     workspace_id = "fox_active_run"
     workspace_dir = storage / workspace_id
     (workspace_dir / "texture").mkdir(parents=True)
@@ -299,15 +276,14 @@ def test_asset_trash_rejects_active_workflow_run(trash_env):
         ))
         session.commit()
 
-    with pytest.raises(workspace_trash.WorkspaceBusyError):
-        workspace_trash.trash_workspace_asset(db, workspace_id, "ast_active")
+    with pytest.raises(workspace_delete.WorkspaceBusyError):
+        workspace_delete.delete_workspace_asset(db, workspace_id, "ast_active")
 
     assert asset_path.read_bytes() == b"asset"
 
 
-
-def test_workspace_trash_rejects_active_persistence_operation(trash_env):
-    db, storage, _trash_root, factory = trash_env
+def test_delete_workspace_rejects_active_persistence_operation(delete_env):
+    db, storage, _delete_root, factory = delete_env
     workspace_id = "fox_saving"
     workspace_dir = storage / workspace_id
     (workspace_dir / "mesh").mkdir(parents=True)
@@ -325,7 +301,7 @@ def test_workspace_trash_rejects_active_persistence_operation(trash_env):
         ))
         session.commit()
 
-    with pytest.raises(workspace_trash.WorkspaceBusyError):
-        workspace_trash.trash_workspace(db, workspace_id)
+    with pytest.raises(workspace_delete.WorkspaceBusyError):
+        workspace_delete.delete_workspace(db, workspace_id)
 
     assert mesh.read_bytes() == b"saving"

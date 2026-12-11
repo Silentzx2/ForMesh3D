@@ -746,7 +746,9 @@ mesh_retopology:
       - stl
     supported_outputs:
       - obj
+      - fbx
       - glb
+      - ply
     model_path: backend/pretrained/TriFlow
     capabilities:
       retopology: true

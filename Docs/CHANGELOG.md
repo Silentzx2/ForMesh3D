@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-11 — Permanent delete; trash system removed
+- Workspace and derived-asset deletes are now permanent only: `DELETE /workspace/{workspace_id}` and `.../assets/{asset_id}` drop SQLite rows and files, with crash-safe staging rollback and the existing active-job guard.
+- Removed the trash subsystem (`services/workspace_trash.py`, `/trash` list/restore/purge/empty routes, Trash Bin modal) and the "delete permanently" checkbox; the UI deletes in one action.
+- The assets panel drops a deleted asset immediately (context `forgetAsset`) and still refetches history/uploads; the backend proxy now injects the server-side `P3D_API_KEY` so UI calls are authorized.
+- Fixed `/system/jobs/{job_id}/info`, candidate download, and candidate thumbnail routes that called `get_scheduler(request)` without declaring `request`, which made post-generation polling return 500.
+- Retopology now accepts every format its adapter and `/retopo/supported-formats` advertise (`obj`, `fbx`, `glb`, `ply`); the parameter schema previously allowed only `glb`/`obj`, so choosing FBX failed with `VALIDATION_FAILED` before inference.
+- Viewport zoom is faster: wheel dolly exponent raised 1.25 → 2.0 and OrbitControls `zoomSpeed` 2.4 → 3.2 for touch pinch.
+
+
 ## 2026-12-11 — S1–S3 audit follow-up
 - Canonical artifact resolution now anchors workspace-scoped post-processing to `workspace_id`; job-ID fallback is limited to legacy jobs without a workspace ID.
 - Restored public MCP transport defaults with mandatory personal Bearer authentication; only a single `*` is accepted for Host/Origin allowlists, and partial or mixed wildcards are rejected.

@@ -31,7 +31,7 @@ The product prioritizes a clean visual workflow, persistent workspace assets, an
 | Segmentation | PartField semantic mesh segmentation, including optional individual part persistence. |
 | Rigging | SkinTokens and UniRig auto-rigging. |
 | Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
-| Assets | Workspace/global primary/source mesh discovery, selection, upload, deletion/trash, and retained asset handling. |
+| Assets | Workspace/global primary/source mesh discovery, selection, upload, permanent deletion, and retained asset handling. |
 | Outputs | Source-scoped Retopology, Rigging, Segment, and Texture results; categories load on demand and derived meshes are explicitly loaded in the viewport. |
 | Export | One Mesh Viewer Export entry with separate Individual Mesh (`GLB`/`OBJ`/`STL`/`PLY`/`FBX`) and selected-category Workspace Archive (`.tar.gz`) actions; animation clips retain their dedicated export workflow. |
 | Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |

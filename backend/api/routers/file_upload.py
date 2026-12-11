@@ -18,6 +18,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ import anyio
 import aiofiles
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 try:
@@ -1350,7 +1352,7 @@ async def upload_image(
         existing_workspace = db.get_workspace(workspace_id)
         workspace_created = existing_workspace is None
         try:
-            # Serialize workspace creation with trash/operation submission.
+            # Serialize workspace creation with delete/operation submission.
             with ProcessFileLock():
                 db.create_workspace(
                     workspace_id=workspace_id,
@@ -2231,6 +2233,7 @@ async def download_file(
         None,
         description="Convert mesh to this format (glb, obj, fbx, ply, stl, gltf, usdz)",
     ),
+    filename: Optional[str] = Query(None, description="Custom download filename"),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
@@ -2249,11 +2252,11 @@ async def download_file(
         if full_path is not None and full_path.is_file():
             if format:
                 return _convert_mesh_download(
-                    full_path, format, asset.original_filename, file_id
+                    full_path, format, filename or asset.original_filename, file_id
                 )
             return FileResponse(
                 path=str(full_path),
-                filename=asset.original_filename,
+                filename=filename or asset.original_filename,
                 media_type=mimetypes.guess_type(str(full_path))[0] or "application/octet-stream",
             )
 
@@ -2430,6 +2433,19 @@ def _convert_mesh_download(
             detail=f"Unsupported format: {target_format}. Supported: {', '.join(SUPPORTED_MESH_FORMATS)}",
         )
 
+    if file_path.suffix.lower() == target_ext:
+        logger.info("Export reuse: serving native %s without conversion", file_path.name)
+        return FileResponse(
+            path=str(file_path),
+            filename=original_filename,
+            media_type=mimetypes.guess_type(str(file_path))[0] or "application/octet-stream",
+        )
+
+    started_at = time.time()
+    logger.info(
+        "Export conversion start: %s -> %s (%d bytes)",
+        file_path.name, target_ext, file_path.stat().st_size,
+    )
     try:
         mesh = trimesh.load(str(file_path))
     except Exception as exc:
@@ -2447,9 +2463,14 @@ def _convert_mesh_download(
         raise HTTPException(status_code=500, detail=f"Failed to convert mesh: {str(exc)}")
 
     media_type = mimetypes.guess_type(str(tmp_path))[0] or "application/octet-stream"
+    logger.info(
+        "Export conversion done: %s -> %s in %.2fs (%d bytes)",
+        file_path.name, new_filename, time.time() - started_at, tmp_path.stat().st_size,
+    )
 
     return FileResponse(
         path=str(tmp_path),
         filename=new_filename,
         media_type=media_type,
+        background=BackgroundTask(shutil.rmtree, tmp_dir, ignore_errors=True),
     )

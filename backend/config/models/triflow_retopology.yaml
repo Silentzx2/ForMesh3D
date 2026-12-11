@@ -50,7 +50,7 @@ parameters:
   "output_format":
     type: string
     default: "obj"
-    options: [glb, obj]
+    options: [obj, fbx, glb, ply]
     widget: select
     owner: platform
     visibility: visible

@@ -21,3 +21,6 @@
 - Bundled clips: `public/animations/UAL1_Standard.glb` (CC0, 43 clips), loaded once via `features/workspace/rig/bundledLibrary.ts`; Animation panel `Bundled` tab retargets via `SkeletonUtils.retargetClip`, then `bindEmbeddedClip`. Player bar and animated GLB export are unchanged.
 - Bind completion publishes bone names through `setLoadedSkeletonBoneNames` so the Animation panel unblocks; re-bind forces the mixer to rebind on the new armature.
 - Export ownership: rigged mesh GLB only in `features/workspace/Modals/ExportModal.tsx`, blocked while `needsBind`; animated GLB only in the Animation workflow.
+
+## Deletion semantics (permanent, no trash)
+- `backend/services/workspace_delete.py` owns `delete_workspace()` / `delete_workspace_asset()`; both are permanent, serialized by `ProcessFileLock`, staged in `tempfile.gettempdir()/formesh3d_delete` with DB-rollback restore, and blocked by `_assert_workspace_idle` for active jobs/ops/runs. Routes live in `backend/api/routers/system.py`; trash/restore/purge/empty routes are removed. Frontend delete path: `features/workspace/components/AssetDeleteModal.tsx` → `RightAssetsPanel.tsx` → `forgetAsset()` in `WorkspaceContext.tsx`.

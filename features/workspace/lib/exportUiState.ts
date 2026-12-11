@@ -57,3 +57,17 @@ export function ensureGlbArtifactUrl(downloadUrl: string): string {
   }
   return downloadUrl;
 }
+
+/**
+ * Backend URLs must be requested through the same-origin proxy; absolute
+ * loopback/container hosts in job results are not browser-reachable.
+ */
+export function toSameOriginApiUrl(url: string): string {
+  try {
+    const parsed = new URL(url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    if (parsed.pathname.startsWith('/api/v1/')) return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    // Not a URL; keep it untouched.
+  }
+  return url;
+}

@@ -26,10 +26,11 @@ import {
   formatExportFileSize,
   initialExportUiState,
   sanitizeExportBaseName,
+  toSameOriginApiUrl,
   type ExportAction,
 } from '../lib/exportUiState';
 import { resolveCanonicalSingleGlbExportUrl } from '../lib/meshReference';
-import { downloadBlob, exportRiggedGlb } from '../utils/clientExporters';
+import { downloadBlob, exportRiggedGlb, startUrlDownload } from '../utils/clientExporters';
 
 const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'retopology', label: 'Retopology' },
@@ -302,11 +303,13 @@ export const ExportModal: React.FC = () => {
         exportUrl += (exportUrl.includes('?') ? '&' : '?') + `artifact_format=${exportFormat}`;
       }
     }
-    const blob = await getApiClient().get<Blob>(exportUrl, { responseType: 'blob', timeout: 120_000 });
-    if (!blob || !blob.size) {
-      throw new Error(`The server returned an empty ${exportFormat.toUpperCase()} file.`);
-    }
-    downloadBlob(blob, `${safeName}.${exportFormat}`);
+    // Stream straight from the backend proxy so the download starts on the
+    // first byte instead of after a full Blob round-trip.
+    const targetUrl = toSameOriginApiUrl(exportUrl);
+    const separator = targetUrl.includes('?') ? '&' : '?';
+    startUrlDownload(
+      `${targetUrl}${separator}filename=${encodeURIComponent(`${safeName}.${exportFormat}`)}`,
+    );
   });
 
   const handleWorkspaceArchive = () => runExport('workspace-archive', async () => {
@@ -315,17 +318,12 @@ export const ExportModal: React.FC = () => {
       throw new Error('Select at least one workspace category to archive.');
     }
     const include = encodeURIComponent(effectiveArchiveCategories.join(','));
-    const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}`;
-    const blob = await getApiClient().get<Blob>(url, { responseType: 'blob', timeout: 300_000 });
-    if (!blob.size) throw new Error('The server returned an empty workspace archive.');
-    if (!['application/gzip', 'application/x-gzip'].includes(blob.type.toLowerCase())) {
-      throw new Error('The server did not return a valid gzip workspace archive.');
-    }
     const safeArchiveName = sanitizeExportBaseName(
       archiveFilename,
       sanitizeExportBaseName(`${archiveWorkspaceId}_archive`),
     );
-    downloadBlob(blob, `${safeArchiveName}.tar.gz`);
+    const url = `/api/v1/system/workspaces/${encodeURIComponent(archiveWorkspaceId)}/archive?include=${include}&filename=${encodeURIComponent(`${safeArchiveName}.tar.gz`)}`;
+    startUrlDownload(toSameOriginApiUrl(url));
   });
 
   const updateArchiveCategory = (category: ArchiveCategory, checked: boolean) => {

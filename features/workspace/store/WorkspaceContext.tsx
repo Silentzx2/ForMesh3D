@@ -1975,8 +1975,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     updateAssetProperties(asset.id, { materialConfig: { ...cur, ...updates } });
   }, [updateAssetProperties]);
 
-  const deleteAsset = useCallback(async (id: string) => {
-    const asset = assets.find(a => a.id === id);
+  const deleteAsset = useCallback(async (id: string) => {    const asset = assets.find(a => a.id === id);
     if (!asset) return false;
     const sourceIdentity = (item: ModelAsset) => item.source?.fileId || item.fileId || item.source?.viewUrl || item.source?.localUrl || null;
     const identity = sourceIdentity(asset);
@@ -2018,6 +2017,17 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     toast.success('Asset deleted.');
     return true;
   }, [assets, queryClient, setCurrentAsset]);
+
+  // Drop an asset from the panel immediately after a server-side delete.
+  const forgetAsset = useCallback((id: string) => {
+    setDeletedAssetIds(prev => new Set(prev).add(id));
+    setLocalAssets(prev => prev.filter(a => a.id !== id));
+    setAssets(prev => prev.filter(a => a.id !== id));
+    const current = currentAssetRef.current;
+    if (current && (current.id === id || (current.workspace_id && current.workspace_id === id))) {
+      setCurrentAsset(null);
+    }
+  }, [setCurrentAsset]);
 
   const resetCamera = useCallback(() => {
     setViewportResetTrigger(prev => prev + 1);
@@ -3399,14 +3409,14 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     assets, isAssetsLoading, selectedAssetId, currentAsset,
     refreshAssets,
     selectAsset, updateAssetProperties, updateMaterialConfig,
-    deleteAsset, addAsset, setCurrentAsset,
+    deleteAsset, forgetAsset, addAsset, setCurrentAsset,
     assetFilter, setAssetFilter, duplicateAsset,
     workspaceId, setWorkspaceId,
     activeMeshAssetId, setActiveMeshAssetId,
   }), [assets, isAssetsLoading, selectedAssetId, currentAsset,
     refreshAssets,
     selectAsset, updateAssetProperties, updateMaterialConfig,
-    deleteAsset, addAsset, setCurrentAsset,
+    deleteAsset, forgetAsset, addAsset, setCurrentAsset,
     assetFilter, setAssetFilter, duplicateAsset,
     workspaceId, setWorkspaceId,
     activeMeshAssetId, setActiveMeshAssetId,

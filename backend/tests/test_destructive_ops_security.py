@@ -347,44 +347,31 @@ def test_delete_job_idempotent(monkeypatch, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Trash restore rollback on partial failure
+# Permanent delete removes storage and DB rows
 # ---------------------------------------------------------------------------
-def test_trash_restore_rollback_on_failure(monkeypatch, tmp_path):
-    from backend.services.workspace_trash import (
-        trash_workspace,
-        restore_trash_item,
-        get_trash_root,
-        _validate_safe_id,
-    )
+def test_permanent_workspace_delete(monkeypatch, tmp_path):
+    from backend.services.workspace_delete import delete_workspace
     from core.scheduler.database_manager import DatabaseManager
     from core.utils.file_utils import get_storage_base_dir
 
     storage = tmp_path / "storage"
-    # Mock get_storage_base_dir to use test storage
     monkeypatch.setattr("core.utils.file_utils.get_storage_base_dir", lambda: storage)
-    monkeypatch.setattr("backend.services.workspace_trash.get_storage_base_dir", lambda: storage)
+    monkeypatch.setattr("backend.services.workspace_delete.get_storage_base_dir", lambda: storage)
+    monkeypatch.setattr(
+        "backend.services.workspace_delete.get_delete_root", lambda: tmp_path / "delete"
+    )
 
     manager = WorkspaceStorageManager(storage)
-    workspace = manager.create_workspace_tree("ws_restore")
+    workspace = manager.create_workspace_tree("ws_delete")
     (workspace / "mesh" / "mesh.glb").write_bytes(b"mesh")
 
     db = DatabaseManager()
-    db.create_workspace("ws_restore", "Test Workspace")
+    db.create_workspace("ws_delete", "Test Workspace")
 
-    # Trash the workspace
-    result = trash_workspace(db, "ws_restore", permanent=False)
+    result = delete_workspace(db, "ws_delete")
     assert result["success"] is True
-    trash_id = result["trash_id"]
-
-    # Verify workspace is gone
     assert not workspace.exists()
-    assert db.get_workspace("ws_restore") is None
-
-    # Now restore - should work
-    result2 = restore_trash_item(db, trash_id)
-    assert result2["success"] is True
-    assert workspace.exists()
-    assert db.get_workspace("ws_restore") is not None
+    assert db.get_workspace("ws_delete") is None
 
 
 # ---------------------------------------------------------------------------

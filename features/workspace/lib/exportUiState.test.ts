@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ensureGlbArtifactUrl,
+  toSameOriginApiUrl,
   exportUiReducer,
   formatExportFileSize,
   initialExportUiState,
@@ -104,5 +105,16 @@ describe('export filename and URL helpers', () => {
       ensureGlbArtifactUrl('/api/v1/system/jobs/asset_1/download?v=1'),
       '/api/v1/system/jobs/asset_1/download?v=1&artifact_format=glb',
     );
+  });
+});
+
+describe('toSameOriginApiUrl', () => {
+  it('rewrites backend-internal absolute URLs to the same-origin proxy path', () => {
+    assert.equal(
+      toSameOriginApiUrl('http://127.0.0.1:7842/api/v1/system/jobs/abc/download?artifact_format=glb'),
+      '/api/v1/system/jobs/abc/download?artifact_format=glb',
+    );
+    assert.equal(toSameOriginApiUrl('/api/v1/x?y=1'), '/api/v1/x?y=1');
+    assert.equal(toSameOriginApiUrl('blob:http://host/abc'), 'blob:http://host/abc');
   });
 });

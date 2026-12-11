@@ -29,9 +29,8 @@ Canonical prefix: /api/v1/system.
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
 | Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
-| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled; maximum 10,000 files / 10 GiB uncompressed) |
+| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture, DELETE /workspace/{workspace_id} (permanent), DELETE /workspace/{workspace_id}/assets/{asset_id} (permanent derived-asset delete), GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled; maximum 10,000 files / 10 GiB uncompressed) |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
-| Trash | GET /trash, restore, single-item delete, and empty-trash routes |
 | Storage | GET /storage-breakdown, POST /storage-cleanup (configured bearer API key when enforcement is enabled; canonical temp/export roots only) |
 | Logs | GET /logs, POST /logs, GET /logs/stream (SSE), log-file list/read/delete, log config and level routes |
 | Result lifecycle | Job cancellation/deletion, result deletion, and canonical post-processing retry routes |

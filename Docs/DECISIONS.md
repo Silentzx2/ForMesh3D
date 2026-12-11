@@ -36,3 +36,7 @@ Edges selectable via click (`onEdgeClick`); Delete/Backspace removes selected ed
 ## ADR-URL-002 — URL Rewrite Guard by Main Nav Context (active)
 
 URL rewrites (tool route + workspace ID) only occur when `mainNav === 'workspace'`. When user runs workflow from workflows/assets/logs panels, URL stays on current route. Implemented in `startTask` and `selectJobToView` via `mainNavRef.current === 'workspace'` guard. Prevents unwanted navigation during cross-panel operations.
+
+## ADR-DEL-001 — Permanent-only deletion, no trash bin (active)
+
+Workspace and derived-asset deletes are permanent: `DELETE /api/v1/system/workspace/{workspace_id}` and `DELETE /api/v1/system/workspace/{workspace_id}/assets/{asset_id}` remove files and SQLite rows in one `ProcessFileLock` transaction, staged under a temp directory that is restored if the DB commit fails. Active jobs, operations, persistence saves, and workflow runs still block the delete (`_assert_workspace_idle`). The trash/restore/purge/empty subsystem is removed; the frontend assets panel drops the deleted asset immediately and the delete dialog has no recovery option. Deleting a workspace supersedes its derived assets; derived-asset deletion keeps shared operation lineage intact.

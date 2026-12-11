@@ -49,7 +49,7 @@ Read the following before making findings:
 Then inspect the current implementation:
 - Map frontend, API, service, scheduler/worker, database and filesystem ownership boundaries.
 - Identify public listeners, reverse-proxy assumptions, Docker port mappings, native startup behavior and environment-variable defaults.
-- Identify all upload, download, archive, import/extraction, cleanup, trash, restore, purge and deletion entry points.
+- Identify all upload, download, archive, import/extraction, cleanup and permanent-deletion entry points.
 - Identify all MCP protocol routes, tools, token creation/rotation, authentication middleware, Host/Origin handling and backend routes called by MCP.
 - Trace workspace IDs, asset IDs, job IDs and operation IDs. Confirm SQLite ownership records remain authoritative where the architecture requires them.
 - Search all callers and references for changed helpers. Read complete affected functions and surrounding code, not isolated snippets.
@@ -107,8 +107,8 @@ Review at minimum:
 - Path resolution for generated outputs and post-processing.
 - No accidental change to valid upload formats or existing client contracts.
 
-**Cleanup, trash and archive behavior**
-- Workspace trash, restore, permanent deletion and empty-trash behavior.
+**Cleanup, deletion and archive behavior**
+- Workspace and derived-asset permanent deletion behavior.
 - Retention cleanup, temporary-input cleanup and result/artifact cleanup.
 - Archive export limits and safe file reads.
 - Symlink/hardlink rejection, file-count and uncompressed-size bounds, and race resistance.
@@ -283,7 +283,7 @@ First deliver the extraction inventory, threat model, actual format support, min
 
 ### 8.1 Audit scope
 Trace every destructive path end to end:
-- Workspace deletion, trash, restore, permanent delete and empty-trash.
+- Workspace and derived-asset permanent deletion.
 - Asset and uploaded-file deletion.
 - Job/result deletion and artifact cleanup.
 - Retention eviction and legacy job-root cleanup.
@@ -307,7 +307,7 @@ Trace every destructive path end to end:
 - Ensure delete/restore/purge operations are idempotent and safe under retries.
 - Define cancellation and restart behavior when deletion is interrupted.
 - Prevent cleanup from racing with a writer that is publishing or retaining an artifact.
-- Preserve recoverability where trash/restore is part of the product contract.
+- Deletion is permanent; no trash/restore contract exists.
 - Fail closed when ownership or operation state cannot be verified.
 
 ### 8.4 Verification and acceptance
@@ -383,7 +383,7 @@ Independent review of `b64143b` (S1) and `6184e21` (S2) against HEAD `95993ac`. 
 | 5 | S2 | Medium | Legacy jobs lost result download and thumbnails: both routes required a SQLite workspace row plus `asset_root == storage/<workspace_id>`, while legacy results live in `storage/meshes/<job_id>`. | Fixed: new `_authorized_job_workspace_root()` keeps the SQLite requirement for canonical workspaces and allows only the job's own `storage/meshes/<id>` root otherwise; `download_job_result` and `download_job_thumbnail` share it. |
 | 6 | S2 | Medium | S2 referenced an undefined `resolved_thumb` in `get_job_status`, so auto-thumbnails silently stopped being generated. | Already fixed by S3 (`system.py` resolves the thumbnail path before use). |
 | 7 | S2 | Medium | S2 archive export had no file-count or byte bounds and did not reject hardlinks. | Already fixed by S3 (10,000 files / 10 GiB, symlink and hardlink rejection, no-follow descriptors). |
-| 8 | S2 | Medium (process) | S2's new security tests were not wired into CI. | Already fixed by S3 (`backend-runtime-ci.yml` runs the workspace, archive, trash, upload, job-path and legacy-promotion suites). |
+| 8 | S2 | Medium (process) | S2's new security tests were not wired into CI. | Already fixed by S3 (`backend-runtime-ci.yml` runs the workspace, archive, delete, upload, job-path and legacy-promotion suites). |
 | 9 | S2 | Low | Legacy upload metadata without `workspace_id`/`asset_id` no longer resolves through the generic storage fallback. | Accepted as fail-closed: new uploads always carry both IDs, current storage holds only `uploads/<asset_id>/` layouts, and reopening a generic storage fallback would undo the S2 boundary. |
 | 10 | S2 | Low | Download/thumbnail path checks are resolve-then-open (`FileResponse`), so a local symlink swap between check and read can redirect the read. Archive export is already descriptor-based with `O_NOFOLLOW`. | Accepted for a single-owner deployment; the attacker must already have local filesystem write access. Documented, not hidden. |
 | 11 | S2 | Low | Regression coverage missed legacy job download/thumbnail and the unregistered-workspace gate. | Fixed: `backend/tests/test_job_path_security.py` now covers legacy download, legacy thumbnail, the canonical orphan-workspace rejection and a legacy job reading a sibling workspace. |
@@ -401,7 +401,6 @@ Verification for these fixes: `python -m pytest tests/test_job_path_security.py 
 | `motion_clips.py:460` `ZipFile(io.BytesIO(raw_bytes), "r")` | NPZ (ZIP) | **Import** (motion clip upload) | Extensive: rejects absolute paths, traversal, symlinks, dirs, encrypted, unsupported compression, duplicate names; enforces entry count (1000), per-entry (50MB) and total (200MB) uncompressed limits; streams in chunks to verify actual size |
 | `system.py:3218-3271` `tarfile.open(..., "w:gz")` | tar.gz | **Export** (workspace archive) | S3-hardened: 10k files / 10 GiB limits; `O_NOFOLLOW` descriptor writes; rejects symlinks/hardlinks; validates member paths via `PurePosixPath` |
 | `segmentation_artifacts.py:62` `ZipFile(..., "w")` | ZIP | **Export** (parts archive) | No validation needed (controlled creation) |
-| `restore_trash_item()` | N/A (shutil.move) | **Restore** | Moves pre-validated payload directory; uses `_ensure_contained` |
 
 **No other extraction paths found** — no tar/zip import for workspaces, assets, models, or MCP.
 
@@ -471,12 +470,9 @@ Owner approved: "ok task md me likh aur start kar impliment"
 | Endpoint/Function | What It Deletes | Ownership Check | Race Protection |
 |-------------------|-----------------|-----------------|-----------------|
 | `DELETE /jobs/{job_id}/result` | Job result file | `_authorized_job_workspace_root()` (S2) | `O_NOFOLLOW` unlink |
-| `DELETE /jobs/{job_id}` | Job DB row + canonical workspace | Job status + scheduler active-jobs check | `ProcessFileLock` (trash path) |
-| `DELETE /workspace/{workspace_id}` | Workspace (trash or permanent) | SQLite workspace record + `_assert_workspace_idle()` | `ProcessFileLock` in trash |
-| `DELETE /workspace/{workspace_id}/assets/{asset_id}` | Derived asset (trash or permanent) | SQLite asset + `_assert_workspace_idle()` | `ProcessFileLock` in trash |
-| `POST /trash/{trash_id}/restore` | Restore from trash | Manifest validation + `_assert_snapshot_ids_available()` | `ProcessFileLock` |
-| `POST /trash/{trash_id}/purge` | Permanent trash removal | Manifest validation | `ProcessFileLock` |
-| `POST /trash/empty` | Empty all trash | None (global) | `ProcessFileLock` |
+| `DELETE /jobs/{job_id}` | Job DB row + canonical workspace | Job status + scheduler active-jobs check | `ProcessFileLock` (delete path) |
+| `DELETE /workspace/{workspace_id}` | Workspace (always permanent) | SQLite workspace record + `_assert_workspace_idle()` | `ProcessFileLock` in delete |
+| `DELETE /workspace/{workspace_id}/assets/{asset_id}` | Derived asset (always permanent) | SQLite asset + `_assert_workspace_idle()` | `ProcessFileLock` in delete |
 | `POST /storage-cleanup` | `temp/`, `exports/` old files | Canonical root check + skip `source.*`/`mesh*` | `ProcessFileLock` |
 | `POST /jobs/{job_id}/candidates/{candidate_id}/select` | Unselected candidate files | `_resolve_job_asset_file()` containment | `O_NOFOLLOW` unlink |
 | `RedisJobQueue.cleanup_old_jobs()` | Old completed jobs + legacy `storage/meshes/<job_id>` | `cleanup_canonical_asset_workspace()` with `expected_workspace_ids` | None |
@@ -490,7 +486,7 @@ Owner approved: "ok task md me likh aur start kar impliment"
 | TOCTOU symlink swap | All `resolve → unlink/rmtree` paths | Local attacker redirects delete to arbitrary file |
 | Race: delete while job active | `DELETE /job` + worker still writing | Scheduler active-jobs check + `_assert_workspace_idle` |
 | Race: cleanup during upload | `storage-cleanup` vs active upload | `ProcessFileLock` serializes |
-| Partial failure leaves DB/FS inconsistent | Trash/restore/purge | `ProcessFileLock` + transaction rollback |
+| Partial failure leaves DB/FS inconsistent | Workspace/asset delete | `ProcessFileLock` + transaction rollback |
 | Orphaned temp dirs | Worker crash before cleanup | `_cleanup_stale_input_dirs` runs on startup |
 | Double-delete / idempotency | Retry after timeout | DB `DELETE` idempotent; FS `rmtree` with error handling |
 | Cross-workspace delete | Asset ID collision | `_ensure_contained` validates per-workspace |
@@ -519,7 +515,7 @@ Owner approved: "ok task md me likh aur start kar impliment"
 | Risk | Mitigation |
 |------|------------|
 | `O_NOFOLLOW` not on Windows | Windows already blocks symlinks; guard with `hasattr(os, "O_NOFOLLOW")` |
-| `ProcessFileLock` contention | Short critical sections; already used in trash |
+| `ProcessFileLock` contention | Short critical sections; already used in workspace deletes |
 | `ignore_errors=True` → explicit errors | Log warnings, don't fail the request |
 
 ### 13.6 Test matrix (all 7 tests pass)
@@ -530,7 +526,7 @@ Owner approved: "ok task md me likh aur start kar impliment"
 | Delete job while worker writing | Start job → `DELETE /job` → worker finishes | Scheduler active-jobs check blocks |
 | Cleanup during upload | Start upload → `POST /storage-cleanup` | `ProcessFileLock` serializes |
 | Double delete | `DELETE /job` twice | Idempotent (200 then 404) |
-| Trash restore rollback | Move fails mid-way | `ProcessFileLock` + transaction rollback |
+| Workspace delete rollback | Move fails mid-way | `ProcessFileLock` + transaction rollback |
 | Legacy cleanup guard | Old `storage/meshes/job_x` + active `ws_y` | `expected_workspace_ids` prevents cross-delete |
 | Candidate cleanup TOCTOU | Symlink swap after resolution | `O_NOFOLLOW` unlink fails safely |
 

@@ -2391,6 +2391,10 @@ async def download_job_result(
             if isinstance(artifact_format, str) and artifact_format.strip()
             else None
         )
+        logger.info(
+            "Export request: job_id=%s requested_format=%s filename=%s response=%s",
+            job_id, requested_artifact_format or "default", filename or "auto", format or "file",
+        )
         scheduler = await get_scheduler(request)
         job_status = await scheduler.get_job_status(job_id)
 
@@ -3088,6 +3092,11 @@ async def download_job_result(
                 else f"result_{job_id}_{os.path.basename(output_path)}"
             )
             content_type = get_content_type_for_file(output_path)
+            logger.info(
+                "Export served: job_id=%s file=%s bytes=%d converted=%s",
+                job_id, os.path.basename(output_path), os.path.getsize(output_path),
+                "yes" if output_tmp_dir else "no",
+            )
 
             return FileResponse(
                 path=output_path,
@@ -3118,6 +3127,7 @@ def download_workspace_archive(
         None,
         description="Comma-separated list of what to include: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata",
     ),
+    filename: Optional[str] = Query(None, description="Custom archive filename"),
     _: bool = Depends(verify_api_key),
 ):
     """Build a bounded archive from regular, non-linked files in a registered workspace."""
@@ -3145,6 +3155,11 @@ def download_workspace_archive(
         {item.strip().lower() for item in include.split(",") if item.strip()}
         if include
         else {"mesh", "texture"}
+    )
+    started_at = time.time()
+    logger.info(
+        "Workspace archive request: workspace=%s include=%s",
+        workspace_id, ",".join(sorted(include_set)),
     )
     category_dirs = {
         "mesh": "mesh",
@@ -3206,6 +3221,7 @@ def download_workspace_archive(
         seen_paths.add(relative_name)
         files_to_archive.append(relative_name)
         total_bytes += file_stat.st_size
+        logger.debug("Archive include: %s (%d bytes)", relative_name, file_stat.st_size)
 
     def _iter_files(abs_dir: Path) -> list[Path]:
         if abs_dir.is_symlink():
@@ -3235,7 +3251,15 @@ def download_workspace_archive(
         _add_file(workspace_dir / "metadata.json")
 
     if not files_to_archive:
+        logger.info(
+            "Workspace archive empty: workspace=%s include=%s",
+            workspace_id, ",".join(sorted(include_set)),
+        )
         raise HTTPException(status_code=404, detail="No files found to archive for the selected categories")
+    logger.info(
+        "Workspace archive scan: workspace=%s files=%d bytes=%d categories=%s",
+        workspace_id, len(files_to_archive), total_bytes, ",".join(sorted(include_set)),
+    )
 
     tmp_dir = tempfile.mkdtemp(prefix="formesh3d_archive_")
     archive_path = Path(tmp_dir) / f"{workspace_id}_archive.tar.gz"
@@ -3293,17 +3317,33 @@ def download_workspace_archive(
     try:
         with tarfile.open(archive_path, "w:gz", compresslevel=1) as tar:
             written_bytes = 0
-            for relative_name in files_to_archive:
+            for index, relative_name in enumerate(files_to_archive, start=1):
                 written_bytes += _add_open_file(tar, relative_name)
+                if index % 50 == 0:
+                    logger.info(
+                        "Workspace archive progress: workspace=%s %d/%d files, %d bytes",
+                        workspace_id, index, len(files_to_archive), written_bytes,
+                    )
                 if written_bytes > MAX_WORKSPACE_ARCHIVE_BYTES:
                     raise HTTPException(
                         status_code=413,
                         detail="Workspace archive exceeds the 10 GiB uncompressed-size limit",
                     )
 
+        safe_name = re.sub(
+            r"[^A-Za-z0-9._-]+", "_",
+            (filename or "").strip() or f"{workspace_id}_archive.tar.gz",
+        ).strip("._") or f"{workspace_id}_archive"
+        if not safe_name.endswith(".tar.gz"):
+            safe_name += ".tar.gz"
+        logger.info(
+            "Workspace archive ready: workspace=%s files=%d bytes=%d archive=%s in %.2fs",
+            workspace_id, len(files_to_archive), archive_path.stat().st_size,
+            safe_name, time.time() - started_at,
+        )
         return FileResponse(
             path=str(archive_path),
-            filename=f"{workspace_id}_archive.tar.gz",
+            filename=safe_name,
             media_type="application/gzip",
             headers={
                 "X-Archive-Type": "tar.gz",
@@ -3809,7 +3849,11 @@ def _count_glb_triangles(glb_path: str | Path) -> int | None:
 
 
 @router.get("/jobs/{job_id}/info", summary="Get job result information")
-async def get_job_result_info(job_id: str, _: bool = Depends(verify_api_key)):
+async def get_job_result_info(
+    job_id: str,
+    request: Request,
+    _: bool = Depends(verify_api_key),
+):
     """
     Get detailed information about a job's result without downloading the file.
 
@@ -3920,6 +3964,7 @@ async def get_job_result_info(job_id: str, _: bool = Depends(verify_api_key)):
 async def download_candidate_mesh(
     job_id: str,
     candidate_id: int,
+    request: Request,
     _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
@@ -3945,6 +3990,7 @@ async def download_candidate_mesh(
 async def download_candidate_thumbnail(
     job_id: str,
     candidate_id: int,
+    request: Request,
     _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
@@ -4186,7 +4232,7 @@ async def cleanup_intermediate_storage(
     _: bool = Depends(verify_api_key),
 ):
     """Clean old scratch outputs only from canonical temp/export directories."""
-    # Serialize with trash/operation submission to prevent races with active uploads
+    # Serialize with delete/operation submission to prevent races with active uploads
     from core.scheduler.database_manager import ProcessFileLock
     with ProcessFileLock():
         cutoff_time = time.time() - (days_old * 86400)
@@ -4368,7 +4414,7 @@ async def delete_job(
                     )
             except Exception:
                 # If scheduler check fails, fall back to database check
-                from services.workspace_trash import _assert_workspace_idle, WorkspaceBusyError
+                from services.workspace_delete import _assert_workspace_idle, WorkspaceBusyError
                 from core.scheduler.database_manager import DatabaseManager
                 from core.scheduler.database_models import (
                     JobModel,
@@ -4609,18 +4655,17 @@ async def update_logging_level(
         )
 
 
-@router.delete("/workspace/{workspace_id}", summary="Delete or trash an entire workspace")
+@router.delete("/workspace/{workspace_id}", summary="Permanently delete an entire workspace")
 async def delete_workspace(
     workspace_id: str,
-    permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from services.workspace_trash import WorkspaceBusyError, trash_workspace
+    from services.workspace_delete import WorkspaceBusyError, delete_workspace
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
     try:
-        return trash_workspace(db_manager, workspace_id, permanent=permanent)
+        return delete_workspace(db_manager, workspace_id)
     except WorkspaceBusyError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
@@ -4632,21 +4677,18 @@ async def delete_workspace(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-
-
-@router.delete("/workspace/{workspace_id}/assets/{asset_id}", summary="Delete or trash a specific derived workspace asset")
+@router.delete("/workspace/{workspace_id}/assets/{asset_id}", summary="Permanently delete a specific derived workspace asset")
 async def delete_workspace_asset(
     workspace_id: str,
     asset_id: str,
-    permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from services.workspace_trash import WorkspaceBusyError, trash_workspace_asset
+    from services.workspace_delete import WorkspaceBusyError, delete_workspace_asset
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
     try:
-        return trash_workspace_asset(db_manager, workspace_id, asset_id, permanent=permanent)
+        return delete_workspace_asset(db_manager, workspace_id, asset_id)
     except WorkspaceBusyError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
@@ -4656,48 +4698,3 @@ async def delete_workspace_asset(
     except Exception as e:
         logger.error(f"Error deleting asset {asset_id} in {workspace_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/trash", summary="List soft-deleted workspaces and assets in temp trash")
-async def get_trash_items(_: bool = Depends(verify_api_key)):
-    from services.workspace_trash import list_trash
-
-    return {"items": list_trash()}
-
-
-@router.post("/trash/{trash_id}/restore", summary="Restore a trashed workspace or asset")
-async def restore_trash(trash_id: str, _: bool = Depends(verify_api_key)):
-    from services.workspace_trash import restore_trash_item
-    from core.scheduler.database_manager import DatabaseManager
-
-    db_manager = DatabaseManager()
-    try:
-        return restore_trash_item(db_manager, trash_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except FileExistsError as e:
-        raise HTTPException(status_code=409, detail=str(e))
-    except Exception as e:
-        logger.error(f"Error restoring trash item {trash_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.delete("/trash/{trash_id}", summary="Permanently remove a trashed item")
-async def delete_trash_item(trash_id: str, _: bool = Depends(verify_api_key)):
-    from services.workspace_trash import purge_trash_item
-
-    try:
-        return purge_trash_item(trash_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-
-
-@router.delete("/trash", summary="Empty all items from temp trash")
-async def clear_trash(_: bool = Depends(verify_api_key)):
-    from services.workspace_trash import empty_trash
-
-    return empty_trash()

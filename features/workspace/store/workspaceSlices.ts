@@ -166,6 +166,7 @@ export interface WorkspaceAssetsContextValue {
   updateAssetProperties: (id: string, updates: Partial<ModelAsset>) => void;
   updateMaterialConfig: (updates: Partial<MaterialConfig>) => void;
   deleteAsset: (id: string) => void;
+  forgetAsset: (id: string) => void;
   addAsset: (asset: ModelAsset) => void;
   setCurrentAsset: (asset: ModelAsset | null) => void;
   assetFilter: string;
