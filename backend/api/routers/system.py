@@ -270,9 +270,30 @@ def _authorized_job_workspace_root(
                 raise ValueError("Workspace directory is missing")
             return root
         root = _resolve_job_asset_root(job_id, job_status, result)
-        if root.parent != get_storage_base_dir().resolve() / "meshes":
-            raise ValueError("Workspace is not registered")
-        return root
+        storage_root = get_storage_base_dir().resolve()
+        if root.parent == storage_root / "meshes":
+            return root
+
+        # Before workspace IDs existed, legacy jobs stored their artifacts directly
+        # under storage/<job_id>. Keep this exact job-owned fallback, but never treat
+        # an unregistered workspace ID or another storage directory as legacy data.
+        explicit_workspace_ids = (
+            result.get("workspace_id"),
+            job_status.get("workspace_id"),
+            inputs.get("workspace_id"),
+            metadata.get("workspace_id"),
+        )
+        has_workspace_id = any(
+            isinstance(value, str) and value.strip()
+            for value in explicit_workspace_ids
+        )
+        if (
+            not has_workspace_id
+            and root.parent == storage_root
+            and root.name == job_id
+        ):
+            return root
+        raise ValueError("Workspace is not registered")
     except HTTPException:
         raise
     except (OSError, RuntimeError, ValueError) as exc:
