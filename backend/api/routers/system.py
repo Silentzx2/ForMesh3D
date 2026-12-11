@@ -719,15 +719,16 @@ async def list_features(settings=Depends(get_current_settings)):
 
 
 @router.post("/shutdown", summary="Shutdown server")
-async def shutdown_server(_: bool = Depends(verify_api_key)):
-    """Shutdown the server (admin only)"""
-    # This should only be available in development or with proper authentication
+async def shutdown_server(
+    confirmation: str = Body(..., description="Type 'CONFIRM' to shutdown"),
+    _: bool = Depends(verify_api_key),
+):
+    """Shutdown the server (admin only, requires confirmation)"""
+    if confirmation != "CONFIRM":
+        raise HTTPException(status_code=400, detail="Invalid confirmation. Type 'CONFIRM' to shutdown.")
     import os
     import signal
-
-    # Graceful shutdown
     os.kill(os.getpid(), signal.SIGTERM)
-
     return {"message": "Server shutdown initiated"}
 
 

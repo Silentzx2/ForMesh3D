@@ -1868,6 +1868,7 @@ async def upload_mesh(
 @router.get("/metadata/{file_id}", response_model=FileMetadataResponse)
 async def get_file_metadata_endpoint(
     file_id: str,
+    _: bool = Depends(verify_api_key),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
@@ -2031,6 +2032,7 @@ async def delete_file(
 async def list_files(
     file_type: Optional[str] = None,
     limit: int = 100,
+    _: bool = Depends(verify_api_key),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
@@ -2078,6 +2080,7 @@ async def list_files(
 @router.get("/count")
 async def count_files(
     file_type: Optional[str] = None,
+    _: bool = Depends(verify_api_key),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
@@ -2090,6 +2093,7 @@ async def count_files(
 @router.get("/thumbnail/{file_id}", summary="Get uploaded mesh thumbnail")
 async def get_thumbnail(
     file_id: str,
+    _: bool = Depends(verify_api_key),
     file_store: Optional[FileStore] = Depends(get_file_store),
 ):
     """
@@ -2222,6 +2226,7 @@ async def get_thumbnail(
 @router.get("/download/{file_id}")
 async def download_file(
     file_id: str,
+    _: bool = Depends(verify_api_key),
     format: Optional[str] = Query(
         None,
         description="Convert mesh to this format (glb, obj, fbx, ply, stl, gltf, usdz)",

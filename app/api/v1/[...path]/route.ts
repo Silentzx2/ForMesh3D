@@ -272,16 +272,34 @@ export async function OPTIONS(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {
+  // Define allowed origins - only local frontend (port 3000)
+  // Backend, Redis, DB, MCP are internal only
+  // Users only access via port 3000
+  // MCP requires token authentication
+  const ALLOWED_ORIGINS = [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ];
+
   const origin = request.headers.get('origin');
+  const allowedOrigin = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Client-Info, Apikey',
     'Access-Control-Max-Age': '86400',
   };
-  if (origin) {
+  
+  // Only set credentials if origin is explicitly allowed
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Credentials'] = 'true';
+  } else {
+    headers['Access-Control-Allow-Origin'] = ALLOWED_ORIGINS[0];
+    // Don't set credentials for wildcard/untrusted origins
+    headers['Access-Control-Allow-Credentials'] = 'false';
   }
+  
   return new NextResponse(null, {
     status: 204,
     headers,
@@ -410,16 +428,25 @@ async function streamResponse(targetUrl: string, request: NextRequest): Promise<
       );
     }
 
+    // Use same allowed origins list for SSE (only local frontend)
+    const ALLOWED_ORIGINS = [
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+    ];
     const origin = request.headers.get('origin');
+    const allowedOrigin = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
     const headers = new Headers({
       'content-type': 'text/event-stream',
       'cache-control': 'no-cache, no-transform',
       'connection': 'keep-alive',
       'x-accel-buffering': 'no',
     });
-    if (origin) {
+    if (origin && ALLOWED_ORIGINS.includes(origin)) {
       headers.set('access-control-allow-origin', origin);
       headers.set('access-control-allow-credentials', 'true');
+    } else {
+      headers.set('access-control-allow-origin', ALLOWED_ORIGINS[0]);
+      headers.set('access-control-allow-credentials', 'false');
     }
 
     if (response.body) {
