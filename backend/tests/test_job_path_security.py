@@ -428,7 +428,7 @@ def test_job_download_serves_legacy_meshes_root(monkeypatch, tmp_path):
     mesh.write_bytes(b"legacy-mesh")
     status = {
         "status": "completed",
-        "result": {"asset_root": str(legacy), "output_mesh_path": str(mesh)},
+        "result": {"output_mesh_path": str(mesh)},
         "inputs": {},
     }
     manager = WorkspaceStorageManager(storage)
