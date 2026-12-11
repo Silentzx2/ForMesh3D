@@ -155,7 +155,7 @@ async def generate_motion(
 
         operation_id = None
         if target_ws_id:
-            from backend.core.scheduler.database_manager import generate_operation_id
+            from core.scheduler.database_manager import generate_operation_id
             op_row, _ = db.enqueue_operation(
                 operation_id=generate_operation_id(),
                 workspace_id=target_ws_id,

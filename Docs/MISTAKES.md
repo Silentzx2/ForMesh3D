@@ -67,3 +67,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-11] [MISTAKE] Hardening a read path by requiring a new authority (DB record, canonical root) silently broke legacy data that other helpers still explicitly support -> before adding the gate, grep every legacy fallback and keep them working; wire the new regression tests into CI in the same change.
 
 - [2026-12-11] [MISTAKE] Handing a server secret to the browser (public key endpoint or client header code) breaks the trust boundary that the key exists to protect -> inject server-only credentials inside the server-side proxy route; keep client requests key-free.
+- [2026-12-11] [MISTAKE] Backend modules imported as `backend.*` pass pytest but crash at runtime (uvicorn cwd=backend uses top-level `core`/`services`/`api`) -> always use top-level imports inside backend code and smoke-test `python -c "import <module>"` from `backend/`.

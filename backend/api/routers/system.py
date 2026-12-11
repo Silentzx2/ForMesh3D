@@ -4187,7 +4187,7 @@ async def cleanup_intermediate_storage(
 ):
     """Clean old scratch outputs only from canonical temp/export directories."""
     # Serialize with trash/operation submission to prevent races with active uploads
-    from backend.core.scheduler.database_manager import ProcessFileLock
+    from core.scheduler.database_manager import ProcessFileLock
     with ProcessFileLock():
         cutoff_time = time.time() - (days_old * 86400)
         storage_root = get_storage_base_dir().resolve()
@@ -4368,7 +4368,7 @@ async def delete_job(
                     )
             except Exception:
                 # If scheduler check fails, fall back to database check
-                from backend.services.workspace_trash import _assert_workspace_idle, WorkspaceBusyError
+                from services.workspace_trash import _assert_workspace_idle, WorkspaceBusyError
                 from core.scheduler.database_manager import DatabaseManager
                 from core.scheduler.database_models import (
                     JobModel,
@@ -4615,7 +4615,7 @@ async def delete_workspace(
     permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from backend.services.workspace_trash import WorkspaceBusyError, trash_workspace
+    from services.workspace_trash import WorkspaceBusyError, trash_workspace
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
@@ -4641,7 +4641,7 @@ async def delete_workspace_asset(
     permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from backend.services.workspace_trash import WorkspaceBusyError, trash_workspace_asset
+    from services.workspace_trash import WorkspaceBusyError, trash_workspace_asset
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
@@ -4660,14 +4660,14 @@ async def delete_workspace_asset(
 
 @router.get("/trash", summary="List soft-deleted workspaces and assets in temp trash")
 async def get_trash_items(_: bool = Depends(verify_api_key)):
-    from backend.services.workspace_trash import list_trash
+    from services.workspace_trash import list_trash
 
     return {"items": list_trash()}
 
 
 @router.post("/trash/{trash_id}/restore", summary="Restore a trashed workspace or asset")
 async def restore_trash(trash_id: str, _: bool = Depends(verify_api_key)):
-    from backend.services.workspace_trash import restore_trash_item
+    from services.workspace_trash import restore_trash_item
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
@@ -4686,7 +4686,7 @@ async def restore_trash(trash_id: str, _: bool = Depends(verify_api_key)):
 
 @router.delete("/trash/{trash_id}", summary="Permanently remove a trashed item")
 async def delete_trash_item(trash_id: str, _: bool = Depends(verify_api_key)):
-    from backend.services.workspace_trash import purge_trash_item
+    from services.workspace_trash import purge_trash_item
 
     try:
         return purge_trash_item(trash_id)
@@ -4698,6 +4698,6 @@ async def delete_trash_item(trash_id: str, _: bool = Depends(verify_api_key)):
 
 @router.delete("/trash", summary="Empty all items from temp trash")
 async def clear_trash(_: bool = Depends(verify_api_key)):
-    from backend.services.workspace_trash import empty_trash
+    from services.workspace_trash import empty_trash
 
     return empty_trash()
