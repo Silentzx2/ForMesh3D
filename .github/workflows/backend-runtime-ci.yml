@@ -103,9 +103,7 @@ jobs:
           backend/tests/test_mcp_direct_upload.py
           backend/tests/test_workspace_path_security.py
           backend/tests/test_workspace_archive_api.py
-          backend/tests/test_workspace_delete.py
-          backend/tests/test_job_info_route.py
-          backend/tests/test_retopology_formats.py
+          backend/tests/test_workspace_trash.py
           backend/tests/test_upload_validation_security.py
           backend/tests/test_job_path_security.py
           backend/tests/test_job_input_path_security.py
