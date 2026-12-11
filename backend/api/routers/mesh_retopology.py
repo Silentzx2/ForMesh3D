@@ -25,8 +25,8 @@ from core.scheduler.database_models import generate_operation_id
 from core.scheduler.job_queue import JobRequest
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.file_utils import (
-    get_storage_base_dir,
     get_workspace_storage_manager,
+    resolve_workspace_asset_path,
     SUPPORTED_MESH_FORMATS,
 )
 
@@ -194,15 +194,15 @@ async def retopologize_mesh(
             # Handle file ID (uses Redis in multi-worker mode)
             mesh_file_path = await resolve_file_id_async(request.mesh_file_id, file_store)
             if not mesh_file_path and input_asset and input_asset.relative_path:
-                storage_base = get_storage_base_dir().resolve()
                 if getattr(input_asset, "workspace_id", None):
-                    cand = (storage_base / input_asset.workspace_id / input_asset.relative_path).resolve()
-                    if cand.is_file() and cand.is_relative_to(storage_base):
+                    try:
+                        cand = resolve_workspace_asset_path(
+                            input_asset.workspace_id, input_asset.relative_path,
+                            asset_id=input_asset.asset_id, file_type=input_asset.file_type,
+                        )
                         mesh_file_path = str(cand)
-                if not mesh_file_path:
-                    cand = (storage_base / input_asset.relative_path).resolve()
-                    if cand.is_file() and cand.is_relative_to(storage_base):
-                        mesh_file_path = str(cand)
+                    except (OSError, ValueError):
+                        pass
         elif request.mesh_path:
             # mesh_path may be a download URL or bare /{file_id} path from an upstream job
             mesh_file_path = await resolve_input_reference_async(
@@ -225,10 +225,14 @@ async def retopologize_mesh(
                 active_asset = db.get_asset(ws.active_mesh_asset_id)
                 if active_asset:
                     input_asset = active_asset
-                    storage_base = get_storage_base_dir().resolve()
-                    cand_path = (storage_base / ws.workspace_id / active_asset.relative_path).resolve()
-                    if cand_path.is_file() and cand_path.is_relative_to(storage_base):
+                    try:
+                        cand_path = resolve_workspace_asset_path(
+                            ws.workspace_id, active_asset.relative_path,
+                            asset_id=active_asset.asset_id, file_type=active_asset.file_type,
+                        )
                         mesh_file_path = str(cand_path)
+                    except (OSError, ValueError):
+                        pass
 
         # Validate tool prerequisites
         if not mesh_file_path:

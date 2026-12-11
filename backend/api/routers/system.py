@@ -10,6 +10,7 @@ import os
 import platform
 import re
 import shutil
+import stat
 import tarfile
 import tempfile
 import time
@@ -19,7 +20,7 @@ except ImportError:
     torch = None
 import zipfile
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Dict, List, Optional
 from pydantic import BaseModel
 
@@ -31,7 +32,10 @@ from starlette.background import BackgroundTask
 from api.dependencies import get_current_settings, get_scheduler, sanitize_error_message, verify_api_key
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.artifact_utils import first_result_path, resolve_declared_artifact, resolve_manifest_path
-from core.utils.file_utils import encode_file_to_base64, get_file_size_mb, get_storage_base_dir, get_workspace_storage_manager, validate_mesh_file
+from core.utils.file_utils import (
+    encode_file_to_base64, get_file_size_mb, get_storage_base_dir,
+    get_workspace_storage_manager, resolve_workspace_asset_path, validate_mesh_file,
+)
 
 DEFAULT_MESH_THUMBNAIL_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">'
@@ -48,6 +52,283 @@ PROCESS_START = time.time()
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+MAX_WORKSPACE_ARCHIVE_FILES = 10_000
+MAX_WORKSPACE_ARCHIVE_BYTES = 10 * 1024**3
+
+
+def _resolve_job_asset_root(job_id: str, job_status: Dict[str, Any], result: Dict[str, Any]) -> Path:
+    """Resolve only the canonical storage directory owned by this job/workspace."""
+    inputs = job_status.get("inputs") if isinstance(job_status.get("inputs"), dict) else {}
+    metadata = job_status.get("metadata") if isinstance(job_status.get("metadata"), dict) else {}
+    asset_root = result.get("asset_root")
+    if not asset_root:
+        preferred_id = (
+            result.get("workspace_id")
+            or job_status.get("workspace_id")
+            or inputs.get("workspace_id")
+            or metadata.get("workspace_id")
+        )
+        storage_root = get_storage_base_dir().resolve()
+        legacy_ids = {
+            value
+            for value in (
+                job_id,
+                job_id.removeprefix("job-"),
+                result.get("workspace_id"),
+                job_status.get("workspace_id"),
+                inputs.get("workspace_id"),
+                metadata.get("workspace_id"),
+            )
+            if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+        }
+        for possible_path in (
+            first_result_path(result),
+            inputs.get("image_path"),
+            result.get("thumbnail_path"),
+            result.get("thumbnail"),
+        ):
+            if not possible_path:
+                continue
+            try:
+                legacy_relative = Path(possible_path).relative_to(storage_root / "meshes")
+                if legacy_relative.parts and legacy_relative.parts[0] in legacy_ids:
+                    asset_root = storage_root / "meshes" / legacy_relative.parts[0]
+                    break
+            except (TypeError, ValueError):
+                continue
+
+        if not asset_root:
+            if isinstance(preferred_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", preferred_id):
+                asset_root = get_workspace_storage_manager().get_workspace_dir(preferred_id)
+            else:
+                from core.utils.artifact_utils import canonical_asset_workspace
+                asset_root = canonical_asset_workspace(job_id, result, inputs)
+
+    raw_root = Path(asset_root)
+    allowed_ids = {
+        value
+        for value in (
+            job_id,
+            job_id.removeprefix("job-"),
+            result.get("job_id"),
+            result.get("workspace_id"),
+            job_status.get("workspace_id"),
+            inputs.get("workspace_id"),
+            metadata.get("workspace_id"),
+        )
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+    }
+
+    try:
+        storage_root = get_storage_base_dir().resolve()
+        relative = raw_root.relative_to(storage_root)
+        if not raw_root.is_absolute() or raw_root.is_symlink():
+            raise ValueError("asset_root must be an absolute, non-symlink path")
+
+        if len(relative.parts) == 1 and relative.name in allowed_ids:
+            canonical_root = get_workspace_storage_manager().get_workspace_dir(relative.name)
+        elif len(relative.parts) == 2 and relative.parts[0] == "meshes" and relative.name in allowed_ids:
+            legacy_parent = storage_root / "meshes"
+            if legacy_parent.is_symlink() or legacy_parent.resolve() != legacy_parent:
+                raise ValueError("legacy asset root parent is not canonical")
+            canonical_root = raw_root
+        else:
+            raise ValueError("asset_root is not an owned workspace")
+
+        current = storage_root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("asset_root contains a symlink")
+        if raw_root != canonical_root or raw_root.resolve() != canonical_root:
+            raise ValueError("asset_root is not canonical")
+        if canonical_root.exists() and not canonical_root.is_dir():
+            raise ValueError("asset_root is not a directory")
+        return canonical_root
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid job asset workspace") from exc
+
+
+def _resolve_job_asset_file(
+    job_id: str,
+    job_status: Dict[str, Any],
+    result: Dict[str, Any],
+    raw_path: str | Path,
+    *,
+    asset_id: Optional[str] = None,
+    file_type: Optional[str] = None,
+    strict: bool = True,
+) -> Path:
+    """Resolve a job artifact inside its workspace or exact uploaded-image source slot."""
+    workspace = _resolve_job_asset_root(job_id, job_status, result)
+    raw = Path(raw_path)
+    storage_root = get_storage_base_dir().resolve()
+
+    if file_type == "image" and raw.is_absolute():
+        uploads_root = storage_root / "uploads"
+        try:
+            upload_relative = raw.relative_to(uploads_root)
+        except ValueError:
+            upload_relative = None
+
+        if upload_relative is not None:
+            if not isinstance(asset_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", asset_id):
+                raise HTTPException(status_code=404, detail="Artifact not found")
+
+            upload_dir = uploads_root / asset_id
+            try:
+                if (
+                    uploads_root.is_symlink()
+                    or upload_dir.is_symlink()
+                    or upload_dir.resolve() != upload_dir
+                ):
+                    raise HTTPException(status_code=404, detail="Artifact not found")
+            except (OSError, RuntimeError):
+                raise HTTPException(status_code=404, detail="Artifact not found") from None
+            try:
+                upload_relative = raw.relative_to(upload_dir)
+                if any(part in {"", ".", ".."} for part in upload_relative.parts):
+                    raise ValueError("Invalid uploaded source path")
+                current = upload_dir
+                for part in upload_relative.parts:
+                    current = current / part
+                    if current.is_symlink():
+                        raise ValueError("Uploaded source path contains a symlink")
+                resolved_upload = raw.resolve(strict=strict)
+                resolved_upload.relative_to(upload_dir)
+                if strict and not resolved_upload.is_file():
+                    raise ValueError("Uploaded source is not a file")
+                return resolved_upload
+            except (OSError, RuntimeError, ValueError):
+                raise HTTPException(status_code=404, detail="Artifact not found") from None
+
+    if workspace.parent == storage_root / "meshes":
+        candidate = raw if raw.is_absolute() else workspace / raw
+        try:
+            relative = candidate.relative_to(workspace)
+            if any(part in {"", ".", ".."} for part in relative.parts):
+                raise ValueError("Invalid legacy artifact path")
+            current = workspace
+            for part in relative.parts:
+                current = current / part
+                if current.is_symlink():
+                    raise ValueError("Artifact path contains a symlink")
+            resolved = candidate.resolve(strict=strict)
+            if resolved != candidate or not resolved.is_relative_to(workspace):
+                raise ValueError("Artifact path escapes its workspace")
+            if strict and not resolved.is_file():
+                raise ValueError("Artifact is not a file")
+            return resolved
+        except (OSError, RuntimeError, TypeError, ValueError):
+            raise HTTPException(status_code=404, detail="Artifact not found") from None
+
+    candidate = raw if raw.is_absolute() else workspace / raw
+    if candidate.is_symlink():
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    try:
+        resolved = resolve_workspace_asset_path(
+            workspace.name,
+            raw,
+            asset_id=asset_id,
+            file_type=file_type,
+            strict=strict,
+            storage_manager=get_workspace_storage_manager(),
+        )
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise HTTPException(status_code=404, detail="Artifact not found") from None
+    if strict and not resolved.is_file():
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return resolved
+
+
+def _authorized_job_workspace_root(
+    job_id: str, job_status: Dict[str, Any], result: Dict[str, Any]
+) -> Path:
+    """Return the job's readable workspace root.
+
+    Canonical workspaces require their SQLite record. Legacy jobs predate workspace
+    records, so only their own storage/meshes/<id> root stays readable.
+    """
+    inputs = job_status.get("inputs") if isinstance(job_status.get("inputs"), dict) else {}
+    metadata = job_status.get("metadata") if isinstance(job_status.get("metadata"), dict) else {}
+    workspace_id = str(
+        result.get("workspace_id")
+        or job_status.get("workspace_id")
+        or inputs.get("workspace_id")
+        or metadata.get("workspace_id")
+        or job_id
+    )
+    from core.scheduler.database_manager import DatabaseManager
+
+    try:
+        with closing(DatabaseManager()) as workspace_db:
+            workspace_record = workspace_db.get_workspace(workspace_id)
+        if workspace_record:
+            root = get_workspace_storage_manager().get_workspace_dir(workspace_id)
+            if not root.is_dir():
+                raise ValueError("Workspace directory is missing")
+            return root
+        root = _resolve_job_asset_root(job_id, job_status, result)
+        storage_root = get_storage_base_dir().resolve()
+        if root.parent == storage_root / "meshes":
+            return root
+
+        # Before workspace IDs existed, legacy jobs stored their artifacts directly
+        # under storage/<job_id>. Keep this exact job-owned fallback, but never treat
+        # an unregistered workspace ID or another storage directory as legacy data.
+        explicit_workspace_ids = (
+            result.get("workspace_id"),
+            job_status.get("workspace_id"),
+            inputs.get("workspace_id"),
+            metadata.get("workspace_id"),
+        )
+        has_workspace_id = any(
+            isinstance(value, str) and value.strip()
+            for value in explicit_workspace_ids
+        )
+        if (
+            not has_workspace_id
+            and root.parent == storage_root
+            and root.name == job_id
+        ):
+            return root
+        raise ValueError("Workspace is not registered")
+    except HTTPException:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Job workspace not found") from exc
+
+
+def _versioned_job_mesh_destination(workspace_root: Path, extension: str) -> Path:
+    """Choose a versioned mesh path for canonical and legacy job workspaces."""
+    if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", extension):
+        raise HTTPException(status_code=400, detail="Invalid mesh file extension")
+
+    storage_root = get_storage_base_dir().resolve()
+    if workspace_root.parent == storage_root / "meshes":
+        mesh_dir = workspace_root / "mesh"
+        if mesh_dir.is_symlink():
+            raise HTTPException(status_code=400, detail="Legacy mesh directory cannot be a symlink")
+        mesh_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            resolved_mesh_dir = mesh_dir.resolve()
+        except (OSError, RuntimeError):
+            raise HTTPException(status_code=400, detail="Legacy mesh directory cannot be resolved") from None
+        if resolved_mesh_dir != mesh_dir or not resolved_mesh_dir.is_relative_to(workspace_root):
+            raise HTTPException(status_code=400, detail="Legacy mesh directory is outside its workspace")
+
+        base_name = workspace_root.name
+        destination = mesh_dir / f"{base_name}{extension}"
+        version = 2
+        while destination.exists() or destination.is_symlink():
+            destination = mesh_dir / f"{base_name}_v{version:03d}{extension}"
+            version += 1
+        return destination
+
+    return get_workspace_storage_manager().get_version_mesh_path(
+        workspace_root.name, "generate", extension, workspace_root / "mesh"
+    )
 
 
 def _ensure_production_result_urls(job_id: str, result: dict) -> dict:
@@ -95,19 +376,19 @@ async def health_check():
 async def system_info(
     settings=Depends(get_current_settings), _: bool = Depends(verify_api_key)
 ):
-    """Get system information"""
+    """Get system information (sanitized)"""
     return {
         "system": {
-            "platform": platform.platform(),
-            "python_version": platform.python_version(),
-            "cpu_count": psutil.cpu_count(),
-            "memory_total": psutil.virtual_memory().total,
-            "memory_available": psutil.virtual_memory().available,
+            "platform": "Linux",  # Generic platform info
+            "python_version": "3.x",  # Generic version
+            "cpu_count": "available",  # Generic
+            "memory_total": "available",  # Generic
+            "memory_available": "available",  # Generic
         },
         "application": {
             "version": "1.0.0",
             "environment": settings.environment,
-            "debug": settings.debug,
+            "debug": False,  # Always false in production
         },
     }
 
@@ -459,20 +740,21 @@ async def list_features(settings=Depends(get_current_settings)):
 
 
 @router.post("/shutdown", summary="Shutdown server")
-async def shutdown_server(_: bool = Depends(verify_api_key)):
-    """Shutdown the server (admin only)"""
-    # This should only be available in development or with proper authentication
+async def shutdown_server(
+    confirmation: str = Body(..., description="Type 'CONFIRM' to shutdown"),
+    _: bool = Depends(verify_api_key),
+):
+    """Shutdown the server (admin only, requires confirmation)"""
+    if confirmation != "CONFIRM":
+        raise HTTPException(status_code=400, detail="Invalid confirmation. Type 'CONFIRM' to shutdown.")
     import os
     import signal
-
-    # Graceful shutdown
     os.kill(os.getpid(), signal.SIGTERM)
-
     return {"message": "Server shutdown initiated"}
 
 
 @router.post("/logs", summary="Log client-side activity")
-async def post_client_log(request: Request):
+async def post_client_log(request: Request, _: bool = Depends(verify_api_key)):
     """Receive and record client-side activity events"""
     try:
         data = await request.json()
@@ -737,8 +1019,8 @@ async def stream_logs(
                             "system - INFO - Master log attached. Services connected.\n"
                         )
                     path_stat = log_path.stat()
-                except Exception:
-                    pass
+                except OSError as log_error:
+                    logger.debug("Could not initialize the master log file: %s", log_error, exc_info=True)
 
             if fresh_connection and not reset_required:
                 requested_tail = stream_config["default_tail_lines"] if tail is None else tail
@@ -1026,7 +1308,7 @@ async def delete_log_file(filename: str, _: bool = Depends(verify_api_key)):
 
 
 @router.get("/scheduler-status", summary="Get scheduler status")
-async def get_scheduler_status(request: Request):
+async def get_scheduler_status(request: Request, _: bool = Depends(verify_api_key)):
     """Get detailed scheduler and model status"""
     try:
         scheduler = await get_scheduler(request)
@@ -1059,7 +1341,7 @@ async def get_jobs_history(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     scheduler: MultiprocessModelScheduler = Depends(get_scheduler),
-    request: Request = None,
+    _: bool = Depends(verify_api_key),
 ):
     """
     Get historical jobs with filtering support.
@@ -1261,7 +1543,7 @@ async def get_jobs_history(
 
 
 @router.get("/jobs/{job_id}", summary="Get job status")
-async def get_job_status(job_id: str, request: Request):
+async def get_job_status(job_id: str, request: Request, _: bool = Depends(verify_api_key)):
     """Get status of a specific job with visitable URLs for files"""
     try:
         scheduler = await get_scheduler(request)
@@ -1331,6 +1613,11 @@ async def get_job_status(job_id: str, request: Request):
                 and Path(str(mesh_path)).suffix.lower() in {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply"}
                 and result.get("artifact_type") != "motion"
             )
+            if mesh_path and _is_mesh_artifact:
+                try:
+                    mesh_path = str(_resolve_job_asset_file(job_id, job_status, result, mesh_path))
+                except HTTPException:
+                    mesh_path = None
             if result.get("artifact_type") == "motion":
                 clip_ref = result.get("asset_id") or f"job-{job_id}"
                 result.setdefault("motion_clip_id", str(clip_ref))
@@ -1371,57 +1658,132 @@ async def get_job_status(job_id: str, request: Request):
                     logger.debug(f"Failed to register job result file metadata: {ex}")
                     result["file_id"] = f"job-{job_id}"
 
-            # Convert thumbnail path to URL
+            # Resolve thumbnail candidates through the same workspace boundary as mesh outputs.
+            inputs_dict = job_status.get("inputs")
+            if not isinstance(inputs_dict, dict):
+                inputs_dict = {}
+            input_asset_id = (
+                inputs_dict.get("image_file_id")
+                or inputs_dict.get("input_asset_id")
+                or inputs_dict.get("source_asset_id")
+                or inputs_dict.get("asset_id")
+            )
             thumbnail_path = result.get("thumbnail_path") or result.get("thumbnail")
+            if thumbnail_path:
+                try:
+                    thumbnail_path = str(
+                        _resolve_job_asset_file(
+                            job_id,
+                            job_status,
+                            result,
+                            thumbnail_path,
+                            asset_id=str(input_asset_id) if input_asset_id else None,
+                            file_type="image",
+                        )
+                    )
+                except HTTPException:
+                    thumbnail_path = None
+
             if not thumbnail_path and result.get("asset_root"):
-                root = Path(result["asset_root"])
-                for candidate in [
-                    root / "previews" / "thumbnail.png",
-                    root / "previews" / "preview.jpg",
-                    root / "previews" / "thumbnail.jpg",
-                    root / "previews" / "preview.png",
-                    root / "previews" / "reference.png",
-                    root / "reference.png",
-                    root / "input.png",
-                ]:
-                    if candidate.exists():
-                        thumbnail_path = str(candidate)
-                        result["thumbnail_path"] = thumbnail_path
-                        break
-            if not thumbnail_path and (result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")):
-                m_path = Path(result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path"))
-                for candidate in [
-                    m_path.parent / f"{m_path.stem}_thumb.png",
-                    m_path.parent / f"{m_path.stem}_preview.png",
-                    m_path.parent / "previews" / "thumbnail.png",
-                    m_path.parent / "input.png",
-                ]:
-                    if candidate.exists():
+                try:
+                    root = _resolve_job_asset_root(job_id, job_status, result)
+                except HTTPException:
+                    root = None
+                if root is not None:
+                    for relative in [
+                        "previews/thumbnail.png",
+                        "previews/preview.jpg",
+                        "previews/thumbnail.jpg",
+                        "previews/preview.png",
+                        "previews/reference.png",
+                        "reference.png",
+                        "input.png",
+                    ]:
+                        try:
+                            candidate = _resolve_job_asset_file(
+                                job_id, job_status, result, root / relative
+                            )
+                        except HTTPException:
+                            continue
                         thumbnail_path = str(candidate)
                         result["thumbnail_path"] = thumbnail_path
                         break
 
-            # If thumbnail is absent or 3D mesh thumbnail not found, prioritize auto-generating 3D mesh thumbnail
-            if (not thumbnail_path or not os.path.exists(thumbnail_path)) and mesh_path and os.path.exists(mesh_path) and _is_mesh_artifact:
+            if not thumbnail_path:
+                raw_mesh_path = (
+                    result.get("mesh_path")
+                    or result.get("output_path")
+                    or result.get("output_mesh_path")
+                )
+                if raw_mesh_path:
+                    try:
+                        safe_mesh_path = _resolve_job_asset_file(
+                            job_id, job_status, result, raw_mesh_path
+                        )
+                    except HTTPException:
+                        safe_mesh_path = None
+                    if safe_mesh_path is not None:
+                        root = _resolve_job_asset_root(job_id, job_status, result)
+                        for candidate_name in [
+                            f"{safe_mesh_path.stem}_thumb.png",
+                            f"{safe_mesh_path.stem}_preview.png",
+                            "previews/thumbnail.png",
+                            "input.png",
+                        ]:
+                            candidate_path = (
+                                safe_mesh_path.parent / candidate_name
+                                if "/" not in candidate_name
+                                else root / candidate_name
+                            )
+                            try:
+                                safe_candidate = _resolve_job_asset_file(
+                                    job_id, job_status, result, candidate_path
+                                )
+                            except HTTPException:
+                                continue
+                            thumbnail_path = str(safe_candidate)
+                            result["thumbnail_path"] = thumbnail_path
+                            break
+
+            # If thumbnail is absent, generate it only beside a validated mesh path.
+            if (not thumbnail_path or not os.path.exists(thumbnail_path)) and mesh_path and _is_mesh_artifact:
                 try:
                     from core.utils.thumbnail_utils import generate_mesh_thumbnail
                     m_p = Path(mesh_path)
                     auto_thumb = m_p.parent / f"{m_p.stem}_thumb.png"
-                    if not auto_thumb.exists():
-                        generate_mesh_thumbnail(str(mesh_path), str(auto_thumb))
-                    if auto_thumb.exists() and auto_thumb.stat().st_size > 0:
-                        thumbnail_path = str(auto_thumb)
+                    safe_thumb = _resolve_job_asset_file(
+                        job_id, job_status, result, auto_thumb, strict=False
+                    )
+                    if not safe_thumb.exists():
+                        generate_mesh_thumbnail(str(mesh_path), str(safe_thumb))
+                    if safe_thumb.is_file() and safe_thumb.stat().st_size > 0:
+                        thumbnail_path = str(safe_thumb)
                         result["thumbnail_path"] = thumbnail_path
-                except Exception as auto_thumb_err:
+                except (HTTPException, OSError, RuntimeError, ValueError) as auto_thumb_err:
                     logger.debug("Failed to auto-render thumbnail for mesh: %s", auto_thumb_err)
 
-            # Fallback to reference input image only if 3D thumbnail generation is impossible
+            # Reference-image fallback is allowed only for a registered upload or workspace file.
             if not thumbnail_path or not os.path.exists(thumbnail_path):
-                inputs_dict = job_status.get("inputs", {})
-                cand_input = inputs_dict.get("image_path") or inputs_dict.get("image") or inputs_dict.get("texture_image_path")
-                if cand_input and os.path.exists(cand_input):
-                    thumbnail_path = str(cand_input)
-                    result["thumbnail_path"] = thumbnail_path
+                cand_input = (
+                    inputs_dict.get("image_path")
+                    or inputs_dict.get("image")
+                    or inputs_dict.get("texture_image_path")
+                )
+                if cand_input:
+                    try:
+                        safe_input = _resolve_job_asset_file(
+                            job_id,
+                            job_status,
+                            result,
+                            cand_input,
+                            asset_id=str(input_asset_id) if input_asset_id else None,
+                            file_type="image",
+                        )
+                    except HTTPException:
+                        safe_input = None
+                    if safe_input is not None:
+                        thumbnail_path = str(safe_input)
+                        result["thumbnail_path"] = thumbnail_path
 
             # Always populate thumbnail_url for completed jobs
             thumbnail_url = (
@@ -1452,23 +1814,41 @@ async def get_job_status(job_id: str, request: Request):
                     cand["thumbnail_url"] = f"{request.base_url}api/v1/system/jobs/{job_id}/candidates/{cid}/thumbnail"
                     cand["model_url"] = f"{request.base_url}api/v1/system/jobs/{job_id}/candidates/{cid}/download"
 
-        # Convert input image path to URL (works for both completed and processing jobs)
-        inputs = job_status.get("inputs", {})
-        input_image_path = inputs.get("image_path")
-        if input_image_path and os.path.exists(input_image_path):
-            # Create URL for input image
-            input_image_url = f"{request.base_url}api/v1/system/jobs/{job_id}/input"
-            job_status["input_image_url"] = input_image_url
-
-            # Add input image file info
-            input_stats = os.stat(input_image_path)
-            job_status["input_image_file_info"] = {
-                "filename": os.path.basename(input_image_path),
-                "file_size_bytes": input_stats.st_size,
-                "file_size_mb": round(input_stats.st_size / (1024 * 1024), 2),
-                "content_type": get_content_type_for_file(input_image_path),
-                "file_extension": Path(input_image_path).suffix,
-            }
+        # Publish the input-image URL only when the source belongs to this job's workspace
+        # or its explicitly identified uploaded-image asset directory.
+        inputs = job_status.get("inputs")
+        if isinstance(inputs, dict):
+            input_image_path = inputs.get("image_path")
+            input_asset_id = (
+                inputs.get("image_file_id")
+                or inputs.get("input_asset_id")
+                or inputs.get("source_asset_id")
+                or inputs.get("asset_id")
+            )
+            if input_image_path:
+                try:
+                    safe_input_path = _resolve_job_asset_file(
+                        job_id,
+                        job_status,
+                        job_status.get("result") or {},
+                        input_image_path,
+                        asset_id=str(input_asset_id) if input_asset_id else None,
+                        file_type="image",
+                    )
+                except HTTPException:
+                    safe_input_path = None
+                if safe_input_path is not None and safe_input_path.is_file():
+                    job_status["input_image_url"] = (
+                        f"{request.base_url}api/v1/system/jobs/{job_id}/input"
+                    )
+                    input_stats = safe_input_path.stat()
+                    job_status["input_image_file_info"] = {
+                        "filename": safe_input_path.name,
+                        "file_size_bytes": input_stats.st_size,
+                        "file_size_mb": round(input_stats.st_size / (1024 * 1024), 2),
+                        "content_type": get_content_type_for_file(str(safe_input_path)),
+                        "file_extension": safe_input_path.suffix,
+                    }
 
         # Enrich with workspace state and output assets from SQLite
         from core.scheduler.database_manager import DatabaseManager
@@ -1491,9 +1871,14 @@ async def get_job_status(job_id: str, request: Request):
                 active_asset = db.get_asset(ws.active_mesh_asset_id)
                 if active_asset:
                     job_status["active_mesh_asset"] = active_asset.to_dict()
-                    storage_base = get_storage_base_dir().resolve()
-                    active_path = (storage_base / ws.workspace_id / active_asset.relative_path).resolve()
-                    if active_path.is_file() and active_path.is_relative_to(storage_base):
+                    try:
+                        active_path = resolve_workspace_asset_path(
+                            ws.workspace_id, active_asset.relative_path,
+                            asset_id=active_asset.asset_id, file_type=active_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        active_path = None
+                    if active_path is not None and active_path.is_file():
                         job_status.setdefault("result", {})
                         if not job_status["result"].get("mesh_url"):
                             active_ext = active_path.suffix.lower().lstrip(".") or "glb"
@@ -1534,7 +1919,7 @@ async def get_job_status(job_id: str, request: Request):
 
 
 @router.get("/workspace/operations/{operation_id}", summary="Get SQLite-backed workspace operation status")
-async def get_workspace_operation_status(operation_id: str):
+async def get_workspace_operation_status(operation_id: str, _: bool = Depends(verify_api_key)):
     """Read workspace operation progress directly from SQLite."""
     from core.scheduler.database_manager import DatabaseManager
     from core.scheduler.database_models import ExecutionStatus
@@ -1577,7 +1962,7 @@ async def get_workspace_operation_status(operation_id: str):
 
 
 @router.post("/workspace/operations/{operation_id}/cancel", summary="Cancel a workspace operation")
-async def cancel_workspace_operation(operation_id: str):
+async def cancel_workspace_operation(operation_id: str, _: bool = Depends(verify_api_key)):
     """Cancel a queued or processing workspace operation in the authoritative SQLite state machine."""
     from core.scheduler.database_manager import DatabaseManager
     from core.scheduler.database_models import ExecutionStatus
@@ -1608,7 +1993,7 @@ async def cancel_workspace_operation(operation_id: str):
 
 @router.get("/workspace/generate/{workspace_id}", summary="Get workspace state for deep link")
 @router.get("/workspace/{workspace_id}", summary="Get workspace state")
-async def get_workspace_route_lookup(workspace_id: str, request: Request):
+async def get_workspace_route_lookup(workspace_id: str, request: Request, _: bool = Depends(verify_api_key)):
     """
     Support route lookup /workspace/generate/{workspace_id} from authoritative SQLite DB without rerunning inference.
     """
@@ -1622,11 +2007,16 @@ async def get_workspace_route_lookup(workspace_id: str, request: Request):
     operations = db.list_workspace_operations(workspace_id)
     active_mesh = db.get_asset(ws.active_mesh_asset_id) if ws.active_mesh_asset_id else None
 
-    storage_base = get_storage_base_dir().resolve()
     mesh_url = None
     if active_mesh:
-        active_path = (storage_base / ws.workspace_id / active_mesh.relative_path).resolve()
-        if active_path.is_file() and active_path.is_relative_to(storage_base):
+        try:
+            active_path = resolve_workspace_asset_path(
+                ws.workspace_id, active_mesh.relative_path,
+                asset_id=active_mesh.asset_id, file_type=active_mesh.file_type,
+            )
+        except (OSError, RuntimeError, ValueError):
+            active_path = None
+        if active_path is not None and active_path.is_file():
             active_ext = active_path.suffix.lower().lstrip(".") or "glb"
             if active_ext == "gltf":
                 active_ext = "glb"
@@ -1865,7 +2255,7 @@ def get_source_operation_outputs(
 
 
 @router.get("/adapters", summary="List registered adapters")
-async def list_adapters(request: Request):
+async def list_adapters(request: Request, _: bool = Depends(verify_api_key)):
     """List all registered model adapters"""
     try:
         scheduler = await get_scheduler(request)
@@ -1937,8 +2327,14 @@ async def _serve_asset_file(
     filename: Optional[str],
 ) -> Optional[FileResponse]:
     """Serve an asset's stored file, converting it when another mesh format is asked for."""
-    file_path = (storage_base / asset.workspace_id / asset.relative_path).resolve()
-    if not (file_path.is_file() and file_path.is_relative_to(storage_base)):
+    try:
+        file_path = resolve_workspace_asset_path(
+            asset.workspace_id, asset.relative_path,
+            asset_id=asset.asset_id, file_type=asset.file_type,
+        )
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not file_path.is_file():
         return None
 
     mgr = get_workspace_storage_manager()
@@ -1974,6 +2370,7 @@ async def download_job_result(
         description="Canonical artifact format",
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the result file of a completed job.
@@ -2020,9 +2417,13 @@ async def download_job_result(
                 relative_archive = operation_result.get("parts_archive_relative_path")
                 if not relative_archive:
                     return None
-                workspace_root = (storage_base / asset_record.workspace_id).resolve()
-                archive_path = (workspace_root / relative_archive).resolve()
-                if archive_path.is_file() and archive_path.is_relative_to(workspace_root):
+                try:
+                    archive_path = get_workspace_storage_manager().resolve_workspace_path(
+                        asset_record.workspace_id, relative_archive, strict=True
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    return None
+                if archive_path.is_file():
                     return archive_path
                 return None
 
@@ -2042,8 +2443,14 @@ async def download_job_result(
             elif ws and ws.source_asset_id:
                 source_asset = db.get_asset(ws.source_asset_id)
                 if source_asset and source_asset.file_type == "image":
-                    source_path = Path(source_asset.relative_path).resolve()
-                    if source_path.is_file() and not source_path.is_relative_to(storage_base):
+                    try:
+                        source_path = resolve_workspace_asset_path(
+                            source_asset.workspace_id, source_asset.relative_path,
+                            asset_id=source_asset.asset_id, file_type=source_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        source_path = None
+                    if source_path is not None and source_path.is_file():
                         return FileResponse(path=str(source_path), filename=filename or source_asset.original_filename, media_type=get_content_type_for_file(str(source_path)))
             asset = db.get_asset(job_id)
             if asset:
@@ -2076,9 +2483,13 @@ async def download_job_result(
                             if requested_artifact_format == "zip" and op.workspace_id:
                                 relative_archive = op_res.get("parts_archive_relative_path")
                                 if relative_archive:
-                                    workspace_root = (storage_base / op.workspace_id).resolve()
-                                    archive_path = (workspace_root / relative_archive).resolve()
-                                    if archive_path.is_file() and archive_path.is_relative_to(workspace_root):
+                                    try:
+                                        archive_path = get_workspace_storage_manager().resolve_workspace_path(
+                                            op.workspace_id, relative_archive, strict=True
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        archive_path = None
+                                    if archive_path is not None and archive_path.is_file():
                                         return FileResponse(
                                             path=str(archive_path),
                                             filename=filename or f"{op.operation_id}_parts.zip",
@@ -2087,9 +2498,12 @@ async def download_job_result(
                                 if op.operation_type in {"segmentation", "mesh_segmentation"}:
                                     raise HTTPException(status_code=404, detail="Individual segmentation parts were not saved for this operation")
                             out_p = op_res.get("output_path")
-                            if out_p:
-                                out_p_path = Path(out_p).resolve()
-                                if out_p_path.is_file() and out_p_path.is_relative_to(storage_base):
+                            if out_p and op.workspace_id:
+                                try:
+                                    out_p_path = resolve_workspace_asset_path(op.workspace_id, out_p)
+                                except (OSError, RuntimeError, ValueError):
+                                    out_p_path = None
+                                if out_p_path is not None and out_p_path.is_file():
                                     return FileResponse(
                                         path=str(out_p_path),
                                         filename=filename or out_p_path.name,
@@ -2098,9 +2512,12 @@ async def download_job_result(
                             # Serve the textured mesh when requested (artifact_format=textured).
                             if requested_artifact_format == "textured":
                                 textured_p = op_res.get("textured_mesh_path")
-                                if textured_p:
-                                    textured_path = Path(textured_p).resolve()
-                                    if textured_path.is_file():
+                                if textured_p and op.workspace_id:
+                                    try:
+                                        textured_path = resolve_workspace_asset_path(op.workspace_id, textured_p)
+                                    except (OSError, RuntimeError, ValueError):
+                                        textured_path = None
+                                    if textured_path is not None and textured_path.is_file():
                                         return FileResponse(
                                             path=str(textured_path),
                                             filename=filename or textured_path.name,
@@ -2109,15 +2526,25 @@ async def download_job_result(
                                 # Fallback: scan workspace mesh directory for any textured mesh
                                 # (no hardcoded filename).
                                 if op.workspace_id:
-                                    mesh_dir = (storage_base / op.workspace_id / "mesh").resolve()
-                                    if mesh_dir.is_dir():
+                                    try:
+                                        mesh_dir = get_workspace_storage_manager().resolve_workspace_path(
+                                            op.workspace_id, "mesh", strict=True
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        mesh_dir = None
+                                    if mesh_dir is not None and mesh_dir.is_dir():
                                         matches = [
                                             p for p in sorted(mesh_dir.iterdir())
                                             if p.is_file() and not p.is_symlink()
                                         ]
                                         if matches:
                                             textured_ws = matches[0]
-                                            if textured_ws.is_relative_to(storage_base):
+                                            try:
+                                                textured_ws = textured_ws.resolve(strict=True)
+                                                textured_ws.relative_to(mesh_dir)
+                                            except (OSError, RuntimeError, ValueError):
+                                                textured_ws = None
+                                            if textured_ws is not None:
                                                 return FileResponse(
                                                     path=str(textured_ws),
                                                     filename=filename or textured_ws.name,
@@ -2125,8 +2552,11 @@ async def download_job_result(
                                                 )
                             rel_p = op_res.get("relative_mesh_path")
                             if rel_p and op.workspace_id:
-                                rel_path = (storage_base / op.workspace_id / rel_p).resolve()
-                                if rel_path.is_file() and rel_path.is_relative_to(storage_base):
+                                try:
+                                    rel_path = resolve_workspace_asset_path(op.workspace_id, rel_p)
+                                except (OSError, RuntimeError, ValueError):
+                                    rel_path = None
+                                if rel_path is not None and rel_path.is_file():
                                     return FileResponse(
                                         path=str(rel_path),
                                         filename=filename or rel_path.name,
@@ -2135,23 +2565,35 @@ async def download_job_result(
                             op_asset_id = op_res.get("asset_id")
                             if op_asset_id:
                                 op_ast = db.get_asset(op_asset_id)
-                                if op_ast:
-                                    ast_file = (storage_base / op_ast.workspace_id / op_ast.relative_path).resolve()
-                                    if ast_file.is_file() and ast_file.is_relative_to(storage_base):
+                                if op_ast and op_ast.workspace_id and op_ast.relative_path:
+                                    try:
+                                        ast_file = resolve_workspace_asset_path(
+                                            op_ast.workspace_id, op_ast.relative_path,
+                                            asset_id=op_ast.asset_id, file_type=op_ast.file_type,
+                                        )
+                                    except (OSError, RuntimeError, ValueError):
+                                        ast_file = None
+                                    if ast_file is not None and ast_file.is_file():
                                         return FileResponse(
                                             path=str(ast_file),
                                             filename=filename or op_ast.original_filename,
                                             media_type=get_content_type_for_file(str(ast_file)),
                                         )
-                    except Exception:
-                        pass
+                    except Exception as ast_error:
+                        logger.debug("Optional operation AST artifact unavailable: %s", ast_error, exc_info=True)
                 if op.workspace_id:
                     op_ws = db.get_workspace(op.workspace_id)
                     if op_ws and op_ws.active_mesh_asset_id:
                         active_ast = db.get_asset(op_ws.active_mesh_asset_id)
                         if active_ast and active_ast.relative_path:
-                            ast_file = (storage_base / op.workspace_id / active_ast.relative_path).resolve()
-                            if ast_file.is_file() and ast_file.is_relative_to(storage_base):
+                            try:
+                                ast_file = resolve_workspace_asset_path(
+                                    op.workspace_id, active_ast.relative_path,
+                                    asset_id=active_ast.asset_id, file_type=active_ast.file_type,
+                                )
+                            except (OSError, RuntimeError, ValueError):
+                                ast_file = None
+                            if ast_file is not None and ast_file.is_file():
                                 return FileResponse(
                                     path=str(ast_file),
                                     filename=filename or active_ast.original_filename,
@@ -2172,8 +2614,10 @@ async def download_job_result(
                             background=BackgroundTask(shutil.rmtree, str(converted_tmp), ignore_errors=True) if converted_tmp else None,
                         )
                 mgr = get_workspace_storage_manager()
-                temp_dir = Path(op.temp_dir) if op.temp_dir else (mgr.temp_root / job_id)
-                temp_dir = temp_dir.resolve()
+                temp_root = mgr.temp_root.resolve()
+                temp_dir = Path(getattr(op, "temp_dir", None) or (temp_root / job_id)).resolve()
+                if temp_dir == temp_root or not temp_dir.is_relative_to(temp_root):
+                    raise HTTPException(status_code=404, detail="Operation temporary files not found")
                 if temp_dir.is_dir():
                     artifact_ext = (requested_artifact_format or "").strip().lower()
                     if artifact_ext:
@@ -2233,7 +2677,11 @@ async def download_job_result(
 
         models_root = get_storage_base_dir().resolve()
         asset_root_path = Path(asset_root).resolve() if asset_root else None
-        if asset_root_path and (asset_root_path == models_root or not asset_root_path.is_relative_to(models_root)):
+        expected_asset_root = _authorized_job_workspace_root(job_id, job_status, result)
+        if asset_root_path is not None and asset_root_path != expected_asset_root:
+            raise HTTPException(status_code=400, detail="Job artifact belongs to a different workspace")
+        asset_root_path = expected_asset_root
+        if asset_root_path == models_root or not asset_root_path.is_relative_to(models_root):
             raise HTTPException(status_code=400, detail="Invalid asset workspace")
 
         if canonical_format in {"fbx", "rigged_fbx"}:
@@ -2306,8 +2754,8 @@ async def download_job_result(
                                 job_id, "rigging", ".glb", stems=[job_id]
                             )
                         )
-                    except Exception:
-                        pass
+                    except Exception as artifact_error:
+                        logger.debug("Rigging artifact fallback lookup failed: %s", artifact_error, exc_info=True)
                     if not rigged_candidate:
                         rig_dir = asset_root_path / "rigging"
                         if rig_dir.is_dir():
@@ -2326,10 +2774,7 @@ async def download_job_result(
             try:
                 resolved_rigged.relative_to(models_root)
                 if asset_root_path:
-                    try:
-                        resolved_rigged.relative_to(asset_root_path)
-                    except ValueError:
-                        pass
+                    resolved_rigged.relative_to(asset_root_path)
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid rigged artifact path")
             output_path = resolved_rigged
@@ -2352,13 +2797,13 @@ async def download_job_result(
                 if not master_candidate:
                     try:
                         mgr = get_workspace_storage_manager()
-                        master_candidate = str(
-                            mgr.find_artifact_in_workspace(
-                                job_id, "generate", ".glb", stems=[job_id]
-                            )
+                        found_master = mgr.find_artifact_in_workspace(
+                            job_id, "generate", ".glb", stems=[job_id]
                         )
-                    except Exception:
-                        pass
+                        if found_master:
+                            master_candidate = str(found_master)
+                    except Exception as artifact_error:
+                        logger.debug("Master mesh artifact fallback lookup failed: %s", artifact_error, exc_info=True)
                     if not master_candidate:
                         if (asset_root_path / "mesh").is_dir():
                             matches = list((asset_root_path / "mesh").glob("*.glb"))
@@ -2433,6 +2878,21 @@ async def download_job_result(
                     candidate = None
                 if candidate:
                     output_path = candidate
+                if output_path is None and (
+                    not ws_id
+                    or (asset_root_path is not None and asset_root_path.parent == models_root / "meshes")
+                ):
+                    # Legacy results carry absolute paths, not a versioned workspace mesh.
+                    for cand in (
+                        result.get("output_mesh_path"),
+                        result.get("mesh_path"),
+                        first_result_path(result),
+                    ):
+                        if cand:
+                            p = Path(cand).resolve()
+                            if p.is_file() and p.suffix.lower() == f".{target_ext}":
+                                output_path = p
+                                break
             elif canonical_format in {"glb", "gltf", "obj", "stl", "ply", "quad_obj"}:
                 target_ext = "obj" if canonical_format == "quad_obj" else canonical_format
                 candidates = [
@@ -2448,6 +2908,21 @@ async def download_job_result(
                         if p.is_file() and p.suffix.lower() == f".{target_ext}":
                             output_path = p
                             break
+                if output_path is None and (
+                    not ws_id
+                    or (asset_root_path is not None and asset_root_path.parent == models_root / "meshes")
+                ):
+                    # Legacy results carry absolute paths, not a versioned workspace mesh.
+                    for cand in (
+                        result.get("output_mesh_path"),
+                        result.get("mesh_path"),
+                        first_result_path(result),
+                    ):
+                        if cand:
+                            p = Path(cand).resolve()
+                            if p.is_file() and p.suffix.lower() == f".{target_ext}":
+                                output_path = p
+                                break
                 if output_path is None and canonical_format == "glb":
                     fallback = first_result_path(result)
                     if fallback and Path(fallback).is_file():
@@ -2557,8 +3032,8 @@ async def download_job_result(
                         if fallback:
                             output_path = fallback
                             output_tmp_dir = fallback_tmp
-                    except Exception:
-                        pass
+                    except Exception as artifact_error:
+                        logger.debug("Fallback output artifact lookup failed: %s", artifact_error, exc_info=True)
         if not output_path:
             raise HTTPException(status_code=404, detail="No output file path found in job result")
 
@@ -2645,29 +3120,10 @@ def download_workspace_archive(
     ),
     _: bool = Depends(verify_api_key),
 ):
-    """
-    Download an entire workspace as a tar.gz archive.
-
-    Args:
-        workspace_id: The workspace ID to archive.
-        include: Comma-separated list of categories to include.
-                 Defaults to: mesh, texture.
-                 Valid values: mesh, texture, segmentation, retopology, refine, uv, rigging, animation, thumbnails, metadata.
-
-    Returns:
-        FileResponse with the tar.gz archive.
-    """
-    # Sync handler: tar/gzip is CPU-bound, so FastAPI runs it in a threadpool and
-    # the event loop keeps serving other requests while the archive is built.
-
-    # Validate workspace_id (no path traversal)
-    if not workspace_id or ".." in workspace_id or "/" in workspace_id or "\\" in workspace_id:
+    """Build a bounded archive from regular, non-linked files in a registered workspace."""
+    if not workspace_id or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", workspace_id):
         raise HTTPException(status_code=400, detail="Invalid workspace ID")
 
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+", workspace_id):
-        raise HTTPException(status_code=400, detail="Invalid workspace ID characters")
-
-    # SQLite is authoritative: a leftover directory is not a valid workspace.
     from core.scheduler.database_manager import DatabaseManager
 
     db = DatabaseManager()
@@ -2678,49 +3134,18 @@ def download_workspace_archive(
     if not workspace_record:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    storage_base = get_storage_base_dir().resolve()
-    workspace_dir = storage_base / workspace_id
-
-    # Verify workspace exists
-    if not workspace_dir.is_dir() or not workspace_dir.is_relative_to(storage_base):
+    try:
+        workspace_dir = get_workspace_storage_manager().get_workspace_dir(workspace_id)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Workspace not found") from exc
+    if not workspace_dir.is_dir():
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    # Parse include parameter
-    include_set = set()
-    if include:
-        include_set = {item.strip().lower() for item in include.split(",") if item.strip()}
-    else:
-        # Default: mesh and texture only
-        include_set = {"mesh", "texture"}
-
-    valid_categories = {
-        "mesh", "texture", "segmentation", "retopology", "refine", "uv", "rigging", "animation",
-        "thumbnails", "metadata",
-    }
-    invalid = include_set - valid_categories
-    if invalid:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid include categories: {', '.join(sorted(invalid))}. Valid: {', '.join(sorted(valid_categories))}",
-        )
-
-    # Collect files to archive
-    files_to_archive: list[tuple[Path, str]] = []  # (absolute_path, archive_relative_path)
-
-    def _add_file(abs_path: Path):
-        """Add a regular, non-symlink file under the workspace to the archive list."""
-        if abs_path.is_file() and not abs_path.is_symlink():
-            files_to_archive.append((abs_path, str(abs_path.relative_to(workspace_dir))))
-
-    def _iter_files(abs_dir: Path):
-        """Yield regular files under a workspace subdirectory."""
-        if not abs_dir.is_dir():
-            return
-        for f in sorted(abs_dir.rglob("*")):
-            if f.is_file() and not f.is_symlink():
-                yield f
-
-    # Map include categories to workspace subdirectories.
+    include_set = (
+        {item.strip().lower() for item in include.split(",") if item.strip()}
+        if include
+        else {"mesh", "texture"}
+    )
     category_dirs = {
         "mesh": "mesh",
         "texture": "texture/pbr",
@@ -2731,36 +3156,150 @@ def download_workspace_archive(
         "rigging": "rigging",
         "animation": "animation",
     }
+    valid_categories = set(category_dirs) | {"thumbnails", "metadata"}
+    invalid = include_set - valid_categories
+    if invalid:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid include categories: {', '.join(sorted(invalid))}. Valid: {', '.join(sorted(valid_categories))}",
+        )
 
-    # Thumbnails are `<stem>_thumbnail.png` siblings inside each tool directory,
-    # so they are only picked up when the `thumbnails` category is selected.
-    for cat, subdir in category_dirs.items():
-        if cat in include_set:
-            for f in _iter_files(workspace_dir / subdir):
-                if not f.stem.endswith("_thumbnail"):
-                    _add_file(f)
+    files_to_archive: list[str] = []
+    seen_paths: set[str] = set()
+    total_bytes = 0
+
+    def _add_file(abs_path: Path) -> None:
+        nonlocal total_bytes
+        if abs_path.is_symlink():
+            return
+        try:
+            resolved = abs_path.resolve(strict=True)
+            relative = resolved.relative_to(workspace_dir)
+            relative_name = relative.as_posix()
+            posix_name = PurePosixPath(relative_name)
+            if posix_name.is_absolute() or not posix_name.parts or any(
+                part in {"", ".", ".."} for part in posix_name.parts
+            ):
+                return
+            file_stat = resolved.stat()
+        except (OSError, RuntimeError, ValueError):
+            return
+        if not stat.S_ISREG(file_stat.st_mode):
+            return
+        if file_stat.st_nlink > 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Workspace archive cannot include hard-linked files",
+            )
+        if relative_name in seen_paths:
+            return
+        if len(files_to_archive) >= MAX_WORKSPACE_ARCHIVE_FILES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Workspace archive exceeds the {MAX_WORKSPACE_ARCHIVE_FILES}-file limit",
+            )
+        if total_bytes + file_stat.st_size > MAX_WORKSPACE_ARCHIVE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Workspace archive exceeds the 10 GiB uncompressed-size limit",
+            )
+        seen_paths.add(relative_name)
+        files_to_archive.append(relative_name)
+        total_bytes += file_stat.st_size
+
+    def _iter_files(abs_dir: Path) -> list[Path]:
+        if abs_dir.is_symlink():
+            return []
+        try:
+            resolved_dir = abs_dir.resolve(strict=True)
+            resolved_dir.relative_to(workspace_dir)
+        except (OSError, RuntimeError, ValueError):
+            return []
+        if not resolved_dir.is_dir():
+            return []
+        return sorted(resolved_dir.rglob("*"))
+
+    for category, subdir in category_dirs.items():
+        if category in include_set:
+            for file_path in _iter_files(workspace_dir / subdir):
+                if not file_path.stem.endswith("_thumbnail"):
+                    _add_file(file_path)
 
     if "thumbnails" in include_set:
         for subdir in category_dirs.values():
-            for f in _iter_files(workspace_dir / subdir):
-                if f.stem.endswith("_thumbnail"):
-                    _add_file(f)
+            for file_path in _iter_files(workspace_dir / subdir):
+                if file_path.stem.endswith("_thumbnail"):
+                    _add_file(file_path)
 
-    # Metadata
     if "metadata" in include_set:
         _add_file(workspace_dir / "metadata.json")
 
     if not files_to_archive:
         raise HTTPException(status_code=404, detail="No files found to archive for the selected categories")
 
-    # Build the archive in a unique temp dir so concurrent requests never collide.
     tmp_dir = tempfile.mkdtemp(prefix="formesh3d_archive_")
     archive_path = Path(tmp_dir) / f"{workspace_id}_archive.tar.gz"
 
+    def _add_open_file(tar: tarfile.TarFile, relative_name: str) -> int:
+        parts = PurePosixPath(relative_name).parts
+        if not parts or PurePosixPath(relative_name).is_absolute() or any(
+            part in {"", ".", ".."} for part in parts
+        ):
+            raise HTTPException(status_code=400, detail="Invalid archive member path")
+
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        root_fd = os.open(workspace_dir, directory_flags)
+        opened_dirs = []
+        file_fd = None
+        try:
+            current_fd = root_fd
+            for part in parts[:-1]:
+                next_fd = os.open(part, directory_flags, dir_fd=current_fd)
+                opened_dirs.append(next_fd)
+                current_fd = next_fd
+            file_fd = os.open(parts[-1], file_flags, dir_fd=current_fd)
+            file_stat = os.fstat(file_fd)
+            if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink > 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Workspace archive accepts only regular, non-hard-linked files",
+                )
+            if file_stat.st_size > MAX_WORKSPACE_ARCHIVE_BYTES:
+                raise HTTPException(status_code=413, detail="Workspace archive exceeds the 10 GiB uncompressed-size limit")
+
+            info = tarfile.TarInfo(relative_name)
+            info.size = file_stat.st_size
+            info.mode = stat.S_IMODE(file_stat.st_mode) & 0o777
+            info.mtime = file_stat.st_mtime
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            with os.fdopen(file_fd, "rb") as handle:
+                file_fd = None
+                tar.addfile(info, handle)
+            return file_stat.st_size
+        except OSError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Workspace changed or contains a linked path during archive creation",
+            ) from exc
+        finally:
+            if file_fd is not None:
+                os.close(file_fd)
+            for directory_fd in reversed(opened_dirs):
+                os.close(directory_fd)
+            os.close(root_fd)
+
     try:
         with tarfile.open(archive_path, "w:gz", compresslevel=1) as tar:
-            for abs_path, arc_rel in files_to_archive:
-                tar.add(abs_path, arcname=arc_rel)
+            written_bytes = 0
+            for relative_name in files_to_archive:
+                written_bytes += _add_open_file(tar, relative_name)
+                if written_bytes > MAX_WORKSPACE_ARCHIVE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Workspace archive exceeds the 10 GiB uncompressed-size limit",
+                    )
 
         return FileResponse(
             path=str(archive_path),
@@ -2773,21 +3312,23 @@ def download_workspace_archive(
             },
             background=BackgroundTask(shutil.rmtree, tmp_dir, ignore_errors=True),
         )
-
-    except Exception as e:
+    except HTTPException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
-        raise HTTPException(status_code=500, detail=f"Error creating archive: {str(e)}")
+        raise
+    except Exception as exc:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"Error creating archive: {exc}") from exc
 
 
 @router.get("/jobs/{job_id}/thumbnail", summary="Download job thumbnail")
 async def download_job_thumbnail(
     job_id: str,
-    request: Request,
     format: Optional[str] = Query(
         None, description="Response format: 'file' (default) or 'base64'"
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
     scheduler=Depends(get_scheduler),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the thumbnail image of a completed job.
@@ -2828,9 +3369,16 @@ async def download_job_thumbnail(
                     asset = db.get_asset(job_id)
                 if asset:
                     asset_workspace = db.get_workspace(asset.workspace_id)
-                    workspace_root = (storage_base / asset.workspace_id).resolve()
-                    if not workspace_root.is_relative_to(storage_base):
-                        raise HTTPException(status_code=404, detail="Asset workspace not found")
+                    try:
+                        workspace_root = get_workspace_storage_manager().get_workspace_dir(
+                            asset.workspace_id
+                        )
+                        asset_path = resolve_workspace_asset_path(
+                            asset.workspace_id, asset.relative_path,
+                            asset_id=asset.asset_id, file_type=asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        raise HTTPException(status_code=404, detail="Asset workspace not found") from None
                     if not asset_workspace:
                         raise HTTPException(status_code=404, detail="Asset workspace not found")
                     candidates = []
@@ -2838,8 +3386,7 @@ async def download_job_thumbnail(
                         candidates.append(workspace_root / asset.thumbnail_path)
 
                     try:
-                        asset_path = (workspace_root / asset.relative_path).resolve()
-                        if asset_path.is_file() and asset_path.is_relative_to(workspace_root):
+                        if asset_path.is_file():
                             candidates.extend([
                                 asset_path.with_name(f"{asset_path.stem}_thumb.png"),
                                 asset_path.with_name(f"{asset_path.stem}_preview.png"),
@@ -2900,45 +3447,88 @@ async def download_job_thumbnail(
                 status_code=404, detail="No result available for this job"
             )
 
-        # Get thumbnail path
-        thumbnail_path = result.get("thumbnail_path") or result.get("thumbnail")
-        if not thumbnail_path and result.get("asset_root"):
-            root = Path(result["asset_root"])
-            for candidate in [
-                root / "previews" / "thumbnail.png",
-                root / "previews" / "preview.jpg",
-                root / "previews" / "thumbnail.jpg",
-                root / "previews" / "preview.png",
-                root / "previews" / "reference.png",
-                root / "reference.png",
-                root / "input.png",
-                root / "input_image.png",
+        workspace_root = _authorized_job_workspace_root(job_id, job_status, result)
+
+        def resolve_candidate(raw: str | Path) -> Path:
+            """Resolve inside the authorized job root (canonical or legacy) or raise ValueError."""
+            try:
+                resolved = _resolve_job_asset_file(job_id, job_status, result, raw)
+            except HTTPException as exc:
+                raise ValueError(str(exc.detail)) from None
+            if not resolved.is_relative_to(workspace_root):
+                raise ValueError("Candidate is outside the job workspace")
+            return resolved
+
+        reported_asset_root = result.get("asset_root")
+        if reported_asset_root:
+            raw_asset_root = Path(reported_asset_root)
+            if raw_asset_root.is_symlink() or raw_asset_root.resolve() != workspace_root:
+                raise HTTPException(status_code=400, detail="Job thumbnail belongs to a different workspace")
+
+        # Resolve every candidate through the workspace boundary before reading it.
+        thumbnail_path = None
+        raw_thumbnail_path = result.get("thumbnail_path") or result.get("thumbnail")
+        if raw_thumbnail_path:
+            try:
+                thumbnail_path = str(resolve_candidate(raw_thumbnail_path))
+            except (OSError, RuntimeError, ValueError):
+                thumbnail_path = None
+
+        if not thumbnail_path:
+            for relative in [
+                "previews/thumbnail.png",
+                "previews/preview.jpg",
+                "previews/thumbnail.jpg",
+                "previews/preview.png",
+                "previews/reference.png",
+                "reference.png",
+                "input.png",
+                "input_image.png",
             ]:
-                if candidate.exists():
+                try:
+                    candidate = resolve_candidate(relative)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if candidate.is_file():
                     thumbnail_path = str(candidate)
                     break
-        if not thumbnail_path and (result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")):
-            m_path = Path(result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path"))
-            for candidate in [
-                m_path.parent / f"{m_path.stem}_thumb.png",
-                m_path.parent / f"{m_path.stem}_preview.png",
-                m_path.parent / "previews" / "thumbnail.png",
-                m_path.parent / "input.png",
-            ]:
-                if candidate.exists():
-                    thumbnail_path = str(candidate)
-                    break
+
+        raw_mesh_path = result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")
+        if not thumbnail_path and raw_mesh_path:
+            try:
+                m_path = resolve_candidate(raw_mesh_path)
+            except (OSError, RuntimeError, ValueError):
+                m_path = None
+            if m_path is not None:
+                for candidate in [
+                    m_path.parent / f"{m_path.stem}_thumb.png",
+                    m_path.parent / f"{m_path.stem}_preview.png",
+                    m_path.parent / "previews" / "thumbnail.png",
+                    m_path.parent / "input.png",
+                ]:
+                    try:
+                        candidate = candidate.resolve(strict=True)
+                        candidate.relative_to(workspace_root)
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+                    if candidate.is_file():
+                        thumbnail_path = str(candidate)
+                        break
 
         # Prioritize auto-generating 3D thumbnail from the mesh
         if not thumbnail_path or not os.path.exists(thumbnail_path):
             cand_mesh = result.get("mesh_path") or result.get("output_path") or result.get("output_mesh_path")
-            if cand_mesh and os.path.exists(cand_mesh):
+            if cand_mesh:
                 try:
                     from core.utils.thumbnail_utils import generate_mesh_thumbnail
-                    m_p = Path(cand_mesh)
+                    m_p = resolve_candidate(cand_mesh)
                     auto_thumb = m_p.parent / f"{m_p.stem}_thumb.png"
-                    if not auto_thumb.exists():
-                        generate_mesh_thumbnail(str(cand_mesh), str(auto_thumb))
+                    if auto_thumb.is_symlink():
+                        raise ValueError("Thumbnail destination must not be a symlink")
+                    resolved_thumb = auto_thumb.resolve(strict=False)
+                    resolved_thumb.relative_to(workspace_root)
+                    if not resolved_thumb.exists():
+                        generate_mesh_thumbnail(str(m_p), str(resolved_thumb))
                     if auto_thumb.exists() and auto_thumb.stat().st_size > 0:
                         thumbnail_path = str(auto_thumb)
                 except Exception as auto_err:
@@ -2946,10 +3536,33 @@ async def download_job_thumbnail(
 
         # Fallback to reference input image only if mesh thumbnail is unavailable
         if not thumbnail_path or not os.path.exists(thumbnail_path):
-            inputs_dict = job_status.get("inputs", {})
+            inputs_dict = job_status.get("inputs") or {}
             cand_input = inputs_dict.get("image_path") or inputs_dict.get("image") or inputs_dict.get("texture_image_path")
-            if cand_input and os.path.exists(cand_input):
-                thumbnail_path = str(cand_input)
+            input_asset_id = (
+                inputs_dict.get("image_file_id")
+                or inputs_dict.get("input_asset_id")
+                or inputs_dict.get("source_asset_id")
+                or inputs_dict.get("asset_id")
+            )
+            input_path = None
+            if input_asset_id:
+                with closing(DatabaseManager()) as input_db:
+                    input_asset = input_db.get_asset(input_asset_id)
+                if input_asset:
+                    try:
+                        input_path = resolve_workspace_asset_path(
+                            input_asset.workspace_id, input_asset.relative_path,
+                            asset_id=input_asset.asset_id, file_type=input_asset.file_type,
+                        )
+                    except (OSError, RuntimeError, ValueError):
+                        input_path = None
+            elif cand_input:
+                try:
+                    input_path = resolve_candidate(cand_input)
+                except (OSError, RuntimeError, ValueError):
+                    input_path = None
+            if input_path is not None and input_path.is_file():
+                thumbnail_path = str(input_path)
 
         # Determine the response format
         response_format = format or "file"
@@ -3045,6 +3658,7 @@ async def download_job_input(
         None, description="Response format: 'file' (default) or 'base64'"
     ),
     filename: Optional[str] = Query(None, description="Custom filename for download"),
+    _: bool = Depends(verify_api_key),
 ):
     """
     Download the input image of a job.
@@ -3064,20 +3678,36 @@ async def download_job_input(
         if job_status is None:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        # Get input image path from job inputs
-        inputs = job_status.get("inputs", {})
+        # Resolve the input only inside the job workspace or its exact registered upload slot.
+        inputs = job_status.get("inputs")
+        if not isinstance(inputs, dict):
+            inputs = {}
         input_image_path = inputs.get("image_path")
-        
         if not input_image_path:
             raise HTTPException(
                 status_code=404, detail="No input image available for this job"
             )
 
-        if not os.path.exists(input_image_path):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Input image file not found at path: {input_image_path}",
+        input_asset_id = (
+            inputs.get("image_file_id")
+            or inputs.get("input_asset_id")
+            or inputs.get("source_asset_id")
+            or inputs.get("asset_id")
+        )
+        try:
+            safe_input_path = _resolve_job_asset_file(
+                job_id,
+                job_status,
+                job_status.get("result") or {},
+                input_image_path,
+                asset_id=str(input_asset_id) if input_asset_id else None,
+                file_type="image",
             )
+        except HTTPException:
+            raise HTTPException(status_code=404, detail="Input image not found") from None
+        if not safe_input_path.is_file():
+            raise HTTPException(status_code=404, detail="Input image not found")
+        input_image_path = str(safe_input_path)
 
         # Determine the response format
         response_format = format or "file"
@@ -3179,7 +3809,7 @@ def _count_glb_triangles(glb_path: str | Path) -> int | None:
 
 
 @router.get("/jobs/{job_id}/info", summary="Get job result information")
-async def get_job_result_info(job_id: str, request: Request):
+async def get_job_result_info(job_id: str, _: bool = Depends(verify_api_key)):
     """
     Get detailed information about a job's result without downloading the file.
 
@@ -3290,22 +3920,22 @@ async def get_job_result_info(job_id: str, request: Request):
 async def download_candidate_mesh(
     job_id: str,
     candidate_id: int,
-    request: Request,
+    _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
     job_status = await scheduler.get_job_status(job_id)
     if not job_status:
         raise HTTPException(status_code=404, detail="Job not found")
     result = job_status.get("result") or {}
-    candidates = result.get("candidates") or []
-    match = next((c for c in candidates if c.get("candidate_id") == candidate_id), None)
+    match = next(
+        (item for item in result.get("candidates") or [] if item.get("candidate_id") == candidate_id),
+        None,
+    )
     if not match:
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
-    mesh_path = match.get("mesh_path")
-    if not mesh_path or not os.path.exists(mesh_path):
-        raise HTTPException(status_code=404, detail="Candidate mesh file missing on disk")
+    mesh_path = _resolve_job_asset_file(job_id, job_status, result, match.get("mesh_path") or "")
     return FileResponse(
-        path=mesh_path,
+        path=str(mesh_path),
         media_type="model/gltf-binary",
         filename=f"{job_id}_candidate_{candidate_id}.glb",
     )
@@ -3315,25 +3945,58 @@ async def download_candidate_mesh(
 async def download_candidate_thumbnail(
     job_id: str,
     candidate_id: int,
-    request: Request,
+    _: bool = Depends(verify_api_key),
 ):
     scheduler = await get_scheduler(request)
     job_status = await scheduler.get_job_status(job_id)
     if not job_status:
         raise HTTPException(status_code=404, detail="Job not found")
     result = job_status.get("result") or {}
-    candidates = result.get("candidates") or []
-    match = next((c for c in candidates if c.get("candidate_id") == candidate_id), None)
+    match = next(
+        (item for item in result.get("candidates") or [] if item.get("candidate_id") == candidate_id),
+        None,
+    )
     if not match:
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
 
-    thumb_path = match.get("thumbnail_path")
-    if not thumb_path or not os.path.exists(thumb_path):
-        thumb_path = result.get("thumbnail_path") or (job_status.get("inputs") or {}).get("image_path")
-    if not thumb_path or not os.path.exists(thumb_path):
+    inputs = job_status.get("inputs") if isinstance(job_status.get("inputs"), dict) else {}
+    input_asset_id = (
+        inputs.get("image_file_id")
+        or inputs.get("input_asset_id")
+        or inputs.get("source_asset_id")
+        or inputs.get("asset_id")
+    )
+    thumbnail_path = match.get("thumbnail_path") or result.get("thumbnail_path")
+    resolved = None
+    if thumbnail_path:
+        try:
+            resolved = _resolve_job_asset_file(
+                job_id, job_status, result, thumbnail_path,
+                asset_id=str(input_asset_id) if input_asset_id else None,
+                file_type="image",
+            )
+        except HTTPException:
+            resolved = None
+
+    if resolved is None:
+        input_path = inputs.get("image_path")
+        if input_path:
+            try:
+                resolved = _resolve_job_asset_file(
+                    job_id,
+                    job_status,
+                    result,
+                    input_path,
+                    asset_id=str(input_asset_id) if input_asset_id else None,
+                    file_type="image",
+                )
+            except HTTPException:
+                resolved = None
+
+    if resolved is None:
         raise HTTPException(status_code=404, detail="Thumbnail not available")
     return FileResponse(
-        path=thumb_path,
+        path=str(resolved),
         media_type="image/png",
         filename=f"{job_id}_candidate_{candidate_id}_thumb.png",
     )
@@ -3344,69 +4007,85 @@ async def select_candidate_mesh(
     job_id: str,
     candidate_id: int,
     request: Request,
+    _: bool = Depends(verify_api_key),
 ):
-    """
-    T-06: On selection, promote chosen candidate through mesh/mesh.glb lineage,
-    and garbage-collect unselected candidate files.
-    """
+    """Promote a contained candidate and remove only contained unselected candidates."""
     scheduler = await get_scheduler(request)
     job_status = await scheduler.get_job_status(job_id)
     if not job_status:
         raise HTTPException(status_code=404, detail="Job not found")
     result = job_status.get("result") or {}
     candidates = result.get("candidates") or []
-    chosen = next((c for c in candidates if c.get("candidate_id") == candidate_id), None)
+    chosen = next((item for item in candidates if item.get("candidate_id") == candidate_id), None)
     if not chosen:
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
 
-    chosen_mesh = chosen.get("mesh_path")
-    if not chosen_mesh or not os.path.exists(chosen_mesh):
-        raise HTTPException(status_code=404, detail="Candidate mesh file missing on disk")
+    chosen_mesh = _resolve_job_asset_file(
+        job_id, job_status, result, chosen.get("mesh_path") or ""
+    )
+    asset_root = _resolve_job_asset_root(job_id, job_status, result)
+    master_source_path = None
+    master_source = first_result_path(result)
+    if master_source:
+        try:
+            master_source_path = _resolve_job_asset_file(
+                job_id, job_status, result, master_source
+            )
+        except HTTPException:
+            pass
 
-    from core.utils.artifact_utils import canonical_asset_workspace
-    asset_root = canonical_asset_workspace(job_id, result, job_status.get("inputs"))
-
-    # Promote chosen candidate to versioned workspace output (no hardcoded "mesh.glb").
-    from core.utils.file_utils import get_workspace_storage_manager
-    _ws_mgr = get_workspace_storage_manager()
-    mesh_dst = _ws_mgr.get_version_mesh_path(
-        job_id, "generate", Path(chosen_mesh).suffix or ".glb",
-        asset_root / "mesh",
+    mesh_dst = _versioned_job_mesh_destination(
+        asset_root, chosen_mesh.suffix or ".glb"
     )
     mesh_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(chosen_mesh, mesh_dst)
 
-    # Garbage-collect unselected candidate files
     cleaned = 0
-    for cand in candidates:
-        cand_id = cand.get("candidate_id")
-        cand_path = cand.get("mesh_path")
-        if cand_id != candidate_id:
-            cand["selected"] = False
-            if cand_path and os.path.exists(cand_path) and os.path.abspath(cand_path) != os.path.abspath(str(master_source)):
+    for item in candidates:
+        if item.get("candidate_id") == candidate_id:
+            item["selected"] = True
+            continue
+        item["selected"] = False
+        candidate_path = item.get("mesh_path")
+        if not candidate_path:
+            continue
+        try:
+            resolved_candidate = _resolve_job_asset_file(
+                job_id, job_status, result, candidate_path
+            )
+            if resolved_candidate in {chosen_mesh, master_source_path}:
+                continue
+            # TOCTOU-safe unlink using O_NOFOLLOW (if available)
+            try:
+                parent_fd = os.open(resolved_candidate.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
                 try:
-                    os.unlink(cand_path)
-                    cleaned += 1
-                except Exception as err:
-                    logger.debug(f"Could not remove unselected candidate {cand_path}: {err}")
-        else:
-            cand["selected"] = True
+                    os.unlink(resolved_candidate.name, dir_fd=parent_fd)
+                finally:
+                    os.close(parent_fd)
+            except (OSError, AttributeError):
+                # Fallback for platforms without O_NOFOLLOW support
+                resolved_candidate.unlink(missing_ok=True)
+            cleaned += 1
+        except HTTPException:
+            logger.warning("Skipping unselected candidate outside workspace for job %s", job_id)
 
-    # Update primary output mesh path to chosen mesh
     result["output_mesh_path"] = str(mesh_dst)
     result["selected_candidate_id"] = candidate_id
     result["candidates"] = candidates
-
     await scheduler.job_queue.update_job_result(job_id, result)
-    logger.info(f"[T-06 CANDIDATE PROMOTED] job_id={job_id} promoted candidate #{candidate_id} to {mesh_dst}, cleaned {cleaned} files")
-
+    logger.info(
+        "[T-06 CANDIDATE PROMOTED] job_id=%s promoted candidate #%s to %s, cleaned %s files",
+        job_id,
+        candidate_id,
+        mesh_dst,
+        cleaned,
+    )
     return {
         "success": True,
         "job_id": job_id,
         "selected_candidate_id": candidate_id,
-        "promoted_to_mesh": str(mesh_dst),
-        "cleaned_candidates_count": cleaned,
-        "candidates": candidates,
+        "output_mesh_path": str(mesh_dst),
+        "cleaned_candidates": cleaned,
     }
 
 
@@ -3424,30 +4103,31 @@ async def retry_job_postprocess(
 
 def _dir_size_bytes(path: Path) -> int:
     total = 0
-    if not path.is_dir():
+    if not path.is_dir() or path.is_symlink():
         return 0
     try:
         for entry in path.rglob("*"):
-            if entry.is_file():
-                try:
-                    total += entry.stat().st_size
-                except OSError:
-                    pass
+            try:
+                info = entry.lstat()
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+            except OSError:
+                continue
     except OSError:
         pass
     return total
 
 
 @router.get("/storage-breakdown", summary="Get storage usage breakdown by category")
-async def get_storage_breakdown():
+async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
     """Calculate real disk usage by category: master, game_ready, textures, lods, rigging, temp."""
-    from core.utils.file_utils import get_storage_base_dir
     storage_base_dir = get_storage_base_dir()
 
     categories: Dict[str, Dict[str, Any]] = {
         "mesh": {"bytes": 0, "count": 0},
         "texture": {"bytes": 0, "count": 0},
         "rigging": {"bytes": 0, "count": 0},
+        "lod": {"bytes": 0, "count": 0},
         "temp": {"bytes": 0, "count": 0},
     }
 
@@ -3455,31 +4135,32 @@ async def get_storage_breakdown():
 
     if storage_base_dir.is_dir():
         for entry in storage_base_dir.rglob("*"):
-            if entry.is_file():
-                try:
-                    size = entry.stat().st_size
-                    total_bytes += size
-                    rel = str(entry.relative_to(storage_base_dir)).lower()
-                    fname = entry.name.lower()
-                    ext = entry.suffix.lower()
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            try:
+                size = entry.stat().st_size
+                total_bytes += size
+                rel = str(entry.relative_to(storage_base_dir)).lower()
+                fname = entry.name.lower()
+                ext = entry.suffix.lower()
 
-                    if "/temp" in rel or rel.startswith("temp") or "/exports" in rel or rel.startswith("exports") or ext in (".tmp", ".scratch") or fname.startswith("tmp_"):
-                        cat = "temp"
-                    elif "rigging" in rel or "skintokens" in rel or "unirig" in rel or "rigged" in fname or "skeleton" in fname:
-                        cat = "rigging"
-                    elif "lod" in rel or any(f"lod{i}" in fname for i in range(4)):
-                        cat = "lod"
-                    elif "texture" in rel or ext in (".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr", ".hdr"):
-                        cat = "texture"
-                    elif "mesh" in rel or ext in (".glb", ".gltf", ".fbx", ".obj", ".stl", ".ply"):
-                        cat = "mesh"
-                    else:
-                        cat = "temp"
+                if "/temp" in rel or rel.startswith("temp") or "/exports" in rel or rel.startswith("exports") or ext in (".tmp", ".scratch") or fname.startswith("tmp_"):
+                    cat = "temp"
+                elif "rigging" in rel or "skintokens" in rel or "unirig" in rel or "rigged" in fname or "skeleton" in fname:
+                    cat = "rigging"
+                elif "lod" in rel or any(f"lod{i}" in fname for i in range(4)):
+                    cat = "lod"
+                elif "texture" in rel or ext in (".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr", ".hdr"):
+                    cat = "texture"
+                elif "mesh" in rel or ext in (".glb", ".gltf", ".fbx", ".obj", ".stl", ".ply"):
+                    cat = "mesh"
+                else:
+                    cat = "temp"
 
-                    categories[cat]["bytes"] += size
-                    categories[cat]["count"] += 1
-                except OSError:
-                    pass
+                categories[cat]["bytes"] += size
+                categories[cat]["count"] += 1
+            except OSError:
+                continue
 
     for cat_data in categories.values():
         cat_data["percent"] = round((cat_data["bytes"] / total_bytes) * 100, 1) if total_bytes > 0 else 0.0
@@ -3502,51 +4183,56 @@ async def get_storage_breakdown():
 async def cleanup_intermediate_storage(
     days_old: int = Query(default=7, ge=0),
     dry_run: bool = Query(default=False),
+    _: bool = Depends(verify_api_key),
 ):
-    """
-    Identifies and cleans up obsolete scratch/temp outputs older than N days.
-    Guarantees mesh/mesh.glb lineage and uploads are strictly protected.
-    """
-    from core.utils.file_utils import get_storage_base_dir
-    import shutil
-    import time
+    """Clean old scratch outputs only from canonical temp/export directories."""
+    # Serialize with trash/operation submission to prevent races with active uploads
+    from backend.core.scheduler.database_manager import ProcessFileLock
+    with ProcessFileLock():
+        cutoff_time = time.time() - (days_old * 86400)
+        storage_root = get_storage_base_dir().resolve()
+        freed_bytes = 0
+        files_affected = 0
 
-    storage_base_dir = get_storage_base_dir()
-    cutoff_time = time.time() - (days_old * 86400)
-    freed_bytes = 0
-    files_affected = 0
-    candidate_paths: List[str] = []
+        for folder_name in ("temp", "exports"):
+            root = storage_root / folder_name
+            if root.is_symlink():
+                raise HTTPException(status_code=400, detail=f"Refusing cleanup through symlink: {folder_name}")
+            try:
+                if root.resolve(strict=False) != root:
+                    raise HTTPException(status_code=400, detail=f"Refusing non-canonical cleanup root: {folder_name}")
+            except (OSError, RuntimeError) as exc:
+                raise HTTPException(status_code=400, detail=f"Unsafe cleanup root: {folder_name}") from exc
+            if not root.is_dir():
+                continue
 
-    cleanup_roots = [
-        storage_base_dir / "temp",
-        storage_base_dir / "exports",
-    ]
-
-    for root in cleanup_roots:
-        if root.is_dir():
-            for p in list(root.iterdir()):
+            for path in list(root.iterdir()):
                 try:
-                    # Protection rule: Never touch mesh/mesh.glb lineage
-                    if "source." in p.name.lower() or "mesh" in p.name.lower():
+                    if "source." in path.name.lower() or "mesh" in path.name.lower():
                         continue
-                    stat = p.stat()
-                    if stat.st_mtime <= cutoff_time:
-                        if p.is_file() or p.is_symlink():
-                            fsize = stat.st_size
-                            freed_bytes += fsize
-                            files_affected += 1
-                            candidate_paths.append(p.name)
-                            if not dry_run:
-                                p.unlink()
-                        elif p.is_dir():
-                            dsize = _dir_size_bytes(p)
-                            freed_bytes += dsize
-                            files_affected += 1
-                            candidate_paths.append(p.name)
-                            if not dry_run:
-                                shutil.rmtree(p, ignore_errors=True)
-                except Exception as e:
-                    logger.debug("Could not process cleanup for %s: %s", p, e)
+                    info = path.lstat()
+                    if info.st_mtime > cutoff_time:
+                        continue
+
+                    if stat.S_ISLNK(info.st_mode):
+                        size = info.st_size
+                        if not dry_run:
+                            path.unlink()
+                    elif stat.S_ISREG(info.st_mode):
+                        size = info.st_size
+                        if not dry_run:
+                            path.unlink()
+                    elif stat.S_ISDIR(info.st_mode):
+                        size = _dir_size_bytes(path)
+                        if not dry_run:
+                            shutil.rmtree(path)
+                    else:
+                        continue
+
+                    freed_bytes += size
+                    files_affected += 1
+                except OSError as exc:
+                    logger.debug("Could not process cleanup for %s: %s", path, exc)
 
     freed_mb = round(freed_bytes / (1024 * 1024), 2)
     return {
@@ -3586,100 +4272,134 @@ async def cancel_job_endpoint(
 async def delete_job_result(
     job_id: str, request: Request, _: bool = Depends(verify_api_key)
 ):
-    """
-    Delete the result file of a completed job to free up storage space.
+    """Delete only a regular result file contained by this job's canonical workspace."""
+    scheduler = await get_scheduler(request)
+    job_status = await scheduler.get_job_status(job_id)
+    if job_status is None:
+        raise HTTPException(status_code=404, detail="Job not found")
 
-    Args:
-        job_id: The job ID to delete results for
+    result = job_status.get("result") or {}
+    output_path = first_result_path(result)
+    if not output_path:
+        return {"job_id": job_id, "message": "No output file path found", "deleted": False}
 
-    Returns:
-        Confirmation of deletion
-    """
+    resolved = _resolve_job_asset_file(
+        job_id, job_status, result, output_path, strict=False
+    )
+    if not resolved.exists():
+        return {"job_id": job_id, "message": "Result file does not exist", "deleted": False}
+    if not resolved.is_file():
+        raise HTTPException(status_code=400, detail="Result path is not a regular file")
+
+    file_size_mb = get_file_size_mb(resolved)
+    # TOCTOU-safe unlink using O_NOFOLLOW (if available)
     try:
-        scheduler = await get_scheduler(request)
-        job_status = await scheduler.get_job_status(job_id)
+        parent_fd = os.open(resolved.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            os.unlink(resolved.name, dir_fd=parent_fd)
+        finally:
+            os.close(parent_fd)
+    except (OSError, AttributeError) as exc:
+        # Fallback for platforms without O_NOFOLLOW support
+        try:
+            resolved.unlink(missing_ok=True)
+        except OSError as exc2:
+            raise HTTPException(status_code=500, detail="Failed to delete job result file") from exc2
 
-        if job_status is None:
-            raise HTTPException(status_code=404, detail="Job not found")
-
-        result = job_status.get("result", {})
-        if not result:
-            return {
-                "job_id": job_id,
-                "message": "No result file to delete",
-                "deleted": False,
-            }
-
-        # Find and delete the output file
-        output_path = first_result_path(result)
-
-        if not output_path:
-            return {
-                "job_id": job_id,
-                "message": "No output file path found",
-                "deleted": False,
-            }
-
-        if os.path.exists(output_path):
-            file_size_mb = get_file_size_mb(output_path)
-            os.remove(output_path)
-
-            return {
-                "job_id": job_id,
-                "message": "Result file deleted successfully",
-                "deleted": True,
-                "freed_space_mb": file_size_mb,
-                "deleted_file": os.path.basename(output_path),
-            }
-        else:
-            return {
-                "job_id": job_id,
-                "message": "Result file does not exist",
-                "deleted": False,
-            }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Error deleting job result: {str(e)}"
-        )
+    return {
+        "job_id": job_id,
+        "message": "Result file deleted successfully",
+        "deleted": True,
+        "freed_space_mb": file_size_mb,
+        "deleted_file": resolved.name,
+    }
 
 
 @router.delete("/jobs/{job_id}", summary="Delete job from database")
 async def delete_job(
     job_id: str, request: Request, _: bool = Depends(verify_api_key)
 ):
-    """
-    Delete a job and its canonical generated asset workspace.
-
-    The immutable source and all derived artifacts are removed only after the
-    durable job record has been deleted successfully.
-
-    Args:
-        job_id: The job ID to delete
-
-    Returns:
-        Confirmation of deletion
-    """
+    """Delete a job and only its exact canonical workspace."""
     try:
         scheduler = await get_scheduler(request)
-
-        # Check if job exists
         job_status = await scheduler.get_job_status(job_id)
         if job_status is None:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        # Get canonical workspace before deletion; client paths are never trusted.
-        asset_root = (job_status.get("result") or {}).get("asset_root")
-        asset_root_path = None
-        if asset_root:
-            from core.utils.file_utils import get_storage_base_dir
+        result = job_status.get("result") or {}
+        asset_root_path = (
+            _resolve_job_asset_root(job_id, job_status, result)
+            if result.get("asset_root")
+            else None
+        )
 
-            asset_root_path = Path(asset_root).resolve()
-            models_root = get_storage_base_dir().resolve()
-            if asset_root_path == models_root or models_root not in asset_root_path.parents:
-                raise HTTPException(status_code=400, detail="Invalid asset workspace")
+        # Determine workspace_id for idle check
+        inputs = job_status.get("inputs") if isinstance(job_status.get("inputs"), dict) else {}
+        metadata = job_status.get("metadata") if isinstance(job_status.get("metadata"), dict) else {}
+        workspace_id = (
+            result.get("workspace_id")
+            or job_status.get("workspace_id")
+            or inputs.get("workspace_id")
+            or metadata.get("workspace_id")
+        )
+
+        # If job has a workspace, ensure no active jobs/operations on it before deleting
+        if workspace_id:
+            # First check: if the job being deleted is still active, reject
+            job_status_val = job_status.get("status")
+            if job_status_val in ("queued", "processing", "running"):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Cannot delete job while it is {job_status_val}; wait for completion or cancel first"
+                )
+            
+            # Second check: ask scheduler if there are other active jobs for this workspace
+            try:
+                active_jobs = await scheduler.job_queue.get_jobs_by_status("processing")
+                workspace_active = any(
+                    (job.inputs or {}).get("workspace_id") == workspace_id
+                    or (job.metadata or {}).get("workspace_id") == workspace_id
+                    for job in active_jobs
+                )
+                if workspace_active:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Workspace {workspace_id} has other active jobs; wait for them to finish before deleting"
+                    )
+            except Exception:
+                # If scheduler check fails, fall back to database check
+                from backend.services.workspace_trash import _assert_workspace_idle, WorkspaceBusyError
+                from core.scheduler.database_manager import DatabaseManager
+                from core.scheduler.database_models import (
+                    JobModel,
+                    OperationModel,
+                    WorkflowRunModel,
+                    WorkflowNodeAttemptModel,
+                )
+                db = DatabaseManager()
+                try:
+                    with db.get_session() as session:
+                        operations = session.query(OperationModel).filter(
+                            OperationModel.workspace_id == workspace_id
+                        ).all()
+                        jobs = session.query(JobModel).filter(
+                            JobModel.job_metadata.op('->>')('workspace_id') == workspace_id
+                        ).all()
+                        workflow_runs = session.query(WorkflowRunModel).filter(
+                            WorkflowRunModel.workspace_id == workspace_id
+                        ).all()
+                        workflow_run_ids = [row.run_id for row in workflow_runs]
+                        workflow_attempts = (
+                            session.query(WorkflowNodeAttemptModel)
+                            .filter(WorkflowNodeAttemptModel.run_id.in_(workflow_run_ids))
+                            .all()
+                            if workflow_run_ids else []
+                        )
+                        _assert_workspace_idle(operations, jobs, workflow_runs, workflow_attempts)
+                except WorkspaceBusyError as exc:
+                    raise HTTPException(status_code=409, detail=str(exc))
+                finally:
+                    db.close()
 
         job_info = {
             "status": job_status.get("status"),
@@ -3688,47 +4408,43 @@ async def delete_job(
         }
 
         success = await scheduler.job_queue.delete_job(job_id)
+        if not success:
+            raise HTTPException(status_code=500, detail="Failed to delete job from database")
 
-        if success:
-            cleanup_error = None
-            workspace_deleted = False
-            workspace_status = "not_recorded"
-            if asset_root_path:
-                if not asset_root_path.exists():
-                    workspace_status = "missing"
-                    workspace_deleted = False
-                else:
-                    try:
-                        shutil.rmtree(asset_root_path)
-                        workspace_status = "deleted"
-                        workspace_deleted = True
-                    except OSError as exc:
-                        cleanup_error = str(exc)
-                        workspace_status = "failed"
-                        workspace_deleted = False
-                        logger.warning("Deleted job %s but failed to remove canonical workspace: %s", job_id, exc)
-            return {
-                "job_id": job_id,
-                "message": "Job deleted successfully",
-                "deleted": True,
-                "asset_workspace_deleted": workspace_deleted,
-                "asset_workspace_status": workspace_status,
-                "cleanup_error": cleanup_error,
-                "job_info": job_info,
-            }
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to delete job from database"
-            )
+        cleanup_error = None
+        workspace_deleted = False
+        workspace_status = "not_recorded"
+        if asset_root_path:
+            if not asset_root_path.exists():
+                workspace_status = "missing"
+            else:
+                try:
+                    shutil.rmtree(asset_root_path)
+                    workspace_status = "deleted"
+                    workspace_deleted = True
+                except OSError as exc:
+                    cleanup_error = str(exc)
+                    workspace_status = "failed"
+                    logger.warning(
+                        "Deleted job %s but failed to remove canonical workspace: %s",
+                        job_id,
+                        exc,
+                    )
 
+        return {
+            "job_id": job_id,
+            "message": "Job deleted successfully",
+            "deleted": True,
+            "asset_workspace_deleted": workspace_deleted,
+            "asset_workspace_status": workspace_status,
+            "cleanup_error": cleanup_error,
+            "job_info": job_info,
+        }
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"Error deleting job {job_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500, detail=f"Error deleting job: {str(e)}"
-        )
+    except Exception as exc:
+        logger.error("Error deleting job %s: %s", job_id, exc)
+        raise HTTPException(status_code=500, detail=f"Error deleting job: {exc}") from exc
 
 
 @router.get("/supported-formats", summary="Get supported formats")
@@ -3899,12 +4615,14 @@ async def delete_workspace(
     permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from backend.services.workspace_trash import trash_workspace
+    from backend.services.workspace_trash import WorkspaceBusyError, trash_workspace
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
     try:
         return trash_workspace(db_manager, workspace_id, permanent=permanent)
+    except WorkspaceBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError as e:
@@ -3923,12 +4641,14 @@ async def delete_workspace_asset(
     permanent: bool = Query(False, description="Skip temp trash and delete permanently"),
     _: bool = Depends(verify_api_key),
 ):
-    from backend.services.workspace_trash import trash_workspace_asset
+    from backend.services.workspace_trash import WorkspaceBusyError, trash_workspace_asset
     from core.scheduler.database_manager import DatabaseManager
 
     db_manager = DatabaseManager()
     try:
         return trash_workspace_asset(db_manager, workspace_id, asset_id, permanent=permanent)
+    except WorkspaceBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError as e:

@@ -18,27 +18,66 @@ from .database_models import (
     OperationModel,
     ExecutionStatus,
 )
-from core.utils.file_utils import get_storage_base_dir
+from core.utils.file_utils import get_storage_base_dir, get_workspace_storage_manager
 from .database_models import JobStatus as DBJobStatus
 
 logger = logging.getLogger(__name__)
 
-def cleanup_canonical_asset_workspace(result: Optional[Dict[str, Any]]) -> Optional[str]:
-    """Remove a canonical asset workspace safely during retention cleanup."""
+def cleanup_canonical_asset_workspace(
+    result: Optional[Dict[str, Any]],
+    expected_workspace_ids: Optional[set[str]] = None,
+) -> Optional[str]:
+    """Remove legacy job-owned artifacts; canonical workspace data is user-persisted."""
     asset_root = (result or {}).get("asset_root")
     if not asset_root:
         return None
-    models_root = get_storage_base_dir().resolve()
-    candidate = Path(asset_root).resolve()
-    if candidate == models_root or models_root not in candidate.parents:
-        logger.warning("Skipping retention cleanup for invalid asset workspace: %s", candidate)
-        return "invalid_asset_workspace"
+    allowed_ids = {
+        value for value in (expected_workspace_ids or set()) if isinstance(value, str)
+    }
+    for key in ("job_id", "workspace_id"):
+        value = (result or {}).get(key)
+        if isinstance(value, str):
+            allowed_ids.add(value)
+
     try:
-        shutil.rmtree(candidate)
+        storage_root = get_storage_base_dir().resolve()
+        raw_root = Path(asset_root)
+        relative = raw_root.relative_to(storage_root)
+        if not raw_root.is_absolute() or raw_root.is_symlink():
+            raise ValueError("asset_root must be absolute and non-symlink")
+        preserve_workspace = False
+        if len(relative.parts) == 1 and relative.name in allowed_ids:
+            canonical_root = get_workspace_storage_manager().get_workspace_dir(relative.name)
+            preserve_workspace = True
+        elif len(relative.parts) == 2 and relative.parts[0] == "meshes" and relative.name in allowed_ids:
+            legacy_parent = storage_root / "meshes"
+            if legacy_parent.is_symlink() or legacy_parent.resolve() != legacy_parent:
+                raise ValueError("legacy asset root parent is not canonical")
+            canonical_root = raw_root
+        else:
+            raise ValueError("asset_root is not an owned workspace")
+
+        current = storage_root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("asset_root contains a symlink")
+        if raw_root != canonical_root or canonical_root.resolve() != canonical_root:
+            raise ValueError("asset_root is not canonical")
+        if canonical_root.exists() and not canonical_root.is_dir():
+            raise ValueError("asset_root is not a directory")
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        logger.warning("Skipping retention cleanup for invalid asset workspace %s: %s", asset_root, exc)
+        return "invalid_asset_workspace"
+
+    if preserve_workspace or not canonical_root.exists():
+        return None
+    try:
+        shutil.rmtree(canonical_root)
     except FileNotFoundError:
         return None
     except OSError as exc:
-        logger.warning("Failed to remove retained asset workspace %s: %s", candidate, exc)
+        logger.warning("Failed to remove retained asset workspace %s: %s", canonical_root, exc)
         return str(exc)
     return None
 
@@ -453,7 +492,14 @@ class JobQueue:
                         jobs_to_keep = sorted_completed[: self.max_completed_jobs]
                         evicted_jobs = sorted_completed[self.max_completed_jobs :]
                         for evicted_job in evicted_jobs:
-                            cleanup_canonical_asset_workspace(evicted_job.result)
+                            cleanup_canonical_asset_workspace(
+                                evicted_job.result,
+                                {
+                                    evicted_job.job_id,
+                                    (evicted_job.inputs or {}).get("workspace_id"),
+                                    (evicted_job.metadata or {}).get("workspace_id"),
+                                },
+                            )
                         self._completed_cache = {
                             job.job_id: job for job in jobs_to_keep
                         }

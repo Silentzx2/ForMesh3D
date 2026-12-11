@@ -29,10 +29,10 @@ Canonical prefix: /api/v1/system.
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
 | Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
-| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled) |
+| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture, DELETE /workspace/{workspace_id}, asset delete route, GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled; maximum 10,000 files / 10 GiB uncompressed) |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
 | Trash | GET /trash, restore, single-item delete, and empty-trash routes |
-| Storage | GET /storage-breakdown, POST /storage-cleanup |
+| Storage | GET /storage-breakdown, POST /storage-cleanup (configured bearer API key when enforcement is enabled; canonical temp/export roots only) |
 | Logs | GET /logs, POST /logs, GET /logs/stream (SSE), log-file list/read/delete, log config and level routes |
 | Result lifecycle | Job cancellation/deletion, result deletion, and canonical post-processing retry routes |
 
@@ -54,7 +54,7 @@ Prefix: `/api/v1/file-upload`.
 - `GET /download/{file_id}`
 - `GET /supported-formats`
 
-Direct uploads validate declared file size and type when issuing a ticket, then verify the actual byte count and SHA-256 digest while streaming. Metadata responses expose exact `file_size_bytes` and `sha256` values for download integrity checks.
+Direct uploads validate declared file size and type when issuing a ticket, then verify the actual byte count and SHA-256 digest while streaming. Metadata responses expose exact `file_size_bytes` and `sha256` values for download integrity checks. Database-backed asset paths are resolved inside their owning workspace; absolute image-source paths are accepted only from that asset's `storage/uploads/<asset_id>/` directory. Job input-image downloads and status thumbnail URLs apply the same boundary and require the matching upload asset ID for paths under `storage/uploads/<asset_id>/`. Candidate promotion supports canonical workspace roots and validated legacy `storage/meshes/<job_id>` roots.
 
 A regular mesh upload creates a new workspace. A workflow Mesh Input upload can send an existing `workspace_id` without an `asset_id` to add a new mesh asset to that workspace without changing its active mesh. The orientation-save flow sends both `workspace_id` and `asset_id` to replace that retained GLB while preserving its asset identity.
 
@@ -167,7 +167,7 @@ Seven composite mesh tools validate and submit workflows asynchronously; they re
 
 ### Authentication
 
-The remote caller authenticates to MCP using one Bearer token (`FORMESH_MCP_TOKEN`). Missing/invalid tokens and locked access return HTTP 404. The internal FastAPI key (`P3D_API_KEY`), when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private.
+The MCP listener is publicly reachable by default on port `8765`; every `/mcp` protocol request still requires the personal Bearer token (`FORMESH_MCP_TOKEN`). Missing/invalid tokens and an unconfigured token return HTTP 404. Host/Origin wildcards are accepted only as the single value `*`; partial or mixed wildcards are rejected. Use HTTPS through a trusted reverse proxy and firewall the raw HTTP port. The internal FastAPI key (`P3D_API_KEY`), when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private.
 
 Exact tool schemas are exposed by the live MCP `tools/list` response; transfer behavior is documented in `mcp/formesh-mcp/README.md` and `mcp/formesh-mcp/CLIENT_SETUP.md`.
 

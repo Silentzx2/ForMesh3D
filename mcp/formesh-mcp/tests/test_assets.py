@@ -71,6 +71,6 @@ def test_register_asset_tools_registers_upload_tool(
 
     monkeypatch.setattr(assets, "backend_call", lambda request: request)
     server = FakeServer()
-    assets.register_asset_tools(server, FakeBackend())
+    assets.register_asset_tools(server, FakeBackend(), "http://127.0.0.1:7842")
     assert "upload" in server.tools
     assert "upload_image" not in server.tools

@@ -21,11 +21,10 @@ def test_enabled_server_can_start_before_ui_token_generation(monkeypatch: pytest
     assert config.token == "too-short"
 
 
-def test_host_policy_is_validated_while_token_gate_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_public_host_wildcard_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_ENABLED", "false")
     monkeypatch.setenv("FORMESH_MCP_ALLOWED_HOSTS", "*")
-    with pytest.raises(ConfigurationError):
-        MCPConfig.from_env()
+    assert MCPConfig.from_env().allowed_hosts == ("*",)
 
 
 def test_rejects_non_origin_backend_url(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,7 +35,7 @@ def test_rejects_non_origin_backend_url(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 
-def test_browser_origins_are_exact_and_non_wildcard(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_browser_origins_accept_exact_or_public_wildcard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_ENABLED", "true")
     monkeypatch.setenv("FORMESH_MCP_TOKEN", "x" * 32)
     monkeypatch.setenv("FORMESH_MCP_ALLOWED_ORIGINS", "https://studio.example")
@@ -44,8 +43,7 @@ def test_browser_origins_are_exact_and_non_wildcard(monkeypatch: pytest.MonkeyPa
     assert config.allowed_origins == ("https://studio.example",)
 
     monkeypatch.setenv("FORMESH_MCP_ALLOWED_ORIGINS", "*")
-    with pytest.raises(ConfigurationError):
-        MCPConfig.from_env()
+    assert MCPConfig.from_env().allowed_origins == ("*",)
 
 
 def test_enabled_server_requires_allowed_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -64,10 +62,10 @@ def test_exact_allowed_hosts_are_accepted(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 
-def test_empty_enabled_flag_uses_disabled_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_empty_enabled_flag_uses_enabled_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_ENABLED", "   ")
     monkeypatch.delenv("FORMESH_MCP_TOKEN", raising=False)
-    assert MCPConfig.from_env().enabled is False
+    assert MCPConfig.from_env().enabled is True
 
 
 def test_enabled_flag_is_case_insensitive(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,21 +74,52 @@ def test_enabled_flag_is_case_insensitive(monkeypatch: pytest.MonkeyPatch) -> No
     assert MCPConfig.from_env().enabled is True
 
 
-def test_blank_host_defaults_to_loopback_outside_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_blank_host_defaults_to_public_interface(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_HOST", "   ")
-    monkeypatch.setattr("config.os.path.isfile", lambda path: False)
-    assert MCPConfig.from_env().host == "127.0.0.1"
-
-
-def test_blank_host_defaults_to_container_interface_in_docker(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FORMESH_MCP_HOST", "   ")
-    monkeypatch.setattr(
-        "config.os.path.isfile",
-        lambda path: path == "/.dockerenv",
-    )
     assert MCPConfig.from_env().host == "0.0.0.0"
 
 
 def test_explicit_container_host_is_preserved(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORMESH_MCP_HOST", "0.0.0.0")
     assert MCPConfig.from_env().host == "0.0.0.0"
+
+
+def test_default_mcp_is_enabled_public_and_tokenless(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "FORMESH_MCP_ENABLED", "FORMESH_MCP_TOKEN", "FORMESH_MCP_HOST",
+        "FORMESH_MCP_ALLOWED_HOSTS", "FORMESH_MCP_ALLOWED_ORIGINS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    config = MCPConfig.from_env()
+    assert config.enabled is True
+    assert config.token is None
+    assert config.host == "0.0.0.0"
+    assert config.allowed_hosts == ("*",)
+    assert config.allowed_origins == ("*",)
+
+
+def test_partial_host_wildcards_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_HOSTS", "*.example.com")
+    with pytest.raises(ConfigurationError):
+        MCPConfig.from_env()
+
+
+def test_partial_origin_wildcards_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_ORIGINS", "https://*.example.com")
+    with pytest.raises(ConfigurationError):
+        MCPConfig.from_env()
+
+
+
+def test_mixed_host_wildcard_and_exact_hosts_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ENABLED", "true")
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_HOSTS", "*,example.com")
+    with pytest.raises(ConfigurationError):
+        MCPConfig.from_env()
+
+
+def test_mixed_origin_wildcard_and_exact_origins_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORMESH_MCP_ENABLED", "true")
+    monkeypatch.setenv("FORMESH_MCP_ALLOWED_ORIGINS", "*,https://example.com")
+    with pytest.raises(ConfigurationError):
+        MCPConfig.from_env()

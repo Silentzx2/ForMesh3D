@@ -21,16 +21,18 @@ FastAPI remains the business, persistence, and scheduler boundary. MCP does not 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FORMESH_MCP_ENABLED` | `false` | Access gate. `false` keeps `/mcp` locked with HTTP 404; the supervised listener may remain alive |
+| `FORMESH_MCP_ENABLED` | `true` | Access gate. `false` disables `/mcp`; no configured token keeps requests locked with HTTP 404 |
 | `FORMESH_MCP_TOKEN` | *(none)* | Personal Bearer token; at least 32 characters |
 | `FORMESH_MCP_BACKEND_URL` | `http://127.0.0.1:7842` | Backend origin for MCP tool calls |
-| `FORMESH_MCP_HOST` | `127.0.0.1` on bare host; Docker config may bind container interface | MCP listener bind host |
+| `FORMESH_MCP_HOST` | `0.0.0.0` | Public MCP listener bind host |
 | `FORMESH_MCP_PORT` | `8765` | Separate MCP listener port |
-| `FORMESH_MCP_ALLOWED_HOSTS` | `*` | Exact host names; `*` allows all hosts (public access) |
-| `FORMESH_MCP_ALLOWED_ORIGINS` | `*` | Exact browser origins; `*` allows all origins (public access) |
+| `FORMESH_MCP_ALLOWED_HOSTS` | `*` | Host header allowlist; a single `*` disables Host filtering |
+| `FORMESH_MCP_ALLOWED_ORIGINS` | `*` | Browser Origin allowlist; a single `*` enables public browser origins |
 | `P3D_API_KEY` | *(none)* | Internal FastAPI authentication only |
 
-`scripts/start.sh` starts the MCP process after the backend. When access is disabled, the listener starts in locked mode and rejects MCP transport requests with 404. A bad MCP configuration or failed MCP startup is non-fatal to FastAPI and the frontend.
+A single `*` is allowed for public Host/Origin handling; partial wildcards and mixing `*` with exact entries are rejected. Public transport does not bypass the mandatory Bearer token. Put port `8765` behind HTTPS at a trusted reverse proxy and firewall direct HTTP access.
+
+`scripts/start.sh` starts the MCP process after the backend. With the default `enabled=true` but no token, the listener is alive and rejects MCP transport requests with 404. A bad MCP configuration or failed MCP startup is non-fatal to FastAPI and the frontend.
 
 ## Token management
 
@@ -38,7 +40,7 @@ Open the **MCP** control in the ForMesh3D header and select **Generate Token**. 
 
 Use **Rotate Token** to replace it. The verifier re-reads the managed environment file on each authentication attempt, so the previous token is rejected without restarting the MCP process. Status APIs return only whether a token is configured; they never return the secret.
 
-Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. Do not expose the raw MCP listener publicly; use HTTPS through a trusted reverse proxy for remote clients.
+Same-origin checks on token-management POST requests are CSRF protection, not user authentication. Keep the ForMesh3D web UI private. The listener is publicly reachable by default. Use HTTPS through a trusted reverse proxy and firewall the raw HTTP port; keep the Studio UI private.
 
 ## Tool inventory (30 tools)
 
@@ -202,5 +204,5 @@ Returns `{job_id, operation_id?}`. Poll `get_job_status(job_id)` and `get_operat
 - Rotate tokens periodically via the UI header card
 - Keep the ForMesh3D web UI private (token management has same-origin CSRF protection only)
 - Use HTTPS in production; plain HTTP only for local loopback development
-- The MCP listener port (8765) should not be exposed publicly — use a reverse proxy
+- Port 8765 is public for bearer-authenticated MCP transport; use HTTPS at a trusted reverse proxy and firewall direct HTTP access
 - `FORMESH_MCP_ALLOWED_HOSTS=*` and `FORMESH_MCP_ALLOWED_ORIGINS=*` allow public access. Restrict to specific hosts/origins for production security.

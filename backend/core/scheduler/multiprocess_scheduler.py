@@ -75,6 +75,7 @@ from core.utils.log_formatters import (
 from ..models.base import BaseModel
 from .gpu_monitor import GPUMonitor
 from .job_queue import JobQueue, JobRequest, JobStatus
+from .database_models import JobModel, JobStatus as DBJobStatus
 from .resource_planner import ResourcePlan, ResourcePlanner, configure_cpu_runtime
 from ..model_parameters import validate_model_parameter_inputs
 from .model_factory import get_default_model_id_for_feature
@@ -1525,15 +1526,21 @@ class MultiprocessModelScheduler:
 
     async def schedule_job(self, job_request: JobRequest) -> str:
         """Schedule a new job for processing"""
-        if str(job_request.metadata.get("postprocess_mode") or "").lower() == "manual_mesh_tool":
-            source_path = Path(str(job_request.inputs.get("mesh_path") or ""))
-            if source_path.is_file():
-                from core.utils.artifact_utils import sha256_file
+        self._register_temporary_input_dirs(job_request)
+        try:
+            if str(job_request.metadata.get("postprocess_mode") or "").lower() == "manual_mesh_tool":
+                source_path = Path(str(job_request.inputs.get("mesh_path") or ""))
+                if source_path.is_file():
+                    from core.utils.artifact_utils import sha256_file
 
-                job_request.metadata.setdefault("source_sha256", sha256_file(source_path))
+                    job_request.metadata.setdefault("source_sha256", sha256_file(source_path))
+        except Exception:
+            self._cleanup_temporary_inputs(job_request)
+            raise
 
         # Validate that we have models for this feature
         if job_request.feature not in self.model_features:
+            self._cleanup_temporary_inputs(job_request)
             raise Exception(
                 f"No models available for feature: {job_request.feature}. Available features: {list(self.model_features.keys())}"
             )
@@ -1542,9 +1549,13 @@ class MultiprocessModelScheduler:
         # image+model resumes under its existing job id; a fresh successful
         # job (completed) or a different image/model gets a brand-new id.
         image_file_id = job_request.inputs.get("image_file_id")
-        existing_job_id = await self.job_queue.existing_job_for_source(
-            job_request.feature, image_file_id, job_request.model_preference
-        )
+        try:
+            existing_job_id = await self.job_queue.existing_job_for_source(
+                job_request.feature, image_file_id, job_request.model_preference
+            )
+        except Exception:
+            self._cleanup_temporary_inputs(job_request)
+            raise
         if existing_job_id:
             logger.info(
                 "Reusing existing job id %s for feature=%s image_file_id=%s",
@@ -1641,7 +1652,31 @@ class MultiprocessModelScheduler:
             # Start job queue persistence
             await self.job_queue.start_persistence()
             await self.job_queue.recover_processing_jobs()
-            self._cleanup_stale_input_dirs()
+            has_active_jobs = True
+            try:
+                active_jobs_found = False
+                for status in (JobStatus.QUEUED, JobStatus.PROCESSING):
+                    active_jobs = await self.job_queue.get_jobs_by_status(status)
+                    if active_jobs:
+                        active_jobs_found = True
+                    for active_job in active_jobs:
+                        self._register_temporary_input_dirs(active_job)
+                queue_status = await self.job_queue.get_queue_status()
+                has_active_jobs = (
+                    active_jobs_found
+                    or bool(
+                        queue_status.get("queued_jobs", 0)
+                        or queue_status.get("processing_jobs", 0)
+                    )
+                    or self._has_active_database_jobs()
+                )
+            except Exception as cleanup_state_error:
+                logger.warning(
+                    "Could not inspect active jobs before stale input cleanup; skipping cleanup: %s",
+                    cleanup_state_error,
+                    exc_info=True,
+                )
+            self._cleanup_stale_input_dirs(has_active_jobs=has_active_jobs)
 
             # Start response handler thread
             self.response_handler_thread = threading.Thread(
@@ -2422,11 +2457,11 @@ class MultiprocessModelScheduler:
                                 raise ValueError(
                                     "Derived mesh operation requires an existing workspace_id"
                                 )
+                            if not _db.get_workspace(_ws_id):
+                                raise ValueError("Derived mesh operation workspace does not exist")
                             _ws_dir = _ws_mgr.get_workspace_dir(_ws_id)
-                            try:
-                                _relative_path = _src.resolve().relative_to(_ws_dir.resolve()).as_posix()
-                            except ValueError:
-                                _relative_path = _src.name
+                            _src_resolved = _src.resolve(strict=True)
+                            _relative_path = _src_resolved.relative_to(_ws_dir).as_posix()
 
                             # Adapter output is already at its final workspace location.
                             _dst = _src
@@ -2478,7 +2513,9 @@ class MultiprocessModelScheduler:
                                 final_result.update(_part_artifacts)
                                 _part_asset_ids = []
                                 for _part_relative_path in _part_artifacts["individual_part_relative_paths"]:
-                                    _part_path = (_workspace_dir / _part_relative_path).resolve()
+                                    _part_path = _ws_mgr.resolve_workspace_path(
+                                        _ws_id, _part_relative_path, strict=True
+                                    )
                                     _part_digest = hashlib.sha256()
                                     with _part_path.open("rb") as _part_handle:
                                         for _chunk in iter(lambda: _part_handle.read(1024 * 1024), b""):
@@ -2528,9 +2565,7 @@ class MultiprocessModelScheduler:
                                 _db.update_operation_persistence_status(_op_id, PersistenceStatus.SAVED)
                             # Remove legacy empty job-id directories left by older scheduler versions.
                             # rmdir is intentional: any directory containing data is preserved.
-                            _legacy_job_root = canonical_asset_workspace(
-                                job_id, final_result, job_request.inputs
-                            )
+                            _legacy_job_root = canonical_asset_workspace(job_id, {}, {})
                             _workspace_root = _ws_mgr.get_workspace_dir(_ws_id).resolve()
                             if (
                                 not _legacy_job_root.is_symlink()
@@ -2544,19 +2579,32 @@ class MultiprocessModelScheduler:
                                     pass
                         elif _feature == "motion_generation":
                             from core.utils.file_utils import get_workspace_storage_manager
+                            from core.scheduler.database_manager import DatabaseManager
 
                             _ws_mgr = get_workspace_storage_manager()
                             _ws_id = _target_ws_id
                             if not _ws_id and _op_id:
-                                from core.scheduler.database_manager import DatabaseManager
-                                _op_rec = DatabaseManager().get_operation(_op_id)
+                                _op_db = DatabaseManager()
+                                try:
+                                    _op_rec = _op_db.get_operation(_op_id)
+                                finally:
+                                    _op_db.close()
                                 _ws_id = _op_rec.workspace_id if _op_rec else None
-                            target_root = (
-                                _ws_mgr.get_workspace_dir(_ws_id)
-                                if _ws_id
-                                else canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                            if _ws_id:
+                                _ws_db = DatabaseManager()
+                                try:
+                                    _workspace_record = _ws_db.get_workspace(_ws_id)
+                                finally:
+                                    _ws_db.close()
+                                if not _workspace_record:
+                                    raise ValueError("Motion workspace does not exist")
+                                target_root = _ws_mgr.get_workspace_dir(_ws_id)
+                            else:
+                                legacy_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                target_root = _ws_mgr.get_workspace_dir(legacy_root.name)
+                            motion_dir = _ws_mgr.resolve_workspace_path(
+                                target_root.name, "animation", strict=False
                             )
-                            motion_dir = target_root / "animation"
                             motion_dir.mkdir(parents=True, exist_ok=True)
                             _dst = motion_dir / _src.name
                             if not _dst.exists() or _src.resolve() != _dst.resolve():
@@ -2627,14 +2675,16 @@ class MultiprocessModelScheduler:
                                 from core.utils.file_utils import get_workspace_storage_manager
                                 canonical_root = get_workspace_storage_manager().get_workspace_dir(_target_ws_id)
                             else:
-                                canonical_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                legacy_root = canonical_asset_workspace(job_id, final_result, job_request.inputs)
+                                canonical_root = get_workspace_storage_manager().get_workspace_dir(legacy_root.name)
                             canonical_root.mkdir(parents=True, exist_ok=True)
                             # Persist every base-mesh generation as an immutable workspace version.
-                            mesh_dir = canonical_root / "mesh"
-                            mesh_dir.mkdir(parents=True, exist_ok=True)
-                            from core.utils.file_utils import get_workspace_storage_manager
                             _workspace_storage = get_workspace_storage_manager()
                             _workspace_id_for_mesh = _target_ws_id or job_id
+                            mesh_dir = _workspace_storage.resolve_workspace_path(
+                                _workspace_id_for_mesh, "mesh", strict=False
+                            )
+                            mesh_dir.mkdir(parents=True, exist_ok=True)
                             _dst = _workspace_storage.get_version_mesh_path(
                                 _workspace_id_for_mesh,
                                 "generate",
@@ -2671,7 +2721,11 @@ class MultiprocessModelScheduler:
                                 _textured_suffix = _textured_source.suffix or _dst.suffix
                                 _textured_name = f"{_dst.stem}_textured{_textured_suffix}"
                                 _textured_dst = mesh_dir / _textured_name
-                                _texture_dst = canonical_root / "texture" / _textured_name
+                                _texture_dir = _workspace_storage.resolve_workspace_path(
+                                    _workspace_id_for_mesh, "texture", strict=False
+                                )
+                                _texture_dir.mkdir(parents=True, exist_ok=True)
+                                _texture_dst = _texture_dir / _textured_name
                                 _src_for_textured = _dst if _same_as_base_mesh else _textured_source
                                 try:
                                     if not _textured_dst.exists():
@@ -3189,6 +3243,9 @@ class MultiprocessModelScheduler:
             resolved = directory.resolve()
         except OSError:
             return
+        temp_base = Path(tempfile.gettempdir()).resolve()
+        if resolved.parent != temp_base or not resolved.name.startswith("mesh_gen_") or not resolved.is_dir():
+            return
         if not hasattr(self, "_managed_temp_input_dirs"):
             self._managed_temp_input_dirs = set()
         self._managed_temp_input_dirs.add(resolved)
@@ -3197,11 +3254,52 @@ class MultiprocessModelScheduler:
         """Remove a managed temporary input directory from the cleanup allowlist."""
         try:
             resolved = directory.resolve()
-        except OSError:
+        except (OSError, RuntimeError):
             return
         managed = getattr(self, "_managed_temp_input_dirs", None)
         if managed is not None:
             managed.discard(resolved)
+
+    def _register_temporary_input_dirs(self, job_request: Any) -> None:
+        """Register only app-owned mesh_gen_* directories referenced by a job."""
+        temp_base = Path(tempfile.gettempdir()).resolve()
+
+        def iter_values(value: Any):
+            if isinstance(value, dict):
+                for nested in value.values():
+                    yield from iter_values(nested)
+            elif isinstance(value, (list, tuple, set)):
+                for nested in value:
+                    yield from iter_values(nested)
+            else:
+                yield value
+
+        inputs = getattr(job_request, "inputs", None)
+        metadata = getattr(job_request, "metadata", None)
+        if isinstance(job_request, dict):
+            inputs = job_request.get("inputs", inputs)
+            metadata = job_request.get("metadata", metadata)
+
+        for container in (inputs, metadata):
+            for value in iter_values(container):
+                if isinstance(value, Path):
+                    path = value
+                elif isinstance(value, str) and "://" not in value:
+                    path = Path(value.strip())
+                else:
+                    continue
+                for candidate in (path, *path.parents):
+                    try:
+                        resolved = candidate.resolve()
+                    except (OSError, RuntimeError):
+                        continue
+                    if (
+                        resolved.is_dir()
+                        and resolved.name.startswith("mesh_gen_")
+                        and resolved.parent == temp_base
+                    ):
+                        self._register_managed_input_dir(resolved)
+                        break
 
     def _cleanup_temporary_inputs(self, job_request: Any) -> None:
         """Remove per-request mesh_gen_* input directories once job ownership ends."""
@@ -3228,7 +3326,7 @@ class MultiprocessModelScheduler:
         def _safe_mesh_gen_dir(candidate: Path) -> Optional[Path]:
             try:
                 resolved = candidate.resolve()
-            except OSError:
+            except (OSError, RuntimeError):
                 return None
             if resolved not in managed_dirs:
                 return None
@@ -3247,39 +3345,69 @@ class MultiprocessModelScheduler:
         if metadata is None and isinstance(job_request, dict):
             metadata = job_request.get("metadata", {})
 
+        def iter_values(value: Any):
+            if isinstance(value, dict):
+                for nested in value.values():
+                    yield from iter_values(nested)
+            elif isinstance(value, (list, tuple, set)):
+                for nested in value:
+                    yield from iter_values(nested)
+            else:
+                yield value
+
         for container in (inputs, metadata):
-            if not isinstance(container, dict):
-                continue
-            for value in container.values():
-                items = value if isinstance(value, (list, tuple, set)) else [value]
-                for item in items:
-                    path = _to_local_path(item)
-                    if path is None:
-                        continue
-                    candidate = _safe_mesh_gen_dir(path)
+            for item in iter_values(container):
+                path = _to_local_path(item)
+                if path is None:
+                    continue
+                for candidate_path in (path, *path.parents):
+                    candidate = _safe_mesh_gen_dir(candidate_path)
                     if candidate:
                         parents.add(candidate)
-                        continue
-                    parent_candidate = _safe_mesh_gen_dir(path.parent)
-                    if parent_candidate:
-                        parents.add(parent_candidate)
+                        break
 
         for directory in parents:
-            shutil.rmtree(directory, ignore_errors=True)
+            try:
+                shutil.rmtree(directory)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.warning("Failed to clean temporary input directory %s", directory, exc_info=True)
+                continue
             self._unregister_managed_input_dir(directory)
 
-    def _cleanup_stale_input_dirs(self) -> None:
+    def _has_active_database_jobs(self) -> bool:
+        """Check persisted queue state so another scheduler process cannot lose active inputs."""
+        db_manager = getattr(getattr(self, "job_queue", None), "db_manager", None)
+        if db_manager is None:
+            raise RuntimeError("Job database is unavailable; cannot safely clean stale inputs")
+        with db_manager.get_session() as session:
+            return (
+                session.query(JobModel)
+                .filter(
+                    JobModel.status.in_(
+                        [DBJobStatus.QUEUED.value, DBJobStatus.PROCESSING.value]
+                    )
+                )
+                .first()
+                is not None
+            )
+
+    def _cleanup_stale_input_dirs(self, *, has_active_jobs: bool = False) -> None:
         """Remove orphaned mesh_gen_* input directories from previous crashed sessions.
 
         Only dirs untouched for several hours qualify: the API process may be
         holding dirs for jobs still queued when this scheduler starts, and
         deleting those breaks the job with a missing-file error.
         """
+        if has_active_jobs:
+            logger.info("Skipping stale mesh_gen cleanup while queued or processing jobs exist")
+            return
         stale_after_seconds = 6 * 60 * 60
         now = time.time()
         temp_base = Path(tempfile.gettempdir())
         for entry in temp_base.iterdir():
-            if not entry.is_dir() or not entry.name.startswith("mesh_gen_"):
+            if entry.is_symlink() or not entry.is_dir() or not entry.name.startswith("mesh_gen_"):
                 continue
             try:
                 age = now - entry.stat().st_mtime
@@ -3292,7 +3420,13 @@ class MultiprocessModelScheduler:
                     age,
                 )
                 continue
-            shutil.rmtree(entry, ignore_errors=True)
+            try:
+                shutil.rmtree(entry)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                logger.warning("Failed to clean stale input dir %s", entry, exc_info=True)
+                continue
             logger.debug("Cleaned stale input dir: %s", entry)
 
     async def _stop_worker_for_job(self, job_id: str, reason: str) -> bool:
@@ -4191,6 +4325,8 @@ class MultiprocessModelScheduler:
                         "Job processing timed out after 3600 seconds",
                     )
                     self._cleanup_temporary_inputs(job)
+                if not self._has_active_database_jobs():
+                    self._cleanup_stale_input_dirs()
                 await asyncio.sleep(60)  # Check every minute
             except Exception as e:
                 logger.error(f"Error in job queue cleanup: {e}")

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Shared shell parsing for optional MCP startup flags.
+# Shared shell parsing for MCP startup flags (enabled by default).
 # Return codes: 0=enabled, 1=disabled, 2=invalid.
 
 formesh_mcp_enabled_state() {
-  local value="${1:-false}"
+  local value="${1:-true}"
   value="${value#"${value%%[![:space:]]*}"}"
   value="${value%"${value##*[![:space:]]}"}"
+  [[ -z "$value" ]] && value=true
   value="${value,,}"
 
   case "$value" in

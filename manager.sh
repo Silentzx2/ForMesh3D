@@ -345,7 +345,7 @@ run_start(){
   printf "${WHITE}${BOLD}ACCESS URLS${NC}\n"
   printf "  ${CYAN}Backend API (Local):${NC} %s\n" "$BACKEND_URL"
   printf "  ${CYAN}API Docs:${NC} %s/docs\n" "$BACKEND_URL"
-  printf "  ${CYAN}MCP Server (Local):${NC} http://127.0.0.1:8765/mcp\n"
+  printf "  ${CYAN}MCP Server (Bearer token required):${NC} http://127.0.0.1:8765/mcp\n"
   printf "  ${CYAN}Frontend:${NC} %s\n" "$FRONTEND_URL"
   echo
   pause
@@ -482,8 +482,16 @@ docker_run() {
   if docker run -d \
       --name formesh3d \
       $gpu_flag \
-      -p 3000:3000 \
-      -p 7842:7842 \
+      -p 127.0.0.1:3000:3000 \
+      -p 8765:8765 \
+      -e NEXT_HOST=0.0.0.0 \
+      -e FORMESH_MCP_ENABLED="${FORMESH_MCP_ENABLED:-true}" \
+      -e FORMESH_MCP_TOKEN="${FORMESH_MCP_TOKEN:-}" \
+      -e FORMESH_MCP_BACKEND_URL="${FORMESH_MCP_BACKEND_URL:-http://127.0.0.1:7842}" \
+      -e FORMESH_MCP_HOST="${FORMESH_MCP_HOST:-0.0.0.0}" \
+      -e FORMESH_MCP_PORT="${FORMESH_MCP_PORT:-8765}" \
+      -e FORMESH_MCP_ALLOWED_HOSTS="${FORMESH_MCP_ALLOWED_HOSTS:-*}" \
+      -e FORMESH_MCP_ALLOWED_ORIGINS="${FORMESH_MCP_ALLOWED_ORIGINS:-*}" \
       -v "$PROJECT_ROOT/backend/storage:/app/backend/storage" \
       -v "$PROJECT_ROOT/backend/pretrained:/app/backend/pretrained" \
       -v "$PROJECT_ROOT/backend/models:/app/backend/models" \
@@ -494,8 +502,8 @@ docker_run() {
       "$image_tag"; then
     printf "\n${GREEN}✓ Container 'formesh3d' launched successfully!${NC}\n\n"
     printf "  ${BOLD}Studio Web UI:${NC}    ${CYAN}http://localhost:3000${NC}\n"
-    printf "  ${BOLD}Backend API:${NC}      ${CYAN}http://localhost:7842${NC}\n"
-    printf "  ${BOLD}Swagger Docs:${NC}     ${CYAN}http://localhost:7842/docs${NC}\n"
+    printf "  ${BOLD}Backend API:${NC}      internal-only (proxied by Studio UI)\n"
+    printf "  ${BOLD}Swagger Docs:${NC}     not published (container-local only)\n"
     printf "  ${BOLD}Interactive Shell:${NC} docker exec -it formesh3d bash\n"
   else
     printf "\n${RED}[✗] Failed to start Docker container.${NC}\n"
@@ -551,7 +559,7 @@ docker_compose_up() {
   if docker compose -f "$PROJECT_ROOT/docker-compose.yml" up --build -d; then
     printf "\n${GREEN}✓ Docker compose services launched!${NC}\n"
     printf "  Web UI: http://localhost:3000\n"
-    printf "  API:    http://localhost:7842\n"
+    printf "  API:    internal-only (proxied by Studio UI)\n"
   else
     printf "\n${RED}[✗] Docker compose failed.${NC}\n"
   fi
@@ -577,7 +585,7 @@ docker_export() {
     printf "  ${BOLD}How to run on another machine:${NC}\n"
     printf "  1. Copy %s to your new machine.\n" "$(basename "$archive_path")"
     printf "  2. Run: ${CYAN}docker load < %s${NC}\n" "$(basename "$archive_path")"
-    printf "  3. Start: ${CYAN}docker run -d --gpus all -p 3000:3000 -p 7842:7842 formesh3d:latest${NC}\n"
+    printf "  3. Start: ${CYAN}docker run -d --gpus all -p 127.0.0.1:3000:3000 -e NEXT_HOST=0.0.0.0 formesh3d:latest${NC}\n"
   else
     printf "\n${RED}[✗] Image export failed.${NC}\n"
   fi
@@ -617,7 +625,7 @@ cmd_docker() {
     fi
 
     printf "  ${CYAN}[1]${NC}  Build Single Docker Image (${BOLD}formesh3d:latest${NC})\n"
-    printf "  ${CYAN}[2]${NC}  Run Container with GPU (${BOLD}3000 + 7842${NC})\n"
+    printf "  ${CYAN}[2]${NC}  Run Container with GPU (${BOLD}localhost:3000${NC})\n"
     printf "  ${CYAN}[3]${NC}  Stop & Remove Container\n"
     printf "  ${CYAN}[4]${NC}  View Live Container Logs\n"
     printf "  ${CYAN}[5]${NC}  Shell into Container (with Conda active)\n"

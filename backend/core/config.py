@@ -491,6 +491,7 @@ def get_settings() -> Settings:
         configured_api_key = os.getenv("P3D_API_KEY")
         if configured_api_key:
             candidate_settings.security.api_key = configured_api_key
+            candidate_settings.security.api_key_required = True
 
         # If user authorization is turned on, force API key
         if candidate_settings.user_auth_enabled:

@@ -47,6 +47,20 @@ if [[ -f "$PROJECT_ROOT/.env" ]]; then
   fi
 fi
 
+# Auto-generate API key if missing (secure-by-default for tunnel exposure)
+if [[ -z "${P3D_API_KEY:-}" ]]; then
+    GENERATED_API_KEY="$(python3 -c "import secrets; print(secrets.token_urlsafe(32))" 2>/dev/null || openssl rand -base64 24 | tr -d '\n=+/')"
+    if [[ -f "$PROJECT_ROOT/.env" ]]; then
+        grep -v '^P3D_API_KEY=' "$PROJECT_ROOT/.env" > "$PROJECT_ROOT/.env.tmp" 2>/dev/null || true
+        echo "P3D_API_KEY=${GENERATED_API_KEY}" >> "$PROJECT_ROOT/.env.tmp"
+        mv "$PROJECT_ROOT/.env.tmp" "$PROJECT_ROOT/.env"
+    else
+        echo "P3D_API_KEY=${GENERATED_API_KEY}" > "$PROJECT_ROOT/.env"
+    fi
+    export P3D_API_KEY="${GENERATED_API_KEY}"
+    info "Auto-generated P3D_API_KEY and saved to .env"
+fi
+
 # Export runtime environment defaults for workers and scheduler
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 
@@ -230,8 +244,9 @@ start_frontend(){
     cmd=(npm run start)
   fi
 
-  info "Launching frontend on http://localhost:3000"
-  setsid env BACKEND_URL="$BACKEND_URL" AI_PROVIDER=3d_aigc_api RUNTIME_MODE=3d_aigc_api \
+  local next_host="${NEXT_HOST:-127.0.0.1}"
+  info "Launching frontend on http://localhost:3000 (bind: $next_host)"
+  setsid env BACKEND_URL="$BACKEND_URL" NEXT_HOST="$next_host" AI_PROVIDER=3d_aigc_api RUNTIME_MODE=3d_aigc_api \
     "${cmd[@]}" >> "$LOG_DIR/master.log" 2>&1 &
   write_pid "$PID_DIR/frontend.pid" "$!"
   sleep 2
@@ -252,11 +267,11 @@ mcp_is_healthy() {
 }
 
 start_mcp() {
-  section "Optional MCP Server"
+  section "MCP Server"
   local mcp_enabled_status=0
-  formesh_mcp_enabled_state "${FORMESH_MCP_ENABLED:-false}" || mcp_enabled_status=$?
+  formesh_mcp_enabled_state "${FORMESH_MCP_ENABLED:-true}" || mcp_enabled_status=$?
   if (( mcp_enabled_status == 1 )); then
-    info "MCP listener will start in locked mode; /mcp returns 404 until a token is generated."
+    info "MCP is disabled by configuration; /mcp will return 404."
   elif (( mcp_enabled_status != 0 )); then
     warn "Invalid FORMESH_MCP_ENABLED value. MCP remains stopped; API and UI continue."
     return 0
@@ -312,7 +327,7 @@ start_mcp() {
   fi
 
   local mcp_pythonpath="$PROJECT_ROOT/mcp/formesh-mcp/src:$PROJECT_ROOT/backend:$PROJECT_ROOT"
-  info "Launching the optional MCP process with the backend Python 3.10 interpreter..."
+  info "Launching MCP on its configured public interface; every /mcp request requires a Bearer token."
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup env PYTHONPATH="$mcp_pythonpath" PYTHONUNBUFFERED=1 \
       "$FORMESH_PYTHON_BIN" -m server >> "$LOG_DIR/mcp.log" 2>&1 &

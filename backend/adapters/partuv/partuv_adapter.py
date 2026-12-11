@@ -33,6 +33,18 @@ from core.utils.upstream import resolve_pretrained, resolve_thirdparty, use_thir
 logger = logging.getLogger(__name__)
 
 
+def _validate_mesh_path(mesh_path: str | Path) -> Path:
+    """Validate that mesh_path is within the configured storage root."""
+    from core.utils.file_utils import get_storage_base_dir
+    resolved = Path(mesh_path).resolve()
+    storage_root = get_storage_base_dir().resolve()
+    try:
+        resolved.relative_to(storage_root)
+    except ValueError:
+        raise ValueError(f"Mesh path {mesh_path} is outside storage root {storage_root}")
+    return resolved
+
+
 class PartUVUnwrappingAdapter(BaseModel):
     MODEL_KEY = "PartUV"
     FEATURE_TYPE = "uv_unwrapping"
@@ -97,6 +109,12 @@ class PartUVUnwrappingAdapter(BaseModel):
         if not mesh_path or not Path(mesh_path).is_file():
             return {"success": False, "error": f"Mesh not found: {mesh_path}"}
 
+        # Validate mesh path is within storage root (defense in depth)
+        try:
+            mesh_path = str(_validate_mesh_path(mesh_path))
+        except ValueError as e:
+            return {"success": False, "error": str(e)}
+
         seed = int(inputs["seed"])
         distortion = float(inputs.get("distortion_threshold", 1.25))
         output_format = str(inputs.get("output_format", "glb")).lower().lstrip(".")
@@ -134,7 +152,7 @@ class PartUVUnwrappingAdapter(BaseModel):
 
         packed = False
         if pack_method in {"blender", "auto"}:
-            blender_bin = shutil.which("blender")
+            blender_bin = find_blender_binary()
             if blender_bin and self._partuv_pack_script and self._partuv_pack_script.is_file():
                 try:
                     subprocess.run(

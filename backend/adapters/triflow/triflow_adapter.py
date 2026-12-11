@@ -34,6 +34,18 @@ from pipelines.mesh_utils import compute_mesh_stats, export_mesh_safe, find_blen
 logger = logging.getLogger(__name__)
 
 
+def _validate_mesh_path(mesh_path: str | Path) -> Path:
+    """Validate that mesh_path is within the configured storage root."""
+    from core.utils.file_utils import get_storage_base_dir
+    resolved = Path(mesh_path).resolve()
+    storage_root = get_storage_base_dir().resolve()
+    try:
+        resolved.relative_to(storage_root)
+    except ValueError:
+        raise ValueError(f"Mesh path {mesh_path} is outside storage root {storage_root}")
+    return resolved
+
+
 # ── 1. Adapter Class ──────────────────────────────────────────────────────────
 
 class TriFlowRetopologyAdapter(BaseModel):
@@ -125,6 +137,9 @@ class TriFlowRetopologyAdapter(BaseModel):
         mesh_path = inputs.get("mesh_path")
         if not mesh_path or not Path(mesh_path).exists():
             raise ValueError(f"Valid mesh_path is required for TriFlow. Provided: {mesh_path}")
+
+        # Validate mesh path is within storage root (defense in depth)
+        mesh_path = str(_validate_mesh_path(mesh_path))
 
         target_faces = max(500, min(300000, int(inputs.get("target_polycount") or inputs.get("face_count") or 50000)))
         poly_type = str(inputs.get("poly_type", "quad")).lower()

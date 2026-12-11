@@ -652,7 +652,15 @@ class RedisJobQueue:
         deleted_count = 0
         for job_id in old_job_ids:
             retained_job = await self._load_job_request_for_persistence(job_id)
-            cleanup_canonical_asset_workspace(retained_job.result if retained_job else None)
+            if retained_job is not None:
+                cleanup_canonical_asset_workspace(
+                    retained_job.result,
+                    {
+                        job_id,
+                        (retained_job.inputs or {}).get("workspace_id"),
+                        (retained_job.metadata or {}).get("workspace_id"),
+                    },
+                )
             await self.redis.hdel(self.jobs_hash_key, job_id)
             await self.redis.hdel(self.progress_hash_key, job_id)
             await self.redis.hdel(self.stage_hash_key, job_id)

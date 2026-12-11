@@ -2,9 +2,9 @@ name: Backend Syntax CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, "security-fix*"]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, "security-fix*"]
   workflow_dispatch:
 
 permissions:
@@ -90,12 +90,27 @@ jobs:
           "GPUtil==1.4.0"
           "pytest==9.0.3"
 
-      - name: Run workflow API and workspace mesh upload tests
+      - name: Run shell syntax checks
+        run: bash -n manager.sh scripts/start.sh backend/scripts/run_server.sh
+
+      - name: Run workflow API and security regression tests
+        env:
+          PYTHONPATH: backend
         run: >-
           pytest -q
           backend/tests/test_workflows_api.py
           backend/tests/test_batch2_storage_and_identity.py::test_upload_mesh_attaches_to_existing_workspace
           backend/tests/test_mcp_direct_upload.py
+          backend/tests/test_workspace_path_security.py
+          backend/tests/test_workspace_archive_api.py
+          backend/tests/test_workspace_trash.py
+          backend/tests/test_upload_validation_security.py
+          backend/tests/test_job_path_security.py
+          backend/tests/test_job_input_path_security.py
+          backend/tests/test_legacy_candidate_promotion.py
+
+      - name: Run MCP configuration security tests
+        run: PYTHONPATH=mcp/formesh-mcp/src pytest -q mcp/formesh-mcp/tests/test_config.py
 
       - name: Run GPU resource planner strategy tests
         env:

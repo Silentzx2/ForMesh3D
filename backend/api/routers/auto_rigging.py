@@ -25,7 +25,7 @@ from core.scheduler.database_manager import DatabaseManager
 from core.scheduler.database_models import generate_operation_id
 from core.scheduler.job_queue import JobRequest
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
-from core.utils.file_utils import get_storage_base_dir, get_workspace_storage_manager
+from core.utils.file_utils import get_workspace_storage_manager, resolve_workspace_asset_path
 
 logger = logging.getLogger(__name__)
 
@@ -226,10 +226,14 @@ async def generate_rig(
             # Handle file ID (uses Redis in multi-worker mode)
             mesh_file_path = await resolve_file_id_async(request.mesh_file_id, file_store)
             if not mesh_file_path and input_asset:
-                storage_base = get_storage_base_dir().resolve()
-                candidate = (storage_base / input_asset.workspace_id / input_asset.relative_path).resolve()
-                if candidate.is_file() and candidate.is_relative_to(storage_base):
+                try:
+                    candidate = resolve_workspace_asset_path(
+                        input_asset.workspace_id, input_asset.relative_path,
+                        asset_id=input_asset.asset_id, file_type=input_asset.file_type,
+                    )
                     mesh_file_path = str(candidate)
+                except (OSError, ValueError):
+                    pass
             if not mesh_file_path:
                 raise HTTPException(
                     status_code=404, detail="Mesh file not found or expired"
@@ -259,10 +263,14 @@ async def generate_rig(
                 active_asset = db.get_asset(ws.active_mesh_asset_id)
                 if active_asset:
                     input_asset = active_asset
-                    storage_base = get_storage_base_dir().resolve()
-                    cand_path = (storage_base / ws.workspace_id / active_asset.relative_path).resolve()
-                    if cand_path.is_file() and cand_path.is_relative_to(storage_base):
+                    try:
+                        cand_path = resolve_workspace_asset_path(
+                            ws.workspace_id, active_asset.relative_path,
+                            asset_id=active_asset.asset_id, file_type=active_asset.file_type,
+                        )
                         mesh_file_path = str(cand_path)
+                    except (OSError, ValueError):
+                        pass
 
         # Validate mesh file exists
         if not mesh_file_path:

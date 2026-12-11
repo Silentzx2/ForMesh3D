@@ -5,9 +5,9 @@
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000 -H 0.0.0.0",
+    "dev": "next dev -p 3000 -H ${NEXT_HOST:-127.0.0.1}",
     "build": "next build",
-    "start": "next start -p 3000 -H 0.0.0.0",
+    "start": "next start -p 3000 -H ${NEXT_HOST:-127.0.0.1}",
     "lint": "eslint",
     "test": "tsc --noEmit"
   },

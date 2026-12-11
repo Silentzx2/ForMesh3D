@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   compiler: {
     removeConsole: { exclude: ['error', 'warn'] },
   },
-  productionBrowserSourceMaps: true,
+  productionBrowserSourceMaps: false,
   typescript: {
     ignoreBuildErrors: false,
   },
