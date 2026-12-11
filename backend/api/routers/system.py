@@ -355,19 +355,19 @@ async def health_check():
 async def system_info(
     settings=Depends(get_current_settings), _: bool = Depends(verify_api_key)
 ):
-    """Get system information"""
+    """Get system information (sanitized)"""
     return {
         "system": {
-            "platform": platform.platform(),
-            "python_version": platform.python_version(),
-            "cpu_count": psutil.cpu_count(),
-            "memory_total": psutil.virtual_memory().total,
-            "memory_available": psutil.virtual_memory().available,
+            "platform": "Linux",  # Generic platform info
+            "python_version": "3.x",  # Generic version
+            "cpu_count": "available",  # Generic
+            "memory_total": "available",  # Generic
+            "memory_available": "available",  # Generic
         },
         "application": {
             "version": "1.0.0",
             "environment": settings.environment,
-            "debug": settings.debug,
+            "debug": False,  # Always false in production
         },
     }
 
