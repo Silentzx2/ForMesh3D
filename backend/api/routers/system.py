@@ -1971,7 +1971,7 @@ async def cancel_workspace_operation(operation_id: str, _: bool = Depends(verify
 
 @router.get("/workspace/generate/{workspace_id}", summary="Get workspace state for deep link")
 @router.get("/workspace/{workspace_id}", summary="Get workspace state")
-async def get_workspace_route_lookup(workspace_id: str, _: bool = Depends(verify_api_key)):
+async def get_workspace_route_lookup(workspace_id: str, request: Request, _: bool = Depends(verify_api_key)):
     """
     Support route lookup /workspace/generate/{workspace_id} from authoritative SQLite DB without rerunning inference.
     """

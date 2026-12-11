@@ -47,6 +47,20 @@ if [[ -f "$PROJECT_ROOT/.env" ]]; then
   fi
 fi
 
+# Auto-generate API key if missing (secure-by-default for tunnel exposure)
+if [[ -z "${P3D_API_KEY:-}" ]]; then
+    GENERATED_API_KEY="$(python3 -c "import secrets; print(secrets.token_urlsafe(32))" 2>/dev/null || openssl rand -base64 24 | tr -d '\n=+/')"
+    if [[ -f "$PROJECT_ROOT/.env" ]]; then
+        grep -v '^P3D_API_KEY=' "$PROJECT_ROOT/.env" > "$PROJECT_ROOT/.env.tmp" 2>/dev/null || true
+        echo "P3D_API_KEY=${GENERATED_API_KEY}" >> "$PROJECT_ROOT/.env.tmp"
+        mv "$PROJECT_ROOT/.env.tmp" "$PROJECT_ROOT/.env"
+    else
+        echo "P3D_API_KEY=${GENERATED_API_KEY}" > "$PROJECT_ROOT/.env"
+    fi
+    export P3D_API_KEY="${GENERATED_API_KEY}"
+    info "Auto-generated P3D_API_KEY and saved to .env"
+fi
+
 # Export runtime environment defaults for workers and scheduler
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 
