@@ -83,7 +83,10 @@ class TriFlowRetopologyAdapter(BaseModel):
             return None
 
         with use_thirdparty("triflow", chdir=False) as triflow_root:
-            for sub in ("TRELLIS", "Direct3D-S2", "pyfqmr-triflow"):
+            # Only pure-Python upstream packages belong on sys.path. pyfqmr-triflow is a
+            # compiled extension installed as a wheel; adding its source dir would shadow
+            # the built .so and break `import pyfqmr_triflow.Simplify`.
+            for sub in ("TRELLIS", "Direct3D-S2"):
                 p = triflow_root / "third_party" / sub
                 if p.exists() and str(p) not in sys.path:
                     sys.path.insert(0, str(p))
@@ -163,7 +166,7 @@ class TriFlowRetopologyAdapter(BaseModel):
 
         try:
             with use_thirdparty("triflow", chdir=False) as triflow_root:
-                for sub in ("TRELLIS", "Direct3D-S2", "pyfqmr-triflow"):
+                for sub in ("TRELLIS", "Direct3D-S2"):
                     p = triflow_root / "third_party" / sub
                     if p.exists() and str(p) not in sys.path:
                         sys.path.insert(0, str(p))
