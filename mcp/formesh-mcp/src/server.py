@@ -138,7 +138,7 @@ def build_server(config: MCPConfig) -> FastMCP:
     async def stream_upload(request: Request) -> JSONResponse:
         auth_header = request.headers.get("Authorization", "")
         token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
-        if not token or await PersonalTokenVerifier(config.personal_token).verify_token(token) is None:
+        if not token or await PersonalTokenVerifier(config.token, config.enabled, config.env_file).verify_token(token) is None:
             logger.warning("Unauthorized /upload request")
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         try:
