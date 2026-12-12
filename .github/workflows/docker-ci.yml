@@ -83,38 +83,48 @@ jobs:
 
           hub_token="$(jq --exit-status --raw-output '.token' <<< "$auth_response")"
           next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
+          tags_to_delete=()
 
+          # Collect every tag before deleting, so offset pagination cannot skip tags.
           while [[ -n "$next_url" && "$next_url" != "null" ]]; do
             response="$(curl --fail-with-body --silent --show-error \
               --header "Authorization: Bearer $hub_token" \
               "$next_url")"
 
             while IFS= read -r tag; do
-              [[ -z "$tag" || "$tag" == "latest" ]] && continue
-              encoded_tag="$(jq --raw-input --raw-output '@uri' <<< "$tag")"
-              echo "Deleting Docker Hub tag: $tag"
-              curl --fail-with-body --silent --show-error \
-                --request DELETE \
-                --header "Authorization: Bearer $hub_token" \
-                "https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags/$encoded_tag/"
+              [[ -z "$tag" || "$tag" == "latest" ]] || tags_to_delete+=("$tag")
             done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
 
             next_url="$(jq --raw-output '.next // empty' <<< "$response")"
           done
 
-          remaining="$(curl --fail-with-body --silent --show-error \
-            --header "Authorization: Bearer $hub_token" \
-            'https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100')"
+          for tag in "${tags_to_delete[@]}"; do
+            encoded_tag="$(jq --raw-input --raw-output '@uri' <<< "$tag")"
+            echo "Deleting Docker Hub tag: $tag"
+            curl --fail-with-body --silent --show-error \
+              --request DELETE \
+              --header "Authorization: Bearer $hub_token" \
+              "https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags/$encoded_tag/"
+          done
 
-          unexpected_tags="$(jq --raw-output '[.results[]?.name | select(. != "latest")] | join(", ")' <<< "$remaining")"
-          if [[ -n "$unexpected_tags" ]]; then
-            echo "::error::Docker Hub tags remain after cleanup: $unexpected_tags"
+          # Verify the complete paginated tag list, not just its first page.
+          next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
+          remaining_tags=()
+          while [[ -n "$next_url" && "$next_url" != "null" ]]; do
+            response="$(curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $hub_token" \
+              "$next_url")"
+
+            while IFS= read -r tag; do
+              [[ -z "$tag" ]] || remaining_tags+=("$tag")
+            done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
+
+            next_url="$(jq --raw-output '.next // empty' <<< "$response")"
+          done
+
+          if [[ "${#remaining_tags[@]}" -ne 1 || "${remaining_tags[0]}" != "latest" ]]; then
+            printf '::error::Expected only latest tag; remaining tags: %s\n' "${remaining_tags[*]:-none}"
             exit 1
           fi
 
-          if ! jq --exit-status '.results | any(.[]; .name == "latest")' <<< "$remaining" >/dev/null; then
-            echo "::error::Docker Hub latest tag is missing after cleanup"
-            exit 1
-          fi
-
-          echo "Docker Hub cleanup verified: latest is the only tag on the first page."
+          echo "Docker Hub cleanup verified: latest is the only remaining tag."
