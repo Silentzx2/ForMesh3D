@@ -255,12 +255,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
   useEffect(() => {
     if (outputContextKeyState === outputContextKey) return;
-    const activeElement = document.activeElement;
-    if (activeElement && outputsPopoverRef.current?.contains(activeElement)) outputsTriggerRef.current?.focus();
     setOutputContextKeyState(outputContextKey);
-    setExpandedOutputCategories(new Set(['retopology']));
-    setActiveOutputCat('retopology');
-    setIsOutputsOpen(false);
   }, [outputContextKey, outputContextKeyState]);
 
   useEffect(() => {
