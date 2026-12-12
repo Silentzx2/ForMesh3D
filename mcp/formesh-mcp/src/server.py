@@ -22,6 +22,8 @@ from auth import PersonalTokenVerifier
 from backend.client import BackendClient
 from backend.errors import BackendError
 from config import MCPConfig
+from tools.assets import MAX_IMAGE_UPLOAD_BYTES, MAX_MESH_UPLOAD_BYTES, _detect_upload_endpoint
+from tools.common import validate_id
 from tools.register import register_tools
 
 logger = logging.getLogger("formesh_mcp")
@@ -131,6 +133,37 @@ def build_server(config: MCPConfig) -> FastMCP:
     async def process_health(_request: Request) -> JSONResponse:
         # Deliberately returns no configuration, host, token, or backend details.
         return JSONResponse({"status": "ok", "service": "formesh-mcp", "version": __version__})
+
+    @server.custom_route("/upload", methods=["POST"], include_in_schema=False)
+    async def stream_upload(request: Request) -> JSONResponse:
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        if not token or await PersonalTokenVerifier(config.personal_token).verify_token(token) is None:
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        form = await request.form()
+        upload_file = form.get("file")
+        if upload_file is None or not getattr(upload_file, "filename", None):
+            return JSONResponse({"detail": "Missing multipart 'file'"}, status_code=400)
+        try:
+            endpoint, content_type = _detect_upload_endpoint(upload_file.filename)
+            payload = await upload_file.read()
+            if not payload:
+                return JSONResponse({"detail": "File is empty"}, status_code=400)
+            limit = MAX_IMAGE_UPLOAD_BYTES if endpoint.endswith("/image") else MAX_MESH_UPLOAD_BYTES
+            if len(payload) > limit:
+                return JSONResponse({"detail": "File exceeds upload size limit"}, status_code=413)
+            data: dict[str, Any] = {}
+            workspace_id = form.get("workspace_id")
+            if isinstance(workspace_id, str) and workspace_id:
+                data["workspace_id"] = validate_id(workspace_id, "workspace_id")
+            result = await backend.request_json(
+                "POST", endpoint, files={"file": (upload_file.filename, payload, content_type)}, data=data
+            )
+            return JSONResponse(result)
+        except ToolError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=400)
+        except BackendError as exc:
+            return JSONResponse({"detail": exc.message}, status_code=502)
 
     register_tools(server, backend)
     return server

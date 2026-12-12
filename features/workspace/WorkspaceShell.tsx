@@ -290,7 +290,7 @@ export const WorkspaceShell: React.FC = () => {
     }
 
     // Node Workflow Editor route
-    if (cleanPath === '/workspace/workflows') {
+    if (cleanPath === '/workspace/workflows' || cleanPath.startsWith('/workspace/workflows/')) {
       setMainNav('workflows');
       return;
     }
