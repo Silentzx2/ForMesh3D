@@ -21,6 +21,7 @@ import {
   type HumanoidRole,
   type RigBone,
 } from '@/stores/useRigStore';
+import { BONE_ALIASES } from '../dynamic/rigBones';
 
 interface BoneRowProps {
   bone: RigBone;
@@ -168,6 +169,53 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
 
   const treeNodes = useMemo(() => buildRigTree(bones), [bones]);
 
+  /** Map rig store bones to roles using the same aliases as the inspector. */
+  const autoAssignRoles = () => {
+    const setBoneRole = useRigStore.getState().setBoneRole;
+    const pushUndoSnapshot = useRigStore.getState().pushUndoSnapshot;
+    const currentBones = useRigStore.getState().bones;
+    pushUndoSnapshot(currentBones);
+
+    const roleByAlias: Record<string, HumanoidRole> = {
+      root: 'Hips',
+      spine: 'Spine',
+      chest: 'Chest',
+      neck: 'Neck',
+      head: 'Head',
+      shoulder_l: 'LeftShoulder',
+      arm_l: 'LeftUpperArm',
+      hand_l: 'LeftHand',
+      shoulder_r: 'RightShoulder',
+      arm_r: 'RightUpperArm',
+      hand_r: 'RightHand',
+      hip_l: 'LeftUpperLeg',
+      knee_l: 'LeftLowerLeg',
+      foot_l: 'LeftFoot',
+      hip_r: 'RightUpperLeg',
+      knee_r: 'RightLowerLeg',
+      foot_r: 'RightFoot',
+    };
+
+    const normalizedAliasMap: Record<string, HumanoidRole> = {};
+    for (const [alias, role] of Object.entries(roleByAlias)) {
+      for (const a of BONE_ALIASES[alias] || [alias]) {
+        normalizedAliasMap[a.toLowerCase().replace(/[^a-z0-9]/g, '')] = role;
+      }
+    }
+
+    let assigned = 0;
+    for (const bone of currentBones) {
+      if (bone.role) continue;
+      const key = bone.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const role = normalizedAliasMap[key];
+      if (role) {
+        setBoneRole(bone.id, role);
+        assigned++;
+      }
+    }
+    return assigned;
+  };
+
   useEffect(() => {
     if (!isRigMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -285,6 +333,24 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
             className="h-7 w-7 rounded-lg flex items-center justify-center bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </SimpleTooltip>
+
+        <SimpleTooltip label="Auto-assign humanoid roles from bone names" side="bottom">
+          <button
+            type="button"
+            disabled={bones.length === 0 || isBinding}
+            onClick={() => {
+              const count = autoAssignRoles();
+              if (count > 0) {
+                console.log(`[RigPanel] Auto-assigned ${count} roles`);
+              } else {
+                console.log('[RigPanel] No new roles assigned (already set or no matches)');
+              }
+            }}
+            className="h-7 w-7 rounded-lg flex items-center justify-center bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-emerald-400 hover:bg-[hsl(var(--surface-3))] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            <StudioBone className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </SimpleTooltip>
       </div>
