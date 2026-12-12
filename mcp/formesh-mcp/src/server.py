@@ -14,7 +14,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 import uvicorn
 
 from version import __version__
@@ -90,8 +90,9 @@ def build_server(config: MCPConfig) -> FastMCP:
             "inputs by node id: runtime_inputs {\"<node_id>\": {\"file_id\": \"<file_id>\"}}. Read "
             "node types and ports from workflow_catalog and model_id values from list_models; "
             "never guess them.\n\n"
-            "Model selection: use list_features and list_models. A model is selectable only when "
-            "enabled=true, status=ready, and weights_available=true. Prefer the unique model marked "
+            "Model selection: use list_features and list_models. Read list_models().model_details[model_id] "
+            "(not a top-level 'models' list); a model is selectable only when "
+            "enabled=true, status='ready', and weights_available=true. Prefer the unique model marked "
             "default_for_feature. If several models are ready without one unique default, ask for "
             "an explicit model_id. Use get_model_parameters before supplying model parameters; "
             "omit unspecified values so the backend YAML defaults remain authoritative. "
@@ -173,6 +174,35 @@ def build_server(config: MCPConfig) -> FastMCP:
             return JSONResponse({"detail": exc.message}, status_code=502)
         except Exception as exc:
             logger.exception("Unexpected error in /upload")
+            return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
+
+    @server.custom_route("/api/v1/file-upload/download/{file_id}", methods=["GET"], include_in_schema=False)
+    async def proxy_download(request: Request) -> Response:
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        if not token or await PersonalTokenVerifier(config.token, config.enabled, config.env_file).verify_token(token) is None:
+            logger.warning("Unauthorized /download request")
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        file_id = validate_id(request.path_params["file_id"], "file_id")
+        query = f"?{request.url.query}" if request.url.query else ""
+        try:
+            resp = await backend._client.get(
+                f"/api/v1/file-upload/download/{file_id}{query}",
+                headers={"X-API-Key": config.backend_api_key} if config.backend_api_key else {},
+            )
+            if resp.status_code >= 400:
+                return JSONResponse({"detail": f"Backend returned {resp.status_code}"}, status_code=resp.status_code)
+            headers = {}
+            if cd := resp.headers.get("content-disposition"):
+                headers["Content-Disposition"] = cd
+            return Response(
+                content=resp.content,
+                status_code=resp.status_code,
+                media_type=resp.headers.get("content-type", "application/octet-stream"),
+                headers=headers,
+            )
+        except Exception as exc:
+            logger.exception("Unexpected error in /download")
             return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
     register_tools(server, backend)
