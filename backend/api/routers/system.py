@@ -630,9 +630,7 @@ def _is_model_weights_available(model_config: Any) -> bool:
             if item_lower in model_descriptors:
                 has_descriptor = True
 
-        if has_known_model_file and has_checkpoint:
-            return True
-        if has_checkpoint and has_descriptor:
+        if has_checkpoint:
             return True
         return False
     except OSError:
