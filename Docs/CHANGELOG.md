@@ -12,6 +12,7 @@ This log records recent shipped changes. Older implementation detail belongs in 
 - Fixed TriFlow startup failure `No module named 'pyfqmr_triflow.Simplify'`: the adapter no longer injects the unbuilt `pyfqmr-triflow` source dir onto `sys.path`, so the installed compiled wheel is used.
 - Fixed PartUV UV-unwrap failure after successful unwrapping: `find_blender_binary` was referenced but not imported in the adapter, so Blender packing crashed with `NameError`.
 - Silenced PartUV's per-part `PART: ... created with charts: ...` C++ stdout spam; the vendored pipeline prints it regardless of `CONFIG_verbose`, so the adapter redirects fd 1 to `/dev/null` for the pipeline call.
+- Fixed PartUV Blender packing always failing with exit 2: Blender keeps its own flags in `sys.argv`, but the vendored `pack_blender.py` parses argv with argparse, which never saw `--mesh_folder`. The adapter now normalizes `sys.argv` before the script loads and logs the tail of Blender stderr on failure.
 
 ## 2026-12-11: Workspace lifecycle and security hardening
 

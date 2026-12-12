@@ -68,6 +68,16 @@ def _suppress_native_stdout():
         os.close(saved_fd)
 
 
+def _blender_pack_command(blender_bin: str, script: Path, mesh_folder: Path) -> list[str]:
+    """Build the Blender invocation for pack_blender.py with sane argv.
+
+    Blender keeps its own flags in sys.argv, but pack_blender.py parses the whole
+    sys.argv with argparse, so `--mesh_folder` must be normalized before it loads.
+    """
+    argv_expr = f"import sys; sys.argv = ['pack_blender', '--mesh_folder', {str(mesh_folder)!r}]"
+    return [blender_bin, "--background", "--python-expr", argv_expr, "--python", str(script)]
+
+
 class PartUVUnwrappingAdapter(BaseModel):
     MODEL_KEY = "PartUV"
     FEATURE_TYPE = "uv_unwrapping"
@@ -179,14 +189,26 @@ class PartUVUnwrappingAdapter(BaseModel):
             blender_bin = find_blender_binary()
             if blender_bin and self._partuv_pack_script and self._partuv_pack_script.is_file():
                 try:
-                    subprocess.run(
-                        [blender_bin, "--background", "--python", str(self._partuv_pack_script), "--", "--mesh_folder", str(output_dir)],
+                    proc = subprocess.run(
+                        _blender_pack_command(blender_bin, self._partuv_pack_script, output_dir),
                         check=True,
                         capture_output=True,
                         text=True,
                         timeout=300,
                     )
                     packed = (output_dir / "final_packed.obj").is_file()
+                    if not packed:
+                        # Blender exits 0 even when the Python script raises.
+                        logger.warning(
+                            "[PARTUV] Blender produced no packed OBJ; keeping unwrapped charts: %s",
+                            (proc.stderr or "").strip()[-400:],
+                        )
+                except subprocess.CalledProcessError as exc:
+                    logger.warning(
+                        "[PARTUV] Blender packing failed (exit %s); keeping unwrapped charts: %s",
+                        exc.returncode,
+                        (exc.stderr or exc.stdout or "").strip()[-800:],
+                    )
                 except (OSError, subprocess.SubprocessError) as exc:
                     logger.warning("[PARTUV] Blender packing failed (%s); keeping unwrapped charts", exc)
 

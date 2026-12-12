@@ -31,3 +31,15 @@ def test_suppress_native_stdout_hides_fd_writes(capfd):
     out, _ = capfd.readouterr()
     assert "PART: 1 created" not in out
     assert "visible" in out
+
+
+def test_blender_pack_command_normalizes_argv(tmp_path):
+    """Blender passes its own flags in sys.argv; pack_blender.py's argparse needs it trimmed."""
+    from backend.adapters.partuv.partuv_adapter import _blender_pack_command
+
+    script = Path("/opt/partuv/pack_blender.py")
+    cmd = _blender_pack_command("/usr/bin/blender", script, tmp_path)
+
+    expr = cmd[cmd.index("--python-expr") + 1]
+    assert "sys.argv" in expr and str(tmp_path) in expr
+    assert cmd[cmd.index("--python") + 1] == str(script)
