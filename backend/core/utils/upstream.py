@@ -10,8 +10,12 @@ from pathlib import Path
 from types import ModuleType
 from typing import Iterator
 
+try:
+    from loader import get_model_weights_dir
+except ImportError:  # pragma: no cover - when repo root is sys.path[0]
+    from backend.loader import get_model_weights_dir
+
 THIRDPARTY_ROOT = Path(__file__).resolve().parents[2] / "thirdparty"
-PRETRAINED_ROOT = Path(__file__).resolve().parents[2] / "pretrained"
 
 
 def resolve_thirdparty(repo_name: str) -> Path:
@@ -22,10 +26,12 @@ def resolve_thirdparty(repo_name: str) -> Path:
 
 
 def resolve_pretrained(model_dir: str) -> Path:
-    weights_dir = PRETRAINED_ROOT / model_dir
-    if not weights_dir.is_dir():
-        raise FileNotFoundError(f"Pretrained weights missing: {weights_dir}")
-    return weights_dir
+    """Resolve a model's weights directory under MODEL_STORAGE_ROOT.
+
+    Single source: delegates to ``backend/loader.get_model_weights_dir`` so the
+    download script, loader, and every adapter agree on the weights location.
+    """
+    return get_model_weights_dir(model_dir)
 
 
 @contextmanager

@@ -29,7 +29,7 @@ except ImportError:  # pragma: no cover
 
 from core.models.base import BaseModel
 from core.utils.upstream import resolve_pretrained, use_thirdparty
-from pipelines.mesh_utils import compute_mesh_stats, export_mesh_safe, find_blender_binary, load_mesh_safe
+from pipelines.mesh_utils import compute_mesh_stats, export_mesh_safe, find_blender_binary
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,11 @@ class TriFlowRetopologyAdapter(BaseModel):
         if self.pipeline_components is None:
             self.pipeline_components = self._load_model()
         if self.pipeline_components is None:
-            return self._triflow_fallback_mesh(mesh_path, target_faces, quad_ratio, output_format, inputs, start_time)
+            raise RuntimeError(
+                "TriFlow model could not be loaded: required checkpoints are missing. "
+                "Expected flow_model.safetensors, sdf_vae.safetensors and nvv_vae.safetensors "
+                "under MODEL_STORAGE_ROOT/TriFlow (default backend/pretrained/TriFlow)."
+            )
 
         try:
             with use_thirdparty("triflow", chdir=False) as triflow_root:
@@ -209,24 +213,9 @@ class TriFlowRetopologyAdapter(BaseModel):
                     target_face_count=target_faces, max_quadratic_error=qem_threshold, target_position_weight=0.1, verbose=False,
                 )
             return self._build_result(mesh_qem, mesh_path, output_format, poly_type, target_faces, quad_ratio, inputs, start_time, "triflow", "triflow")
-        except ModuleNotFoundError as exc:
-            if "pyfqmr_triflow" in str(exc):
-                return self._triflow_fallback_mesh(mesh_path, target_faces, quad_ratio, output_format, inputs, start_time)
-            raise
         except Exception as exc:
             logger.error("[TRIFLOW ERROR] Inference failed: %s", exc, exc_info=True)
             raise RuntimeError(f"TriFlow retopology failed: {exc}") from exc
-
-    def _triflow_fallback_mesh(self, mesh_path: str, target_faces: int, quad_ratio: float, output_format: str, inputs: Dict[str, Any], start_time: float) -> Dict[str, Any]:
-        mesh = load_mesh_safe(mesh_path)
-        if hasattr(mesh, "dump"):
-            mesh = mesh.dump(concatenate=True)
-        try:
-            simplified = (mesh.simplify_quadric_decimation(face_count=target_faces) if hasattr(mesh, "simplify_quadric_decimation") else mesh) or mesh
-        except Exception:
-            simplified = mesh
-        poly_type = str(inputs.get("poly_type", "quad")).lower()
-        return self._build_result(simplified, mesh_path, output_format, poly_type, target_faces, quad_ratio, inputs, start_time, "retopo", "triflow_fallback")
 
     def _build_result(self, mesh: trimesh.Trimesh, mesh_path: str, output_format: str, poly_type: str, target_faces: int, quad_ratio: float, inputs: Dict[str, Any], start_time: float, suffix: str, engine: str) -> Dict[str, Any]:
         if inputs.get("output_path"):

@@ -76,3 +76,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 
 - [2026-12-11] [MISTAKE] MCP server `download_asset` returned internal loopback URL and unvalidated `format` parameter after `e4dc2e9` refactor -> return relative route with validated `?format=`; drop unused `backend_url`; add tests.
 - [2026-12-11] [MISTAKE] `triflow_retopology` model enabled in config but weights missing on this host -> disable in `models.yaml` until weights are provisioned; remote GPU machine has them.
+- [2026-12-12] [MISTAKE] Adapter weight resolution duplicated the pretrained path instead of using the shared `backend/loader` resolver, so `MODEL_STORAGE_ROOT` weights were missed and TriFlow silently fell back -> resolve all weights via `get_model_weights_dir`/`resolve_pretrained`; never hardcode the pretrained root.

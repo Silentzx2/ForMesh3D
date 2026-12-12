@@ -2,11 +2,9 @@
 Test suite for TriFlow Retopology Adapter and Scheduler Integration.
 """
 import sys
-import tempfile
 from pathlib import Path
 import pytest
 import yaml
-import trimesh
 
 # Ensure backend is on sys.path
 backend_root = Path(__file__).resolve().parents[1]
@@ -80,29 +78,26 @@ def test_triflow_models_yaml_registration():
     assert triflow_cfg["capabilities"]["quad_ratio"] is True
 
 
-def test_triflow_fallback_processing():
-    """Verify adapter process_request succeeds via fallback decimation when checkpoints are pending."""
+def test_resolve_pretrained_honors_model_storage_root(tmp_path, monkeypatch):
+    """Weights resolve under MODEL_STORAGE_ROOT, matching download_models.sh and backend/loader.py."""
+    weights = tmp_path / "TriFlow"
+    weights.mkdir()
+    monkeypatch.setenv("MODEL_STORAGE_ROOT", str(tmp_path))
+    from backend.core.utils.upstream import resolve_pretrained
+
+    assert resolve_pretrained("TriFlow") == weights.resolve()
+
+
+def test_triflow_missing_checkpoints_does_not_fall_back(monkeypatch):
+    """A missing checkpoint must surface as an error, not a silent decimation fallback."""
+    import backend.adapters.triflow.triflow_adapter as tf_mod
+
     adapter = TriFlowRetopologyAdapter(vram_requirement=10240)
+    adapter.pipeline_components = None
+    monkeypatch.setattr(adapter, "_load_model", lambda: None)
+    # Bypass storage-root validation; the load guard under test runs before inference.
+    monkeypatch.setattr(tf_mod, "_validate_mesh_path", lambda p: Path(p))
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_path = Path(tmp_dir)
-        mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
-        in_mesh_path = tmp_path / "test_sphere.obj"
-        mesh.export(str(in_mesh_path))
+    with pytest.raises(RuntimeError, match="could not be loaded"):
+        adapter._process_request({"mesh_path": __file__, "poly_type": "quad"})
 
-        inputs = {
-            "mesh_path": str(in_mesh_path),
-            "target_polycount": 500,
-            "poly_type": "quad",
-            "quad_ratio": 0.95,
-            "qem_threshold": 12.0,
-            "output_dir": str(tmp_path),
-            "output_format": "obj",
-        }
-
-        result = adapter._process_request(inputs)
-        assert result["success"] is True
-        assert "output_mesh_path" in result
-        assert Path(result["output_mesh_path"]).exists()
-        assert "stats" in result
-        assert result["stats"]["face_count"] > 0
