@@ -36,6 +36,8 @@ The shared `ModelAdvancedParams` component renders schema-owned controls. Do not
 
 The viewport uses browser-side Three.js and local decoders. It supports the shipped mesh formats and the current shading modes, camera controls, orientation tools, mesh inspection, and export modal.
 
+The dynamic Rigging and UV inspectors mirror the viewport: bone pose edits and pose presets update both the main model and the in-panel preview, and UV seam highlighting is derived from actual UV discontinuities (not sharp geometry edges).
+
 Keep canonical asset URLs separate from viewer-only state. Derived previews must not replace workspace asset identity or operation inputs. Heavy geometry work must not run synchronously on the UI thread when a worker implementation already exists.
 
 ## 6. Tool Results and export

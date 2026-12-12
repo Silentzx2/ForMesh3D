@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { useViewerStore } from '@/stores/useViewerStore';
+import { BoneJoint, findBoneInHierarchy, applyBoneRotationDeg } from './rigBones';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ThreeDRotateIcon, SparklesIcon } from '@hugeicons/core-free-icons';
 
@@ -15,7 +16,7 @@ export interface RealModelPreviewCanvasProps {
   onHoverId?: (id: string | null) => void;
   xrayBones?: boolean;
   orbitYaw?: number;
-  bones?: Array<{ id: string; name: string; parent: string | null; pos: [number, number, number] }>;
+  bones?: BoneJoint[];
   parts?: Array<{ id: string; name: string; color: string; visible: boolean }>;
   highlightBoundaries?: boolean;
   colorizeViewport?: boolean;
@@ -209,6 +210,17 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     });
     viewportOverlays.forEach((overlay) => overlay.parent?.remove(overlay));
 
+    // The source rig may already be posed by the inspector; start the clone at rest
+    // so the pose effect below can apply the current pose without doubling it.
+    if (mode === 'rigging') {
+      root.traverse((node) => {
+        if (node instanceof THREE.Bone) {
+          const rest = node.userData.__restRot as [number, number, number] | undefined;
+          if (rest) node.rotation.set(rest[0], rest[1], rest[2]);
+        }
+      });
+    }
+
     // Center & scale
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
@@ -248,6 +260,20 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
       invalidateRenderRef.current();
     }
   }, [mode, xrayBones]);
+
+  // Apply the inspector's pose to the preview clone so sliders/presets are visible here too.
+  useEffect(() => {
+    const group = modelGroupRef.current;
+    if (!group || mode !== 'rigging') return;
+    if (bones.length > 0) {
+      for (const pose of bones) {
+        const bone = findBoneInHierarchy(group, pose.id);
+        if (bone) applyBoneRotationDeg(bone, pose.rot[0], pose.rot[1], pose.rot[2]);
+      }
+      group.updateMatrixWorld(true);
+      invalidateRenderRef.current();
+    }
+  }, [mode, bones]);
 
   // 3. Build expensive edge geometry only when the user enables seam/boundary highlighting.
   // This keeps segmentation page mount lightweight for dense production meshes.

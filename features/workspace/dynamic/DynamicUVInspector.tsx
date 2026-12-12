@@ -11,6 +11,7 @@ import {
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
+import { buildUVSeamGeometry } from './uvSeams';
 
 export const DynamicUVInspector: React.FC = () => {
   const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
@@ -200,20 +201,22 @@ export const DynamicUVInspector: React.FC = () => {
     }
   };
 
-  // Toggle Red Seam Highlights on Active 3D Model
+  // Toggle real UV seam highlights on the active 3D model
   const toggleHighlightSeams = () => {
     const nextVal = !highlightSeams;
     setHighlightSeams(nextVal);
     if (!activeModelObject) return;
 
+    let seamLineCount = 0;
     activeModelObject.traverse((node) => {
       if (node instanceof THREE.Mesh) {
         const seamLine = node.children.find((c) => c.userData.__isSeamLine) as THREE.LineSegments | undefined;
         if (nextVal) {
           if (!seamLine) {
-            const edges = new THREE.EdgesGeometry(node.geometry, 28);
+            const seamGeo = buildUVSeamGeometry(node.geometry);
+            if (!seamGeo) return;
             const line = new THREE.LineSegments(
-              edges,
+              seamGeo,
               new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 })
             );
             line.userData.__isSeamLine = true;
@@ -221,6 +224,7 @@ export const DynamicUVInspector: React.FC = () => {
           } else {
             seamLine.visible = true;
           }
+          seamLineCount++;
         } else if (seamLine) {
           node.remove(seamLine);
           seamLine.geometry.dispose();
@@ -232,6 +236,9 @@ export const DynamicUVInspector: React.FC = () => {
         }
       }
     });
+    if (nextVal && seamLineCount === 0) {
+      toast.info('UV seam preview is unavailable for this mesh (too dense or no UVs).');
+    }
     invalidateViewportRender();
   };
 
@@ -316,7 +323,8 @@ export const DynamicUVInspector: React.FC = () => {
             role="switch"
             aria-checked={highlightSeams}
             onClick={toggleHighlightSeams}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${highlightSeams ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            disabled={!uvData?.hasUV}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${highlightSeams ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
           >
             <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${highlightSeams ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
           </button>

@@ -2,6 +2,11 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## 2026-12-12: Dynamic Rigging/UV property inspector controls
+
+- Rigging inspector: the native bone `<select>` is now the project's custom listbox dropdown, and pose edits/pose presets now update the in-panel 3D preview as well as the main viewport. Pose controls are disabled unless a skinned mesh and mapped bones are present, and the selected bone stays valid when the rig changes.
+- UV inspector: "Highlight Seam Cuts" now draws real UV seams (UV discontinuities and island boundaries) instead of sharp/crease edges, and is disabled when the mesh has no UVs. Shared rig bone helpers moved to `features/workspace/dynamic/rigBones.ts`; seam extraction lives in `uvSeams.ts` with unit tests.
+
 ## 2026-12-12: Model and viewport reliability
 
 - Consolidated the preceding development changes into a single baseline commit while preserving the verified tree.

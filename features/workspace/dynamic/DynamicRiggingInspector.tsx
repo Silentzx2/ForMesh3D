@@ -1,106 +1,20 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { invalidateViewportRender } from '../Viewport/viewportEvents';
 import { useWorkspaceExecution } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RealModelPreviewCanvas } from './RealModelPreviewCanvas';
+import { CANONICAL_BONES, BoneJoint, findBoneInHierarchy, applyBoneRotationDeg } from './rigBones';
 import {
   Bone,
+  ChevronDown,
   RotateCw,
   Sparkles,
 } from '@/components/icons/hugeicons-components';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { toast } from 'sonner';
-
-interface BoneJoint {
-  id: string;
-  name: string;
-  parent: string | null;
-  pos: [number, number, number];
-  rot: [number, number, number];
-  category: 'spine' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r';
-}
-
-const CANONICAL_BONES: BoneJoint[] = [
-  { id: 'root', name: 'Root / Hips', parent: null, pos: [0, 0, 0], rot: [0, 0, 0], category: 'spine' },
-  { id: 'spine', name: 'Spine Core', parent: 'root', pos: [0, 0.22, 0], rot: [0, 0, 0], category: 'spine' },
-  { id: 'chest', name: 'Chest / Ribs', parent: 'spine', pos: [0, 0.44, 0], rot: [0, 0, 0], category: 'spine' },
-  { id: 'neck', name: 'Neck Base', parent: 'chest', pos: [0, 0.62, 0], rot: [0, 0, 0], category: 'head' },
-  { id: 'head', name: 'Head Cranium', parent: 'neck', pos: [0, 0.82, 0], rot: [0, 0, 0], category: 'head' },
-  { id: 'shoulder_l', name: 'Left Shoulder', parent: 'chest', pos: [-0.28, 0.48, 0], rot: [0, 0, 0], category: 'arm_l' },
-  { id: 'arm_l', name: 'Left Upper Arm', parent: 'shoulder_l', pos: [-0.55, 0.46, 0], rot: [0, 0, 0], category: 'arm_l' },
-  { id: 'hand_l', name: 'Left Hand & Wrist', parent: 'arm_l', pos: [-0.85, 0.44, 0], rot: [0, 0, 0], category: 'arm_l' },
-  { id: 'shoulder_r', name: 'Right Shoulder', parent: 'chest', pos: [0.28, 0.48, 0], rot: [0, 0, 0], category: 'arm_r' },
-  { id: 'arm_r', name: 'Right Upper Arm', parent: 'shoulder_r', pos: [0.55, 0.46, 0], rot: [0, 0, 0], category: 'arm_r' },
-  { id: 'hand_r', name: 'Right Hand & Wrist', parent: 'arm_r', pos: [0.85, 0.44, 0], rot: [0, 0, 0], category: 'arm_r' },
-  { id: 'hip_l', name: 'Left Hip Joint', parent: 'root', pos: [-0.18, -0.05, 0], rot: [0, 0, 0], category: 'leg_l' },
-  { id: 'knee_l', name: 'Left Knee', parent: 'hip_l', pos: [-0.22, -0.48, 0], rot: [0, 0, 0], category: 'leg_l' },
-  { id: 'foot_l', name: 'Left Foot Ankle', parent: 'knee_l', pos: [-0.24, -0.88, 0.08], rot: [0, 0, 0], category: 'leg_l' },
-  { id: 'hip_r', name: 'Right Hip Joint', parent: 'root', pos: [0.18, -0.05, 0], rot: [0, 0, 0], category: 'leg_r' },
-  { id: 'knee_r', name: 'Right Knee', parent: 'hip_r', pos: [0.22, -0.48, 0], rot: [0, 0, 0], category: 'leg_r' },
-  { id: 'foot_r', name: 'Right Foot Ankle', parent: 'knee_r', pos: [0.24, -0.88, 0.08], rot: [0, 0, 0], category: 'leg_r' },
-];
-
-const BONE_ALIASES: Record<string, string[]> = {
-  root: ['root', 'hips', 'pelvis', 'hip'],
-  spine: ['spine', 'spine1', 'spine01', 'torso'],
-  chest: ['chest', 'spine2', 'spine02', 'upperchest'],
-  neck: ['neck', 'neck1'],
-  head: ['head', 'cranium'],
-  shoulder_l: ['shoulder_l', 'leftshoulder', 'l_shoulder', 'clavicle_l', 'leftclavicle'],
-  arm_l: ['arm_l', 'leftarm', 'leftupperarm', 'upperarm_l', 'l_arm', 'l_upperarm'],
-  hand_l: ['hand_l', 'lefthand', 'l_hand', 'wrist_l', 'leftwrist'],
-  shoulder_r: ['shoulder_r', 'rightshoulder', 'r_shoulder', 'clavicle_r', 'rightclavicle'],
-  arm_r: ['arm_r', 'rightarm', 'rightupperarm', 'upperarm_r', 'r_arm', 'r_upperarm'],
-  hand_r: ['hand_r', 'righthand', 'r_hand', 'wrist_r', 'rightwrist'],
-  hip_l: ['hip_l', 'leftupleg', 'leftthigh', 'thigh_l', 'l_thigh', 'l_hip'],
-  knee_l: ['knee_l', 'leftleg', 'leftcalf', 'calf_l', 'shin_l', 'l_knee', 'l_leg'],
-  foot_l: ['foot_l', 'leftfoot', 'l_foot', 'ankle_l'],
-  hip_r: ['hip_r', 'rightupleg', 'rightthigh', 'thigh_r', 'r_thigh', 'r_hip'],
-  knee_r: ['knee_r', 'rightleg', 'rightcalf', 'calf_r', 'shin_r', 'r_knee', 'r_leg'],
-  foot_r: ['foot_r', 'rightfoot', 'r_foot', 'ankle_r'],
-};
-
-function findBoneInHierarchy(root: THREE.Object3D, targetIdOrName: string): THREE.Bone | null {
-  const aliases = BONE_ALIASES[targetIdOrName] || [targetIdOrName];
-  const normalizedAliases = aliases.map((a) => a.toLowerCase().replace(/[^a-z0-9]/g, ''));
-
-  let exactMatch: THREE.Bone | null = null;
-  let partialMatch: THREE.Bone | null = null;
-
-  root.traverse((node) => {
-    if (exactMatch) return;
-    if (node instanceof THREE.Bone) {
-      if (!node.userData.__restRot) {
-        node.userData.__restRot = [node.rotation.x, node.rotation.y, node.rotation.z];
-      }
-      const nodeLower = node.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (node.name === targetIdOrName || normalizedAliases.includes(nodeLower)) {
-        exactMatch = node;
-      } else if (!partialMatch && normalizedAliases.some((a) => nodeLower.includes(a))) {
-        partialMatch = node;
-      }
-    }
-  });
-  return exactMatch || partialMatch;
-}
-
-function applyBoneRotationDeg(bone: THREE.Bone, rx: number, ry: number, rz: number) {
-  const rest = (bone.userData.__restRot as [number, number, number] | undefined) || [
-    bone.rotation.x,
-    bone.rotation.y,
-    bone.rotation.z,
-  ];
-  if (!bone.userData.__restRot) bone.userData.__restRot = rest;
-  bone.rotation.set(
-    rest[0] + THREE.MathUtils.degToRad(rx),
-    rest[1] + THREE.MathUtils.degToRad(ry),
-    rest[2] + THREE.MathUtils.degToRad(rz)
-  );
-  bone.updateMatrixWorld(true);
-}
 
 export const DynamicRiggingInspector: React.FC = () => {
   const { setHoveredPartId } = useWorkspaceExecution();
@@ -110,6 +24,8 @@ export const DynamicRiggingInspector: React.FC = () => {
   const [orbitYaw, setOrbitYaw] = useState<number>(0);
   const [symmetrySnap, setSymmetrySnap] = useState<boolean>(true);
   const [xrayMode, setXrayMode] = useState<boolean>(true);
+  const [boneDropdownOpen, setBoneDropdownOpen] = useState(false);
+  const boneDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const { isRealRig, realBoneCount, skinnedMeshCount } = useMemo(() => {
     if (!activeModelObject) return { isRealRig: false, realBoneCount: 0, skinnedMeshCount: 0 };
@@ -129,7 +45,21 @@ export const DynamicRiggingInspector: React.FC = () => {
     [activeModelObject],
   );
 
+  // Pose editing needs both a mapped bone and a skinned mesh to actually deform.
+  const rigControlsDisabled = !hasSkinnedRig || availableBones.length === 0;
+
+  // Close the bone dropdown on any outside click.
   useEffect(() => {
+    if (!boneDropdownOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!boneDropdownRef.current?.contains(event.target as Node)) setBoneDropdownOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [boneDropdownOpen]);
+
+  useEffect(() => {
+    setBoneDropdownOpen(false);
     setBones(CANONICAL_BONES);
     const firstAvailable = activeModelObject
       ? CANONICAL_BONES.find((bone) => Boolean(findBoneInHierarchy(activeModelObject, bone.id)))
@@ -159,23 +89,24 @@ export const DynamicRiggingInspector: React.FC = () => {
   }, [activeModelObject, isRealRig, xrayMode]);
 
   const selectedBone = availableBones.find((bone) => bone.id === selectedBoneId) || availableBones[0] || bones[0];
+  const activeBoneId = selectedBone.id;
 
   const handleRotationChange = (axis: 0 | 1 | 2, val: number) => {
-    if (!hasSkinnedRig || !availableBones.some((bone) => bone.id === selectedBoneId)) return;
+    if (!hasSkinnedRig || !availableBones.some((bone) => bone.id === activeBoneId)) return;
     setBones((prev) =>
       prev.map((b) => {
-        if (b.id === selectedBoneId) {
+        if (b.id === activeBoneId) {
           const newRot: [number, number, number] = [...b.rot];
           newRot[axis] = val;
           return { ...b, rot: newRot };
         }
         if (symmetrySnap) {
-          if (selectedBoneId.endsWith('_l') && b.id === selectedBoneId.replace('_l', '_r')) {
+          if (activeBoneId.endsWith('_l') && b.id === activeBoneId.replace('_l', '_r')) {
             const mirrored: [number, number, number] = [...b.rot];
             mirrored[axis] = axis === 1 ? -val : val;
             return { ...b, rot: mirrored };
           }
-          if (selectedBoneId.endsWith('_r') && b.id === selectedBoneId.replace('_r', '_l')) {
+          if (activeBoneId.endsWith('_r') && b.id === activeBoneId.replace('_r', '_l')) {
             const mirrored: [number, number, number] = [...b.rot];
             mirrored[axis] = axis === 1 ? -val : val;
             return { ...b, rot: mirrored };
@@ -186,18 +117,18 @@ export const DynamicRiggingInspector: React.FC = () => {
     );
 
     if (activeModelObject) {
-      const target = findBoneInHierarchy(activeModelObject, selectedBoneId);
+      const target = findBoneInHierarchy(activeModelObject, activeBoneId);
       if (target) {
-        const current = bones.find((b) => b.id === selectedBoneId)?.rot || [0, 0, 0];
+        const current = bones.find((b) => b.id === activeBoneId)?.rot || [0, 0, 0];
         const next: [number, number, number] = [...current];
         next[axis] = val;
         applyBoneRotationDeg(target, next[0], next[1], next[2]);
       }
       if (symmetrySnap) {
-        const oppId = selectedBoneId.endsWith('_l')
-          ? selectedBoneId.replace('_l', '_r')
-          : selectedBoneId.endsWith('_r')
-          ? selectedBoneId.replace('_r', '_l')
+        const oppId = activeBoneId.endsWith('_l')
+          ? activeBoneId.replace('_l', '_r')
+          : activeBoneId.endsWith('_r')
+          ? activeBoneId.replace('_r', '_l')
           : null;
         if (oppId) {
           const opp = findBoneInHierarchy(activeModelObject, oppId);
@@ -215,17 +146,17 @@ export const DynamicRiggingInspector: React.FC = () => {
 
   const resetSelectedBone = () => {
     if (!hasSkinnedRig || !activeModelObject) return;
-    const oppositeId = selectedBoneId.endsWith('_l')
-      ? selectedBoneId.replace('_l', '_r')
-      : selectedBoneId.endsWith('_r')
-      ? selectedBoneId.replace('_r', '_l')
+    const oppositeId = activeBoneId.endsWith('_l')
+      ? activeBoneId.replace('_l', '_r')
+      : activeBoneId.endsWith('_r')
+      ? activeBoneId.replace('_r', '_l')
       : null;
     setBones((prev) => prev.map((bone) =>
-      bone.id === selectedBoneId || (symmetrySnap && oppositeId && bone.id === oppositeId)
+      bone.id === activeBoneId || (symmetrySnap && oppositeId && bone.id === oppositeId)
         ? { ...bone, rot: [0, 0, 0] as [number, number, number] }
         : bone,
     ));
-    const selectedTarget = findBoneInHierarchy(activeModelObject, selectedBoneId);
+    const selectedTarget = findBoneInHierarchy(activeModelObject, activeBoneId);
     if (selectedTarget) applyBoneRotationDeg(selectedTarget, 0, 0, 0);
     if (symmetrySnap && oppositeId) {
       const oppositeTarget = findBoneInHierarchy(activeModelObject, oppositeId);
@@ -335,26 +266,61 @@ export const DynamicRiggingInspector: React.FC = () => {
       {/* Bone Rotation Sliders */}
       <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor="rigging-bone-select" className="flex items-center gap-1.5 min-w-0">
+          <label id="rigging-bone-select-label" className="flex items-center gap-1.5 min-w-0">
             <Bone className="w-3.5 h-3.5 text-[hsl(var(--primary))] flex-shrink-0" />
             <span className="text-xs font-semibold text-white truncate">Bone</span>
           </label>
-          <select
-            id="rigging-bone-select"
-            value={availableBones.some((bone) => bone.id === selectedBoneId) ? selectedBoneId : availableBones[0]?.id || ''}
-            onChange={(event) => setSelectedBoneId(event.target.value)}
-            disabled={!hasSkinnedRig || availableBones.length === 0}
-            className="max-w-[65%] min-w-0 rounded-md border border-white/[0.12] bg-[hsl(var(--surface-2))] px-2 py-1 text-[10px] text-white disabled:opacity-40"
-          >
-            {availableBones.map((bone) => <option key={bone.id} value={bone.id}>{bone.name}</option>)}
-          </select>
+          <div ref={boneDropdownRef} className="relative max-w-[65%] min-w-0">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={boneDropdownOpen}
+              aria-labelledby="rigging-bone-select-label"
+              aria-label="Select bone"
+              onClick={() => setBoneDropdownOpen((prev) => !prev)}
+              disabled={rigControlsDisabled}
+              className="w-full h-7 px-2 rounded-md border border-white/[0.12] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between gap-1 text-[10px] text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span className="truncate">{selectedBone.name}</span>
+              <ChevronDown
+                className={`w-3 h-3 text-zinc-400 flex-shrink-0 transition-transform ${boneDropdownOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {boneDropdownOpen && !rigControlsDisabled && (
+              <div
+                role="listbox"
+                aria-labelledby="rigging-bone-select-label"
+                className="absolute top-full mt-1 right-0 w-48 rounded-xl bg-[hsl(var(--surface-2))] border border-white/10 shadow-2xl p-1 z-40 space-y-0.5 max-h-52 overflow-y-auto"
+              >
+                {availableBones.map((bone) => (
+                  <button
+                    key={bone.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedBone.id === bone.id}
+                    onClick={() => {
+                      setSelectedBoneId(bone.id);
+                      setBoneDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[10px] transition-colors cursor-pointer truncate ${
+                      selectedBone.id === bone.id
+                        ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
+                        : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {bone.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
               resetSelectedBone();
               toast.info(`Reset rotation for ${selectedBone.name}`);
             }}
-            disabled={availableBones.length === 0}
+            disabled={rigControlsDisabled}
             className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer font-mono disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <SimpleTooltip label="Reset bone rotation">
@@ -376,7 +342,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               max={180}
               step={5}
               value={selectedBone.rot[axis]}
-              disabled={availableBones.length === 0}
+              disabled={rigControlsDisabled}
               onChange={(e) => handleRotationChange(axis, parseInt(e.target.value, 10))}
               className="w-full h-1 rounded-full appearance-none cursor-pointer bg-white/10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[hsl(var(--primary))]"
             />
@@ -395,7 +361,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               key={pose.id}
               type="button"
               onClick={() => applyPosePreset(pose.id)}
-              disabled={availableBones.length === 0}
+              disabled={rigControlsDisabled}
               className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.04] flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{pose.label}</span>
@@ -413,7 +379,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             role="switch"
             aria-checked={symmetrySnap}
             onClick={() => setSymmetrySnap(!symmetrySnap)}
-            disabled={availableBones.length === 0}
+            disabled={rigControlsDisabled}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${symmetrySnap ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
           >
             <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${symmetrySnap ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
