@@ -139,18 +139,22 @@ def build_server(config: MCPConfig) -> FastMCP:
         auth_header = request.headers.get("Authorization", "")
         token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
         if not token or await PersonalTokenVerifier(config.personal_token).verify_token(token) is None:
+            logger.warning("Unauthorized /upload request")
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-        form = await request.form()
-        upload_file = form.get("file")
-        if upload_file is None or not getattr(upload_file, "filename", None):
-            return JSONResponse({"detail": "Missing multipart 'file'"}, status_code=400)
         try:
+            form = await request.form()
+            upload_file = form.get("file")
+            if upload_file is None or not getattr(upload_file, "filename", None):
+                logger.warning("/upload missing multipart 'file'")
+                return JSONResponse({"detail": "Missing multipart 'file'"}, status_code=400)
             endpoint, content_type = _detect_upload_endpoint(upload_file.filename)
             payload = await upload_file.read()
             if not payload:
+                logger.warning("/upload empty file: %s", upload_file.filename)
                 return JSONResponse({"detail": "File is empty"}, status_code=400)
             limit = MAX_IMAGE_UPLOAD_BYTES if endpoint.endswith("/image") else MAX_MESH_UPLOAD_BYTES
             if len(payload) > limit:
+                logger.warning("/upload file too large (%d bytes): %s", len(payload), upload_file.filename)
                 return JSONResponse({"detail": "File exceeds upload size limit"}, status_code=413)
             data: dict[str, Any] = {}
             workspace_id = form.get("workspace_id")
@@ -159,12 +163,16 @@ def build_server(config: MCPConfig) -> FastMCP:
             result = await backend.request_json(
                 "POST", endpoint, files={"file": (upload_file.filename, payload, content_type)}, data=data
             )
+            logger.info("/upload succeeded: %s -> %s (%d bytes)", upload_file.filename, endpoint, len(payload))
             return JSONResponse(result)
         except ToolError as exc:
+            logger.warning("/upload validation error: %s", exc)
             return JSONResponse({"detail": str(exc)}, status_code=400)
         except BackendError as exc:
+            logger.warning("/upload backend error (%s): %s", exc.status_code, exc.message)
             return JSONResponse({"detail": exc.message}, status_code=502)
         except Exception as exc:
+            logger.exception("Unexpected error in /upload")
             return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
     register_tools(server, backend)
