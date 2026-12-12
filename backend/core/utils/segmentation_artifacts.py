@@ -28,8 +28,6 @@ def persist_individual_parts(
     destination_dir = published_mesh.parent / f"{published_mesh.stem}_parts"
     if not destination_dir.resolve().is_relative_to(workspace_root):
         raise ValueError("Individual part destination is outside its workspace")
-    if destination_dir.exists():
-        raise FileExistsError(f"Segmentation parts destination already exists: {destination_dir}")
 
     source_files = [Path(raw_path).resolve() for raw_path in source_paths]
     if not source_files:
@@ -47,16 +45,25 @@ def persist_individual_parts(
         if source.suffix.lower() not in {".glb", ".obj"}:
             raise ValueError(f"Unsupported individual part format: {source.suffix}")
 
+    # Adapters that write directly into the workspace already put parts at the
+    # published location; publish them in place instead of copying onto themselves.
+    in_place = source_files[0].parent == destination_dir.resolve()
+    if destination_dir.exists() and not in_place:
+        raise FileExistsError(f"Segmentation parts destination already exists: {destination_dir}")
+
     staging_archive = published_mesh.parent / f".{published_mesh.stem}_parts_{uuid.uuid4().hex}.tmp"
     persisted_paths = []
     try:
-        destination_dir.mkdir(parents=True, exist_ok=False)
-        for source in source_files:
-            destination = destination_dir / source.name
-            staging_file = destination_dir / f".{source.name}.{uuid.uuid4().hex}.tmp"
-            shutil.copy2(source, staging_file)
-            staging_file.replace(destination)
-            persisted_paths.append(destination)
+        if not in_place:
+            destination_dir.mkdir(parents=True, exist_ok=False)
+            for source in source_files:
+                destination = destination_dir / source.name
+                staging_file = destination_dir / f".{source.name}.{uuid.uuid4().hex}.tmp"
+                shutil.copy2(source, staging_file)
+                staging_file.replace(destination)
+                persisted_paths.append(destination)
+        else:
+            persisted_paths = list(source_files)
 
         archive_path = published_mesh.parent / f"{published_mesh.stem}_parts.zip"
         with zipfile.ZipFile(
@@ -80,5 +87,6 @@ def persist_individual_parts(
         }
     except Exception:
         staging_archive.unlink(missing_ok=True)
-        shutil.rmtree(destination_dir, ignore_errors=True)
+        if not in_place:
+            shutil.rmtree(destination_dir, ignore_errors=True)
         raise

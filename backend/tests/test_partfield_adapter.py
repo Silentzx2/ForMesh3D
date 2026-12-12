@@ -165,6 +165,29 @@ def test_individual_segmentation_parts_are_persisted_and_archived(tmp_path):
     assert all(name.endswith(".glb") for name in names)
 
 
+def test_individual_segmentation_parts_publish_in_place_for_workspace_adapters(tmp_path):
+    """Adapters that write into the workspace already have parts at the published path."""
+    workspace_dir = tmp_path / "storage" / "rabbit_a8f32c"
+    destination_dir = workspace_dir / "segmentation"
+    destination_dir.mkdir(parents=True)
+
+    published_mesh = destination_dir / "rabbit_a8f32c_segmentation.glb"
+    published_mesh.write_bytes(b"combined")
+    parts_dir = destination_dir / "rabbit_a8f32c_segmentation_parts"
+    parts_dir.mkdir()
+    part_paths = []
+    for index in range(2):
+        part_path = parts_dir / f"part_{index + 1:02d}.glb"
+        part_path.write_bytes(f"part-{index + 1}".encode())
+        part_paths.append(str(part_path))
+
+    result = persist_individual_parts(part_paths, published_mesh, published_mesh, workspace_dir)
+
+    assert result["individual_part_count"] == 2
+    assert all(Path(path).is_file() for path in result["individual_part_paths"])
+    assert Path(result["parts_archive_path"]).is_file()
+
+
 def test_individual_segmentation_parts_reject_paths_outside_adapter_output(tmp_path):
     workspace_dir = tmp_path / "storage" / "rabbit_a8f32c"
     destination_dir = workspace_dir / "segmentation"

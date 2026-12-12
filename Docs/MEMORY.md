@@ -12,6 +12,7 @@ This file records concise implementation facts that are easy to lose during futu
 - PartUV supports distortion threshold, output format, pack method `blender|auto`, sample-on-faces, and sample batch size. Unsupported atlas, margin, strategy, symmetry, and separate-parts settings are not exposed. Blender packing normalizes `sys.argv` because Blender keeps its own flags and the vendored `pack_blender.py` parses argv with argparse.
 - Adapter weights resolve through `backend/loader.get_model_weights_dir` (honors `MODEL_STORAGE_ROOT`, default `backend/pretrained`); never hardcode the pretrained path. TriFlow has no silent decimation fallback — missing weights fail loudly.
 - `pyfqmr-triflow` is a compiled Cython extension installed as a wheel; never add its source dir to `sys.path` (it shadows the built `Simplify` module).
+- Segmentation adapters must write individual parts to `<output_stem>_parts` next to the output mesh and keep them; the scheduler publishes/archives them in place (workspace adapters write final paths directly).
 
 ## Runtime and service startup
 

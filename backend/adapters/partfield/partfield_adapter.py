@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import importlib
 import logging
-import shutil
 import sys
 import time
 import types
@@ -264,11 +263,9 @@ class PartFieldSegmentationAdapter(BaseModel):
 
         individual_paths: List[str] = []
         if save_individual:
-            parts_dir = self._create_temporary_output_dir(
-                "partfield_parts",
-                workspace_id=workspace_id,
-                operation_type=operation_type,
-            )
+            # Persistence publishes parts from "<output_stem>_parts" next to the
+            # output mesh, so write them there instead of a disposable temp dir.
+            parts_dir = output_path.parent / f"{output_path.stem}_parts"
             parts_dir.mkdir(parents=True, exist_ok=True)
             scene = trimesh.Scene()
             for pid in range(actual_parts):
@@ -327,10 +324,6 @@ class PartFieldSegmentationAdapter(BaseModel):
         })
         if callable(progress):
             progress("PartField segmentation complete", 100, "completed")
-        try:
-            shutil.rmtree(parts_dir, ignore_errors=True)
-        except Exception:
-            pass
         return {
             "success": True, "status": "success", "mesh_path": str(output_path),
             "output_path": str(output_path), "format": output_format, "num_parts": actual_parts,
