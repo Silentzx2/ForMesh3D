@@ -14,7 +14,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, Response, StreamingResponse
 import uvicorn
 
 from version import __version__
@@ -186,17 +186,30 @@ def build_server(config: MCPConfig) -> FastMCP:
         file_id = validate_id(request.path_params["file_id"], "file_id")
         query = f"?{request.url.query}" if request.url.query else ""
         try:
-            resp = await backend._client.get(
+            req = backend._client.build_request(
+                "GET",
                 f"/api/v1/file-upload/download/{file_id}{query}",
                 headers={"X-API-Key": config.backend_api_key} if config.backend_api_key else {},
             )
+            resp = await backend._client.send(req, stream=True)
             if resp.status_code >= 400:
+                await resp.aclose()
                 return JSONResponse({"detail": f"Backend returned {resp.status_code}"}, status_code=resp.status_code)
             headers = {}
             if cd := resp.headers.get("content-disposition"):
                 headers["Content-Disposition"] = cd
-            return Response(
-                content=resp.content,
+            if cl := resp.headers.get("content-length"):
+                headers["Content-Length"] = cl
+
+            async def _iter_bytes():
+                try:
+                    async for chunk in resp.aiter_bytes(chunk_size=65536):
+                        yield chunk
+                finally:
+                    await resp.aclose()
+
+            return StreamingResponse(
+                _iter_bytes(),
                 status_code=resp.status_code,
                 media_type=resp.headers.get("content-type", "application/octet-stream"),
                 headers=headers,
