@@ -51,6 +51,61 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Snapshot existing Docker Hub tags and manifest digests
+        id: previous
+        if: github.event_name != 'pull_request'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          hub_auth="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --data "$(jq -n --arg username "$DOCKERHUB_USERNAME" --arg password "$DOCKERHUB_TOKEN" \
+              '{username: $username, password: $password}')" \
+            https://hub.docker.com/v2/users/login/)"
+          hub_token="$(jq --exit-status --raw-output '.token' <<< "$hub_auth")"
+
+          registry_auth="$(curl --fail-with-body --silent --show-error \
+            --user "$DOCKERHUB_USERNAME:$DOCKERHUB_TOKEN" \
+            'https://auth.docker.io/token?service=registry.docker.io&scope=repository:silentzx2/formesh3d:pull,push,delete')"
+          registry_token="$(jq --exit-status --raw-output '.token // .access_token' <<< "$registry_auth")"
+
+          next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
+          old_tags=()
+          while [[ -n "$next_url" && "$next_url" != "null" ]]; do
+            response="$(curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $hub_token" "$next_url")"
+            while IFS= read -r tag; do
+              [[ -z "$tag" ]] || old_tags+=("$tag")
+            done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
+            next_url="$(jq --raw-output '.next // empty' <<< "$response")"
+          done
+
+          old_digests=()
+          for tag in "${old_tags[@]}"; do
+            encoded_tag="$(jq --raw-input --raw-output '@uri' <<< "$tag")"
+            headers="$(curl --fail-with-body --silent --show-error --head \
+              --header "Authorization: Bearer $registry_token" \
+              --header 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              "https://registry-1.docker.io/v2/silentzx2/formesh3d/manifests/$encoded_tag")"
+            digest="$(awk 'BEGIN { IGNORECASE=1 } /^Docker-Content-Digest:/ { gsub("\r", "", $2); print $2 }' <<< "$headers" | tail -n 1)"
+            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "::error::Could not resolve a valid manifest digest for existing tag '$tag'. Refusing to continue."
+              exit 1
+            fi
+            old_digests+=("$digest")
+          done
+
+          tags_json="$(printf '%s\n' "${old_tags[@]}" | jq -Rsc 'split("\n")[:-1]')"
+          digests_json="$(printf '%s\n' "${old_digests[@]}" | jq -Rsc 'split("\n")[:-1] | unique')"
+          echo "old_tags=$tags_json" >> "$GITHUB_OUTPUT"
+          echo "old_digests=$digests_json" >> "$GITHUB_OUTPUT"
+          echo "Snapshotted ${#old_tags[@]} existing tags and ${#old_digests[@]} manifest references."
+
       - name: Build and publish the existing latest tag
         id: build
         uses: docker/build-push-action@v7
@@ -65,60 +120,68 @@ jobs:
           provenance: false
           sbom: false
 
-      - name: Remove every Docker Hub tag except latest
+      - name: Remove old tags and unreferenced old manifests
         if: github.event_name != 'pull_request' && steps.build.outcome == 'success'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          OLD_TAGS: ${{ steps.previous.outputs.old_tags }}
+          OLD_DIGESTS: ${{ steps.previous.outputs.old_digests }}
+          NEW_LATEST_DIGEST: ${{ steps.build.outputs.digest }}
         shell: bash
         run: |
           set -euo pipefail
 
-          auth_response="$(curl --fail-with-body --silent --show-error \
+          hub_auth="$(curl --fail-with-body --silent --show-error \
             --request POST \
             --header 'Content-Type: application/json' \
             --data "$(jq -n --arg username "$DOCKERHUB_USERNAME" --arg password "$DOCKERHUB_TOKEN" \
               '{username: $username, password: $password}')" \
             https://hub.docker.com/v2/users/login/)"
+          hub_token="$(jq --exit-status --raw-output '.token' <<< "$hub_auth")"
 
-          hub_token="$(jq --exit-status --raw-output '.token' <<< "$auth_response")"
-          next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
-          tags_to_delete=()
+          registry_auth="$(curl --fail-with-body --silent --show-error \
+            --user "$DOCKERHUB_USERNAME:$DOCKERHUB_TOKEN" \
+            'https://auth.docker.io/token?service=registry.docker.io&scope=repository:silentzx2/formesh3d:pull,push,delete')"
+          registry_token="$(jq --exit-status --raw-output '.token // .access_token' <<< "$registry_auth")"
 
-          # Collect every tag before deleting, so offset pagination cannot skip tags.
-          while [[ -n "$next_url" && "$next_url" != "null" ]]; do
-            response="$(curl --fail-with-body --silent --show-error \
-              --header "Authorization: Bearer $hub_token" \
-              "$next_url")"
-
-            while IFS= read -r tag; do
-              [[ -z "$tag" || "$tag" == "latest" ]] || tags_to_delete+=("$tag")
-            done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
-
-            next_url="$(jq --raw-output '.next // empty' <<< "$response")"
-          done
-
-          for tag in "${tags_to_delete[@]}"; do
+          # Delete every previous named tag except latest. The latest tag now points to the new build.
+          while IFS= read -r tag; do
+            [[ -z "$tag" || "$tag" == "latest" ]] && continue
             encoded_tag="$(jq --raw-input --raw-output '@uri' <<< "$tag")"
-            echo "Deleting Docker Hub tag: $tag"
+            echo "Deleting old Docker Hub tag: $tag"
             curl --fail-with-body --silent --show-error \
               --request DELETE \
               --header "Authorization: Bearer $hub_token" \
               "https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags/$encoded_tag/"
-          done
+          done < <(jq --raw-output '.[]' <<< "$OLD_TAGS")
 
-          # Verify the complete paginated tag list, not just its first page.
+          # Delete manifests that were referenced by old tags, but never delete the new latest digest.
+          # A 403 means the registry still sees another reference (for example, an image index); keep it.
+          while IFS= read -r digest; do
+            [[ -z "$digest" || "$digest" == "$NEW_LATEST_DIGEST" ]] && continue
+            echo "Deleting old unreferenced manifest: $digest"
+            status="$(curl --silent --show-error --output /tmp/manifest-delete-response \
+              --write-out '%{http_code}' --request DELETE \
+              --header "Authorization: Bearer $registry_token" \
+              "https://registry-1.docker.io/v2/silentzx2/formesh3d/manifests/$digest")"
+            case "$status" in
+              202) echo "Deleted manifest $digest" ;;
+              404) echo "Manifest already absent: $digest" ;;
+              403) echo "::warning::Manifest $digest remains referenced by another image or tag; registry refused deletion." ;;
+              *) cat /tmp/manifest-delete-response; echo "::error::Manifest deletion failed with HTTP $status for $digest"; exit 1 ;;
+            esac
+          done < <(jq --raw-output '.[]' <<< "$OLD_DIGESTS")
+
+          # Verify that the only remaining named tag is latest.
           next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
           remaining_tags=()
           while [[ -n "$next_url" && "$next_url" != "null" ]]; do
             response="$(curl --fail-with-body --silent --show-error \
-              --header "Authorization: Bearer $hub_token" \
-              "$next_url")"
-
+              --header "Authorization: Bearer $hub_token" "$next_url")"
             while IFS= read -r tag; do
               [[ -z "$tag" ]] || remaining_tags+=("$tag")
             done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
-
             next_url="$(jq --raw-output '.next // empty' <<< "$response")"
           done
 
@@ -127,4 +190,4 @@ jobs:
             exit 1
           fi
 
-          echo "Docker Hub cleanup verified: latest is the only remaining tag."
+          echo "Docker Hub cleanup verified: latest is the only named tag. Old tag-referenced manifests were deleted where the registry confirmed they were unreferenced."
