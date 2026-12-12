@@ -164,6 +164,8 @@ def build_server(config: MCPConfig) -> FastMCP:
             return JSONResponse({"detail": str(exc)}, status_code=400)
         except BackendError as exc:
             return JSONResponse({"detail": exc.message}, status_code=502)
+        except Exception as exc:
+            return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
     register_tools(server, backend)
     return server
