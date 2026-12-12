@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict
 
@@ -29,6 +30,7 @@ import trimesh
 
 from core.models.base import BaseModel
 from core.utils.upstream import resolve_pretrained, resolve_thirdparty, use_thirdparty
+from pipelines.mesh_utils import find_blender_binary
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +45,27 @@ def _validate_mesh_path(mesh_path: str | Path) -> Path:
     except ValueError:
         raise ValueError(f"Mesh path {mesh_path} is outside storage root {storage_root}")
     return resolved
+
+
+@contextmanager
+def _suppress_native_stdout():
+    """Silence the vendored C++ pipeline's unconditional std::cout spam.
+
+    Upstream prints one `PART: ... created with charts: ...` line per part even
+    with CONFIG_verbose false. C++ writes straight to fd 1, so redirect_stdout
+    is not enough; swap fd 1 for /dev/null for the duration of the call.
+    """
+    sys.stdout.flush()
+    saved_fd = os.dup(1)
+    devnull_fd = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(devnull_fd, 1)
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved_fd, 1)
+        os.close(devnull_fd)
+        os.close(saved_fd)
 
 
 class PartUVUnwrappingAdapter(BaseModel):
@@ -140,13 +163,14 @@ class PartUVUnwrappingAdapter(BaseModel):
             sample_on_faces=sample_on_faces,
             sample_batch_size=sample_batch_size,
         )
-        final_parts, individual_parts = self._pipeline_numpy(
-            V=processed_mesh.vertices,
-            F=processed_mesh.faces,
-            tree_dict=tree_dict,
-            configPath=str(self._partuv_config),
-            threshold=distortion,
-        )
+        with _suppress_native_stdout():
+            final_parts, individual_parts = self._pipeline_numpy(
+                V=processed_mesh.vertices,
+                F=processed_mesh.faces,
+                tree_dict=tree_dict,
+                configPath=str(self._partuv_config),
+                threshold=distortion,
+            )
         self._save_results(output_dir, final_parts, individual_parts)
         unwrapped_path = output_dir / "final_components.obj"
 

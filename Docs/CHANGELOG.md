@@ -10,6 +10,8 @@ This log records recent shipped changes. Older implementation detail belongs in 
 - Aligned PartUV UI controls, request fields, parameter YAML, packing options, regression tests, and documentation. Unsupported atlas, margin, strategy, symmetry, and separate-parts controls are no longer presented as working features.
 - Fixed TriFlow weight resolution to honor `MODEL_STORAGE_ROOT` via the shared `backend/loader` resolver, and removed its silent decimation fallback. Missing weights now fail loudly instead of returning a downgraded mesh.
 - Fixed TriFlow startup failure `No module named 'pyfqmr_triflow.Simplify'`: the adapter no longer injects the unbuilt `pyfqmr-triflow` source dir onto `sys.path`, so the installed compiled wheel is used.
+- Fixed PartUV UV-unwrap failure after successful unwrapping: `find_blender_binary` was referenced but not imported in the adapter, so Blender packing crashed with `NameError`.
+- Silenced PartUV's per-part `PART: ... created with charts: ...` C++ stdout spam; the vendored pipeline prints it regardless of `CONFIG_verbose`, so the adapter redirects fd 1 to `/dev/null` for the pipeline call.
 
 ## 2026-12-11: Workspace lifecycle and security hardening
 
