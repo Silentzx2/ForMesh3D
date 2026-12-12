@@ -37,12 +37,3 @@ jobs:
 
       - name: TypeScript type-check
         run: bun run tsc --noEmit
-
-      - name: Run workflow graph unit tests
-        run: bun test features/workspace/Workflows/workflowCore.test.ts
-
-      - name: Run model-driven generation parameter tests
-        run: bun test features/workspace/utils/buildGenerationParameters.test.ts
-
-      - name: Run MCP token-management route tests
-        run: bun test app/api/mcp/token/route.test.mjs

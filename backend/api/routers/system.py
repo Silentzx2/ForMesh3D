@@ -386,7 +386,7 @@ async def system_info(
             "memory_available": "available",  # Generic
         },
         "application": {
-            "version": "1.0.0",
+            "version": "2.0.0",
             "environment": settings.environment,
             "debug": False,  # Always false in production
         },
