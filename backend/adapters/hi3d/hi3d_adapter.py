@@ -67,6 +67,8 @@ class Hi3DMeshRefinementAdapter(BaseModel):
         clip_dir = get_model_weights_dir("clip-vit-large-patch14")
 
         with use_thirdparty("Hi3Dv1.0", chdir=False):
+            from patcher.hi3d.triton_voxelize_fix import apply_triton_voxelize_patch
+            apply_triton_voxelize_patch()
             from sparc3d import Sparc3DPipeline
 
             logger.info("Loading Hi3D v1.0 from %s on %s (offload=%s)", weights_dir, device, self._offload)

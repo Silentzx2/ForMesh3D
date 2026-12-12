@@ -241,11 +241,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     };
   }, [isSettingsOpen, isHelpOpen, isOutputsOpen]);
 
-  // Keep the tool-results flyout scoped to one workspace/source and auto-close when empty.
-  useEffect(() => {
-    if (!hasOperationOutputs && isOutputsOpen) setIsOutputsOpen(false);
-  }, [hasOperationOutputs, isOutputsOpen]);
-
+  // Keep the tool-results flyout open until explicitly dismissed (outside click, Escape, or Close).
   useEffect(() => {
     if (previousWorkspaceIdRef.current !== workspaceId) {
       previousWorkspaceIdRef.current = workspaceId;
@@ -1124,13 +1120,14 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
           <div
             ref={outputsPopoverRef}
+            onPointerDown={(e) => e.stopPropagation()}
             id="viewport-operation-outputs"
             role="dialog"
             aria-label="Tool results"
             aria-hidden={!isOutputsOpen}
-            className={`absolute bottom-full right-0 z-40 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))] text-zinc-100 shadow-2xl  transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+            className={`absolute bottom-full right-0 z-50 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))] text-zinc-100 shadow-2xl  transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
               isOutputsOpen
-                ? 'visible translate-y-0 scale-100 opacity-100'
+                ? 'visible pointer-events-auto translate-y-0 scale-100 opacity-100'
                 : 'invisible pointer-events-none translate-y-1 scale-[0.98] opacity-0'
             }`}
           >

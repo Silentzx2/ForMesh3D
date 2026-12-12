@@ -3800,11 +3800,7 @@ class MultiprocessModelScheduler:
                     # If still generic message, report the process exitcode and tail master.log
                     if not init_success and "terminated unexpectedly" in error_reason:
                         exit_code = worker_process.exitcode
-                        hint = ""
-                        if exit_code in (-9, 137):
-                            hint = " (SIGKILL: OS Out-of-Memory / OOM Killer)"
-                        elif exit_code in (-11, 139):
-                            hint = " (SIGSEGV: Segmentation Fault)"
+                        hint = self._exit_code_hint(exit_code, worker_id)
                         
                         last_log_lines = ""
                         try:
@@ -4244,6 +4240,23 @@ class MultiprocessModelScheduler:
                 logger.error(f"Error in idle worker cleanup: {e}")
                 await asyncio.sleep(10)  # Wait longer on error
 
+    @staticmethod
+    def _exit_code_hint(exit_code: int | None, worker_id: str = "") -> str:
+        """Return an actionable crash hint for fatal worker exit codes."""
+        if exit_code in (-9, 137):
+            return " (SIGKILL: OS Out-of-Memory / OOM Killer)"
+        if exit_code in (-11, 139):
+            return " (SIGSEGV: Segmentation Fault)"
+        if exit_code in (-4, 132):
+            if "stable_fast_3d" in str(worker_id):
+                return (
+                    " (SIGILL: uv_unwrapper native extension incompatible with host CPU — "
+                    "rebuild with: pip install --no-build-isolation --no-deps --force-reinstall "
+                    "./backend/thirdparty/StableFast3D/uv_unwrapper)"
+                )
+            return " (SIGILL: native C++/CUDA extension incompatible with host CPU — rebuild extension from source)"
+        return ""
+
     async def _cleanup_dead_workers(self, run_once: bool = False):
         """Periodically check for and clean up dead worker processes"""
         while self.running or run_once:
@@ -4273,11 +4286,12 @@ class MultiprocessModelScheduler:
                             if job_id:
                                 self.job_to_callback.pop(job_id, None)
 
+                        hint = self._exit_code_hint(exitcode, worker_id)
                         if fut is not None and not fut.done():
                             try:
                                 fut.set_result({
                                     "success": False,
-                                    "error": f"Worker {worker_id} terminated unexpectedly (exitcode {exitcode}) during execution",
+                                    "error": f"Worker {worker_id} terminated unexpectedly (exitcode {exitcode}{hint}) during execution",
                                     "job_id": job_id,
                                 })
                             except asyncio.InvalidStateError:
@@ -4291,7 +4305,7 @@ class MultiprocessModelScheduler:
                             try:
                                 await self.job_queue.fail_job(
                                     job_id,
-                                    f"Worker {worker_id} terminated unexpectedly (exitcode {exitcode})",
+                                    f"Worker {worker_id} terminated unexpectedly (exitcode {exitcode}{hint})",
                                 )
                             except Exception as e:
                                 logger.error(

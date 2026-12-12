@@ -551,7 +551,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     controls.dampingFactor = 0.06;
     controls.rotateSpeed = 1.2;
     controls.panSpeed = 1.35;
-    controls.zoomSpeed = 3.2;
+    controls.zoomSpeed = 4.0;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 10;
     controls.minDistance = 0.3;
@@ -875,8 +875,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
       const clampedDelta = THREE.MathUtils.clamp(event.deltaY * modeScale, -160, 160);
       if (clampedDelta === 0) return;
-      // Exponential dolly scale; 2.0 tuned so one wheel notch zooms noticeably faster.
-      const factor = Math.pow(0.95, (-clampedDelta / 100) * 2.0);
+      // Exponential dolly scale; 2.6 tuned so one wheel notch zooms noticeably faster.
+      const factor = Math.pow(0.95, (-clampedDelta / 100) * 2.6);
       pendingZoomFactor = THREE.MathUtils.clamp(pendingZoomFactor * factor, 0.2, 5);
       scheduleRender();
     };

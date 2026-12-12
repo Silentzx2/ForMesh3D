@@ -124,6 +124,25 @@ class MeshThumbnailGenerator:
             logger.exception("Failed to generate thumbnail for %s", mesh_path)
             return False
 
+    def _load_fbx_via_blender(self, path: Path) -> Optional[Union[trimesh.Scene, trimesh.Trimesh]]:
+        import json
+        import tempfile
+        from pipelines.mesh_utils import run_blender_script
+
+        with tempfile.TemporaryDirectory(prefix="thumb_fbx_") as tmp_dir:
+            obj_path = Path(tmp_dir) / "mesh.obj"
+            script = (
+                "import bpy\n"
+                "bpy.ops.wm.read_factory_settings(use_empty=True)\n"
+                f"bpy.ops.import_scene.fbx(filepath={json.dumps(str(path))})\n"
+                f"bpy.ops.export_scene.obj(filepath={json.dumps(str(obj_path))}, use_materials=False)\n"
+            )
+            ok, log = run_blender_script(script, timeout_sec=60)
+            if not ok or not obj_path.is_file():
+                logger.warning("FBX thumbnail conversion skipped for %s: %s", path.name, log)
+                return None
+            return trimesh.load(obj_path)
+
     def _load_scene_or_mesh(
         self, mesh_path: str
     ) -> Optional[Tuple[trimesh.Trimesh, List[Tuple[trimesh.Trimesh, np.ndarray]]]]:
@@ -132,7 +151,12 @@ class MeshThumbnailGenerator:
             if not path.exists():
                 logger.error("Mesh file not found: %s", path)
                 return None
-            loaded: Union[trimesh.Scene, trimesh.Trimesh] = trimesh.load(path)
+            if path.suffix.lower() == ".fbx":
+                loaded = self._load_fbx_via_blender(path)
+                if loaded is None:
+                    return None
+            else:
+                loaded: Union[trimesh.Scene, trimesh.Trimesh] = trimesh.load(path)
             geometries: List[Tuple[trimesh.Trimesh, np.ndarray]] = []
             if isinstance(loaded, trimesh.Scene):
                 for node_name in loaded.graph.nodes_geometry:

@@ -49,6 +49,24 @@ def _ensure_pkg_resources() -> None:
         )
 
 
+def _alias_mesh_inpaint_processor() -> None:
+    """Bridge top-level site-packages mesh_inpaint_processor into DifferentiableRenderer."""
+    try:
+        import importlib
+        import mesh_inpaint_processor  # type: ignore
+
+        sys.modules.setdefault("DifferentiableRenderer.mesh_inpaint_processor", mesh_inpaint_processor)
+        try:
+            dr_pkg = importlib.import_module("DifferentiableRenderer")
+            if not hasattr(dr_pkg, "mesh_inpaint_processor"):
+                setattr(dr_pkg, "mesh_inpaint_processor", mesh_inpaint_processor)
+        except ImportError:
+            pass
+    except ImportError:
+        pass
+
+
 def apply_patch(gpu_id: int | None = None) -> None:
     """Apply Hunyuan3D-2.1 Paint compatibility patches in this worker."""
     _ensure_pkg_resources()
+    _alias_mesh_inpaint_processor()

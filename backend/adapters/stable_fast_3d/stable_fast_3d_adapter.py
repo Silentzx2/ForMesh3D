@@ -74,6 +74,12 @@ class StableFast3DAdapter(BaseModel):
             raise FileNotFoundError(f"SF3D weights (config.yaml, model.safetensors) missing in {weights_dir}")
 
         for ext_name in ("texture_baker", "uv_unwrapper"):
+            try:
+                importlib.import_module(ext_name)
+                importlib.import_module(f"{ext_name}._C")
+                continue
+            except ImportError:
+                pass
             ext_root = sf3d_root / ext_name
             if str(ext_root) not in sys.path:
                 sys.path.insert(0, str(ext_root))

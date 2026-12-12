@@ -125,6 +125,8 @@ class _TrellisBaseAdapter(BaseModel):
             app_rep = app_rep[0] if app_rep else None
 
         verts = np.asarray(mesh.vertices.cpu().numpy(), dtype=float)
+        # Match TRELLIS to_glb() Z-up -> Y-up orientation so raw meshes stand upright
+        verts = verts @ np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
         tmesh = trimesh.Trimesh(vertices=verts - verts.mean(axis=0), faces=mesh.faces.cpu().numpy(), process=False)
 
         workspace_id = inputs.get("workspace_id")
@@ -145,13 +147,18 @@ class _TrellisBaseAdapter(BaseModel):
                     textured_out = self.get_versioned_output_path(workspace_id, "texture", ".glb")
                     textured.export(str(textured_out))
             except Exception as exc:
-                logger.warning("TRELLIS texture bake failed (%s); returning raw mesh", exc)
+                logger.warning(
+                    "TRELLIS texture bake failed (%s); returning raw mesh "
+                    "(if CUDA OOM reports millions of GiB, rebuild diff-gaussian-rasterization for this GPU arch)",
+                    exc,
+                )
                 textured_out = None
 
+        final_out = textured_out or out
         return {
             "success": True,
-            "output_mesh_path": str(out.resolve()),
-            "mesh_path": str(out.resolve()),
+            "output_mesh_path": str(final_out.resolve()),
+            "mesh_path": str(final_out.resolve()),
             "textured_mesh_path": str(textured_out.resolve()) if textured_out else None,
             "texture_enabled": textured_out is not None,
             "actual_face_count": len(tmesh.faces),

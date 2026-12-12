@@ -401,7 +401,7 @@ export const RemeshPanel: React.FC = () => {
               setModelAdvancedParams((prev) => setPathValue(prev, path, value));
             }}
             skipKeys={[
-              'quad_ratio', 'preserve_features', 'watertight', 'adaptive', 'output_format',
+              'preserve_features', 'watertight', 'adaptive', 'output_format',
             ]}
           />
         </AdvancedSettingsFlyout>

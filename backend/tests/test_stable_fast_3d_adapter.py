@@ -125,3 +125,43 @@ def test_supported_output_contract_matches_actual_glb_export():
     schema = StableFast3DAdapter.__new__(StableFast3DAdapter).get_parameter_schema()
     assert schema["parameters"]["seed"]["description"].find("no seed control") >= 0
     assert schema["parameters"]["remesh_option"]["enum"] == ["none", "quad", "triangle"]
+
+
+def test_load_model_uses_installed_native_extensions_without_in_tree_so(tmp_path, monkeypatch):
+    weights_dir = tmp_path / "weights"
+    weights_dir.mkdir()
+    (weights_dir / "config.yaml").write_text("{}", encoding="utf-8")
+    (weights_dir / "model.safetensors").write_text("stub", encoding="utf-8")
+
+    sf3d_root = tmp_path / "StableFast3D"
+    (sf3d_root / "texture_baker").mkdir(parents=True)
+    (sf3d_root / "uv_unwrapper").mkdir(parents=True)
+
+    for ext_name in ("texture_baker", "uv_unwrapper"):
+        pkg = types.ModuleType(ext_name)
+        c_mod = types.ModuleType(f"{ext_name}._C")
+        monkeypatch.setitem(sys.modules, ext_name, pkg)
+        monkeypatch.setitem(sys.modules, f"{ext_name}._C", c_mod)
+
+    class _FakeSF3D:
+        @staticmethod
+        def from_pretrained(*_args, **_kwargs):
+            return types.SimpleNamespace(to=lambda *_a: None, eval=lambda: None)
+
+    sf3d_pkg = types.ModuleType("sf3d")
+    sf3d_pkg.__path__ = []
+    sf3d_sys = types.ModuleType("sf3d.system")
+    sf3d_sys.SF3D = _FakeSF3D
+    sf3d_utils = types.ModuleType("sf3d.utils")
+    sf3d_utils.remove_background = lambda img, _s: img
+    sf3d_utils.resize_foreground = lambda img, _r: img
+    monkeypatch.setitem(sys.modules, "sf3d", sf3d_pkg)
+    monkeypatch.setitem(sys.modules, "sf3d.system", sf3d_sys)
+    monkeypatch.setitem(sys.modules, "sf3d.utils", sf3d_utils)
+    monkeypatch.setattr(adapter_module, "resolve_thirdparty", lambda _name: sf3d_root)
+    monkeypatch.setattr(adapter_module.rembg, "new_session", lambda: object())
+
+    adapter = StableFast3DAdapter(vram_requirement=6144, model_path=str(weights_dir))
+    adapter._load_model()
+    assert str(sf3d_root / "texture_baker") not in sys.path
+    assert str(sf3d_root / "uv_unwrapper") not in sys.path

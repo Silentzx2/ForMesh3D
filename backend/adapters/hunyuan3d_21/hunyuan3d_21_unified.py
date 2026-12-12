@@ -48,22 +48,23 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
 
         device = f"cuda:{self.gpu_id or 0}" if torch.cuda.is_available() else "cpu"
 
-        with use_thirdparty("Hunyuan3D-2.1/hy3dshape", chdir=False):
-            from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
+        if self.feature_type != "image_mesh_painting":
+            with use_thirdparty("Hunyuan3D-2.1/hy3dshape", chdir=False):
+                from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
 
-            logger.info("Loading Hunyuan3D-2.1 shape pipeline from %s", weights_dir)
-            shape_pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(str(weights_dir), device=device)
-            if hasattr(shape_pipe, "enable_flashvdm"):
-                try:
-                    shape_pipe.enable_flashvdm()
-                except Exception as exc:
-                    logger.warning("Could not enable FlashVDM: %s", exc)
-            if torch.cuda.is_available() and hasattr(shape_pipe, "enable_model_cpu_offload"):
-                try:
-                    shape_pipe.enable_model_cpu_offload(gpu_id=self.gpu_id or 0)
-                except Exception as exc:
-                    logger.warning("Could not enable CPU offload: %s", exc)
-            self._shape_pipeline = shape_pipe
+                logger.info("Loading Hunyuan3D-2.1 shape pipeline from %s", weights_dir)
+                shape_pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(str(weights_dir), device=device)
+                if hasattr(shape_pipe, "enable_flashvdm"):
+                    try:
+                        shape_pipe.enable_flashvdm()
+                    except Exception as exc:
+                        logger.warning("Could not enable FlashVDM: %s", exc)
+                if torch.cuda.is_available() and hasattr(shape_pipe, "enable_model_cpu_offload"):
+                    try:
+                        shape_pipe.enable_model_cpu_offload(gpu_id=self.gpu_id or 0)
+                    except Exception as exc:
+                        logger.warning("Could not enable CPU offload: %s", exc)
+                self._shape_pipeline = shape_pipe
 
         try:
             paint_root = resolve_thirdparty("Hunyuan3D-2.1/hy3dpaint")
@@ -125,7 +126,7 @@ class Hunyuan3D21UnifiedAdapter(BaseModel):
                 logger.warning("Hunyuan3D-2.1 paint disabled: %s", fb_exc)
                 self._paint_pipeline = None
 
-        return self._shape_pipeline
+        return self._paint_pipeline if self.feature_type == "image_mesh_painting" else self._shape_pipeline
 
     def _unload_model(self) -> None:
         self._shape_pipeline = None
