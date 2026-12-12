@@ -248,12 +248,6 @@ export interface WorkspaceGenerationActionsContextValue {
     distortionThreshold?: number;
     packMethod?: string;
     outputFormat?: string;
-    saveIndividualParts?: boolean;
-    unwrapStrategy?: 'organic' | 'hard_surface' | 'hybrid' | string;
-    atlasResolution?: number | string;
-    islandMargin?: number;
-    boundaryPacker?: boolean;
-    symmetryStacking?: boolean;
     modelParameters?: Record<string, any>;
   }) => Promise<void>;
   runSegmentation: (customSettings?: {

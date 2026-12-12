@@ -79,6 +79,8 @@ Workspace texture requests include `workspace_id`; they create a `texture` opera
 
 These are scheduler-backed AI workflows. Do not assume a Script-engine discriminator or fallback unless it appears in the live request model.
 
+PartUV accepts `pack_method=blender|auto`; its YAML `model_parameters` schema exposes only `distortion_threshold`, `output_format`, `pack_method`, `sample_on_faces`, and `sample_batch_size`. Atlas resolution, island margin, unwrap strategy, and symmetry stacking are not implemented by the adapter and are not active request controls.
+
 ### Motion clips and animation
 
 Prefix: `/api/v1/motion`.

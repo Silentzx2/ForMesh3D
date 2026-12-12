@@ -2782,12 +2782,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     distortionThreshold?: number;
     packMethod?: string;
     outputFormat?: string;
-    saveIndividualParts?: boolean;
-    unwrapStrategy?: 'organic' | 'hard_surface' | 'hybrid' | string;
-    atlasResolution?: number | string;
-    islandMargin?: number;
-    boundaryPacker?: boolean;
-    symmetryStacking?: boolean;
     modelParameters?: Record<string, any>;
   }) => {
     const localTaskId = startTask(
@@ -2807,15 +2801,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
         workspace_id: currentAsset?.workspace_id || workspaceIdRef.current || undefined,
         distortion_threshold: customSettings?.distortionThreshold ?? 1.25,
         pack_method: customSettings?.packMethod || 'blender',
-        save_individual_parts: customSettings?.saveIndividualParts ?? true,
         save_visuals: false,
         output_format: customSettings?.outputFormat || 'glb',
         model_preference: 'partuv_uv_unwrapping',
-        boundary_packer: customSettings?.boundaryPacker ?? true,
-        symmetry_stacking: customSettings?.symmetryStacking ?? false,
-        unwrap_strategy: customSettings?.unwrapStrategy || 'hybrid',
-        atlas_resolution: customSettings?.atlasResolution || 2048,
-        island_margin: customSettings?.islandMargin ?? 4,
         ...meshRef,
       };
       if (customSettings?.modelParameters) {

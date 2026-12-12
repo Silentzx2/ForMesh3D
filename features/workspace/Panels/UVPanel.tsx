@@ -10,9 +10,7 @@ import {
 import { useFeatureAvailability } from '@/hooks/useFeatureAvailability';
 import {
   Grid3X3,
-  Layers,
   StudioUV,
-  Zap,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
@@ -45,16 +43,9 @@ export const UVPanel: React.FC = () => {
   const { modelDetails } = useFeatureAvailability();
   const partUvDetail = modelDetails?.partuv_uv_unwrapping;
 
-  // Core Smart UV parameter state
-  const [unwrapStrategy, setUnwrapStrategy] = useState<'organic' | 'hard_surface'>('organic');
-  const [atlasResolution, setAtlasResolution] = useState<'1K' | '2K' | '4K'>('2K');
-  const [islandMargin, setIslandMargin] = useState<2 | 4 | 8 | 16>(8);
-
   // Inline Advanced UV Settings state
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [distortionThreshold, setDistortionThreshold] = useState<number>(1.25);
-  const [symmetryStacking, setSymmetryStacking] = useState<boolean>(true);
-  const [saveIndividualParts, setSaveIndividualParts] = useState<boolean>(true);
   const [outputFormat, setOutputFormat] = useState<'obj' | 'glb'>('glb');
   const [modelAdvancedParams, setModelAdvancedParams] = useState<Record<string, unknown>>({});
 
@@ -76,19 +67,7 @@ export const UVPanel: React.FC = () => {
         distortionThreshold,
         packMethod: 'blender',
         outputFormat,
-        saveIndividualParts,
-        unwrapStrategy,
-        atlasResolution,
-        islandMargin,
-        symmetryStacking,
-        boundaryPacker: true,
-        modelParameters: {
-          unwrap_strategy: unwrapStrategy,
-          atlas_resolution: atlasResolution,
-          island_margin: islandMargin,
-          symmetry_stacking: symmetryStacking,
-          ...modelAdvancedParams,
-        },
+        modelParameters: modelAdvancedParams,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -108,12 +87,6 @@ export const UVPanel: React.FC = () => {
 
   const distortionPercentage = Math.round(((distortionThreshold - 1.0) / (2.5 - 1.0)) * 100);
 
-  const getMarginLabel = (margin: number) => {
-    if (margin === 2) return 'Tight';
-    if (margin === 4) return 'Standard';
-    if (margin === 8) return 'Safe';
-    return 'Wide';
-  };
 
   return (
     <div
@@ -145,85 +118,6 @@ export const UVPanel: React.FC = () => {
           onResetUpload={meshUpload.reset}
         />
 
-        {/* Unwrap Strategy */}
-        <div className="space-y-1.5">
-          <span className="text-xs font-medium text-zinc-300 block">
-            Unwrap Strategy
-          </span>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => setUnwrapStrategy('organic')}
-              className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                unwrapStrategy === 'organic'
-                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-              }`}
-            >
-              Organic
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnwrapStrategy('hard_surface')}
-              className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                unwrapStrategy === 'hard_surface'
-                  ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-              }`}
-            >
-              Hard-Surface
-            </button>
-          </div>
-        </div>
-
-        {/* Atlas Resolution */}
-        <div className="space-y-1.5">
-          <span className="text-xs font-medium text-zinc-300 block">
-            Atlas Resolution
-          </span>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
-            {(['1K', '2K', '4K'] as const).map((res) => (
-              <button
-                key={res}
-                type="button"
-                onClick={() => setAtlasResolution(res)}
-                className={`h-7.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
-                  atlasResolution === res
-                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-                }`}
-              >
-                {res}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Island Margin */}
-        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-300">Island Margin</span>
-            <span className="text-[11px] font-mono text-[hsl(var(--primary))] font-semibold">
-              {islandMargin}px · {getMarginLabel(islandMargin)}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            {([2, 4, 8, 16] as const).map((px) => (
-              <button
-                key={px}
-                type="button"
-                onClick={() => setIslandMargin(px)}
-                className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
-                  islandMargin === px
-                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
-                }`}
-              >
-                {px}px
-              </button>
-            ))}
-          </div>
-        </div>
 
         {/* Viewport UV Checker Toggle */}
         <div className="flex items-center justify-between p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
@@ -283,57 +177,7 @@ export const UVPanel: React.FC = () => {
                 </div>
               </div>
 
-              {/* Symmetry Stacking */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="text-xs text-zinc-200 font-medium">Symmetry Stacking</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">Overlaps mirrored islands to save texels</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={symmetryStacking}
-                  onClick={() => setSymmetryStacking(!symmetryStacking)}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    symmetryStacking ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
-                  }`}
-                >
-                  <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      symmetryStacking ? 'translate-x-3.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
 
-              {/* Separate Sub-Parts */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-xs text-zinc-200 font-medium">Separate Sub-Parts</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">Isolated charts for distinct mesh parts</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={saveIndividualParts}
-                  onClick={() => setSaveIndividualParts(!saveIndividualParts)}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    saveIndividualParts ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
-                  }`}
-                >
-                  <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      saveIndividualParts ? 'translate-x-3.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
 
               {/* Export Format */}
               <div className="space-y-1 pt-2 border-t border-white/[0.08]">
@@ -413,7 +257,7 @@ export const UVPanel: React.FC = () => {
               <span>Run Smart UV</span>
             </button>
             <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
-              <span>{atlasResolution} · {islandMargin}px</span>
+              <span>PartUV</span>
               <span>{distortionThreshold.toFixed(2)}x · {outputFormat.toUpperCase()}</span>
             </div>
           </div>

@@ -169,6 +169,29 @@ def test_production_registry_and_isolated_yamls_match_one_to_one():
     assert sum(len(m) for m in parsed.values()) == 23
 
 
+def test_partuv_parameter_schema_matches_implemented_adapter_controls():
+    config_dir = Path(__file__).resolve().parents[1] / "config"
+    model = load_models_config(str(config_dir / "models.yaml"))["uv_unwrapping"]["partuv_uv_unwrapping"]
+    parameters = model.parameters
+
+    assert set(parameters) == {
+        "distortion_threshold", "output_format", "pack_method",
+        "sample_on_faces", "sample_batch_size",
+    }
+    assert parameters["pack_method"]["options"] == ["blender", "auto"]
+    for unsupported in ("unwrap_strategy", "atlas_resolution", "island_margin", "symmetry_stacking"):
+        with pytest.raises(ValueError, match="unknown parameters"):
+            validate_explicit_model_parameters({unsupported: True}, parameters, "partuv_uv_unwrapping")
+
+
+def test_partuv_request_rejects_unimplemented_xatlas_packer():
+    from pydantic import ValidationError
+    from api.routers.mesh_uv_unwrapping import MeshUVUnwrappingRequest
+
+    with pytest.raises(ValidationError, match="Pack method must be one of"):
+        MeshUVUnwrappingRequest(mesh_path="mesh.obj", pack_method="xatlas")
+
+
 def test_router_parameter_validation_fails_fast_with_422():
     from types import SimpleNamespace
     from fastapi import HTTPException

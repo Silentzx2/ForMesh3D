@@ -21,7 +21,7 @@ parameters:
   "pack_method":
     type: string
     default: "blender"
-    options: [blender, auto, xatlas]
+    options: [blender, auto]
     widget: select
     owner: platform
     visibility: visible

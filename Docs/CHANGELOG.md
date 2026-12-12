@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 — PartUV request contract alignment
+- Removed unsupported UV strategy, atlas, margin, symmetry, and separate-parts controls from the PartUV panel/request; retained only adapter-backed settings.
+- Restricted PartUV packing to the implemented Blender paths (`blender` and `auto`) and added schema/validation regression tests.
+
+
 ## 2026-12-11 — Permanent delete; trash system removed
 - Workspace and derived-asset deletes are now permanent only: `DELETE /workspace/{workspace_id}` and `.../assets/{asset_id}` drop SQLite rows and files, with crash-safe staging rollback and the existing active-job guard.
 - Removed the trash subsystem (`services/workspace_trash.py`, `/trash` list/restore/purge/empty routes, Trash Bin modal) and the "delete permanently" checkbox; the UI deletes in one action.

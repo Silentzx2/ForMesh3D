@@ -59,6 +59,8 @@ flowchart LR
 | Shared workspace state | features/workspace/store/WorkspaceContext.tsx and Zustand stores |
 | Shared primitives | components/ui/ and components/premium/ |
 
+The PartUV panel exposes only implemented controls: distortion threshold, export format, and YAML-backed PartUV parameters. Atlas resolution, island margin, unwrap strategy, symmetry stacking, and the separate-parts toggle are omitted until the adapter supports them.
+
 Do not create a parallel workspace shell or duplicate a tool panel that already exists.
 
 ## 4. Generate experience

@@ -6,7 +6,7 @@ Provides endpoints for generating optimized UV coordinates for 3D meshes.
 
 import logging
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -74,8 +74,7 @@ class MeshUVUnwrappingRequest(BaseModel):
         1.25, description="Maximum allowed distortion", ge=1.0, le=5.0
     )
     pack_method: str = Field(
-        "blender",
-        description="UV packing method (blender, uvpackmaster, or none)",
+        "blender", description="UV packing method (blender or auto)"
     )
     save_individual_parts: bool = Field(
         True, description="Save individual part meshes"
@@ -102,34 +101,13 @@ class MeshUVUnwrappingRequest(BaseModel):
     @field_validator("pack_method")
     @classmethod
     def validate_pack_method(cls, v):
-        # currently uvpackmaster is not installed, if needed, install it according to the official website 
-        allowed_methods = ["blender", "xatlas", "auto"]
+        allowed_methods = ["blender", "auto"]
         if v not in allowed_methods:
             raise ValueError(f"Pack method must be one of: {allowed_methods}")
         return v
 
     workspace_id: Optional[str] = Field(None, description="Target workspace ID")
     parent_operation_id: Optional[str] = Field(None, description="Parent operation for retry/regeneration")
-    atlas_resolution: Union[int, str] = Field(2048, description="Atlas resolution (int e.g. 2048 or str e.g. '2K')")
-
-    @field_validator("atlas_resolution", mode="before")
-    @classmethod
-    def parse_atlas_resolution(cls, v):
-        if isinstance(v, str):
-            clean = v.strip().upper()
-            if clean.endswith("K"):
-                try:
-                    return int(clean[:-1]) * 1024
-                except ValueError:
-                    pass
-            try:
-                return int(clean)
-            except ValueError:
-                pass
-        return v
-    island_margin: int = Field(4, ge=0, le=64)
-    unwrap_strategy: str = "hybrid"
-    max_cone_deg: float = Field(66.0, ge=1.0, le=180.0)
 
     @model_validator(mode="after")
     def validate_inputs(self):
@@ -294,10 +272,6 @@ async def unwrap_mesh(
                     "distortion_threshold": request.distortion_threshold,
                     "pack_method": request.pack_method,
                     "output_format": request.output_format,
-                    "atlas_resolution": request.atlas_resolution,
-                    "island_margin": request.island_margin,
-                    "unwrap_strategy": request.unwrap_strategy,
-                    "max_cone_deg": request.max_cone_deg,
                     **validated_model_params,
                 },
             )
@@ -311,10 +285,6 @@ async def unwrap_mesh(
                 "mesh_path": mesh_file_path,
                 "distortion_threshold": request.distortion_threshold,
                 "pack_method": request.pack_method,
-                "atlas_resolution": request.atlas_resolution,
-                "island_margin": request.island_margin,
-                "unwrap_strategy": request.unwrap_strategy,
-                "max_cone_deg": request.max_cone_deg,
                 "save_individual_parts": request.save_individual_parts,
                 "save_visuals": request.save_visuals,
                 "output_format": request.output_format,
