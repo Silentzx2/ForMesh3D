@@ -451,6 +451,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     ]);
   }, [queryClient]);
 
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('formesh3d_workspace_sync');
+    ch.onmessage = (event) => {
+      if (event.data?.type === 'sync_workspace') {
+        void refreshAssets();
+      }
+    };
+    return () => ch.close();
+  }, [refreshAssets]);
+
   // Merge assets
   useEffect(() => {
     const history = historyAssets || [];
@@ -929,6 +940,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return [normalized, ...prev];
     });
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel('formesh3d_workspace_sync');
+        ch.postMessage({ type: 'sync_workspace', workspaceId: normalized.workspace_id || null });
+        ch.close();
+      } catch {}
+    }
     setAssets(prev => {
       const idx = prev.findIndex(matchesExistingAsset);
       if (idx >= 0) {
@@ -938,6 +956,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return [normalized, ...prev];
     });
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel('formesh3d_workspace_sync');
+        ch.postMessage({ type: 'sync_workspace', workspaceId: normalized.workspace_id || null });
+        ch.close();
+      } catch {}
+    }
     setSelectedAssetId(finalId);
     setViewportResetTrigger(prev => prev + 1);
     return finalId;
