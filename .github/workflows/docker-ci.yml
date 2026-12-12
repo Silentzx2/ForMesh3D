@@ -52,6 +52,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and publish the existing latest tag
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -63,3 +64,57 @@ jobs:
           cache-to: type=gha,scope=formesh3d-main,mode=min,ignore-error=true,timeout=10m
           provenance: false
           sbom: false
+
+      - name: Remove every Docker Hub tag except latest
+        if: github.event_name != 'pull_request' && steps.build.outcome == 'success'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          auth_response="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --data "$(jq -n --arg username "$DOCKERHUB_USERNAME" --arg password "$DOCKERHUB_TOKEN" \
+              '{username: $username, password: $password}')" \
+            https://hub.docker.com/v2/users/login/)"
+
+          hub_token="$(jq --exit-status --raw-output '.token' <<< "$auth_response")"
+          next_url="https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100"
+
+          while [[ -n "$next_url" && "$next_url" != "null" ]]; do
+            response="$(curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $hub_token" \
+              "$next_url")"
+
+            while IFS= read -r tag; do
+              [[ -z "$tag" || "$tag" == "latest" ]] && continue
+              encoded_tag="$(jq --raw-input --raw-output '@uri' <<< "$tag")"
+              echo "Deleting Docker Hub tag: $tag"
+              curl --fail-with-body --silent --show-error \
+                --request DELETE \
+                --header "Authorization: Bearer $hub_token" \
+                "https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags/$encoded_tag/"
+            done < <(jq --raw-output '.results[]?.name // empty' <<< "$response")
+
+            next_url="$(jq --raw-output '.next // empty' <<< "$response")"
+          done
+
+          remaining="$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $hub_token" \
+            'https://hub.docker.com/v2/repositories/silentzx2/formesh3d/tags?page_size=100')"
+
+          unexpected_tags="$(jq --raw-output '[.results[]?.name | select(. != "latest")] | join(", ")' <<< "$remaining")"
+          if [[ -n "$unexpected_tags" ]]; then
+            echo "::error::Docker Hub tags remain after cleanup: $unexpected_tags"
+            exit 1
+          fi
+
+          if ! jq --exit-status '.results | any(.[]; .name == "latest")' <<< "$remaining" >/dev/null; then
+            echo "::error::Docker Hub latest tag is missing after cleanup"
+            exit 1
+          fi
+
+          echo "Docker Hub cleanup verified: latest is the only tag on the first page."
