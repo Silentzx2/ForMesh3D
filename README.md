@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/Version-1.0.0-503BE3?style=for-the-badge&labelColor=181818" />
+  <img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
 <p align="center">
@@ -198,18 +198,9 @@ ForMesh3D/
 
 ## Development and verification
 
-Frontend CI checks are defined in `.github/workflows/frontend-ci.yml`:
+Frontend CI is defined in `.github/workflows/frontend-ci.yml` and runs the frozen Bun install and TypeScript type-check (`bun run tsc --noEmit`). Backend CI is defined in `.github/workflows/backend-runtime-ci.yml` and performs Python compilation and shell syntax validation.
 
-```bash
-bun run test       # TypeScript check (tsc --noEmit)
-bun test           # Bun unit tests
-bun run lint       # ESLint
-bun run build      # Next.js production build
-```
-
-Backend checks are defined in `.github/workflows/backend-runtime-ci.yml`. Run the workflow commands for the exact Python checks and shell validation.
-
-CPU tests do not certify GPU inference, model quality, or performance. GPU validation requires the intended checkpoint, CUDA/PyTorch stack, and target hardware.
+The v2.0.0 release removes repository test files and automated test jobs at the owner's direction. CI therefore provides static validation only; it does not certify runtime behavior, GPU inference, model quality, or performance. Validate those separately on the intended host with the required checkpoints, CUDA/PyTorch stack, and target hardware.
 
 ## Documentation
 

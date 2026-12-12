@@ -13,33 +13,53 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-ci-${{ github.ref }}
+  group: docker-ci-main
   cancel-in-progress: true
 
 jobs:
   docker-build:
-    name: Build ForMesh3D Docker Image
+    name: Build and publish main as latest
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
     steps:
-      - name: Checkout repository and model submodule
-        uses: actions/checkout@v4
+      - name: Checkout main branch only
+        uses: actions/checkout@v6
         with:
-          submodules: recursive
-          fetch-depth: 0
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
 
-      - name: Show Docker environment
+      - name: Show runner and Docker environment
         run: |
+          echo "Build source: $(git branch --show-current) @ $(git rev-parse HEAD)"
           docker --version
-          docker compose version
+          docker buildx version
           df -h /
+          df -i /
 
-      - name: Validate existing Docker Compose configuration
+      - name: Validate Docker Compose configuration
         run: docker compose -f docker-compose.yml config --quiet
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
-      - name: Build ForMesh3D CUDA production image (no push)
-        run: docker build --build-arg SETUP_MODE=cuda -t formesh3d:latest .
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and publish the existing latest tag
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            SETUP_MODE=cuda
+          tags: silentzx2/formesh3d:latest
+          cache-from: type=gha,scope=formesh3d-main
+          cache-to: type=gha,scope=formesh3d-main,mode=min,ignore-error=true,timeout=10m
+          provenance: false
+          sbom: false

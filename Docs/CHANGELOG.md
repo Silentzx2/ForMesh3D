@@ -2,6 +2,12 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## v2.0.0 - 2026-12-12
+
+- Set the ForMesh3D application and package release version to `2.0.0`.
+- Removed all repository test files and test-only CI jobs at the owner's explicit direction. Frontend TypeScript, backend Python compilation, and shell syntax checks remain; automated regression coverage is no longer present.
+- Updated the README and maintained project references for the v2.0.0 release.
+
 ## 2026-12-12: Dynamic Rigging/UV property inspector controls
 
 - Rigging inspector: the native bone `<select>` is now the project's custom listbox dropdown, and pose edits/pose presets now update the in-panel 3D preview as well as the main viewport. Pose controls are disabled unless a skinned mesh and mapped bones are present, and the selected bone stays valid when the rig changes.

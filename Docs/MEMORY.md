@@ -2,6 +2,11 @@
 
 This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
+## Release v2.0.0
+
+- Application/package release version: `2.0.0`.
+- All repository test files and test-only CI jobs were removed at the owner's explicit direction. Remaining CI performs TypeScript checking, Python compilation, and shell syntax validation only. Do not describe these checks as regression-test coverage.
+
 ## Model registry and parameter schemas
 
 - Canonical registry: `backend/config/models.yaml`.

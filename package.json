@@ -1,7 +1,7 @@
 {
   "_runtime": "ForMesh3D Frontend — Node.js 24.21.0 LTS | npm 11.19.0 | Bun 1.4.2",
   "name": "formash-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
