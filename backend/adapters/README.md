@@ -1,10 +1,21 @@
-# Model Adapters Directory
+# Model Adapters
 
-This directory contains thin, worker-scoped runtime adapters bridging ForMesh3D's scheduler to pinned upstream pipelines in `backend/thirdparty/`.
+Adapters bridge the scheduler to pinned upstream pipelines under `backend/thirdparty/`. They run in model workers and publish outputs through the existing workspace lifecycle.
 
-## Binding Rules
+## Adapter responsibilities
 
-- **Keep adapters thin & immutable during schema/UI refactors:** Do not add custom inference pipelines, duplicated model algorithms, or adapter-side parameter schema registries.
-- **Direct upstream usage:** Resolve local weights via `backend/core/utils/upstream.py` (`resolve_pretrained`, `use_thirdparty`), apply any worker-scoped compatibility patch from `patcher/<model-name>/` only when required, and invoke the upstream pipeline directly.
-- **YAML-to-adapter contract:** Parameter defaults, types, bounds, options, and UI metadata live exclusively in `backend/config/models/<model_id>.yaml`. Use `adapter_path` in the parameter YAML when the adapter expects a nested or differently named key in `inputs`.
-- **Unsupported upstream parameters:** If an upstream pipeline supports an argument that the current adapter does not forward, do not expose it as a working UI/YAML control; record it as unsupported/blocked until an explicit adapter-scoped change is approved.
+- Resolve model checkpoints through `backend/core/utils/upstream.py`.
+- Enter the correct pinned third-party source context.
+- Apply a patch from `patcher/<model-name>/` only when that model requires it.
+- Call the upstream implementation and normalize its result for the existing output lifecycle.
+- Return only artifacts and metadata required by the scheduler.
+
+## Parameter contract
+
+The parameter schema belongs in `backend/config/models/<model_id>.yaml`. The manifest references that file. Do not add another adapter-side or UI-side parameter registry.
+
+Only expose a parameter after verifying that the selected adapter reads and forwards it. Use `adapter_path` when a YAML key needs a different input path. Keep upstream defaults when optional values are omitted.
+
+## Change rules
+
+Keep adapters thin. Do not copy upstream algorithms, add custom inference pipelines, duplicate validation helpers, or refactor sibling adapters as part of a schema/UI task. Add focused adapter tests when forwarding behavior changes.

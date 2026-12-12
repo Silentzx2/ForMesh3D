@@ -1,22 +1,22 @@
 # MCP Client Setup for ForMesh3D
 
-This guide covers configuring MCP clients to connect to the ForMesh3D MCP server running at `https://your-host/mcp` (or `http://127.0.0.1:8765/mcp` locally).
+Connect an MCP client to `https://your-host/mcp`. For local development, use `http://127.0.0.1:8765/mcp`.
 
 ## Prerequisites
 
-1. ForMesh3D server running with MCP enabled
-2. Personal MCP bearer token generated from the ForMesh3D header card
-3. MCP client that supports Streamable HTTP transport
+1. ForMesh3D running with MCP enabled.
+2. A personal MCP Bearer token generated from the Studio header.
+3. An MCP client that supports Streamable HTTP.
 
-## Token generation
+## Generate or rotate the token
 
-1. Open the ForMesh3D web UI
-2. Click the **MCP** control in the header
-3. Select **Generate Token** — this sets `FORMESH_MCP_ENABLED=true` and writes a secure token to `.env`
-4. Copy the token **once** — it is not shown again
-5. (Optional) Use **Rotate Token** to invalidate the old token and generate a new one
+1. Open the ForMesh3D Studio.
+2. Select the **MCP** control in the header.
+3. Choose **Generate Token**.
+4. Copy the plaintext token from the one-time display.
+5. Use **Rotate Token** to invalidate the previous token and issue a replacement.
 
-The token is a personal Bearer token, **not** the internal `P3D_API_KEY`.
+The MCP token is not the backend `P3D_API_KEY`. Never put either secret in a repository, URL, or public client configuration.
 
 ## Client configurations
 
@@ -24,7 +24,7 @@ The token is a personal Bearer token, **not** the internal `P3D_API_KEY`.
 
 Add to `~/.cursor/mcp.json`:
 
-```json
+~~~json
 {
   "mcpServers": {
     "formesh3d": {
@@ -35,19 +35,19 @@ Add to `~/.cursor/mcp.json`:
     }
   }
 }
-```
+~~~
 
 ### Claude Code
 
-```bash
+~~~bash
 claude mcp add --transport http --scope user formesh3d \
   --header "Authorization: Bearer YOUR_TOKEN_HERE" \
   https://your-host/mcp
-```
+~~~
 
-Or manually edit `~/.claude.json`:
+Or add an HTTP server entry to `~/.claude.json`:
 
-```json
+~~~json
 {
   "mcpServers": {
     "formesh3d": {
@@ -59,13 +59,13 @@ Or manually edit `~/.claude.json`:
     }
   }
 }
-```
+~~~
 
 ### VS Code / GitHub Copilot
 
-Add to the supported MCP configuration file (check current VS Code docs for exact path):
+Use the MCP configuration format supported by the installed VS Code version:
 
-```json
+~~~json
 {
   "servers": {
     "formesh3d": {
@@ -77,13 +77,13 @@ Add to the supported MCP configuration file (check current VS Code docs for exac
     }
   }
 }
-```
+~~~
 
 ### OpenCode
 
-Add to `~/.config/opencode/opencode.json`:
+Add an HTTP server entry to `~/.config/opencode/opencode.json`:
 
-```json
+~~~json
 {
   "mcp": {
     "formesh3d": {
@@ -95,86 +95,60 @@ Add to `~/.config/opencode/opencode.json`:
     }
   }
 }
-```
+~~~
 
-### Antigravity / Gemini CLI / Windsurf
+Other MCP clients use the same Streamable HTTP endpoint and Bearer header. Check the client's current configuration format.
 
-```json
-{
-  "mcpServers": {
-    "formesh3d": {
-      "type": "http",
-      "url": "https://your-host/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_TOKEN_HERE"
-      }
-    }
-  }
-}
-```
+## Local file transfer
 
-### Local development (stdio bridge)
+The `upload(file_path)` MCP tool reads a path visible to the MCP server process. A remote MCP client cannot use it to read an arbitrary path on the client's own computer.
 
-For local development, use the `fm3d` STDIO bridge instead of direct HTTP:
+For remote client-side files, use the authenticated multipart route on the MCP proxy or a compatible local bridge. On the standalone port 8765 the route is `POST /upload`; through the FastAPI-mounted MCP app it is `POST /mcp/upload`. It requires `Authorization: Bearer <token>` and accepts a multipart `file` field plus optional `workspace_id`. It supports image files up to 50 MiB and mesh files up to 200 MiB.
 
-```bash
-# 1. Install the bridge
-curl -fsSL https://raw.githubusercontent.com/Silentzx2/ForMesh3D-mcp/main/install.sh | bash
+The `download_asset(file_id, destination_path?)` tool returns a relative path under the MCP proxy. On the standalone port 8765, request `/api/v1/file-upload/download/{file_id}`. Through the FastAPI-mounted MCP app, request `/mcp/api/v1/file-upload/download/{file_id}`. The local bridge uses the optional destination path to save the file. Direct HTTP clients must include the Bearer token. The MCP download proxy streams from the backend; it is not a public unauthenticated FastAPI URL.
 
-# 2. Configure it with your remote endpoint
-fm3d --setup --endpoint https://your-host/mcp
+The MCP tool downloads the original file format. It does not accept a `format` conversion parameter. Thumbnails are returned as Base64 and are limited to 5 MiB.
 
-# 3. Use stdio config in your client
-{
-  "mcpServers": {
-    "formesh3d": {
-      "command": "fm3d"
-    }
-  }
-}
-```
+## Verify the connection
 
-The bridge handles authentication securely via OS keyring — no token in client config.
-
-## Verification
-
-After configuration, restart your MCP client and verify:
-
-1. **Tool list loads** — you should see 30 ForMesh3D tools
-2. **Health check works** — call `backend_health()` → returns `{"status": "healthy"}`
-3. **Discovery works** — call `list_features()` → returns feature groups
-4. **Upload works** — call `upload(file_path="/path/to/image.png")` → returns `file_id`, `workspace_id`, `asset_id`
-5. **Download works** — call `download_asset(file_id="...", destination_path="/tmp/out.glb")` → saves file to disk
-6. **Delete works** — call `delete_file(file_id="...")` → returns success message
+1. Confirm that the MCP client discovers the ForMesh3D tools.
+2. Call `backend_health` and verify the backend responds.
+3. Call `list_features` and `list_models` to inspect current capabilities and model readiness.
+4. Upload a small test image or mesh using a path available to the MCP server or the authenticated multipart route.
+5. Retrieve metadata and a thumbnail for the returned file ID.
+6. For a download test, use `download_asset` and request the relative path through the MCP proxy with the Bearer header.
 
 ## Common issues
 
-### "404 Not Found" on connect
-- MCP not enabled: check `FORMESH_MCP_ENABLED=true` in server `.env`
-- Wrong URL path: must be exactly `/mcp` (not `/api/mcp`, `/mcp/`)
-- Token missing/invalid: regenerate via header card
+### 404 when connecting
 
-### "401 Unauthorized" or "403 Forbidden"
-- Token expired or rotated: generate new token
-- Token is `P3D_API_KEY` not MCP token: use the personal MCP token from header card
-- Header format: must be `Authorization: Bearer <token>` (case-sensitive)
+- Check that `FORMESH_MCP_ENABLED=true`.
+- Confirm that the URL path is exactly `/mcp`.
+- Verify that the token is configured and copied correctly.
 
-### Tools not appearing
-- Cache TTL: wait 30s or restart MCP client
-- Server version mismatch: update ForMesh3D server
-- Network proxy stripping headers: check proxy config
+### 401 or 403
 
-### File downloads
-- With the local `fm3d` bridge, call `download_asset(file_id, destination_path)` using a local absolute path or `file://` URI.
-- The bridge streams every file size over HTTPS in 8 MiB chunks and saves it directly to disk; no file Base64 is sent through MCP.
-- Direct remote MCP clients receive the existing relative backend download route. It is not a signed URL and has no per-download ticket or MCP bearer check; resolve it against the same trusted HTTPS server origin and keep the backend behind a trusted reverse proxy.
-- To convert mesh format during download, pass `format` parameter: `download_asset(file_id, destination_path="/out.obj", format="obj")`.
+- The token may have been rotated. Generate or copy the active token again.
+- Do not use `P3D_API_KEY` in place of the personal MCP token.
+- Check that the header uses `Authorization: Bearer <token>`.
+
+### Tools are missing
+
+- Confirm that the server is running the expected branch and version.
+- Refresh or restart the MCP client so it requests `tools/list` again.
+- Check the MCP process logs and backend health.
+
+### Downloads fail
+
+- Ensure the client resolves the relative download path against the same MCP origin.
+- Include the personal Bearer token on the download request.
+- Check that the file ID exists and the backend can access the associated asset.
+- Use HTTPS for remote access. Plain HTTP is intended only for local loopback development.
 
 ## Security notes
 
-- Never commit tokens to version control
-- Use environment variables or secret managers for CI/CD
-- Rotate tokens periodically via the header card
-- Keep the ForMesh3D web UI private (token management has same-origin CSRF protection only)
-- Use HTTPS in production; plain HTTP only for local loopback development
-- The MCP listener port (8765) should not be exposed publicly — use a reverse proxy
+- Never commit tokens.
+- Rotate a token if it may have been exposed.
+- Keep the Studio UI and FastAPI backend private unless their exposure is explicitly intended.
+- Put the standalone MCP proxy behind a trusted HTTPS reverse proxy for public use.
+- The public Host/Origin wildcard mode does not remove the mandatory Bearer check.

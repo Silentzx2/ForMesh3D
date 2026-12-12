@@ -1,73 +1,75 @@
 # Product Requirements
 
-> **Last reviewed:** 2026-12-04  
-> **Runtime authority:** current codebase and `backend/config/models.yaml`.
+> Last reviewed: 2026-12-12
+> Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
 
-ForMesh3D is a personal, self-hosted 3D asset workspace. It combines AI generation, mesh inspection, and specialist character/mesh tools in one browser-based studio backed by a local FastAPI service.
+ForMesh3D is a personal, self-hosted 3D asset workspace. It combines AI generation, mesh inspection, mesh-processing tools, character rigging, and motion workflows in a browser-based studio backed by FastAPI and a scheduler.
 
-The product prioritizes a clean visual workflow, persistent workspace assets, and a small reliable deployment footprint. It is not an enterprise multi-tenant platform.
+The product prioritizes persistent workspace assets, explicit operation state, and a deployment that can run on a local Linux machine or a GPU server. It is not an enterprise multi-tenant platform.
 
 ## 2. Core user journey
 
 1. Open the Generate workspace.
 2. Upload a reference image or a supported 3D mesh.
-3. Choose an enabled model and configure its supported parameters.
-4. Submit generation or a specialist operation.
-5. Track job/operation state and progress.
-6. Inspect the result in the Three.js viewport.
-7. Inspect source-scoped operation outputs, explicitly load a retained derived mesh into the viewport, or use it as input for another tool.
-8. Reopen the workspace route and recover its persisted state.
+3. Choose a model that is enabled and ready on the current host.
+4. Configure parameters supported by that model's YAML schema.
+5. Submit generation or a specialist operation.
+6. Track job, operation, or workflow state.
+7. Inspect the retained result in the Three.js viewport.
+8. Reopen the workspace route and recover its persisted assets and state.
 
 ## 3. Current product surfaces
 
 | Surface | Current capability |
 |---|---|
-| Generate | Image-to-3D using one enabled model adapter, with raw or textured output selected by the texture option. |
-| Texture | Image-guided/text-guided texture workflows for supported adapters. |
+| Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
+| Texture | Image-guided texture painting and supported PBR workflows. |
 | Retopology | TriFlow AI retopology. |
-| UV | PartUV UV unwrapping. |
-| Segmentation | PartField semantic mesh segmentation, including optional individual part persistence. |
-| Rigging | SkinTokens and UniRig auto-rigging. |
-| Animation | ARDY prompt-to-motion, premade/user motion clips, viewport playback, animated GLB export. |
-| Assets | Workspace/global primary/source mesh discovery, selection, upload, permanent deletion, and retained asset handling. |
-| Outputs | Source-scoped Retopology, Rigging, Segment, and Texture results; categories load on demand and derived meshes are explicitly loaded in the viewport. |
-| Export | One Mesh Viewer Export entry with separate Individual Mesh (`GLB`/`OBJ`/`STL`/`PLY`/`FBX`) and selected-category Workspace Archive (`.tar.gz`) actions; animation clips retain their dedicated export workflow. |
-| Jobs and logs | Recent jobs, operation status, progress, and backend log inspection. |
-| Viewport | Local mesh rendering, inspection, orientation, material controls, and supported comparison behavior. |
+| UV | PartUV UV unwrapping using adapter-supported settings. |
+| Segmentation | PartField mesh segmentation and retained outputs. |
+| Rigging | SkinTokens and UniRig auto-rigging where weights and runtime are ready. |
+| Animation | ARDY prompt-to-motion, bundled/user clips, viewport playback, and animated GLB export. |
+| Assets | Workspace mesh and derived asset discovery, selection, upload, and permanent deletion. |
+| Outputs | Source-scoped Retopology, Refinement, Rigging, Segmentation, and Texture outputs. |
+| Export | Single-mesh export and selected-category workspace archive export. Animation exports remain in the Animation workflow. |
+| Workflows | Saved `formesh3d.workflow` v1 graphs, sequential runs, validation, cancellation, retry, and output handoff. |
+| Jobs and logs | Job history, operation status, progress, and backend log inspection. |
+| Viewport | Browser-side mesh rendering, inspection, orientation, material controls, and shading modes. |
 
 ## 4. Model availability
 
-`backend/config/models.yaml` controls model enablement, display metadata, VRAM requirements, capabilities, and defaults.
+`backend/config/models.yaml` is the canonical registry. It includes multiple image-to-3D and image-guided painting adapters, plus the PartField, TriFlow, PartUV, SkinTokens, UniRig, ARDY, and Hi3D feature adapters.
 
-- Enabled models are eligible for normal UI selection.
-- Disabled entries may remain registered and retained for future work.
-- Checkpoint presence and GPU compatibility are separate readiness conditions.
-- Direct3D-S2 is retained but marked unstable and disabled from normal selection until its full generation path is reliable.
-- Pixal3D, TRELLIS.2, TaoFlowForge, TRELLIS.2 Paint, and TRELLIS Text Paint remain disabled.
+- `enabled` controls registry eligibility. It does not guarantee that local weights are installed or that the model is runtime-ready.
+- The runtime model API reports weight and readiness information. Use it instead of inferring readiness from the registry alone.
+- Direct3D-S2 and Hi3D v1.0 carry unstable status metadata. Treat them as unstable even when present in the registry.
+- The TRELLIS text-painting entry is marked unsupported. Do not present it as a working workflow.
 
 ## 5. Persistence and identity
 
-SQLite is authoritative for workspaces, assets, jobs, and operations. Asset files live under backend-managed storage. Stable workspace, asset, job, and operation identities are used for routes, API references, and lineage. A file on disk without a valid database record is not automatically a user-visible asset.
+SQLite is authoritative for workspaces, assets, jobs, operations, and workflow runs. Asset files live beneath backend-managed storage roots. Workspace, asset, file, job, operation, and workflow-run IDs are distinct identities.
 
-Execution status and persistence status are distinct. Successful mesh outputs are saved automatically under the workspace; a persistence failure is reported separately from inference completion. There is no Keep/Discard preview gate.
+Execution status and persistence status are separate. A completed inference may still have a persistence failure. Successful outputs are retained under the workspace with source and operation lineage. There is no Keep/Discard preview gate.
+
+Workspace and derived-asset deletion is permanent. There is no trash, restore, or purge system.
 
 ## 6. Non-goals
 
-Unless explicitly planned and implemented, do not assume:
+Unless explicitly implemented and documented, do not assume:
 
 - Enterprise tenancy, organization roles, or user-management features.
-- Server-side WebSocket/WebRTC mesh streaming.
-- Script-based fallback engines for AI tools.
-- Automatic model checkpoint download on first use.
-- Guaranteed inference quality based solely on model registration.
-- Automatic CPU fallback when a GPU resource plan cannot be satisfied.
+- Server-side WebSocket or WebRTC mesh streaming.
+- Script-engine fallback for AI tools.
+- Automatic checkpoint download on first use.
+- Guaranteed inference quality from registry enablement alone.
+- Automatic CPU fallback when the scheduler cannot satisfy a GPU resource plan.
 
 ## 7. Acceptance principles
 
-- A visible control must be connected to a real backend or local operation.
+- Every visible control must be connected to a real local or backend operation.
 - Model and capability claims must match the manifest and adapter behavior.
-- Persistent assets must have verified file paths and database records.
-- Existing generation, scheduling, upload, and workspace operations must not be removed as a side effect of documentation or UI cleanup.
-- Tests and documentation should describe the current implementation, not a historical plan.
+- Persistent assets must have verified file paths and authoritative database records.
+- Documentation must distinguish registry enablement, installed weights, runtime readiness, and actual inference validation.
+- Documentation or UI cleanup must not remove working generation, scheduling, upload, or workspace behavior.

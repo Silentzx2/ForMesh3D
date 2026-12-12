@@ -1,81 +1,82 @@
 # Contributing
 
-ForMesh3D is a personal self-hosted 3D studio. Contributions should preserve the existing architecture, keep changes focused, and document any behavior or contract change.
+ForMesh3D is a personal, self-hosted 3D studio. Contributions should preserve the current architecture, keep changes scoped, and update the owning documentation when a contract changes.
 
 ## Before changing code
 
-1. Read AGENTS.md.
-2. Read the relevant architecture, API, and UI design references in Docs/.
-3. Inspect the implementation, callers, tests, and manifest before adding new logic.
-4. Preserve model adapters, generation endpoints, scheduler/worker behavior, and workspace persistence unless the task explicitly changes them.
-5. Update the relevant documentation in the same change.
+1. Read `AGENTS.md` and `Docs/MISTAKES.md`.
+2. Read the relevant architecture, API, product, and UI references.
+3. Inspect the target branch, implementation, callers, tests, and model manifest.
+4. Preserve scheduler, worker, model adapter, workspace persistence, and API behavior unless the task explicitly changes them.
+5. Add focused tests and update the relevant docs in the same change.
 
 ## Development baseline
 
 - Linux.
-- Python 3.10.
-- Node.js 24.21.x and npm 11.19.x, or Bun (latest).
-- NVIDIA GPU with a compatible CUDA/PyTorch environment for GPU inference.
+- Python 3.10 for the backend and MCP service.
+- Node.js 24.21.x, npm 11.19.x, and Bun 1.4.2.
 - Git with submodule support.
+- A compatible NVIDIA driver and GPU for model inference.
 
 ## Setup
 
-~~~bash
+```bash
 git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
 cd ForMesh3D
 bun install --frozen-lockfile
 bash scripts/setup.sh
-~~~
+```
 
-CPU-oriented development setup:
+The default setup installs core dependencies. Select one explicit backend mode when needed:
 
-~~~bash
+```bash
 bash scripts/setup.sh --cpu
-~~~
+bash scripts/setup.sh --cuda
+```
 
-CPU setup does not enable GPU-only model inference. Third-party source is pinned as a Git submodule; initialize it with --recurse-submodules or git submodule update --init --recursive.
+CPU mode installs CPU PyTorch. CUDA mode installs the PyTorch 2.6.0 and CUDA 12.4 model stack. A physical GPU is not required to install CUDA packages; a compatible host driver and visible GPU are required for inference. Initialize third-party source with `--recurse-submodules` or `git submodule update --init --recursive`.
+
+Start and stop services with `bash scripts/start.sh` and `bash scripts/stop.sh`. Startup manages Redis, FastAPI, the frontend, and the standalone MCP proxy when enabled.
 
 ## Code ownership
 
 ### Backend
 
-- Model adapters: backend/adapters/.
-- FastAPI entrypoints and routers: backend/api/.
-- Scheduler, resource planner, factory, and persistence: backend/core/scheduler/.
-- Model configuration and adapter import targets: backend/config/models.yaml (the only model registry).
-- Upstream source/checkpoint loading: backend/core/utils/upstream.py.
-- GPU Doctor and worker-scoped model patches: patcher/.
+- Model adapters: `backend/adapters/`.
+- FastAPI entrypoints and routers: `backend/api/`.
+- Scheduler, resource planning, factory, and persistence: `backend/core/scheduler/`.
+- Canonical model registry: `backend/config/models.yaml`.
+- Per-model parameter schemas: `backend/config/models/<model_id>.yaml`.
+- Upstream source and checkpoint loading: `backend/core/utils/upstream.py`.
+- GPU diagnostics and worker-scoped model patches: `patcher/`.
 
-Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. Declare each model's import target and model-specific metadata in `backend/config/models.yaml`; do not add Python or TypeScript model registries. Declare auxiliary checkpoint requirements there as `required_weight_paths`; keep weight-readiness logic generic. When a feature has multiple enabled models and needs a default, mark exactly one with `default_for_feature: true`.
+Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. Declare model import targets and model metadata in the manifest. Do not add Python or TypeScript model registries. Auxiliary checkpoint requirements belong in `required_weight_paths`. When a feature needs a default model, mark one ready model with `default_for_feature: true`.
 
 ### Frontend
 
-- App routes and shell: app/.
-- Workspace features: features/workspace/.
-- Shared UI: components/.
-- API client: services/apiClient.ts.
-- Workspace state: features/workspace/store/.
-- Design tokens: app/globals.css.
+- App routes and shell: `app/`.
+- Workspace panels, viewer, and workflows: `features/workspace/`.
+- Shared UI: `components/`.
+- API client: `services/apiClient.ts`.
+- Workspace state: `features/workspace/store/`.
+- Design tokens: `app/globals.css`.
 
-Use existing CSS tokens and shared components. Keep model controls driven by API-delivered manifest capabilities/defaults rather than hardcoded model IDs.
+Use existing components and CSS tokens. Model controls must be driven by API-delivered manifest metadata rather than hardcoded model IDs or parameter ranges.
 
 ## Verification
 
-Run relevant CI checks before submitting changes.
+Frontend commands:
 
-Frontend:
+```bash
+bun run test       # TypeScript check
+bun test           # Bun unit tests
+bun run lint       # ESLint
+bun run build      # Production build
+```
 
-~~~bash
-bun install --frozen-lockfile
-bun run test
-bun run lint
-bun test
-bun run build
-~~~
+Run the checks relevant to the changed files. The CI definitions in `.github/workflows/` are authoritative for automated commands. Backend checks include model manifest, adapter-target, parameter-validation, and workspace/motion contracts.
 
-Backend: use the exact commands in .github/workflows/backend-runtime-ci.yml. The backend workflow also runs canonical model-manifest, adapter-target, runtime-probe, and parameter-precedence regression tests. Keep the YAML manifest contract covered when changing model registration.
-
-A passing CPU CI run does not prove full GPU inference, model quality, or performance. Record actual hardware/runtime/checkpoint details for model validation.
+A passing CPU test run does not prove GPU inference, output quality, or performance. Record the GPU, driver, CUDA/PyTorch versions, checkpoint revision, effective parameters, and output checks for model validation.
 
 ## Pull requests
 
@@ -83,9 +84,9 @@ Include:
 
 - What changed and why.
 - Root cause for bug fixes.
-- Verification performed and results.
-- GPU/runtime validation, if applicable.
-- Known limitations or compatibility changes.
+- Tests and commands run, with results.
+- GPU/runtime validation when applicable.
+- Known limitations and compatibility changes.
 - Screenshots for visible UI changes when useful.
 
-Never commit credentials, access tokens, model checkpoints, private URLs, or generated secrets.
+Never commit credentials, access tokens, checkpoints, private URLs, or generated secrets.

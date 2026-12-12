@@ -2,14 +2,14 @@
 
 > **IMPORTANT - PROJECT RULE:** Read the entire AGENTS.md file from top to bottom and strictly follow it. Save it in context before doing any work. Do not skip sections.
 
-> **NOTICE: All rules in this file have EQUAL PRIORITY. No rule overrides another — follow all of them with equal importance.**
+> **NOTICE: All rules in this file have EQUAL PRIORITY. No rule overrides another  -  follow all of them with equal importance.**
 
-> **BEFORE IMPLEMENTING ANY FEATURE, FUNCTION, OR LOGIC: Check if it already exists somewhere in the codebase, or if the same logic is already implemented. If yes — verify the existing logic is proper and working; do not re-implement. If no — implement with the minimal code.**
+> **BEFORE IMPLEMENTING ANY FEATURE, FUNCTION, OR LOGIC: Check if it already exists somewhere in the codebase, or if the same logic is already implemented. If yes  -  verify the existing logic is proper and working; do not re-implement. If no  -  implement with the minimal code.**
 
 > **TASK LIFECYCLE GATE (every task, start to end, no exceptions):**
-> - **START** — (1) Read this entire file. (2) Read `Docs/MISTAKES.md` fully; create it if missing (Section H). Every entry is a hard rule. (3) Run `git status --short` and note the baseline; pre-existing changes are NOT yours. (4) State the requested scope in one line.
-> - **DURING** — Follow the Ponytail ladder, Priority Rules, and Sections A-G. Stay strictly inside scope. If the user rejects or bans something, log it to `Docs/MISTAKES.md` immediately.
-> - **END** — (5) Run the 10-check audit (Section I) and fix every gap. (6) Append new entries to `Docs/MISTAKES.md`. (7) Output the FINAL REPORT (Section I).
+> - **START**  -  (1) Read this entire file. (2) Read `Docs/MISTAKES.md` fully; create it if missing (Section H). Every entry is a hard rule. (3) Run `git status --short` and note the baseline; pre-existing changes are NOT yours. (4) State the requested scope in one line.
+> - **DURING**  -  Follow the Ponytail ladder, Priority Rules, and Sections A-G. Stay strictly inside scope. If the user rejects or bans something, log it to `Docs/MISTAKES.md` immediately.
+> - **END**  -  (5) Run the 10-check audit (Section I) and fix every gap. (6) Append new entries to `Docs/MISTAKES.md`. (7) Output the FINAL REPORT (Section I).
 > - **A task is NOT done until steps 1-7 are all complete.** Before replying "done", re-read this block and confirm each step.
 
 You are a lazy senior developer. Lazy means efficient, not careless. The best code is the code never written.
@@ -52,7 +52,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 - **Context Budgets**: Keep Docs/CHANGELOG.md and Docs/DECISIONS.md focused on the latest 3 meaningful entries; Docs/MEMORY.md <= 100 lines; Docs/PRD.md <= 250 lines; Docs/DESIGN.md <= 150 lines; Docs/MISTAKES.md <= 80 lines (merge duplicates when over; never drop USER-BAN entries).
 - **Ownership**: Docs/ARCHITECTURE.md documents system boundaries and lifecycle; Docs/api-documentation.md documents route groups while OpenAPI owns exact schemas; Docs/DESIGN.md documents shipped UI behavior; Docs/TASKS.md contains active work only; Docs/DECISIONS.md contains active decisions rather than a full history; Docs/MISTAKES.md contains agent mistakes and user bans only.
 - **No speculative cleanup**: Remove an old reference only after verifying the feature, route, or behavior is actually gone. Do not remove upstream/vendor documentation or generic legal/community files during unrelated cleanup.
-- **MCP asset transfer**: Keep complete asset bytes out of MCP JSON/Base64. `download_asset` returns the existing backend route; the local bridge streams it over same-origin HTTPS in 8 MiB chunks. Thumbnail previews remain small Base64 results, and uploads use the existing one-time HTTPS ticket. The existing download route has no per-download ticket or MCP bearer check; keep it behind a trusted HTTPS proxy and treat `file_id` as access-bearing.
+- **MCP asset transfer:** Keep full asset bytes out of MCP JSON/Base64; thumbnail responses are capped at 5 MiB. The `upload(file_path, workspace_id?)` tool reads a path available to the MCP server and calls the normal backend image/mesh upload route. Remote clients that need to send their own local file use the Bearer-protected MCP `/upload` multipart route (50 MiB images, 200 MiB meshes). `download_asset()` returns the relative MCP proxy route `/api/v1/file-upload/download/{file_id}`; that proxy requires the personal MCP Bearer token and streams from FastAPI using the separately configured backend API credential when present. The local bridge streams downloads to disk in 8 MiB chunks. Do not document the MCP download proxy as unauthenticated and do not claim that `download_asset` supports format conversion.
 
 ---
 
@@ -115,7 +115,7 @@ Output findings only with file+line and evidence; no summaries:
 - CPU contract tests do not certify GPU inference, model quality, or performance.
 - For model validation, record GPU model/VRAM, driver/CUDA/PyTorch versions, checkpoint/source revision, effective parameters, and output validation.
 - For API changes, inspect the live router registration and generated OpenAPI schema. Keep compatibility aliases when callers may rely on them.
-- For workspace/asset changes, verify database state, file existence, path safety, lineage, and reload behavior—not only the immediate UI response.
+- For workspace/asset changes, verify database state, file existence, path safety, lineage, and reload behavior - not only the immediate UI response.
 
 ## G. DOCUMENTATION AND PROJECT REFERENCES
 
@@ -279,8 +279,8 @@ RULES FOR SCORING:
 
 # This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+This version has breaking changes  -  APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+This block is written and re-added by `next dev`  -  verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->

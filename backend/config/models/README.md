@@ -1,45 +1,50 @@
-# Per-Model Parameter YAML Authoring Guide
+# Per-Model Parameter YAML Guide
 
-Each model registered in `backend/config/models.yaml` owns exactly one isolated parameter schema at `backend/config/models/<model_id>.yaml`, referenced via `parameter_file: "models/<model_id>.yaml"`.
+Each model in `backend/config/models.yaml` references one isolated schema at `backend/config/models/<model_id>.yaml` through `parameter_file: "models/<model_id>.yaml"`.
 
-## File Layout & Contract
+## File contract
 
-```yaml
+~~~yaml
 schema_version: 1
-upstream_revision: "<commit-sha>"   # optional audit metadata
-audit_status: "adapter_boundary_reviewed"  # optional audit metadata
-parameters: {}                      # single top-level parameters mapping
-```
+upstream_revision: "<commit-sha>"        # optional audit metadata
+audit_status: "adapter_boundary_reviewed" # optional audit metadata
+parameters: {}
+~~~
 
-- **One schema only:** Runtime validation, defaults, and UI widget metadata live together inside each entry under `parameters`. Never add separate `ui_parameters` or `backend_parameters` sections, and never duplicate defaults or `parameter_ui` in `models.yaml`, Python, or TypeScript.
-- **Empty schemas:** Models with no user-configurable parameters must declare `parameters: {}`.
-- **Path safety:** `parameter_file` must be a relative `models/<name>.yaml` path inside `backend/config/models/`; absolute paths, `..` traversal, and symlinks are rejected at startup.
+Every model must declare a parameter file. Models without user-configurable parameters use `parameters: {}`. The path must be a relative `models/<name>.yaml` path under this directory. Absolute paths, traversal, symlinks, invalid schema versions, and duplicate YAML keys are rejected.
 
-## Parameter Entry Fields
+## Parameter fields
 
-| Field | Required | Allowed values / rules |
+| Field | Required | Rules |
 |---|---|---|
-| `type` | Yes | `integer`, `number`, `boolean`, `string` (strict — no implicit coercion, `NaN`/`Infinity` rejected) |
-| `default` | Yes | Must match `type`, fall within `[min, max]`, and appear in `options` if defined |
-| `widget` | No (default `hidden`) | `slider`, `number`, `toggle`, `select`, `pills`, `text`, `hidden` |
-| `visibility` | No (default `visible`) | `visible` or `hidden` (`visible` cannot pair with `widget: hidden`; `hidden` requires `widget: hidden`) |
-| `owner` | Yes | `model`, `platform`, `post_processing`, `adapter_internal` |
-| `min` / `max` / `step` | Optional (`integer`/`number`) | Finite numbers; `min <= max`, `step > 0`; required (`min` & `max`) for `slider` |
-| `options` | Optional | Non-empty typed list; required for `select` and `pills` |
-| `description` | Optional | String shown as control help/tooltip |
-| `adapter_path` | Optional | Dotted path in `JobRequest.inputs` (defaults to the parameter key); collisions and prefix overlaps are rejected |
+| `type` | Yes | `integer`, `number`, `boolean`, or `string`. Types are strict; coercion and non-finite numbers are rejected. |
+| `default` | Yes | Must match the type, satisfy bounds, and appear in `options` when defined. |
+| `owner` | Yes | `model`, `platform`, `post_processing`, or `adapter_internal`. |
+| `widget` | No | Defaults to `hidden`. Supported visible widgets: `slider`, `number`, `toggle`, `select`, `pills`, and `text`. |
+| `visibility` | No | `visible` or `hidden`. Hidden fields require `widget: hidden`. |
+| `min` / `max` / `step` | Optional | Numeric types only. Bounds must be finite, minimum cannot exceed maximum, and step must be positive. Sliders require both bounds. |
+| `options` | Optional | Non-empty list whose values match the declared type. Required for select and pills widgets. |
+| `description` | Optional | Help text shown with the control. |
+| `adapter_path` | Optional | Dotted input path consumed by the adapter. Defaults to the parameter key. Conflicting or overlapping paths are rejected. |
 
-## Aliases & Compatibility
+## Aliases and explicit values
 
-- An entry in `backend/config/models.yaml` with `alias_of: <target_id>` inherits the target's `parameter_file` unless it explicitly declares its own `parameter_file`.
-- Explicit `false`, `0`, and `""` are preserved as valid values; explicit `null` is rejected.
+- A model with `alias_of` inherits its target's parameter file unless it declares another `parameter_file`.
+- Explicit `false`, `0`, and empty strings are preserved.
+- Explicit `null` is invalid. An omitted key may receive its YAML default.
 
-## Upstream Verification Procedure
+## Upstream verification
 
 Before adding or changing a parameter:
-1. Check the pinned upstream implementation in `backend/thirdparty/` (commit recorded by `git submodule status`).
-2. Confirm the model adapter (`backend/adapters/<model>/`) actually reads and forwards that parameter (or add explicit conditional forwarding + contract tests when approved).
-3. Classify `owner` accurately (`model` vs `platform` vs `post_processing` vs `adapter_internal`).
-4. Run `PYTHONPATH=backend pytest -q backend/tests/test_model_parameters.py backend/tests/test_model_manifest_contract.py` to verify all 1-to-1 references and schema rules.
 
-See [`example.yaml`](example.yaml) for an illustrative template.
+1. Inspect the pinned upstream implementation and record its submodule revision.
+2. Verify that the selected adapter reads and forwards the parameter.
+3. Classify its owner and confirm the adapter input path.
+4. Add contract tests for defaults, validation, and adapter forwarding.
+5. Run:
+
+~~~bash
+PYTHONPATH=backend pytest -q backend/tests/test_model_parameters.py backend/tests/test_model_manifest_contract.py
+~~~
+
+See `example.yaml` for a minimal template.

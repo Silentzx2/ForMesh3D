@@ -45,6 +45,8 @@ Prefix: `/api/v1/file-upload`.
 
 - `POST /image`
 - `POST /mesh`
+- `POST /direct-ticket` (issue a short-lived, single-use upload ticket)
+- `PUT /direct/{ticket_id}` (stream the ticket's file body)
 - `GET /metadata/{file_id}`
 - `DELETE /{file_id}`
 - `GET /list`
@@ -120,72 +122,21 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - The generated OpenAPI schema is the final authority for exact contracts.
 
 
-## Optional MCP tool surface
+## MCP endpoint
 
-The Streamable HTTP MCP endpoint is `/mcp` on the separately supervised listener (default port `8765`), not on the FastAPI worker port `7842`. It is an allowlisted typed interface, not a generic API proxy.
+FastMCP exposes an allowlisted Streamable HTTP interface at `/mcp`. Both FastAPI entrypoints mount it at that path when `FORMESH_MCP_ENABLED=true`.
 
-The 30 tools map to these existing API contracts:
+The normal startup script also launches a separately supervised MCP TCP proxy on port `8765`. Its private FastMCP HTTP listener binds to loopback on an ephemeral port. The public TCP listener defaults to `0.0.0.0:8765`. Use HTTPS through a trusted reverse proxy for remote access.
 
-### Health
-- `backend_health()` → `GET /api/v1/system/health`
+Every MCP protocol request requires the personal `FORMESH_MCP_TOKEN` Bearer token. It is distinct from the optional backend `P3D_API_KEY`. Host/Origin wildcard configuration does not disable Bearer verification.
 
-### Discovery / Resources
-- `list_models(feature?)` → `GET /api/v1/models` (optionally `?feature=...`)
-- `get_model_parameters(model_id)` → `GET /api/v1/models/{model_id}/parameters`
-- `list_features()` → `GET /api/v1/features`
-- `get_resource_status()` → `GET /api/v1/system/scheduler-status`
+The standalone MCP proxy provides two authenticated transfer routes:
 
-### Workspace
-- `create_workspace(workspace_id, name?)` → `POST /api/v1/workspaces`
-- `get_workspace(workspace_id)` → `GET /api/v1/system/workspace/{id}`
+- `POST /upload` accepts multipart image or mesh data from remote clients and forwards it to the existing FastAPI upload routes. Limits are 50 MiB for images and 200 MiB for meshes.
+- `GET /api/v1/file-upload/download/{file_id}` validates the MCP Bearer token and streams the file from FastAPI. It does not expose a download-format conversion parameter.
 
-### Assets (File Upload / Download)
-| MCP Tool | Backend Endpoint | Parameters |
-|----------|-----------------|------------|
-| `upload(file_path, workspace_id?)` | `POST /api/v1/file-upload/image` or `POST /api/v1/file-upload/mesh` | `file_path` (local path), optional `workspace_id`. Auto-detects image vs mesh from extension. |
-| `download_asset(file_id, destination_path?)` | `GET /api/v1/file-upload/download/{file_id}` | `file_id`, optional `destination_path` (echoed for the local bridge, which saves the original file). The MCP tool does not expose format conversion. |
-| `delete_file(file_id)` | `DELETE /api/v1/file-upload/{file_id}` | `file_id` |
-| `get_asset_metadata(file_id)` | `GET /api/v1/file-upload/metadata/{file_id}` | `file_id` |
-| `get_asset_thumbnail(file_id)` | `GET /api/v1/file-upload/thumbnail/{file_id}` | `file_id`, returns Base64 thumbnail (5 MiB cap). |
+The same custom routes are available through the FastAPI-mounted MCP app with an `/mcp` prefix: `/mcp/upload` and `/mcp/api/v1/file-upload/download/{file_id}`. Use the path corresponding to the MCP entrypoint exposed by the deployment.
 
-Direct uploads validate declared file size and type. Metadata responses expose exact `file_size_bytes` and `sha256` values for download integrity checks.
+The `upload(file_path)` MCP tool reads a path visible to the MCP process and calls the regular backend upload endpoint. The `download_asset(file_id, destination_path?)` tool returns a relative proxy path; the optional destination path is consumed by a local bridge. Small thumbnails remain Base64 and are capped at 5 MiB.
 
-A regular mesh upload creates a new workspace. A workflow Mesh Input upload can send an existing `workspace_id` without an `asset_id` to add a new mesh asset to that workspace without changing its active mesh. The orientation-save flow sends both `workspace_id` and `asset_id` to replace that retained GLB while preserving its asset identity.
-
-### Workflows
-- `validate_workflow(definition, workspace_id?, ...)` → `POST /api/v1/workflows/validate`
-- `run_workflow(workspace_id, idempotency_key, workflow_id or definition, ...)` → `POST /api/v1/workflows/runs`
-- `list_workflows(workspace_id?, limit<=200)` → `GET /api/v1/workflows`
-- `get_workflow(workflow_id)` → `GET /api/v1/workflows/{workflow_id}`
-- `list_workflow_runs(workspace_id?, workflow_id?, limit<=200)` → `GET /api/v1/workflows/runs`
-- `get_workflow_run(run_id)` → `GET /api/v1/workflows/runs/{run_id}`
-- `cancel_workflow_run(run_id)` → `POST /api/v1/workflows/runs/{run_id}/cancel`
-
-Seven composite mesh tools validate and submit workflows asynchronously; they return a canonical `run_id`.
-
-### Motion
-- `generate_motion_tool(workspace_id, prompt, model_id?, parameters?, ...)` → `POST /api/v1/motion` returns a scheduler `job_id` and optional `operation_id`.
-
-### Authentication
-
-The MCP TCP proxy is reachable by default on port `8765`; the FastMCP HTTP listener binds only to loopback on an ephemeral port. Every `/mcp` protocol request still requires the personal Bearer token (`FORMESH_MCP_TOKEN`). Missing/invalid tokens and an unconfigured token return HTTP 404. Host/Origin wildcards are accepted only as the single value `*`; partial or mixed wildcards are rejected. Use HTTPS through a trusted reverse proxy or secure tunnel; do not send the token over public plain HTTP. The internal FastAPI key (`P3D_API_KEY`), when configured, is separate. The header token manager returns only a configured boolean on status and returns plaintext only once during generate/rotate. Same-origin checks are CSRF protection, not user authentication; keep the web UI private.
-
-Exact tool schemas are exposed by the live MCP `tools/list` response; transfer behavior is documented in `mcp/formesh-mcp/README.md` and `mcp/formesh-mcp/CLIENT_SETUP.md`.
-
-### MCP System Prompt
-
-The server injects its agent instructions inline from `mcp/formesh-mcp/src/server.py` (`build_server`). The separate local bridge adds its own static guidance from `src/system_prompt.py` in the bridge repository. The server instructions contain:
-
-- **Canonical tool names** — exact names callers must use
-- **First-attempt arguments** — exact argument names/values for each tool
-- **Workflow graph shape** — node/edge/edge port definitions for custom workflows
-- **Parallel and sequential call rules** — which calls can be concurrent, which must be sequential
-- **Model readiness and parameters** — eligibility rules (`enabled=true`, `status="ready"`, `weights_available=true`)
-- **Workspaces, files, and assets** — identity rules for Workspace IDs, File IDs, Asset IDs
-- **Mesh, motion, and async execution** — composite tool behavior and polling rules
-- **Custom and saved workflows** — validation before run, idempotency keys
-- **Remote resources and orchestration** — GPU capacity snapshot semantics, scheduler ownership
-- **Tool-purpose map** — short description of each tool
-- **Scenario playbooks** — step-by-step for image→3D, existing mesh→transform, text→motion, custom workflow, model discovery, workspace inspection, cancel workflow
-
-The live catalog remains authoritative; the system prompt is guidance only.
+The live MCP `tools/list` response is authoritative for tool names and argument schemas. See the [MCP server guide](../mcp/formesh-mcp/README.md) and [client setup](../mcp/formesh-mcp/CLIENT_SETUP.md).

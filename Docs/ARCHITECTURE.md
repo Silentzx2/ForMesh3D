@@ -1,126 +1,118 @@
 # Architecture
 
-> **Scope:** Current `security-fix` branch and the S1–S3 security baseline. This document describes implemented ownership and runtime flow, not proposed architecture.
+> This document describes the checked-in implementation. The code, model manifest, and live OpenAPI schema remain authoritative.
 
 ## 1. System map
 
-The canonical workspace directory is derived from the workspace ID in job inputs; only legacy jobs without a workspace ID fall back to their job ID.
-
-
-| Layer | Source | Responsibility |
+| Layer | Canonical source | Responsibility |
 |---|---|---|
-| Studio UI | app/, features/workspace/, components/ | Next.js/React application, workspace navigation, panels, viewport, and user interaction. |
-| Frontend API | services/apiClient.ts, features/workspace/lib/api.ts | Typed HTTP requests to FastAPI. |
-| API | backend/api/main_singleworker.py, main_multiworker.py, backend/api/routers/ | Request validation, authentication hooks, route handling, and response serialization. |
-| Model manifest | backend/config/models.yaml, backend/config/models/*.yaml | Model IDs, enablement, resource requirements, input/output formats, capabilities, and per-model parameter schemas. |
-| Model factory | backend/core/scheduler/model_factory.py | Resolves model IDs to adapter classes (no parameter defaults or schema policy). |
-| Scheduler and queue | backend/core/scheduler/ | Operation/job lifecycle, resource planning, worker dispatch, and persistence. |
-| Adapters | backend/adapters/ | Model-specific input preparation, upstream invocation, and output handling. |
-| Upstream loader | backend/core/utils/upstream.py | Resolve pinned third-party source and local checkpoints; load upstream code in the intended environment. |
-| Model patches | patcher/ | GPU Doctor and model-scoped compatibility patches. |
-| Persistence | backend/core/scheduler/database_manager.py, database_models.py, backend/storage/ | SQLite workspace/asset/operation/job state and workspace files. |
-| Motion service | backend/services/motion_clips.py, backend/motion_presets/ | Safe motion archive parsing, normalized clips, bundled presets, and user preset persistence. |
-| Workflow service | backend/services/workflows.py, features/workspace/Workflows/ | `formesh3d.workflow` v1 schemas, `models.yaml`-backed node catalog with synthesized capability parameters & terminal `output_mesh` sink, `graphlib.TopologicalSorter` DAG validation, and sequential scheduler-backed run orchestration. |
+| Studio UI | `app/`, `features/workspace/`, `components/` | Next.js application, workspace panels, viewport, and user interaction. |
+| Frontend API | `services/apiClient.ts`, `features/workspace/lib/api.ts` | Typed requests to the same-origin FastAPI proxy. |
+| API | `backend/api/main_singleworker.py`, `main_multiworker.py`, `backend/api/routers/` | Request validation, authentication dependencies, route handling, and serialization. |
+| Model catalog | `backend/config/models.yaml`, `backend/config/models/*.yaml` | Model registration, capabilities, resource metadata, and parameter schemas. |
+| Scheduler | `backend/core/scheduler/` | Job and operation lifecycle, resource planning, worker dispatch, and persistence coordination. |
+| Model adapters | `backend/adapters/` | Model-specific input preparation, upstream calls, and output handling. |
+| Upstream loader | `backend/core/utils/upstream.py` | Resolve pinned third-party source and local checkpoints. |
+| Model patches | `patcher/` | GPU diagnostics and model-scoped compatibility patches. |
+| Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
+| Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
+| Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
 
-## 2. Installation and runtime boundary
+## 2. Installation and runtime
 
-Installation mode is explicit and deterministic: `bash scripts/setup.sh` selects `base` (core application dependencies, no PyTorch), `--cpu` selects CPU PyTorch, and `--cuda` selects the pinned PyTorch 2.6.0/cu124 model stack. Setup mode never derives from `nvidia-smi`; GPU detection remains a runtime concern in `scripts/start.sh` and worker/runtime code. CUDA installation requires the CUDA 12.4 development toolkit (`nvcc`) but does not require a physical GPU. Docker's CUDA devel image provides the toolkit during build; the host NVIDIA driver and Docker GPU passthrough are required only when the container runs inference.
+`bash scripts/setup.sh` selects the base dependency mode. Use `--cpu` for CPU PyTorch or `--cuda` for the model stack. Installation mode is explicit and is not inferred from `nvidia-smi`.
 
-The CUDA installer downloads the repository's `Wheels` release and installs the selected local wheels for the pinned PyTorch 2.6.0/cu124 runtime. The selected release wheels cover `flash-attn`, `diso`, `nvdiffrast`, `nvdiffrec-render`, `cumesh`, `o-voxel`, `custom-rasterizer`, `diff-gaussian-rasterization`, `pytorch3d`, `torch-scatter`, `spconv-cu124`, `torchsparse`, `texture_baker`, `uv_unwrapper`, and `pyfqmr-triflow`; `torchmcubes`, `udf_ext`, `ardy`, and Hunyuan's mesh-painter wheel are optional. Setup verifies `texture_baker` CUDA dispatch registrations and `uv_unwrapper` import. If prebuilt wheels fail to match a host's CUDA/PyTorch environment, `scripts/build.sh` provides a manual (never auto-invoked) source-build fallback. `utils3d` is pure Python and installed from its pinned Git commit. `flex_gemm` uses the application's existing fallback; `natten` remains optional and is not fetched from an unverified binary URL. The release also contains `cubvh` and `fpsample`, but the root installer does not select them because their consumers cannot be verified without the omitted third-party submodule. A full audit of third-party package consumers requires the populated `backend/thirdparty` submodule; source ZIPs that omit it cannot establish unused-wheel consumers or validate their model imports.
+The CUDA path targets Python 3.10, PyTorch 2.6.0, and CUDA 12.4. A physical GPU is not required to install CUDA packages. A compatible host driver and GPU are required for inference. Docker's CUDA development image provides `nvcc` during image construction.
 
-## 3. High-level request flow
+The setup script pins Node.js 24.21.0, npm 11.19.0, and Bun 1.4.2. The frontend uses Next.js 16.3.8 and React 19.3.0.
+
+### Service topology
+
+| Service | Default address | Ownership |
+|---|---|---|
+| Next.js Studio | `127.0.0.1:3000` in native startup | Browser UI and same-origin API proxy. |
+| FastAPI | `127.0.0.1:7842` in native startup | API, model catalog, upload routes, and job/workflow APIs. |
+| Redis | `127.0.0.1:6379` | Queue and shared coordination in multi-worker mode. |
+| MCP TCP proxy | `0.0.0.0:8765` by default | Separately supervised public MCP transport; personal Bearer token required. |
+
+The Docker Compose file maps the Studio to host loopback on port 3000 and publishes the MCP proxy on port 8765. It does not publish FastAPI port 7842. The container sets `NEXT_HOST=0.0.0.0` so the host mapping can reach Next.js. Host port mappings and reverse proxies decide external reachability.
+
+### Runtime modes
+
+| Mode | Entrypoint | Queue and worker topology |
+|---|---|---|
+| Single-worker | `backend/api/main_singleworker.py` | API process owns the scheduler lifecycle. |
+| Multi-worker | `backend/api/main_multiworker.py` | API workers use Redis-backed queue coordination with a separate scheduler/worker service. |
+
+Both FastAPI entrypoints mount the system router under `/api/v1/system` and keep direct `/api/v1` system aliases for compatibility. Feature routers are mounted below `/api/v1`.
+
+## 3. Request and execution flow
 
 ~~~mermaid
 flowchart TD
-    BROWSER["Workspace UI"] --> HTTP["API client"]
-    HTTP --> ROUTER["FastAPI router"]
-    ROUTER --> VALIDATE["Validate request and resolve workspace"]
-    VALIDATE --> DB["Create or update SQLite operation/job"]
+    UI["Workspace UI"] --> API["FastAPI router"]
+    API --> VALIDATE["Validate request and resolve input asset"]
+    VALIDATE --> DB["Create SQLite operation or job"]
     DB --> QUEUE["Queue and scheduler"]
     QUEUE --> PLAN["Resource plan and worker selection"]
-    PLAN --> FACTORY["ModelFactory"]
-    FACTORY --> ADAPTER["Selected adapter"]
+    PLAN --> FACTORY["Model factory"]
+    FACTORY --> ADAPTER["Model adapter"]
     ADAPTER --> PATCH["Optional model-scoped patch"]
-    PATCH --> PIPELINE["Upstream pipeline + checkpoint"]
+    PATCH --> PIPELINE["Upstream pipeline and checkpoint"]
     PIPELINE --> RESULT["Output artifact"]
     RESULT --> FILES["Workspace storage"]
     FILES --> DB
-    DB --> POLL["Status endpoint"]
-    FILES --> DOWNLOAD["Verified asset/download route"]
-    POLL --> BROWSER
-    DOWNLOAD --> BROWSER
+    DB --> POLL["Status API"]
+    POLL --> UI
+    FILES --> DOWNLOAD["Verified download route"]
+    DOWNLOAD --> UI
 ~~~
 
-The frontend submits a request and tracks its backend identity. The backend owns execution state and persistent asset records. A browser route or local UI state is not the source of truth for whether an operation completed or an asset exists.
+The frontend may track a local task identifier for presentation, but backend job and operation identifiers own execution state. A UI route or browser cache is not proof that an asset exists.
 
-## 4. Runtime modes
+## 4. Model registration and parameters
 
-| Mode | Entrypoint | Queue / worker topology |
-|---|---|---|
-| Single-worker | backend/api/main_singleworker.py | API process owns the single-worker scheduler lifecycle. |
-| Multi-worker | backend/api/main_multiworker.py | API processes use Redis-backed queue coordination; a separate scheduler/worker service consumes jobs. |
+`backend/config/models.yaml` is the sole model registry. Each model entry references one parameter schema in `backend/config/models/<model_id>.yaml`. The manifest owns model IDs, adapter import targets, feature grouping, enablement, supported formats, capabilities, resource requirements, weight-readiness metadata, and optional feature defaults.
 
-Both entrypoints mount the system router under /api/v1/system and retain direct /api/v1 system aliases. Feature routers are mounted under /api/v1.
+Each model parameter YAML owns a single `parameters` mapping. An entry defines its type, default, bounds/options, ownership, adapter path, and UI widget/visibility metadata. The backend derives runtime defaults and UI metadata from that schema. Do not maintain parallel parameter registries in Python or TypeScript.
 
-## 5. Model registration and execution
+Feature routers, workflow validation, and scheduler workers validate explicit parameters against the selected model schema. Invalid types, unknown keys, null values, out-of-range values, and invalid options fail before inference. Omitted parameters use YAML defaults; adapter fallbacks are last in precedence.
 
-`backend/config/models.yaml` is the sole model catalog, referencing one isolated schema file per model (`backend/config/models/<model_id>.yaml`). Each model entry in `models.yaml` owns:
+Model enablement does not prove runtime readiness. Checkpoint presence, CUDA/runtime compatibility, and inference validation remain separate conditions. Models marked unstable must be treated as unstable even when registered.
 
-- `parameter_file` (validated inside `backend/config/models/`, rejecting traversal/symlinks/duplicate keys), enabled state, display metadata, model path, downloadable-weight flag, VRAM and worker limits, and optional `required_weight_paths`.
-- supported inputs/outputs, non-parameter capabilities, `adapter.module` / `adapter.class`, and optional `default_for_feature` / `native_target` / `adapter_owned_inference_profile`.
+## 5. Scheduler and adapter boundaries
 
-Each per-model YAML owns one unified `parameters` mapping containing runtime contract (`type`, `default`, `min`, `max`, `step`, `options`, `owner`, `adapter_path`) and UI metadata (`widget`, `visibility`, `description`) together. `backend/core/config.py` and `backend/core/model_parameters.py` validate schemas at load time and derive `default_parameters` and `capabilities.parameter_ui` strictly as runtime projections. `ModelFactory` only resolves and instantiates the adapter; `backend/adapters/__init__.py` is a package marker only.
+The scheduler owns device placement, VRAM admission, multi-GPU planning, CPU offload, and worker lifecycle. An adapter must not override a valid resource plan.
 
-Historical aliases in database migrations and API compatibility handlers are intentionally retained to translate old persisted/request IDs to canonical IDs; they are not model registrations.
+Adapters under `backend/adapters/` should remain thin. They resolve checkpoints, enter the pinned upstream source context, call the upstream pipeline, and publish results through the workspace lifecycle. Model-specific compatibility patches live under `patcher/<model-name>/` and run only in that model's worker.
 
-The frontend receives `parameters`, `default_parameters`, and `capabilities` from `GET /api/v1/system/models` and `GET /api/v1/workflows/catalog`. Feature routers (`api.dependencies.validate_router_model_parameters`), `validate_workflow_definition`, and `_process_job_in_worker` validate explicit parameter inputs against the same YAML schema before execution (failing fast with HTTP 422 on invalid values/unknown keys). Effective precedence is:
-
-~~~text
-request/UI value → per-model YAML default → adapter fallback
-~~~
-
-Adapters should stay thin: resolve required local weights, enter the pinned upstream source context, apply only their own worker-scoped patch when required, call the upstream pipeline, and persist the result through the existing workspace lifecycle.
+Modern GPUs with `sm >= 80` retain their native upstream path. Hardware-specific fallbacks must be capability-gated and must not leak into sibling adapters.
 
 ## 6. Workspace identity and persistence
 
-The workspace persistence model is SQLite-backed and workspace-centric:
+SQLite is authoritative for workspace, asset, operation, and job state.
 
-- WorkspaceModel identifies a workspace and its active/source asset IDs.
-- AssetModel records a retained or derived asset, its workspace, source/operation lineage, relative file path, byte size, SHA-256, and optional thumbnail.
-- OperationModel records operation type, execution status, persistence status, progress, input asset, parent operation, settings snapshot, result, and error.
-- JobModel preserves the job-queue request and result lifecycle.
-- WorkflowDefinitionModel, WorkflowRevisionModel, WorkflowRunModel, and WorkflowNodeAttemptModel persist saved workflow graphs, immutable revisions, sequential runs, and per-node attempts linked to `operation_id`, `job_id`, and `output_asset_id`.
+- `WorkspaceModel` owns workspace identity and active/source asset references.
+- `AssetModel` records workspace ownership, source and operation lineage, relative path, size, SHA-256, and optional thumbnail.
+- `OperationModel` records operation type, execution and persistence status, progress, input/parent lineage, settings, result, and error.
+- `JobModel` records scheduler job inputs, state, and result.
+- Workflow models persist definitions, immutable revisions, runs, and node attempts.
 
-SQLite is authoritative for workspace, asset, operation, and job state. Files are resolved through backend-owned storage/path helpers. API responses should expose stable IDs and verified download/thumbnail URLs—not arbitrary client-selected filesystem paths. metadata.json, where present, is a filesystem projection and must not supersede the database.
+Workspace files live beneath backend-managed storage roots. Metadata JSON files are projections and never supersede database records. API responses expose stable IDs and verified download/thumbnail routes, not client-selected filesystem paths.
 
-Execution and persistence are separate state dimensions. Successful mesh outputs are retained automatically under their workspace; persistence failures remain distinct from inference completion. There is no user-controlled mesh Preview/Keep/Discard lifecycle. Adapter output is written directly to the workspace subdir (e.g. `<workspace_id>/mesh/`, `<workspace_id>/texture/pbr/`); no `.operations/` staging directory is used. Artifact download resolves files dynamically via versioned naming (`<workspace_id>.<ext>`, `<workspace_id>_v002.<ext>`, …) — no hardcoded filenames like `mesh.glb`.
+Execution and persistence are separate states. A completed inference can still have a persistence failure. Successful outputs are retained under the workspace. There is no user-controlled Keep/Discard mesh preview lifecycle.
 
-**Archive/export:** `GET /workspaces/{workspace_id}/archive` requires the configured bearer API key when API-key enforcement is enabled, verifies the workspace record in SQLite before accessing its storage directory, and builds a `.tar.gz` of selected persisted categories (mesh, texture, segmentation, retopology, uv, rigging, animation, thumbnails, metadata; API default is mesh + texture). It excludes `game_ready`/`master`/`source`, validates the workspace ID and category allowlist, caps exports at 10,000 files and 10 GiB uncompressed, skips symlinks, rejects hard-linked files, and opens each archive member relative to the workspace directory with no-follow file descriptors to close symlink-swap races. The archive is created in a temporary directory and removed after the response completes. The only mesh-export entry point is the Mesh Viewer bottom-dock Export button; its modal separates active-viewport Single Mesh GLB from the selected-category workspace archive. Animation clip exports remain in the Animation workflow.
+### Uploads, archives, and deletion
 
-**Archive extraction (S5):** `backend/core/utils/archive_utils.py` provides two hardened helpers for any future import paths:
+Image and mesh upload routes validate file types and byte limits. The direct-upload ticket flow issues a short-lived, single-use token; the actual upload handler verifies the received byte count and SHA-256 digest.
 
-- `safe_extract_zip(src, dest, ...)` — validates ZIP/NPZ archives in memory. Enforces: max entries (1,000), per-entry size (50 MB), total uncompressed size (200 MB), max path length (255), max depth (16). Rejects absolute paths, traversal (`../`), backslashes, Windows drive letters, symlinks, directories, encrypted entries, unsupported compression, duplicate names, and case-folding/Unicode NFC collisions. Streams each entry in 64 KB chunks to verify actual size vs header size (decompression bomb protection). Returns `{name: bytes}` for in-memory NPZ parsing.
+Workspace archives are generated from selected persisted categories. The export path verifies the SQLite workspace record, enforces category and size/file-count limits, rejects hardlinks, skips symlinks, and uses no-follow file access.
 
-- `safe_extract_tar(src, dest, ...)` — extracts tar.gz to disk using descriptor-anchored `O_NOFOLLOW` writes (same pattern as S3 archive export). Validates same path rules; rejects non-regular files (symlinks, hardlinks, device nodes, FIFOs). Opens destination root with `O_DIRECTORY | O_NOFOLLOW`, traverses each path component with `dir_fd`, creates output with `O_EXCL | O_NOFOLLOW`, streams and verifies actual bytes written. Limits: 10,000 entries, 50 MB/entry, 200 MB total.
+Workspace and derived-asset deletion is permanent. Deletes serialize with workspace writes and active-operation checks. The file/DB operation uses staging and rollback so a failed database commit can restore files. There is no trash, restore, or purge subsystem.
 
-Both raise `ArchiveError(code, message)` with HTTP-compatible codes (400, 413, 415). Currently used by motion clips NPZ import (`motion_clips.py`); no workspace/model tar/zip import endpoints exist.
+The ZIP/NPZ and TAR extraction helpers in `backend/core/utils/archive_utils.py` validate paths and member types and apply file-count and uncompressed-size limits. Motion clip NPZ import is the current consumer; workspace archive import is not a product route.
 
-**Destructive-operation safeguards (S6):** All deletion/cleanup paths now enforce ownership, idempotency, and race safety:
-
-- **TOCTOU-safe unlink**: `DELETE /jobs/{job_id}/result` and candidate cleanup use `os.open(O_NOFOLLOW)` + `os.unlink(dir_fd)` (fallback to `unlink()` on Windows) to close the resolve-then-unlink window.
-- **Workspace idle check**: `DELETE /jobs/{job_id}` first rejects if the job itself is active, then asks the scheduler for other processing jobs in the same workspace; falls back to DB `_assert_workspace_idle()` if scheduler unavailable.
-- **Cleanup serialization**: `POST /storage-cleanup` acquires `ProcessFileLock` (same lock as workspace/asset deletes) to prevent races with active uploads.
-- **Explicit error handling**: Replaced `ignore_errors=True` with explicit `try/except` logging on all `rmtree`/`unlink`; failures are logged, not silently swallowed.
-- **Idempotent delete**: Second `DELETE /jobs/{job_id}` returns 404; DB `DELETE` is idempotent; FS errors are logged not raised.
-- **Legacy cleanup guard**: `cleanup_canonical_asset_workspace()` requires `expected_workspace_ids` set; only deletes legacy `storage/meshes/<job_id>` when the job ID is in the expected set.
-- **Permanent delete safety**: Workspace and derived-asset deletes always remove files and DB rows forever (no trash/restore). They run under `ProcessFileLock`, roll back the DB transaction and restore the staged directory on partial failure, and `_assert_workspace_idle()` blocks deletes while jobs/ops/runs are active.
-- **Candidate cleanup TOCTOU**: `POST /jobs/{job_id}/candidates/{candidate_id}/select` uses `O_NOFOLLOW` unlink for unselected candidates.
-
-Ownership remains SQLite-authoritative: every destructive operation verifies the target belongs to the caller's workspace via `_resolve_job_asset_file()` / `_ensure_contained()` before any filesystem mutation.
-
-**Source-aware operation outputs:** `GET /api/v1/system/workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=...` reads the existing SQLite workspace, asset, and operation records. It verifies the selected mesh belongs to the workspace, follows `parent_operation_id` and input-asset lineage, and returns only completed, saved, retained assets whose files resolve inside that workspace. Categories are fetched independently by the Outputs flyout; the generated `generate` operation is intentionally excluded. The existing job download/thumbnail routes serve registered assets, and the frontend switches the active derived asset through `setCurrentAsset()` only after an explicit user action, allowing the existing viewer selection lifecycle to load it. No new table, storage root, or viewer state is introduced.
-
-### Operation lifecycle
+### Operation state
 
 ~~~mermaid
 stateDiagram-v2
@@ -138,99 +130,35 @@ stateDiagram-v2
     cancelled --> [*]
 ~~~
 
-Terminal execution states do not transition back to processing. A new attempt is a new operation with its own identity and lineage.
+Terminal execution states do not transition back to processing. A retry creates a new operation with its own identity and lineage.
 
-## 7. GPU and patcher boundaries
+## 7. Workspace UI and viewport
 
-- Resource placement is selected by the scheduler/resource planner; adapters must not silently override the scheduler's chosen device plan.
-- Modern GPUs (sm >= 80) should retain the upstream/native execution path and supported native precision/attention implementations.
-- Hardware-specific fallbacks belong behind capability checks and must not alter modern-GPU behavior.
-- Model-specific compatibility code belongs in patcher/<model-name>/ and is applied inside that model's worker, not globally at API startup.
-- GPU Doctor utilities live in patcher/doctor.py; model patchers remain isolated from sibling adapters.
+Workspace state is divided into focused contexts in `features/workspace/store/workspaceSlices.ts`, provided by `WorkspaceContext.tsx`. The seven slices cover viewport, tool, assets, system, execution, generation settings, and generation actions. The legacy `useWorkspace()` selector remains for compatibility.
 
-## 8. Motion subsystem
+The viewport is browser-side Three.js. It loads canonical mesh assets and does not persist a viewer-only compressed preview as the canonical output. Draco decoder assets are served locally from `public/draco/`. Rig Mode owns browser-side bones, roles, binding, and retargeting; its state is separate from workspace file persistence.
 
-ARDY generates motion clips through its adapter. The motion service validates and normalizes NPZ data into MotionClipV1; browser code consumes the normalized API representation rather than parsing arbitrary NPZ files. Bundled read-only presets live in backend/motion_presets/. User uploads and generated preset copies live under backend/storage/presets/<preset_id>/.
+The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It validates DAGs before submission, persists saved definitions, revisions, and runs in SQLite, and dispatches nodes sequentially through the existing scheduler. The UI supports draft recovery, adaptive polling, connection validation, layout, cancellation, and run inspection.
 
-Saving an animation associates the exported animated mesh with its source asset and motion clip through workspace asset/operation lineage.
+## 8. MCP integration
 
-## 9. Viewport presentation systems & workspace context boundaries
+The MCP implementation lives in `mcp/formesh-mcp/src/`. It uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are managed from the Studio header; the verifier reloads the managed environment file on each authentication attempt. The MCP token is separate from the optional backend `P3D_API_KEY`.
 
-The workspace state (`features/workspace/store/WorkspaceContext.tsx` and `features/workspace/store/workspaceSlices.ts`) is split into 7 focused React contexts (`useWorkspaceViewport`, `useWorkspaceTool`, `useWorkspaceAssets`, `useWorkspaceSystem`, `useWorkspaceExecution`, `useWorkspaceGenerationSettings`, and `useWorkspaceGenerationActions`), while `useWorkspace()` remains a `@deprecated` composed selector for compatibility. The provider's 5-second `useQuery(['system-stats'])` telemetry query stays inside `WorkspaceProvider` and flows exclusively into the `system` slice (`systemStats`, `refreshSystemStats`); interactive viewport components (`MeshViewer`, `ViewportToolOverlay`) do not subscribe to `useWorkspaceSystem()`, preventing 5-second telemetry re-renders.
+Both FastAPI entrypoints build and mount the MCP app at `/mcp` when `FORMESH_MCP_ENABLED=true`. In addition, `scripts/start.sh` launches a separately supervised MCP process. That process exposes a TCP proxy on `FORMESH_MCP_PORT` (default 8765) while its private FastMCP HTTP listener binds to loopback on an ephemeral port.
 
-The Three.js viewport ships two local, browser-side presentation systems:
+The registered tools are an allowlisted interface to existing backend routes. They do not own inference, GPU placement, SQLite, or workspace files. Seven mesh composite tools submit validated asynchronous workflow runs; motion submission returns a scheduler job ID and optional operation ID.
 
-- **Lighting:** four presets (studio, warm, cool, neutral) with per-light intensity/color controls; Studio defaults use key/fill/rim intensities `1.35/0.35/0.65` at exposure `0.9`, with environment/hemisphere intensities `0.35/0.24` to preserve material detail. Quality tiers drive pixel ratio and tone mapping; smooth intensity transitions use state-machine interpolation. Live viewport shadows are disabled; the grid remains as a visual ground reference. Viewport snapshots render at `1280×720`; the live canvas remains container-sized. Implemented in `features/workspace/Viewport/meshOrientation.ts` and driven by the viewer store's `lightingMode`/`qualityTier`.
-- **Orientation:** quaternion-based slerp interpolation around the mesh world-center (no Euler angles, no gimbal lock, no sinking/drifting), XYZ gizmo axis feedback, and camera-preset reset to identity. Orientation state (idle/orienting/saved) lives in `ViewportToolOverlay.tsx`; saving an orientation creates a durable workspace operation record with asset/operation lineage.
+Asset upload tools can read a path visible to the MCP process. On the standalone proxy, the custom Bearer-protected transfer routes are `POST /upload` and `GET /api/v1/file-upload/download/{file_id}`. When the app is reached through FastAPI's `/mcp` mount, those custom routes are prefixed with `/mcp`. Both paths use the same token validation. A compatible client bridge can save downloads to disk; chunking is client-side behavior. Thumbnail results remain small Base64 payloads, capped at 5 MiB. Format conversion is not part of the MCP download tool.
 
-**Rig Mode ownership:** `stores/useRigStore.ts` owns the bone hierarchy, roles, bind FSM, and add-time left/right mirroring; `features/workspace/Viewport/MeshViewer.tsx` derives Three.js `Bone`/`Skeleton`/`SkinnedMesh` objects from that state without touching workspace files. Skin weights run in `features/workspace/rig/skinWeights.ts` (with a Web Worker above 15k vertices). On bind completion the viewer publishes bone names to `useAnimationStore.setLoadedSkeletonBoneNames`, which is the only gate the Animation panel uses to enable clips. The bundled CC0 library is a static `public/animations/UAL1_Standard.glb` loaded once in the browser; `features/workspace/rig/retarget.ts` maps humanoid roles to source joints and calls three.js `SkeletonUtils.retargetClip` to produce in-place quaternion clips. Exports stay in the Mesh Viewer Export modal (rigged mesh) and the Animation workflow (animated GLB); SQLite and workspace storage layout are untouched.
+Host/Origin wildcard mode is not authentication. The personal Bearer token remains required for every MCP protocol request. Public use requires TLS through a trusted reverse proxy.
 
-`MeshViewer` loads canonical models directly while browser-side Draco preview encoding is disabled (`ENABLE_BROWSER_DRACO_PREVIEW = false` in `features/workspace/lib/dracoPreview.ts`), and `DRACOLoader` decodes via the locally vendored `/draco/gltf/` static assets in `public/draco/gltf/`. Adaptive pixel-ratio scaling adjusts `renderer.setPixelRatio` in `0.25` steps only across continuous animated frames (`wasKeepAnimating` true, intervals `<= 50` ms, `>= 15` consecutive slow frames before lowering, `>= 500` ms cooldown between changes), never sampling across idle gaps; container resize events coalesce through one `requestAnimationFrame` skipping `< 1px` deltas. Non-indexed edge counting in `meshStats.ts` uses numeric float32 vertex hashing capped at 80k faces. Existing demand rendering, hidden-tab pause, frustum culling, Meshopt decoding, and the L1/L2 GLB cache remain unchanged and do not alter persisted mesh geometry. Distance-based `THREE.LOD` is not enabled because the viewer receives one canonical mesh object rather than distinct detail-level objects.
+## 9. Non-goals and source precedence
 
-## 10. Explicit non-architecture
+The following are not current product contracts:
 
-The following historical designs are not current contracts:
+- Server-side WebSocket or WebRTC mesh streaming.
+- A separate Admin dashboard for database, queue, or cache management.
+- Script-engine fallback for AI tools.
+- Browser-owned authority for workspace, asset, job, or operation persistence.
 
-- Server-side WebSocket/WebRTC mesh streaming.
-- A separate Admin dashboard with database/queue-control/cache-clear APIs.
-- Script-engine fallback execution for retopology, UV, or segmentation.
-- Browser-owned authority for workspace or operation persistence.
-
-Use the live route registration and OpenAPI schema before introducing a new endpoint or architecture assumption.
-
-### Node Workflow Editor Architecture
-
-The Node Workflow Editor (`features/workspace/Workflows/WorkflowEditorPage.tsx`) is a React Flow-based DAG editor for constructing and executing `formesh3d.workflow` v1 graphs.
-
-**State Management:**
-- Nodes/edges managed via `@xyflow/react` `useNodesState`/`useEdgesState` hooks
-- Draft snapshots persisted to `sessionStorage` (debounced 250ms) for crash recovery
-- Active run state (`activeRun`, `runAttempts`) tracked locally, synced via adaptive polling
-- Validation diagnostics (`diagnostics[]`) stored per-node for inline error display
-
-**Adaptive Polling (`useEffect` at ~line 410):**
-- Initial 1500ms interval → 5000ms after 120s (backoff)
-- Pauses on `document.hidden` (tab visibility API), resumes on visibility restore
-- Terminal states (completed/failed/cancelled) stop polling, trigger 2s progress bar fade
-- Progress bar state (`runProgress`) derived from attempt completion ratio; shows current executing node
-
-**Connection Validation (`isValidConnection`, `onConnectStart`, `onConnectEnd`):**
-- Cached valid/invalid targets per `sourceNodeId:sourceHandle` (LRU, max 100)
-- `onConnectStart` populates validation state → `WorkflowNodeCard` highlights ports
-- `isValidConnection` pure (no side effects) for React Flow drag validation
-- `onConnectEnd` clears cache + validation state
-- Cache invalidated on node/edge add/remove/position changes
-
-**Auto-Layout (Sugiyama-style):**
-- Kahn's topological sort → longest-path layering → centered vertical packing
-- "Only unpositioned" mode: repositions only origin/overlapping nodes (300×150px threshold)
-- Layer spacing: 340px X, 180px Y; start at (80,120)
-- Fit-view animation (400ms) post-layout
-
-**Edge Interaction:**
-- `onEdgeClick` → selects edge (toggle)
-- Delete/Backspace → removes selected edge
-- Escape → clears edge + node selection
-- Click pane → clears all selection
-- No custom edge component — uses default edges with `connectionLineStyle` + `onEdgeClick`/`onPaneClick`
-
-**Progress Bar:**
-- Absolute bottom bar (1.5px), ARIA role=progressbar
-- States: running (gold), completed (gold, 100%), failed (red), cancelled (gray)
-- 2s fade-out to idle after terminal state
-
-### MCP process
-
-`mcp/formesh-mcp/src/` implements the FastMCP service. `scripts/start.sh` launches it as a separately supervised Python 3.10 process in the existing container; FastAPI workers do not mount or instantiate MCP. The listener binds to `0.0.0.0:8765` by default while FastAPI remains on `7842`. `FORMESH_MCP_ENABLED=true` is the default, but without a personal Bearer token `/mcp` remains locked with HTTP 404; every protocol request requires the token. The service calls reviewed FastAPI routes through its typed HTTP client and does not import GPU/model code or access SQLite/workspace files directly. `bash scripts/stop_mcp.sh` stops only the verified MCP PID; `scripts/stop.sh` remains the full-project shutdown command. Its one personal Bearer token is stored in the root `.env`, distinct from optional internal `P3D_API_KEY`. The header UI generates/rotates it; the verifier re-reads the atomically replaced environment file on each authentication attempt. MCP exposes remote scheduler capacity as an advisory snapshot; actual GPU admission, multi-GPU placement, and CPU offload remain scheduler-owned. Composite mesh tools validate and enqueue workflows asynchronously and return Workflow Run IDs; motion submission returns a scheduler Job ID and optional Operation ID. The MCP listener is published on host port `8765` for remote clients; terminate TLS at a trusted reverse proxy and firewall direct HTTP access. Asset downloads use the existing backend download route; the local bridge streams bytes over HTTPS to disk in 8 MiB chunks. The route has no per-download ticket or MCP bearer check, so keep it behind a trusted HTTPS reverse proxy.
-
-
-## 10. Network exposure defaults
-
-Native startup binds the Next.js frontend and FastAPI backend to `127.0.0.1` by default. Docker publishes only the Studio UI on host loopback (`127.0.0.1:3000`); the frontend binds `0.0.0.0` inside the container so Docker port forwarding works, while FastAPI remains bound to container loopback and port `7842` is not published. The browser reaches FastAPI through the same-origin `/api/v1` proxy. MCP is separately published on host port `8765` for bearer-authenticated remote clients; the Studio UI remains host-loopback-only and FastAPI port `7842` remains unpublished.
-
-
-## 11. Workspace file boundaries
-
-Workspace directories are canonical storage identities: a workspace root that resolves through a symlink is rejected, and relative workspace paths are resolved and checked against that workspace root (not merely the global storage root). Database-backed asset reads, operation artifact lookups, derived-output publication, motion assets, thumbnails, downloads, candidate artifacts, input-image downloads, result deletion, retention cleanup, and workspace archives use these workspace-boundary checks. The only absolute asset-path compatibility exception is a durable image source stored beneath its exact `storage/uploads/<asset_id>/` directory, with the matching asset ID supplied by the job; it is distinct from the per-job `mesh_gen_*` input staging directories. Scheduler jobs register referenced staging directories and clean them on completion/cancellation; stale-directory cleanup is skipped while queued or processing jobs exist. Workspace and derived-asset deletes share the process lock used by workspace writes and job/workflow submission; active jobs, active operations, persistence saves, and active workflow runs/attempts block them. Archive traversal skips symlinks, rejects hardlinks, rejects paths that leave the selected workspace, and revalidates each file with no-follow descriptor traversal before writing it. Temp/export cleanup accepts only canonical storage subdirectories and requires the configured API-key dependency when enabled. MCP defaults to public Host/Origin wildcard mode (`*` only; partial or mixed wildcards are rejected). This disables Host/Origin filtering but does not disable mandatory Bearer authentication on `/mcp`. Docker Compose and the manager publish only the MCP port publicly; the Studio UI remains loopback-only and the backend API port remains unpublished.
-
-Job result downloads and thumbnails share one authorization helper: a canonical workspace requires its SQLite record, while legacy jobs without a record stay readable only from their own `storage/meshes/<job_id>` root. Container images set `NEXT_HOST=0.0.0.0` so Docker and RunPod port forwarding reach the UI; host-side exposure is still decided by the port mapping or reverse proxy.
+When a document disagrees with the code, verify the relevant router, manifest, adapter, startup path, and tests. Use the live OpenAPI schema for exact HTTP request and response contracts.

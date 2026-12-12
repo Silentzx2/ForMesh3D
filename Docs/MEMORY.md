@@ -1,26 +1,56 @@
 # Project Memory
 
-> **Purpose:** Compact, current implementation reference (canonical files, routes, persistence, and runtime rules). Source code and live OpenAPI schema take precedence.  
-> **Contents:** Active tech stack, canonical source paths, enabled workflows, storage/UI architecture, and verification commands (`<= 100` lines).
+This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
-## Model registry & parameter schemas
-- Canonical model definitions live in `backend/config/models.yaml` and per-model parameter schemas live in `backend/config/models/<model_id>.yaml` (validated by `backend/core/model_parameters.py` and `backend/core/config.py`). Each parameter YAML has one top-level `parameters` section co-locating runtime validation and UI metadata; `default_parameters` and `capabilities.parameter_ui` are runtime projections only. Do not recreate model-ID or parameter registries in Python or TypeScript. Required auxiliary weight files are also manifest-owned; invalid, duplicate, or symlinked schema entries fail manifest loading. A single optional `default_for_feature` marker per feature drives scheduler defaults.
-- `ModelFactory` imports `adapter.module/class` from the parsed manifest (no parameter policy); API routers (`validate_router_model_parameters`), `validate_workflow_definition`, and scheduler workers validate against the same YAML schema. Enabled models missing adapter metadata fail validation rather than being silently skipped.
-- Adapters under `backend/adapters/<model>/` conditionally (`is not None`) forward schema-validated optional upstream parameters to `backend/thirdparty/` pipelines so omitted keys preserve upstream defaults, and report resolved runtime values (such as `max_num_tokens`) in `generation_info`.
+## Model registry and parameter schemas
 
-## MCP Server (personal Bearer token)
-- Separate supervised Python FastMCP process: `mcp/formesh-mcp/src/server.py`; `scripts/start.sh` launches it with the backend Python 3.10 interpreter on port `8765`. Auth reads root `.env` on each verification so token rotation applies without restart. `FORMESH_MCP_ENABLED=false` locks `/mcp` with HTTP 404; the listener remains up to serve that response.
-- 29 tools: discovery/resources, workspace, jobs/operations, workflows, bounded assets, seven async mesh composites, and motion submission. Mesh composites return `run_id`; motion returns `job_id` and optional `operation_id`.
-- Independent read-only MCP calls may run in parallel. Dependent writes remain sequential. `get_resource_status` reports remote scheduler VRAM after the GPU monitor buffer/tracked allocations; it is a snapshot, never a reservation. Never pass local client VRAM; scheduler owns placement/offload.
-- Header manager: `features/workspace/Header/MCPConnectionManager.tsx`; token route/store: `app/api/mcp/token/route.ts` and `token-store.ts`. The UI shows generated/rotated plaintext once, clears it on close, and status returns only `{configured}`. Persisted token is `FORMESH_MCP_TOKEN` in root `.env`.
-- Token-management same-origin checks are CSRF mitigation, not user identity. This personal-use setup requires the web UI itself to remain private; `/mcp` requires the Bearer token.
+- Canonical registry: `backend/config/models.yaml`.
+- Each model references one parameter file under `backend/config/models/`.
+- The per-model YAML owns types, defaults, limits, options, UI metadata, and optional adapter paths.
+- Runtime APIs expose model readiness, supported formats, capabilities, and projected defaults.
+- A registry entry marked enabled is not proof that its checkpoint and runtime are ready on a host.
+- PartUV supports distortion threshold, output format, pack method `blender|auto`, sample-on-faces, and sample batch size. Unsupported atlas, margin, strategy, symmetry, and separate-parts settings are not exposed.
 
-## Rig Mode (browser-only, CPU)
-- State/pure helpers: `stores/useRigStore.ts` (bones, add/delete, humanoid roles, add-time left/right mirroring, undo/redo, bind FSM). Overlay + bind + mixer hand-off: `features/workspace/Viewport/MeshViewer.tsx`.
-- Weights: `features/workspace/rig/skinWeights.ts` + `skinWeights.worker.ts` (<=4 normalized influences, worker >=15k vertices). Role naming: `MIXAMO_ROLE_MAP` + `UAL_ROLE_MAP` in `features/workspace/rig/retarget.ts`.
-- Bundled clips: `public/animations/UAL1_Standard.glb` (CC0, 43 clips), loaded once via `features/workspace/rig/bundledLibrary.ts`; Animation panel `Bundled` tab retargets via `SkeletonUtils.retargetClip`, then `bindEmbeddedClip`. Player bar and animated GLB export are unchanged.
-- Bind completion publishes bone names through `setLoadedSkeletonBoneNames` so the Animation panel unblocks; re-bind forces the mixer to rebind on the new armature.
-- Export ownership: rigged mesh GLB only in `features/workspace/Modals/ExportModal.tsx`, blocked while `needsBind`; animated GLB only in the Animation workflow.
+## Runtime and service startup
 
-## Deletion semantics (permanent, no trash)
-- `backend/services/workspace_delete.py` owns `delete_workspace()` / `delete_workspace_asset()`; both are permanent, serialized by `ProcessFileLock`, staged in `tempfile.gettempdir()/formesh3d_delete` with DB-rollback restore, and blocked by `_assert_workspace_idle` for active jobs/ops/runs. Routes live in `backend/api/routers/system.py`; trash/restore/purge/empty routes are removed. Frontend delete path: `features/workspace/components/AssetDeleteModal.tsx` → `RightAssetsPanel.tsx` → `forgetAsset()` in `WorkspaceContext.tsx`.
+- Backend and MCP use Python 3.10.
+- Frontend baseline: Node.js 24.21.0, npm 11.19.0, Bun 1.4.2.
+- `bash scripts/setup.sh` selects base dependencies; `--cpu` selects CPU PyTorch; `--cuda` selects PyTorch 2.6.0 with CUDA 12.4.
+- `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the standalone MCP proxy when enabled.
+- Native defaults are Studio `127.0.0.1:3000`, FastAPI `127.0.0.1:7842`, Redis `127.0.0.1:6379`, and MCP proxy port `8765`.
+- Docker Compose maps Studio port 3000 to host loopback and publishes MCP port 8765. It does not publish FastAPI port 7842.
+
+## MCP
+
+- Source: `mcp/formesh-mcp/src/`. FastMCP Streamable HTTP is protected by one personal Bearer token.
+- Both FastAPI entrypoints mount `/mcp` when enabled. Normal startup also launches a separate TCP proxy on port 8765 with a private loopback HTTP listener.
+- The MCP token is not `P3D_API_KEY`. The backend client uses the optional backend key separately.
+- `upload(file_path)` reads a path visible to the MCP process. The custom `/upload` route accepts Bearer-authenticated multipart data.
+- `download_asset(file_id)` returns a relative MCP proxy path. The custom download route requires the MCP Bearer token and streams bytes from FastAPI.
+- Small thumbnails are Base64 and capped at 5 MiB. Large asset payloads stay out of MCP JSON.
+- Seven mesh composite tools submit validated workflow runs asynchronously. Motion returns a scheduler Job ID and optional Operation ID.
+
+## Workspace identity and deletion
+
+- SQLite is authoritative for workspaces, assets, jobs, operations, and workflow runs.
+- Asset, File, Workspace, Job, Operation, and Workflow Run IDs are distinct.
+- Derived outputs retain source and operation lineage and are loaded into the viewer only after explicit user selection.
+- Workspace and derived-asset deletion is permanent. There is no trash or restore system.
+- Active jobs, operations, persistence writes, and workflow runs block destructive deletion.
+
+## Rig Mode
+
+- Rig state and pure helpers live in `stores/useRigStore.ts` and `features/workspace/rig/`.
+- The viewer derives Three.js bones/skeletons from rig state; canonical workspace files are not changed by editor state alone.
+- Skin weights use a Web Worker above the configured vertex threshold.
+- The bundled animation asset is `public/animations/UAL1_Standard.glb` (CC0).
+
+## Documentation ownership
+
+- Active architecture decisions: `Docs/DECISIONS.md`.
+- Current system boundaries: `Docs/ARCHITECTURE.md`.
+- API route groups: `Docs/api-documentation.md`.
+- Active product and UI contracts: `Docs/PRD.md` and `Docs/DESIGN.md`.
+- Recent shipped changes: `Docs/CHANGELOG.md`.
+- Security hardening plan and completion evidence: `Docs/TASKS.md`.
+- Durable process rules: `Docs/MISTAKES.md`.
