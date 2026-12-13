@@ -7,6 +7,10 @@ const seamCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
  * UVs, plus boundary edges (whose vertices are split in the UV layout).
  * Non-null results are cached per geometry because the toggle can be flipped repeatedly.
  */
+export function clearUVSeamGeometryCache(geometry: THREE.BufferGeometry): void {
+  seamCache.delete(geometry);
+}
+
 export function buildUVSeamGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry | null {
   const cached = seamCache.get(geometry);
   if (cached) return cached;

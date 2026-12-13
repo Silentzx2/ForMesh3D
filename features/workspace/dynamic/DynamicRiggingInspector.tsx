@@ -60,10 +60,30 @@ export const DynamicRiggingInspector: React.FC = () => {
 
   useEffect(() => {
     setBoneDropdownOpen(false);
-    setBones(CANONICAL_BONES);
-    const firstAvailable = activeModelObject
-      ? CANONICAL_BONES.find((bone) => Boolean(findBoneInHierarchy(activeModelObject, bone.id)))
-      : undefined;
+    const syncedBones = CANONICAL_BONES.map((bone) => {
+      const target = activeModelObject ? findBoneInHierarchy(activeModelObject, bone.id) : null;
+      if (!target) return bone;
+
+      // Preserve the rig's captured rest pose and expose the current edit offset in the UI.
+      const rest = (target.userData.__restRot as [number, number, number] | undefined) || [
+        target.rotation.x,
+        target.rotation.y,
+        target.rotation.z,
+      ];
+      if (!target.userData.__restRot) target.userData.__restRot = rest;
+      return {
+        ...bone,
+        rot: [
+          Math.round(THREE.MathUtils.radToDeg(target.rotation.x - rest[0])),
+          Math.round(THREE.MathUtils.radToDeg(target.rotation.y - rest[1])),
+          Math.round(THREE.MathUtils.radToDeg(target.rotation.z - rest[2])),
+        ] as [number, number, number],
+      };
+    });
+    setBones(syncedBones);
+    const firstAvailable = syncedBones.find((bone) =>
+      activeModelObject ? Boolean(findBoneInHierarchy(activeModelObject, bone.id)) : false
+    );
     setSelectedBoneId(firstAvailable?.id || 'arm_l');
   }, [activeModelObject]);
 

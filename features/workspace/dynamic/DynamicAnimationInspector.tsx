@@ -40,9 +40,6 @@ export const DynamicAnimationInspector: React.FC = () => {
   const setIsLooping = useAnimationStore((s) => s.setIsLooping);
   const setClipState = useAnimationStore((s) => s.setClipState);
   const dismissClipError = useAnimationStore((s) => s.dismissClipError);
-  const displayOptions = useAnimationStore((s) => s.displayOptions);
-  const setDisplayOptions = useAnimationStore((s) => s.setDisplayOptions);
-
   const [exportError, setExportError] = useState<string | null>(null);
 
   const isExporting = clipState === 'exporting';
@@ -231,27 +228,8 @@ export const DynamicAnimationInspector: React.FC = () => {
         </div>
       </div>
 
-      {/* 3D Overlays & Playback Options */}
+      {/* Playback Options */}
       <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-zinc-200 font-medium">Skeleton Armature</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={displayOptions.showSkeleton}
-            aria-label="Toggle skeleton armature"
-            onClick={() => setDisplayOptions({ showSkeleton: !displayOptions.showSkeleton })}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${
-              displayOptions.showSkeleton ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
-            }`}
-          >
-            <div
-              className={`w-3 h-3 rounded-full shadow-sm transition-transform ${
-                displayOptions.showSkeleton ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'
-              }`}
-            />
-          </button>
-        </div>
         <div className="flex items-center justify-between border-t border-white/[0.06] pt-2">
           <span className="text-xs text-zinc-200 font-medium">In-Place (Lock X/Z)</span>
           <button
