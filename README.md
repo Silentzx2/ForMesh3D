@@ -8,6 +8,12 @@
 </p>
 
 <p align="center">
+  <a href="https://formesh3d-preview.netlify.app/workspace/generate">
+    <img alt="Live Preview on Netlify" src="https://img.shields.io/badge/NETLIFY-LIVE_PREVIEW-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" />
+  </a>
+</p>
+
+<p align="center">
   <img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
