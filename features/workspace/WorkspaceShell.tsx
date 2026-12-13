@@ -19,10 +19,15 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
 import { settingsPersistence } from '@/services/settingsPersistence';
 import { useUIStore } from '@/stores/useUIStore';
+import { Skeleton } from '@/components/ui/skeleton';
 // Dynamic imports for heavy 3D components and panels
 const MeshViewer = dynamic(() => import('./Viewport/MeshViewer').then(mod => mod.MeshViewer), {
   ssr: false,
-  loading: () => <div className="w-full h-full bg-[hsl(var(--surface-0))] animate-pulse" />
+  loading: () => (
+    <div role="status" aria-label="Loading 3D viewport" className="w-full h-full flex items-center justify-center bg-[hsl(var(--surface-0))]">
+      <Skeleton aria-hidden="true" className="h-24 w-24 rounded-2xl bg-white/[0.06] motion-reduce:animate-none" />
+    </div>
+  )
 });
 
 import { MOTION_FAST, MOTION_SPRING } from '@/lib/motion';
@@ -30,10 +35,10 @@ import { MOTION_FAST, MOTION_SPRING } from '@/lib/motion';
 import { GeneratePanel } from './Panels/GeneratePanel';
 
 const PanelLoadingFallback = () => (
-  <div className="w-full h-full p-4 space-y-4 animate-pulse bg-[hsl(var(--surface-0))]">
-    <div className="h-7 bg-white/5 rounded-lg w-1/2" />
-    <div className="h-20 bg-white/5 rounded-lg w-full" />
-    <div className="h-36 bg-white/5 rounded-lg w-full" />
+  <div role="status" aria-label="Loading workspace panel" className="w-full h-full p-4 space-y-4 bg-[hsl(var(--surface-0))]">
+    <Skeleton className="h-7 w-1/2 bg-white/[0.06] motion-reduce:animate-none" />
+    <Skeleton className="h-20 w-full bg-white/[0.06] motion-reduce:animate-none" />
+    <Skeleton className="h-36 w-full bg-white/[0.06] motion-reduce:animate-none" />
   </div>
 );
 
@@ -67,7 +72,7 @@ const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod
 });
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const ViewportToolOverlay = dynamic(() => import('./Viewport/ViewportToolOverlay').then(mod => mod.ViewportToolOverlay), {
   ssr: false,
@@ -77,15 +82,15 @@ import { RightWorkspacePanel } from './RightPanel/RightWorkspacePanel';
 
 const OutputsPage = dynamic(() => import('./Dashboard/OutputsPage').then(mod => mod.OutputsPage), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsPanel), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const WorkflowEditorPage = dynamic(() => import('./Workflows/WorkflowEditorPage').then(mod => mod.WorkflowEditorPage), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 
 const ExportModal = dynamic(() => import('./Modals/ExportModal').then(mod => mod.ExportModal), {

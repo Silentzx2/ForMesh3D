@@ -25,10 +25,19 @@ import { useViewerStore } from '@/stores/useViewerStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import { Grid3X3, Scissors, Film, Bone } from '@/components/icons/hugeicons-components';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const InspectorLoadingFallback = () => (
-  <div className="flex min-h-24 items-center justify-center text-xs text-[hsl(var(--muted-foreground))]">
-    Loading inspector…
+  <div role="status" aria-label="Loading inspector" className="min-h-24 p-3 space-y-3">
+    <div className="flex items-center gap-2">
+      <Skeleton className="h-7 w-7 rounded-lg motion-reduce:animate-none" />
+      <div className="flex-1 space-y-1.5">
+        <Skeleton className="h-3 w-1/2 motion-reduce:animate-none" />
+        <Skeleton className="h-2.5 w-3/4 motion-reduce:animate-none" />
+      </div>
+    </div>
+    <Skeleton className="h-20 w-full motion-reduce:animate-none" />
+    <Skeleton className="h-10 w-full motion-reduce:animate-none" />
   </div>
 );
 

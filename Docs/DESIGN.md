@@ -74,6 +74,7 @@ Workspace deep links carry workspace identity. The bare `/workspace` entry redir
 ## 10. Responsive, accessibility, and performance rules
 
 - Preserve visible keyboard focus, accessible names, and explicit loading, disabled, success, and error states.
+- Use content-shaped skeletons for genuine initial data or lazy-module waits only; keep cached content visible during background refreshes and retain purpose-built upload and operation progress.
 - Do not rely on hover-only actions.
 - Bound flyouts and dialogs to the viewport and provide a visible close action for full-screen overlays.
 - Keep the bottom dock and active tool controls reachable on small screens.
