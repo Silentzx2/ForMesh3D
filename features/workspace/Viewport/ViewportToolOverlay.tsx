@@ -177,7 +177,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     queries: OUTPUT_CATEGORIES.map(({ id }) => ({
       queryKey: ['workspace-operation-outputs', workspaceId, outputSourceAssetId, id],
       queryFn: ({ signal }) => getApiClient().getWorkspaceOperationOutputs(workspaceId!, outputSourceAssetId!, id, signal),
-      enabled: Boolean(isOutputContextReady && workspaceId && outputSourceAssetId),
+      enabled: Boolean(isOutputsOpen && isOutputContextReady && workspaceId && outputSourceAssetId),
       staleTime: 20_000,
       gcTime: 5 * 60 * 1000,
       retry: false,
@@ -288,14 +288,19 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         return;
       }
       const key = event.key.toLowerCase();
-      if (key === 'r') {
-        resetCamera();
-      } else if (key === 'g') {
-        setShowGrid(showGrid === false ? true : false);
-      } else if (key === 'w') {
+      // Shift-modified viewport shortcuts avoid collisions with workspace tool navigation.
+      if (event.shiftKey) {
+        if (key === 'r') {
+          resetCamera();
+        } else if (key === 'g') {
+          setShowGrid(showGrid === false ? true : false);
+        } else if (key === 'e' && hasRenderableMesh) {
+          setIsExploded(!isExploded);
+        }
+        return;
+      }
+      if (key === 'w') {
         setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off');
-      } else if (key === 'e' && hasRenderableMesh) {
-        setIsExploded(!isExploded);
       } else if (key === 'o') {
         setCameraProjection(cameraProjection === 'perspective' ? 'orthographic' : 'perspective');
       }
@@ -1071,11 +1076,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={outputsTriggerRef}
               type="button"
               onClick={() => {
-                if (!hasOperationOutputs) return;
                 setIsOutputsOpen((open) => !open);
               }}
               aria-label="Tool results"
-              disabled={!hasOperationOutputs}
+              disabled={!workspaceId || !outputSourceAssetId}
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
