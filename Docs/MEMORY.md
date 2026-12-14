@@ -60,5 +60,5 @@ This file records concise implementation facts that are easy to lose during futu
 - API route groups: `Docs/api-documentation.md`.
 - Active product and UI contracts: `Docs/PRD.md` and `Docs/DESIGN.md`.
 - Recent shipped changes: `Docs/CHANGELOG.md`.
-- Security hardening plan and completion evidence: `Docs/TASKS.md`.
+- LOD service and dedicated panel plan: `PLANS/README.md`.
 - Durable process rules: `Docs/MISTAKES.md`.
