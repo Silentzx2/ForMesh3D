@@ -831,7 +831,7 @@ class OutputPathGenerator:
 
 
 # ==============================================================================
-# Workspace Storage Manager & Manifest Projection
+# Workspace Storage Manager & Manifest Projection (Docs/TASKS.md §21 & §22)
 # ==============================================================================
 
 class WorkspaceStorageManager:
@@ -847,6 +847,7 @@ class WorkspaceStorageManager:
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",
+        "lod": "lod",
     }
 
     def __init__(self, storage_root: Optional[Union[str, Path]] = None):
@@ -1015,6 +1016,66 @@ class WorkspaceStorageManager:
                         Path(partial_path).unlink(missing_ok=True)
                     except OSError as cleanup_exc:
                         logger.warning("Could not remove partial publication %s: %s", partial_path, cleanup_exc)
+            raise
+
+    def publish_lod_levels(
+        self,
+        workspace_id: str,
+        staged_levels: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Atomically publish validated LOD1..LODN artifacts into <workspace_id>/lod/."""
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(workspace_id)
+        dest_dir = (ws_dir / "lod").resolve()
+        if not dest_dir.is_relative_to(ws_dir):
+            raise ValueError("LOD output directory is outside its workspace")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        version = 1
+        while True:
+            prefix = f"{workspace_id}_lod_v{version:03d}_lod"
+            conflict = any(dest_dir.glob(f"{prefix}*"))
+            if not conflict:
+                break
+            version += 1
+
+        staged_pairs: List[tuple[Path, Path, Dict[str, Any]]] = []
+        created_paths: List[Path] = []
+        try:
+            for item in staged_levels:
+                level_num = int(item["level"])
+                src_path = Path(item["path"])
+                if src_path.is_symlink() or not src_path.is_file():
+                    raise FileNotFoundError(f"Staged LOD{level_num} file is missing or unsafe")
+                resolved_src = src_path.resolve(strict=True)
+                ext = resolved_src.suffix.lower()
+                if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", ext):
+                    raise ValueError(f"Invalid LOD{level_num} extension")
+
+                final_path = dest_dir / f"{workspace_id}_lod_v{version:03d}_lod{level_num}{ext}"
+                staging_path = dest_dir / f".staging_lod{level_num}_{uuid.uuid4().hex}"
+                created_paths.extend([staging_path, final_path])
+                if resolved_src.is_relative_to(ws_dir):
+                    os.replace(resolved_src, staging_path)
+                else:
+                    shutil.copy2(resolved_src, staging_path)
+                staged_pairs.append((staging_path, final_path, item))
+
+            published: List[Dict[str, Any]] = []
+            for staging_path, final_path, item in staged_pairs:
+                staging_path.replace(final_path)
+                published.append({
+                    **item,
+                    "mesh_path": final_path,
+                    "relative_mesh_path": final_path.relative_to(ws_dir).as_posix(),
+                })
+            return published
+        except Exception:
+            for partial in created_paths:
+                try:
+                    partial.unlink(missing_ok=True)
+                except OSError as cleanup_exc:
+                    logger.warning("Could not remove partial LOD publication %s: %s", partial, cleanup_exc)
             raise
 
     def publish_animation_asset(

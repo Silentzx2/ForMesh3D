@@ -140,6 +140,7 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   animation: '/workspace/animate',
   rigging: '/workspace/rigging',
   refine: '/workspace/refine',
+  lod: '/workspace/lod',
 };
 
 async function parseApiData<T>(response: Response): Promise<T> {
@@ -702,6 +703,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       case 'rigging': return 'rigging';
       case 'animation': return 'animation';
       case 'refine': return 'refine';
+      case 'lod': return 'lod';
       default: return 'model';
     }
   };
@@ -1119,6 +1121,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         matchingTask?.type ||
         'generate'
       ).toLowerCase();
+      if (operationType === 'lod' || operationType === 'mesh_lod' || Array.isArray(result?.lod_levels)) {
+        void refreshAssets();
+        void queryClient.invalidateQueries({ queryKey: ['lod-operations'] });
+        void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+        if (shouldActivateResult) {
+          setExecutionState('completed');
+          setPersistenceState(result?.asset_id ? 'saved' : 'save_failed');
+        }
+        return null;
+      }
       const isDerivedOperation =
         DERIVED_OPERATION_TYPES.has(operationType) ||
         isDerivedAssetPath(result?.relative_mesh_path || result?.output_mesh_path || result?.mesh_path);
@@ -1345,13 +1357,32 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
           const resolvedOperationId = (raw as any)?.operation_id || undefined;
           const resolvedBackendJobId = (raw as any)?.job_id || backendJobId;
+          const rawOpType = String((raw as any)?.operation_type || '').toLowerCase();
+          const hydratedTaskType: ActiveTask['type'] =
+            rawOpType === 'lod'
+              ? 'lod'
+              : rawOpType === 'remesh'
+                ? 'remesh'
+                : rawOpType === 'uv'
+                  ? 'uv'
+                  : rawOpType === 'segment'
+                    ? 'segment'
+                    : rawOpType === 'rigging'
+                      ? 'rigging'
+                      : rawOpType === 'animation'
+                        ? 'animation'
+                        : rawOpType === 'refine'
+                          ? 'refine'
+                          : rawOpType === 'texture'
+                            ? 'texture'
+                            : 'image-to-3d';
           const hydratedTask: ActiveTask = {
             id: `route_${routeId}`,
             backendJobId: resolvedBackendJobId,
             workspaceId: resolvedWorkspaceId,
             operationId: resolvedOperationId,
             isLocal: false,
-            type: 'image-to-3d',
+            type: hydratedTaskType,
             title: (raw as any)?.metadata?.asset_name || (raw as any)?.inputs?.asset_name || `Job_${routeId.slice(0, 6)}`,
             startedAt: raw.created_at ? new Date(raw.created_at).getTime() : Date.now(),
             status: nextStatus,
@@ -1769,6 +1800,9 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                    toast.success('Motion generation completed', { description: 'Animation clip generated successfully' });
                  }
                } else if ((data.status === 'failed' || data.status === 'cancelled') && task.status !== 'failed' && task.status !== 'interrupted') {
+                 if (task.type === 'lod') {
+                   void queryClient.invalidateQueries({ queryKey: ['lod-operations'] });
+                 }
                  const errMsg = data.error_message || 'The job encountered an error during execution';
                  toast.error('Process failed', { description: errMsg });
                  taskPersistence.addNotification({
@@ -2906,6 +2940,87 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
   }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
 
+  const runLODGeneration = useCallback(async (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    lodPreset: string;
+    lodCount: number;
+    levelRatios?: number[];
+    maxError?: number;
+    preserveBoundary?: boolean;
+    protectSharpFeatures?: boolean;
+    preserveUvSeams?: boolean;
+    parentOperationId?: string;
+  }) => {
+    const localTaskId = startTask(
+      'lod',
+      'Static LOD Generation',
+      undefined,
+      'meshoptimizer_lod',
+      undefined,
+      undefined,
+      currentAsset?.source?.viewUrl,
+    );
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const res = await fetch('/api/v1/lod', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace_id: options.workspaceId,
+          asset_id: options.sourceAssetId,
+          lod_preset: options.lodPreset,
+          lod_count: options.lodCount,
+          ...(options.levelRatios ? { level_ratios: options.levelRatios } : {}),
+          ...(options.maxError !== undefined ? { max_error: options.maxError } : {}),
+          ...(options.preserveBoundary !== undefined ? { preserve_boundary: options.preserveBoundary } : {}),
+          ...(options.protectSharpFeatures !== undefined ? { protect_sharp_features: options.protectSharpFeatures } : {}),
+          ...(options.preserveUvSeams !== undefined ? { preserve_uv_seams: options.preserveUvSeams } : {}),
+          ...(options.parentOperationId ? { parent_operation_id: options.parentOperationId } : {}),
+        }),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{
+        job_id: string;
+        operation_id: string;
+        workspace_id: string;
+        source_asset_id: string;
+        status: string;
+        reused?: boolean;
+      }>(res);
+      const jobId = data.job_id;
+      if (!jobId) throw new Error('Backend did not return a LOD job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        {
+          status: data.status === 'processing' ? 'running' : 'queued',
+          currentStep: 'Queued on backend',
+          sourceAssetId: options.sourceAssetId,
+        },
+        {
+          workspaceId: data.workspace_id,
+          operationId: data.operation_id,
+          routePath: `/workspace/lod/${data.workspace_id}`,
+        },
+      );
+      setExecutionStep('LOD generation queued on backend');
+      return { jobId, operationId: data.operation_id, reused: data.reused };
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return null;
+      }
+      const message = error instanceof Error ? error.message : 'LOD submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('LOD generation failed', { description: message });
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
+
   const runAutoRigging = useCallback(async (options?: {
     skeletonTemplate?: string;
     bindPose?: string;
@@ -3481,6 +3596,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
       runMotionGeneration,
+      runLODGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems,
@@ -3489,6 +3605,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
       runMotionGeneration,
+      runLODGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems]);

@@ -13,7 +13,7 @@ Both FastAPI entrypoints mount:
 
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- File upload, generation, rigging, segmentation, retopology, refinement, UV, motion, and workflow routers under `/api/v1`.
+- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, motion, and workflow routers under `/api/v1`.
 
 The direct system aliases are intentional compatibility routes. The frontend's canonical system paths use `/api/v1/system`.
 
@@ -29,13 +29,13 @@ Canonical prefix: /api/v1/system.
 | Model discovery | GET /models, GET /models/{model_id}/parameters, GET /features, GET /adapters, GET /available-adapters |
 | Scheduler/jobs | GET /scheduler-status, GET /jobs/history, GET /jobs/{job_id}, GET /jobs/{job_id}/info, POST /jobs/{job_id}/cancel |
 | Job artifacts | GET /jobs/{job_id}/download (artifact_format converts glb/obj/stl/ply on demand), GET /jobs/{job_id}/thumbnail, GET /jobs/{job_id}/input, candidate download/thumbnail/selection routes |
-| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture, DELETE /workspace/{workspace_id} (permanent), DELETE /workspace/{workspace_id}/assets/{asset_id} (permanent derived-asset delete), GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled; maximum 10,000 files / 10 GiB uncompressed) |
+| Workspace | GET /workspace/{workspace_id}, GET /workspace/generate/{workspace_id}, GET /workspace/{workspace_id}/assets/{source_asset_id}/outputs?category=retopology\|refine\|rigging\|segment\|texture\|lod, DELETE /workspace/{workspace_id} (permanent), DELETE /workspace/{workspace_id}/assets/{asset_id} (permanent derived-asset delete), GET /workspaces/{workspace_id}/archive (include=mesh,texture,segmentation,retopology,refine,uv,lod,rigging,animation,thumbnails,metadata; validates SQLite workspace and configured bearer API key when enabled; maximum 10,000 files / 10 GiB uncompressed) |
 | Operations | GET /workspace/operations/{operation_id}, POST /workspace/operations/{operation_id}/cancel |
 | Storage | GET /storage-breakdown, POST /storage-cleanup (configured bearer API key when enforcement is enabled; canonical temp/export roots only) |
 | Logs | GET /logs, POST /logs, GET /logs/stream (SSE), log-file list/read/delete, log config and level routes |
 | Result lifecycle | Job cancellation/deletion, result deletion, and canonical post-processing retry routes |
 
-The source-scoped outputs route requires the source asset to be a retained mesh in the requested workspace. It returns only completed, saved operations with registered files present inside that workspace; the Image-to-3D `generate` output and the selected source asset itself are never returned. Category values are `retopology`, `refine`, `rigging`, `segment`, and `texture`. The route uses the configured API-key dependency and exposes stable asset IDs plus existing job download/thumbnail URLs, never filesystem paths. GLTF outputs use the existing download conversion path to serve a self-contained GLB, so external buffer and texture sidecars do not break the viewer's single-URL loader.
+The source-scoped outputs route requires the source asset to be a retained mesh in the requested workspace. It returns only completed, saved operations with registered files present inside that workspace; the Image-to-3D `generate` output and the selected source asset itself are never returned. Category values are `retopology`, `refine`, `rigging`, `segment`, `texture`, and `lod`. The route uses the configured API-key dependency and exposes stable asset IDs plus existing job download/thumbnail URLs, never filesystem paths. GLTF outputs use the existing download conversion path to serve a self-contained GLB, so external buffer and texture sidecars do not break the viewer's single-URL loader.
 
 The API also exposes system status, model readiness, and workspace reporting functions. The removed Admin-only database/queue-control surface is not part of the current contract.
 
@@ -77,6 +77,7 @@ Workspace texture requests include `workspace_id`; they create a `texture` opera
 | Retopology | POST /api/v1/retopo | GET /api/v1/retopo/available-models, supported formats |
 | Geometry refinement | POST /api/v1/refine | GET /api/v1/refine/available-models, supported formats |
 | UV unwrapping | POST /api/v1/unwrap | GET /api/v1/unwrap/available-models, supported formats, pack methods |
+| Static mesh LOD | POST /api/v1/lod | GET /api/v1/lod/profiles, supported-formats, capability, workspace/{workspace_id}/assets/{source_asset_id} |
 | Motion generation | POST /api/v1/motion | checkpoints, available models, supported formats |
 
 These are scheduler-backed AI workflows. Do not assume a Script-engine discriminator or fallback unless it appears in the live request model.
