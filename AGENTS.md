@@ -50,7 +50,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 
 - **Integrity**: Update affected docs and README after meaningful changes; keep docs aligned with actual code.
 - **Context Budgets**: Keep Docs/CHANGELOG.md and Docs/DECISIONS.md focused on the latest 3 meaningful entries; Docs/MEMORY.md <= 100 lines; Docs/PRD.md <= 250 lines; Docs/DESIGN.md <= 150 lines; Docs/MISTAKES.md <= 80 lines (merge duplicates when over; never drop USER-BAN entries).
-- **Ownership**: Docs/ARCHITECTURE.md documents system boundaries and lifecycle; Docs/api-documentation.md documents route groups while OpenAPI owns exact schemas; Docs/DESIGN.md documents shipped UI behavior; Docs/TASKS.md contains active work only; Docs/DECISIONS.md contains active decisions rather than a full history; Docs/MISTAKES.md contains agent mistakes and user bans only.
+- **Ownership**: Docs/ARCHITECTURE.md documents system boundaries and lifecycle; Docs/api-documentation.md documents route groups while OpenAPI owns exact schemas; Docs/DESIGN.md documents shipped UI behavior; PLANS/README.md and its linked files contain owner-approved, feature-scoped implementation plans; Docs/DECISIONS.md contains active decisions rather than a full history; Docs/MISTAKES.md contains agent mistakes and user bans only.
 - **No speculative cleanup**: Remove an old reference only after verifying the feature, route, or behavior is actually gone. Do not remove upstream/vendor documentation or generic legal/community files during unrelated cleanup.
 - **MCP asset transfer:** Keep full asset bytes out of MCP JSON/Base64; thumbnail responses are capped at 5 MiB. The `upload(file_path, workspace_id?)` tool reads a path available to the MCP server and calls the normal backend image/mesh upload route. Remote clients that need to send their own local file use the Bearer-protected MCP `/upload` multipart route (50 MiB images, 200 MiB meshes). `download_asset()` returns the relative MCP proxy route `/api/v1/file-upload/download/{file_id}`; that proxy requires the personal MCP Bearer token and streams from FastAPI using the separately configured backend API credential when present. The local bridge streams downloads to disk in 8 MiB chunks. Do not document the MCP download proxy as unauthenticated and do not claim that `download_asset` supports format conversion.
 
@@ -127,7 +127,7 @@ Keep documentation aligned with the current implementation. The maintained proje
 - Docs/DESIGN.md: shipped workspace hierarchy, design tokens, interaction and accessibility rules.
 - Docs/PRD.md: product scope, user workflows, non-goals, and acceptance principles.
 - Docs/MEMORY.md: concise current implementation facts and canonical source paths.
-- Docs/TASKS.md: active limitations and follow-up work only.
+- PLANS/README.md and linked PLANS/*.md files: owner-approved, feature-scoped implementation contracts and phase gates.
 - Docs/DECISIONS.md: active architectural decisions.
 - Docs/CHANGELOG.md: recent meaningful changes.
 - Docs/MISTAKES.md: agent mistakes and user bans; read first, append always (Section H).
