@@ -70,6 +70,10 @@ const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const LODPanel = dynamic(() => import('./Panels/LODPanel').then(mod => mod.LODPanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <PanelLoadingFallback />,
@@ -121,6 +125,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'animate': 'animation',
   'rigging': 'rigging',
   'refine': 'refine',
+  'lod': 'lod',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -385,6 +390,8 @@ export const WorkspaceShell: React.FC = () => {
         return <AnimationPanel />;
       case 'refine':
         return <RefinePanel />;
+      case 'lod':
+        return <LODPanel />;
       default:
         return <GeneratePanel />;
     }

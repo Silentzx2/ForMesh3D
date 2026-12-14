@@ -7,6 +7,7 @@ import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { FolderOpen } from 'lucide-react';
 import {
   GitFork,
+  Layers,
   Settings2,
   StudioAnimate,
   StudioBone,
@@ -91,6 +92,12 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       label: 'Refine',
       tooltip: 'Image-conditioned Geometry Refinement (Hi3D)',
       icon: Sparkles,
+    },
+    {
+      id: 'lod',
+      label: 'LOD',
+      tooltip: 'Static Mesh LOD Generation (LOD1–LOD3)',
+      icon: Layers,
     },
   ];
 

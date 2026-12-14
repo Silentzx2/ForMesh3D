@@ -18,6 +18,7 @@ This file records concise implementation facts that are easy to lose during futu
 - Adapter weights resolve through `backend/loader.get_model_weights_dir` (honors `MODEL_STORAGE_ROOT`, default `backend/pretrained`); never hardcode the pretrained path. TriFlow has no silent decimation fallback — missing weights fail loudly.
 - `pyfqmr-triflow` is a compiled Cython extension installed as a wheel; never add its source dir to `sys.path` (it shadows the built `Simplify` module).
 - Segmentation adapters must write individual parts to `<output_stem>_parts` next to the output mesh and keep them; the scheduler publishes/archives them in place (workspace adapters write final paths directly).
+- Static mesh LOD (`meshoptimizer_lod`, `cpu_only: true`, `weights_required: false`) runs via `backend/services/lod_service.py` + `lod_engine.mjs` (`@gltf-transform/functions` + `meshoptimizer` for `GLB`/`GLTF`, `pymeshlab` for static `OBJ`/`PLY`/`STL`), rejects skinned/animated/morph meshes up front, keeps `LOD0` immutable, and publishes `LOD1`–`LOD3` atomically without overwriting `active_mesh_asset_id`.
 
 ## Runtime and service startup
 
