@@ -269,7 +269,10 @@ def _delete_workspace_asset_locked(db_manager: Any, workspace_id: str, asset_id:
 
         move_target = target
         parts = Path(relative_path).parts
-        if asset.asset_type == "animated_mesh" and len(parts) >= 3 and parts[0] == "animation":
+        if (
+            (asset.asset_type == "animated_mesh" and len(parts) >= 3 and parts[0] == "animation")
+            or (asset.asset_type == "collision_glb" and len(parts) >= 3 and parts[0] == "collision")
+        ):
             move_target = _ensure_contained(workspace_dir / parts[0] / parts[1], workspace_dir)
 
         operation = None

@@ -141,6 +141,7 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   rigging: '/workspace/rigging',
   refine: '/workspace/refine',
   lod: '/workspace/lod',
+  collision: '/workspace/collision',
 };
 
 async function parseApiData<T>(response: Response): Promise<T> {
@@ -704,6 +705,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       case 'animation': return 'animation';
       case 'refine': return 'refine';
       case 'lod': return 'lod';
+      case 'collision': return 'collision';
       default: return 'model';
     }
   };
@@ -789,7 +791,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       autoOptimizeSettings: { targetPolycount: 0 },
       highResolutionNormalBaking: true,
       generateTexture: true,
-      generateCollision: true,
+      generateCollision: false,
       generateLOD: false,
       lodPreset: "high",
       lodCount: 4,
@@ -1131,6 +1133,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         return null;
       }
+      if (operationType === 'collision' || operationType === 'mesh_collision' || (result?.method && result?.parts)) {
+        void refreshAssets();
+        void queryClient.invalidateQueries({ queryKey: ['collision-operations'] });
+        void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+        if (shouldActivateResult) {
+          setExecutionState('completed');
+          setPersistenceState(result?.asset_id ? 'saved' : 'save_failed');
+          const activeAsset = currentAssetRef.current as any;
+          const activeSourceId =
+            activeAsset?.source_asset_id ||
+            activeAsset?.sourceAssetId ||
+            activeAsset?.asset_id ||
+            activeAsset?.id;
+          if (
+            (result?.download_url || result?.asset_id) &&
+            (!candidateSourceAssetId || activeSourceId === candidateSourceAssetId)
+          ) {
+            const rawOverlayUrl =
+              result?.download_url ||
+              `/api/v1/system/jobs/${encodeURIComponent(result.asset_id)}/download`;
+            const proxiedOverlayUrl = toProxyUrl(rawOverlayUrl) || rawOverlayUrl;
+            useViewerStore.getState().setCollisionOverlay(
+              proxiedOverlayUrl,
+              candidateSourceAssetId || null,
+              true
+            );
+          }
+        }
+        return null;
+      }
       const isDerivedOperation =
         DERIVED_OPERATION_TYPES.has(operationType) ||
         isDerivedAssetPath(result?.relative_mesh_path || result?.output_mesh_path || result?.mesh_path);
@@ -1361,6 +1393,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const hydratedTaskType: ActiveTask['type'] =
             rawOpType === 'lod'
               ? 'lod'
+              : rawOpType === 'collision' || rawOpType === 'mesh_collision'
+                ? 'collision'
               : rawOpType === 'remesh'
                 ? 'remesh'
                 : rawOpType === 'uv'
@@ -1802,6 +1836,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                } else if ((data.status === 'failed' || data.status === 'cancelled') && task.status !== 'failed' && task.status !== 'interrupted') {
                  if (task.type === 'lod') {
                    void queryClient.invalidateQueries({ queryKey: ['lod-operations'] });
+                 } else if (task.type === 'collision') {
+                   void queryClient.invalidateQueries({ queryKey: ['collision-operations'] });
                  }
                  const errMsg = data.error_message || 'The job encountered an error during execution';
                  toast.error('Process failed', { description: errMsg });
@@ -1961,6 +1997,13 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setActiveMeshAssetId(selectedId);
     setViewportResetTrigger(prev => prev + 1);
     const viewer = useViewerStore.getState();
+    const nextOverlayOwnerId = asset.source_asset_id || asset.sourceAssetId || asset.asset_id || asset.id;
+    if (
+      viewer.collisionOverlaySourceAssetId &&
+      viewer.collisionOverlaySourceAssetId !== nextOverlayOwnerId
+    ) {
+      viewer.clearCollisionOverlay();
+    }
     if (asset.category !== 'texture' && asset.format !== 'IMAGE' && asset.format !== 'FILE') {
       const requestId = viewer.requestAssetSelection({ ...asset, id: selectedId } as any);
       viewer.verifyAsset(requestId);
@@ -3021,6 +3064,79 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
   }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
 
+  const runCollisionGeneration = useCallback(async (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    method: 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+    quality?: string | null;
+    parameters?: Record<string, unknown>;
+    parentOperationId?: string;
+  }) => {
+    const localTaskId = startTask(
+      'collision',
+      'Collision Generation',
+      undefined,
+      'coacd_collision',
+      undefined,
+      undefined,
+      currentAsset?.source?.viewUrl,
+    );
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const res = await fetch('/api/v1/collision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace_id: options.workspaceId,
+          asset_id: options.sourceAssetId,
+          method: options.method,
+          ...(options.quality !== undefined ? { quality: options.quality } : {}),
+          ...(options.parameters ? { parameters: options.parameters } : {}),
+          ...(options.parentOperationId ? { parent_operation_id: options.parentOperationId } : {}),
+        }),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{
+        job_id: string;
+        operation_id: string;
+        workspace_id: string;
+        source_asset_id: string;
+        status: string;
+        reused?: boolean;
+      }>(res);
+      const jobId = data.job_id;
+      if (!jobId) throw new Error('Backend did not return a collision job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        {
+          status: data.status === 'processing' ? 'running' : 'queued',
+          currentStep: 'Queued on backend',
+          sourceAssetId: options.sourceAssetId,
+        },
+        {
+          workspaceId: data.workspace_id,
+          operationId: data.operation_id,
+          routePath: `/workspace/collision/${data.workspace_id}`,
+        },
+      );
+      setExecutionStep('Collision generation queued on backend');
+      return { jobId, operationId: data.operation_id, reused: data.reused };
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return null;
+      }
+      const message = error instanceof Error ? error.message : 'Collision submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('Collision generation failed', { description: message });
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
+
   const runAutoRigging = useCallback(async (options?: {
     skeletonTemplate?: string;
     bindPose?: string;
@@ -3188,7 +3304,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
               rigType: batchItem.rigType ?? 'none',
               exportFormats: batchItem.exportFormats ?? ['glb'],
               slicerHandoff: batchItem.slicerHandoff ?? false,
-              generateCollision: batchItem.generateCollision ?? true,
+              generateCollision: batchItem.generateCollision ?? false,
               preprocessingArtifactId: batchItem.preprocessingArtifactId,
               preprocessingReviewOverride: batchItem.preprocessingReviewOverride ?? false,
               preprocessingPreviewUrl: null,
@@ -3597,6 +3713,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runAutoRigging,
       runMotionGeneration,
       runLODGeneration,
+      runCollisionGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems,
@@ -3606,6 +3723,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runAutoRigging,
       runMotionGeneration,
       runLODGeneration,
+      runCollisionGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems]);

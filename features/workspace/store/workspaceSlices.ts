@@ -44,6 +44,8 @@ export const DERIVED_OPERATION_TYPES = new Set([
   'refine',
   'lod',
   'mesh_lod',
+  'collision',
+  'mesh_collision',
   'tool',
 ]);
 
@@ -56,6 +58,8 @@ export const DERIVED_JOB_PREFIXES = [
   'mesh_refinement_',
   'lod_',
   'mesh_lod_',
+  'collision_',
+  'mesh_collision_',
   'uv_',
   'unwrap_',
   'segment_',
@@ -66,7 +70,7 @@ export const DERIVED_JOB_PREFIXES = [
   'motion_generation_',
 ];
 
-const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation|lod)(?:[\\/]|$)/i;
+const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation|lod|collision)(?:[\\/]|$)/i;
 
 export function isDerivedAssetPath(path?: unknown): boolean {
   return typeof path === 'string' && DERIVED_PATH_RE.test(path);
@@ -293,6 +297,14 @@ export interface WorkspaceGenerationActionsContextValue {
     preserveBoundary?: boolean;
     protectSharpFeatures?: boolean;
     preserveUvSeams?: boolean;
+    parentOperationId?: string;
+  }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
+  runCollisionGeneration: (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    method: 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+    quality?: string | null;
+    parameters?: Record<string, unknown>;
     parentOperationId?: string;
   }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
   processBatchQueue: () => Promise<void>;

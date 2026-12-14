@@ -309,7 +309,7 @@ export function buildGenerationParameters(
     lod_preset: lodEnabled ? lodPreset : undefined,
     lod_count: lodEnabled ? lodCount : undefined,
     model_parameters: modelParameters,
-    physics_enabled: enablePostprocess && Boolean(settings.generateCollision),
+    physics_enabled: false,
     physics_config: undefined,
     topology_mode: enablePostprocess ? topologyMode : 'triangle',
     quad_topology: enablePostprocess && topologyMode === 'quad',

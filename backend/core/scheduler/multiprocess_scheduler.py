@@ -197,6 +197,7 @@ _FEATURE_TO_OP_TYPE = {
     "auto_rig": "rigging",
     "motion_generation": "animation",
     "mesh_lod": "lod",
+    "mesh_collision": "collision",
 }
 
 
@@ -1642,6 +1643,19 @@ class MultiprocessModelScheduler:
                 meta = getattr(job, "metadata", None) or {}
                 inputs = getattr(job, "inputs", None) or {}
             op_id = meta.get("operation_id") or inputs.get("operation_id")
+            ws_id = meta.get("workspace_id") or inputs.get("workspace_id")
+            if ws_id and op_id:
+                try:
+                    from core.utils.file_utils import get_workspace_storage_manager
+
+                    ws_dir = get_workspace_storage_manager().get_workspace_dir(str(ws_id))
+                    cand_stage = (ws_dir / "collision" / f".staging_{op_id}").resolve()
+                    if cand_stage.is_dir() and cand_stage.is_relative_to(ws_dir):
+                        import shutil as _shutil
+
+                        _shutil.rmtree(cand_stage, ignore_errors=True)
+                except Exception:
+                    pass
             if not op_id:
                 return
             from core.scheduler.database_manager import DatabaseManager
@@ -1656,6 +1670,37 @@ class MultiprocessModelScheduler:
                 _db.close()
         except Exception as exc:
             logger.debug("Unable to sync operation cancellation state: %s", exc)
+
+    def _reconcile_orphan_collision_staging(self) -> None:
+        """Clean interrupted collision staging/publish directories on scheduler startup."""
+        try:
+            import shutil as _shutil
+            from core.utils.file_utils import get_workspace_storage_manager
+            from core.scheduler.database_manager import DatabaseManager
+            from core.scheduler.database_models import ExecutionStatus
+
+            storage_root = get_workspace_storage_manager().storage_root
+            if not storage_root.is_dir():
+                return
+            _db = DatabaseManager()
+            try:
+                for col_dir in storage_root.glob("*/collision"):
+                    if col_dir.is_symlink() or not col_dir.is_dir():
+                        continue
+                    for entry in col_dir.iterdir():
+                        if entry.is_symlink() or not entry.is_dir():
+                            continue
+                        if entry.name.startswith(".publish_"):
+                            _shutil.rmtree(entry, ignore_errors=True)
+                        elif entry.name.startswith(".staging_"):
+                            op_id = entry.name[len(".staging_"):]
+                            op = _db.get_operation(op_id) if op_id else None
+                            if not op or op.execution_status not in {ExecutionStatus.QUEUED, ExecutionStatus.PROCESSING}:
+                                _shutil.rmtree(entry, ignore_errors=True)
+            finally:
+                _db.close()
+        except Exception as exc:
+            logger.debug("Collision staging reconciliation skipped: %s", exc)
 
     async def reorder_queued_jobs(self, ordered_job_ids: List[str]) -> bool:
         """Reorder pending jobs in the queue without touching active processing jobs."""
@@ -1705,6 +1750,7 @@ class MultiprocessModelScheduler:
                     exc_info=True,
                 )
             self._cleanup_stale_input_dirs(has_active_jobs=has_active_jobs)
+            self._reconcile_orphan_collision_staging()
 
             # Start response handler thread
             self.response_handler_thread = threading.Thread(
@@ -2606,6 +2652,131 @@ class MultiprocessModelScheduler:
                                         _pf.unlink(missing_ok=True)
                                     except OSError:
                                         pass
+                                raise
+                            finally:
+                                _db.close()
+
+                        elif _feature == "mesh_collision":
+                            from core.utils.file_utils import get_workspace_storage_manager
+                            from core.scheduler.database_manager import DatabaseManager
+                            from core.scheduler.database_models import ExecutionStatus, PersistenceStatus
+                            import shutil as _shutil
+
+                            col_payload = final_result.get("collision_result") or {}
+                            staged_glb = col_payload.get("staged_glb_path")
+                            staged_meta = col_payload.get("staged_meta_path")
+                            staged_qa = col_payload.get("staged_qa_path")
+                            staged_dir = col_payload.get("staging_dir")
+                            if not staged_glb or not staged_meta or not staged_qa:
+                                raise RuntimeError("Collision worker completed without staged artifacts")
+
+                            _ws_mgr = get_workspace_storage_manager()
+                            _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")
+                            _source_asset_id = (
+                                job_request.metadata.get("source_asset_id")
+                                or job_request.inputs.get("source_asset_id")
+                            )
+                            _db = DatabaseManager()
+                            _pub_dir: Optional[Path] = None
+                            try:
+                                _operation_record = _db.get_operation(_op_id) if _op_id else None
+                                if _operation_record and _operation_record.execution_status == ExecutionStatus.CANCELLED:
+                                    if staged_dir:
+                                        _shutil.rmtree(staged_dir, ignore_errors=True)
+                                    logger.info("Skipping collision publication for cancelled operation %s", _op_id)
+                                    return
+
+                                _ws_id = _target_ws_id or (_operation_record.workspace_id if _operation_record else None)
+                                if not _ws_id or not _db.get_workspace(_ws_id):
+                                    raise ValueError("Collision operation workspace does not exist")
+
+                                if not _source_asset_id and _operation_record:
+                                    _source_asset_id = _operation_record.input_asset_id
+                                _source_sha = job_request.metadata.get("source_sha256")
+                                _source_mesh_path = job_request.inputs.get("mesh_path")
+                                if _source_sha and _source_mesh_path and Path(_source_mesh_path).is_file():
+                                    if _sha256_existing_file(_source_mesh_path) != _source_sha:
+                                        raise RuntimeError("Source mesh changed during collision processing")
+
+                                published = _ws_mgr.publish_collision_artifact(
+                                    _ws_id,
+                                    staged_glb,
+                                    staged_meta,
+                                    staged_qa,
+                                    staging_dir=staged_dir,
+                                )
+                                _pub_dir = Path(published["artifact_dir"])
+                                _pub_glb = Path(published["glb_path"])
+                                _rel_glb = str(published["relative_glb_path"])
+                                _asset_id = f"ast_{uuid.uuid4().hex[:12]}"
+
+                                _db.add_asset(
+                                    asset_id=_asset_id,
+                                    workspace_id=_ws_id,
+                                    file_type="mesh",
+                                    relative_path=_rel_glb,
+                                    original_filename=published["filename"],
+                                    byte_size=_pub_glb.stat().st_size,
+                                    sha256=str(col_payload.get("glb_sha256") or ""),
+                                    operation_id=_op_id,
+                                    operation_type="collision",
+                                    asset_type="collision_glb",
+                                    source_asset_id=_source_asset_id,
+                                    is_retained=1,
+                                )
+
+                                _ws_dir = _ws_mgr.get_workspace_dir(_ws_id)
+                                _dl_url = f"/api/v1/system/jobs/{_asset_id}/download"
+                                final_result["asset_id"] = _asset_id
+                                final_result["workspace_id"] = _ws_id
+                                final_result["asset_root"] = str(_ws_dir)
+                                final_result["output_mesh_path"] = str(_pub_glb)
+                                final_result["mesh_path"] = str(_pub_glb)
+                                final_result["output_path"] = str(_pub_glb)
+                                final_result["file_path"] = str(_pub_glb)
+                                final_result["relative_mesh_path"] = _rel_glb
+                                final_result["download_url"] = _dl_url
+
+                                op_result = {
+                                    "asset_id": _asset_id,
+                                    "filename": published["filename"],
+                                    "version": published["version_tag"],
+                                    "relative_mesh_path": _rel_glb,
+                                    "download_url": _dl_url,
+                                    "format": "glb",
+                                    "byte_size": int(_pub_glb.stat().st_size),
+                                    "sha256": str(col_payload.get("glb_sha256") or ""),
+                                    "method": col_payload.get("method"),
+                                    "quality": col_payload.get("quality"),
+                                    "effective_parameters": col_payload.get("effective_parameters") or {},
+                                    "backend": col_payload.get("backend") or {},
+                                    "source": col_payload.get("source") or {},
+                                    "metrics": col_payload.get("metrics") or {},
+                                    "parts": col_payload.get("parts") or [],
+                                    "qa_status": col_payload.get("qa_status"),
+                                    "warnings": col_payload.get("warnings") or [],
+                                }
+                                if _op_id:
+                                    try:
+                                        _db.update_operation_execution_status(_op_id, ExecutionStatus.PROCESSING)
+                                    except Exception:
+                                        pass
+                                    _db.update_operation_execution_status(
+                                        _op_id,
+                                        ExecutionStatus.COMPLETED,
+                                        progress=1.0,
+                                        result=op_result,
+                                    )
+                                    try:
+                                        _db.update_operation_persistence_status(_op_id, PersistenceStatus.SAVING)
+                                    except Exception:
+                                        pass
+                                    _db.update_operation_persistence_status(_op_id, PersistenceStatus.SAVED)
+
+                                _ws_mgr.build_manifest_projection(_ws_id, _db)
+                            except Exception:
+                                if _pub_dir:
+                                    _shutil.rmtree(_pub_dir, ignore_errors=True)
                                 raise
                             finally:
                                 _db.close()

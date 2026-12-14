@@ -906,3 +906,44 @@ mesh_lod:
       min_lod_count: 1
       max_lod_count: 3
     model_type: lod
+
+mesh_collision:
+
+  ## ============================================================================
+  ## CoACD + Trimesh Static Collision Generator (CPU, Cancellable Child Worker)
+  ## ============================================================================
+  coacd_collision:
+    parameter_file: "models/coacd_collision.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.collision.collision_adapter"
+      class: "StaticMeshCollisionAdapter"
+    weights_downloadable: false
+    name: "CoACD Collision"
+    label: "Collision Generator"
+    description: "Convex decomposition (CoACD 1.0.14), single convex hull, and primitive collision proxies"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 1
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+      - stl
+    supported_outputs:
+      - glb
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_collision: true
+      methods:
+        - convex_decomposition
+        - convex_hull
+        - primitive_proxy
+      quality_profiles:
+        - fast
+        - balanced
+        - precise
+        - custom
+    model_type: collision

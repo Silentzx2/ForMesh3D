@@ -19,10 +19,11 @@ This file records concise implementation facts that are easy to lose during futu
 - `pyfqmr-triflow` is a compiled Cython extension installed as a wheel; never add its source dir to `sys.path` (it shadows the built `Simplify` module).
 - Segmentation adapters must write individual parts to `<output_stem>_parts` next to the output mesh and keep them; the scheduler publishes/archives them in place (workspace adapters write final paths directly).
 - Static mesh LOD (`meshoptimizer_lod`, `cpu_only: true`, `weights_required: false`) runs via `backend/services/lod_service.py` + `lod_engine.mjs` (`@gltf-transform/functions` + `meshoptimizer` for `GLB`/`GLTF`, `pymeshlab` for static `OBJ`/`PLY`/`STL`), rejects skinned/animated/morph meshes up front, keeps `LOD0` immutable, and publishes `LOD1`–`LOD3` atomically without overwriting `active_mesh_asset_id`.
+- Static mesh collision (`coacd_collision`, `cpu_only: true`, `weights_required: false`, pinned `coacd==1.0.14`) runs via `backend/services/collision_service.py` + `backend/adapters/collision/collision_adapter.py`, supports `convex_decomposition` (`fast`/`balanced`/`precise`), `convex_hull`, and `primitive_proxy` (`box`/`sphere`/`capsule`), isolates CoACD execution in a cancellable child subprocess, blocks `preprocess_mode="off"` on open/non-manifold meshes, publishes `collision/vNNN/` (`collision.glb`, `collision.json`, `qa.json`) atomically without mutating `active_mesh_asset_id`, and clears `generateCollision` / `physics_enabled` false by default on base generation.
 
 ## Runtime and service startup
 
-- Backend and MCP use Python 3.10.
+- Backend and MCP use Python 3.10; Python dependency manifests live at repo root (`requirements.txt` and `requirements-models.txt`).
 - Frontend baseline: Node.js 24.21.0, npm 11.19.0, Bun 1.4.2.
 - `bash scripts/setup.sh` selects base dependencies; `--cpu` selects CPU PyTorch; `--cuda` selects PyTorch 2.6.0 with CUDA 12.4.
 - `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the standalone MCP proxy when enabled.
@@ -61,5 +62,5 @@ This file records concise implementation facts that are easy to lose during futu
 - API route groups: `Docs/api-documentation.md`.
 - Active product and UI contracts: `Docs/PRD.md` and `Docs/DESIGN.md`.
 - Recent shipped changes: `Docs/CHANGELOG.md`.
-- LOD service and dedicated Workspace panel plan, milestones, and acceptance gates: `PLANS/README.md`.
+- Active feature implementation plans, milestones, and acceptance gates: `PLANS/README.md`.
 - Durable process rules: `Docs/MISTAKES.md`.

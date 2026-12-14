@@ -91,6 +91,7 @@ const OUTPUT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'segment', label: 'Segment' },
   { id: 'texture', label: 'Texture' },
   { id: 'lod', label: 'LOD' },
+  { id: 'collision', label: 'Collision' },
 ];
 
 const formatOutputSize = (bytes: number) => (
@@ -1278,6 +1279,30 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   onClick={() => {
                                     if (!out.can_load_in_viewer || isOutputActive || isOutputLoading) return;
                                     try {
+                                      if (
+                                        out.asset_type === 'collision_glb' ||
+                                        String(op.operation_type || '').toLowerCase() === 'collision'
+                                      ) {
+                                        const viewer = useViewerStore.getState();
+                                        const targetSrcId =
+                                          outputSourceAssetId ||
+                                          currentAsset?.source_asset_id ||
+                                          currentAsset?.sourceAssetId ||
+                                          currentAsset?.asset_id ||
+                                          currentAsset?.id ||
+                                          null;
+                                        const nextUrl = out.download_url || '';
+                                        const sameActive =
+                                          viewer.collisionOverlayVisible &&
+                                          viewer.collisionOverlayUrl === nextUrl &&
+                                          viewer.collisionOverlaySourceAssetId === targetSrcId;
+                                        if (sameActive) {
+                                          viewer.setCollisionOverlayVisible(false);
+                                        } else {
+                                          viewer.setCollisionOverlay(nextUrl, targetSrcId, true);
+                                        }
+                                        return;
+                                      }
                                       const viewerAsset = normalizeModelAsset({
                                         id: out.asset_id,
                                         asset_id: out.asset_id,

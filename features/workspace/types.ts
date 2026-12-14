@@ -19,7 +19,8 @@ export type ToolType =
   | 'animation'
   | 'rigging'
   | 'refine'
-  | 'lod';
+  | 'lod'
+  | 'collision';
 
 export interface ActiveTask {
   /** Stable frontend task key; never use as a backend job, workspace, operation, or asset ID. */
@@ -32,7 +33,7 @@ export interface ActiveTask {
   /** Exact image-to-mesh request used to create this operation; retained for deterministic regeneration. */
   submissionSnapshot?: { endpoint: string; body: Record<string, unknown> };
   isLocal?: boolean;
-  type: 'image-to-3d' | 'segment' | 'remesh' | 'texture' | 'animation' | 'rigging' | 'uv' | 'edit' | 'refine' | 'lod';
+  type: 'image-to-3d' | 'segment' | 'remesh' | 'texture' | 'animation' | 'rigging' | 'uv' | 'edit' | 'refine' | 'lod' | 'collision';
   title: string;
   inputImage?: string;
   inputImageName?: string;

@@ -1960,6 +1960,11 @@ async def get_workspace_operation_status(operation_id: str, _: bool = Depends(ve
             "levels": result.get("levels"),
             "source": result.get("source"),
             "config": result.get("config"),
+            "method": result.get("method"),
+            "quality": result.get("quality"),
+            "metrics": result.get("metrics"),
+            "parts": result.get("parts"),
+            "backend": result.get("backend"),
             "qa_status": result.get("qa_status"),
             "warnings": result.get("warnings"),
         },
@@ -2110,6 +2115,7 @@ def get_source_operation_outputs(
         "segment": {"segmentation", "mesh_segmentation", "segment"},
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
         "lod": {"lod", "mesh_lod"},
+        "collision": {"collision", "mesh_collision"},
     }
     operation_types = category_types.get(category.strip().lower())
     if operation_types is None:
@@ -3181,6 +3187,7 @@ def download_workspace_archive(
         "rigging": "rigging",
         "animation": "animation",
         "lod": "lod",
+        "collision": "collision",
     }
     valid_categories = set(category_dirs) | {"thumbnails", "metadata"}
     invalid = include_set - valid_categories
@@ -3204,7 +3211,7 @@ def download_workspace_archive(
             relative_name = relative.as_posix()
             posix_name = PurePosixPath(relative_name)
             if posix_name.is_absolute() or not posix_name.parts or any(
-                part in {"", ".", ".."} for part in posix_name.parts
+                part in {"", ".", ".."} or part.startswith(".") for part in posix_name.parts
             ):
                 return
             file_stat = resolved.stat()
@@ -4186,6 +4193,7 @@ async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
         "texture": {"bytes": 0, "count": 0},
         "rigging": {"bytes": 0, "count": 0},
         "lod": {"bytes": 0, "count": 0},
+        "collision": {"bytes": 0, "count": 0},
         "temp": {"bytes": 0, "count": 0},
     }
 
@@ -4206,6 +4214,8 @@ async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
                     cat = "temp"
                 elif "rigging" in rel or "skintokens" in rel or "unirig" in rel or "rigged" in fname or "skeleton" in fname:
                     cat = "rigging"
+                elif "/collision/" in f"/{rel}":
+                    cat = "collision"
                 elif "lod" in rel or any(f"lod{i}" in fname for i in range(4)):
                     cat = "lod"
                 elif "texture" in rel or ext in (".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr", ".hdr"):

@@ -137,6 +137,19 @@ interface ViewerState {
   setIsExploded: (exploded: boolean) => void;
   cameraProjection: 'perspective' | 'orthographic';
   setCameraProjection: (projection: 'perspective' | 'orthographic') => void;
+  collisionOverlayUrl: string | null;
+  collisionOverlaySourceAssetId: string | null;
+  collisionOverlayVisible: boolean;
+  collisionOverlayWireframe: boolean;
+  collisionOverlayOpacity: number;
+  collisionOverlayStatus: 'hidden' | 'loading' | 'visible' | 'error';
+  collisionOverlayError: string | null;
+  setCollisionOverlay: (url: string | null, sourceAssetId?: string | null, visible?: boolean) => void;
+  setCollisionOverlayVisible: (visible: boolean) => void;
+  setCollisionOverlayWireframe: (wireframe: boolean) => void;
+  setCollisionOverlayOpacity: (opacity: number) => void;
+  setCollisionOverlayStatus: (status: 'hidden' | 'loading' | 'visible' | 'error', error?: string | null) => void;
+  clearCollisionOverlay: () => void;
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
@@ -189,6 +202,39 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setActiveMeshAssetId: (activeMeshAssetId) => set({ activeMeshAssetId }),
   setExecutionState: (executionState) => set({ executionState }),
   setPersistenceState: (persistenceState) => set({ persistenceState }),
+  collisionOverlayUrl: null,
+  collisionOverlaySourceAssetId: null,
+  collisionOverlayVisible: false,
+  collisionOverlayWireframe: true,
+  collisionOverlayOpacity: 0.34,
+  collisionOverlayStatus: 'hidden',
+  collisionOverlayError: null,
+  setCollisionOverlay: (url, sourceAssetId = null, visible = true) =>
+    set({
+      collisionOverlayUrl: url,
+      collisionOverlaySourceAssetId: sourceAssetId,
+      collisionOverlayVisible: Boolean(url && visible),
+      collisionOverlayStatus: url && visible ? 'loading' : 'hidden',
+      collisionOverlayError: null,
+    }),
+  setCollisionOverlayVisible: (visible) =>
+    set((s) => ({
+      collisionOverlayVisible: Boolean(visible && s.collisionOverlayUrl),
+      collisionOverlayStatus: visible && s.collisionOverlayUrl ? 'loading' : 'hidden',
+      collisionOverlayError: null,
+    })),
+  setCollisionOverlayWireframe: (collisionOverlayWireframe) => set({ collisionOverlayWireframe }),
+  setCollisionOverlayOpacity: (collisionOverlayOpacity) => set({ collisionOverlayOpacity }),
+  setCollisionOverlayStatus: (collisionOverlayStatus, error = null) =>
+    set({ collisionOverlayStatus, collisionOverlayError: error }),
+  clearCollisionOverlay: () =>
+    set({
+      collisionOverlayUrl: null,
+      collisionOverlaySourceAssetId: null,
+      collisionOverlayVisible: false,
+      collisionOverlayStatus: 'hidden',
+      collisionOverlayError: null,
+    }),
 
   // Request a new mesh selection. Starts the selection request counter so that
   // slow earlier responses cannot overwrite a newer user selection (§14.7).

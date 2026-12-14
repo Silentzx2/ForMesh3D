@@ -39,7 +39,137 @@ import {
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision';
+
+export type CollisionMethodId = 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+
+export interface CollisionMethodDefinition {
+  id: CollisionMethodId;
+  label: string;
+  description: string;
+  backend: string;
+  supports_quality_profiles: boolean;
+  default_quality: string | null;
+}
+
+export interface CollisionQualityPreset {
+  id: string;
+  label: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CollisionParameterSchemaField {
+  key: string;
+  label: string;
+  type: 'number' | 'integer' | 'boolean' | 'enum';
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: string[];
+  default: unknown;
+  unit: string | null;
+  section: string;
+  depends_on?: { key: string; equals?: unknown; not_equals?: unknown; in?: unknown[] };
+  warning?: string;
+  description: string;
+}
+
+export interface CollisionProfilesResponse {
+  default_method: CollisionMethodId;
+  methods: CollisionMethodDefinition[];
+  quality_presets: Record<string, CollisionQualityPreset[]>;
+  parameter_schemas: Record<CollisionMethodId, CollisionParameterSchemaField[]>;
+  supported_formats: string[];
+  unsupported_formats: string[];
+  limits: {
+    max_source_bytes: number;
+    min_source_triangles: number;
+    max_total_hulls: number;
+    max_total_output_triangles: number;
+    coacd_timeout_seconds: number;
+  };
+}
+
+export interface CollisionCapabilityResponse {
+  supported: boolean;
+  workspace_id: string;
+  source_asset_id: string;
+  source: {
+    filename: string;
+    format: string;
+    byte_size: number;
+    component_count?: number;
+    triangle_count?: number;
+    vertex_count?: number;
+    watertight?: boolean;
+    open_boundary_edges?: number;
+    non_manifold_edges?: number;
+    bounds?: { min: number[]; max: number[]; extent: number[]; diagonal: number };
+    warnings?: string[];
+  };
+  reason: string | null;
+  error_code: string | null;
+}
+
+export interface CollisionArtifactInfo {
+  asset_id: string;
+  filename: string;
+  version?: string | null;
+  relative_path: string;
+  format: string;
+  byte_size: number;
+  sha256: string;
+  download_url: string;
+}
+
+export interface CollisionOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  source_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  method?: CollisionMethodId | null;
+  quality?: string | null;
+  effective_parameters?: Record<string, unknown>;
+  backend?: { engine?: string; coacd_version?: string | null; trimesh_version?: string; seed?: number | null };
+  source?: CollisionCapabilityResponse['source'] & { sha256?: string; immutable_verified?: boolean };
+  metrics?: {
+    part_count?: number;
+    total_vertices?: number;
+    total_triangles?: number;
+    total_volume?: number;
+    source_volume?: number | null;
+    overfill_ratio?: number | null;
+    coverage_distance?: { unit: string; max_pct: number; p95_pct: number; mean_pct: number };
+    byte_size?: number;
+    elapsed_ms?: number;
+    peak_rss_mb?: number;
+  };
+  parts?: Array<{
+    index: number;
+    node_name: string;
+    source_component: string;
+    shape_type: string;
+    vertex_count: number;
+    triangle_count: number;
+    volume: number;
+  }>;
+  artifact?: CollisionArtifactInfo | null;
+  qa_status?: 'pass' | 'warn' | 'fail' | null;
+  warnings: string[];
+  error?: { message?: string; error_code?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface CollisionWorkspaceAssetsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  operations: CollisionOperationRecord[];
+}
 
 export interface LODProfileDefinition {
   id: string;
@@ -552,6 +682,35 @@ class ApiClient {
     signal?: AbortSignal,
   ): Promise<LODGenerateResponse> {
     const response = await this.client.post<LODGenerateResponse>('/api/v1/lod', payload, { signal });
+    return response.data;
+  }
+
+  async getCollisionProfiles(signal?: AbortSignal): Promise<CollisionProfilesResponse> {
+    const response = await this.client.get<CollisionProfilesResponse>('/api/v1/collision/profiles', { signal });
+    return response.data;
+  }
+
+  async checkCollisionCapability(
+    workspaceId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<CollisionCapabilityResponse> {
+    const response = await this.client.get<CollisionCapabilityResponse>('/api/v1/collision/capability', {
+      params: { workspace_id: workspaceId, asset_id: assetId },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetCollision(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<CollisionWorkspaceAssetsResponse> {
+    const response = await this.client.get<CollisionWorkspaceAssetsResponse>(
+      `/api/v1/collision/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}`,
+      { signal },
+    );
     return response.data;
   }
 

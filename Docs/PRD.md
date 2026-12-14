@@ -1,6 +1,6 @@
 # Product Requirements
 
-> Last reviewed: 2026-12-12
+> Last reviewed: 2026-12-14
 > Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
@@ -28,11 +28,13 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Texture | Image-guided texture painting and supported PBR workflows. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping using adapter-supported settings. |
+| LOD | CPU static-mesh `LOD1`–`LOD3` generation (`meshoptimizer_lod`) with immutable `LOD0` source preservation. |
+| Collision | CPU static-mesh collision generation (`coacd_collision`: `coacd==1.0.14` convex decomposition, single hull, enclosing primitive proxies) with non-destructive viewport overlay and structural/approximation QA. |
 | Segmentation | PartField mesh segmentation and retained outputs. |
 | Rigging | SkinTokens and UniRig auto-rigging where weights and runtime are ready. |
 | Animation | ARDY prompt-to-motion, bundled/user clips, viewport playback, and animated GLB export. |
 | Assets | Workspace mesh and derived asset discovery, selection, upload, and permanent deletion. |
-| Outputs | Source-scoped Retopology, Refinement, Rigging, Segmentation, and Texture outputs. |
+| Outputs | Source-scoped Retopology, Refinement, Rigging, Segmentation, Texture, LOD, and Collision outputs. |
 | Export | Single-mesh export and selected-category workspace archive export. Animation exports remain in the Animation workflow. |
 | Workflows | Saved `formesh3d.workflow` v1 graphs, sequential runs, validation, cancellation, retry, and output handoff. |
 | Jobs and logs | Job history, operation status, progress, and backend log inspection. |

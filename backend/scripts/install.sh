@@ -516,7 +516,7 @@ echo ""
 ensure_blender
 
 echo "[INFO] Installing requirements.txt..."
-$UV_PIP install -r "$PROJECT_ROOT/backend/requirements.txt" || { echo "[ERROR] Requirements install failed"; exit 1; }
+$UV_PIP install -r "$PROJECT_ROOT/requirements.txt" || { echo "[ERROR] Requirements install failed"; exit 1; }
 echo "[SUCCESS] Project requirements installed."
 
 # ── Model requirements & custom dependencies (GPU only) ──────────────────────
@@ -528,12 +528,12 @@ if [[ "${COMPUTE_MODE:-}" == "cuda" ]]; then
     echo "The installation may take a while, please wait..."
     echo ""
 
-    if [[ -f "$PROJECT_ROOT/backend/requirements-models.txt" ]]; then
+    if [[ -f "$PROJECT_ROOT/requirements-models.txt" ]]; then
         echo "[INFO] Installing requirements-models.txt without changing the pinned PyTorch runtime..."
         model_constraints="$(mktemp)"
         trap 'rm -f "$model_constraints"' EXIT
         printf 'torch==2.6.0\ntorchvision==0.21.0\ntorchaudio==2.6.0\n' > "$model_constraints"
-        $UV_PIP install -r "$PROJECT_ROOT/backend/requirements-models.txt" --constraint "$model_constraints" --index-strategy unsafe-best-match || { echo "[ERROR] Model requirements install failed or conflict with the pinned PyTorch 2.6.0 runtime"; exit 1; }
+        $UV_PIP install -r "$PROJECT_ROOT/requirements-models.txt" --constraint "$model_constraints" --index-strategy unsafe-best-match || { echo "[ERROR] Model requirements install failed or conflict with the pinned PyTorch 2.6.0 runtime"; exit 1; }
         rm -f "$model_constraints"
         trap - EXIT
         echo "[SUCCESS] Model requirements installed."

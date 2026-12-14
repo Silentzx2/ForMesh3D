@@ -17,6 +17,7 @@ Use the existing icon packages and shared Radix-based primitives. Do not add dec
 | Application shell and routing | `app/` and `features/workspace/WorkspaceShell.tsx` |
 | Header and navigation | `components/` and `features/workspace/` |
 | Generate, texture, remesh, UV, LOD, segmentation, rigging, animation | `features/workspace/Panels/` |
+| Specialist tools | `features/workspace/Panels/` (`LODPanel.tsx`, `CollisionPanel.tsx`, etc.) | Contextual right-dock tool controls, advanced flyouts, and source-scoped QA summaries. |
 | Node Workflow Editor | `features/workspace/Workflows/` |
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
@@ -42,7 +43,7 @@ Keep canonical asset URLs separate from viewer-only state. Derived previews must
 
 ## 6. Tool Results and export
 
-Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, Texture, and LOD. Selecting a result explicitly loads its retained asset into the viewer. For LOD generation (`LODPanel.tsx` + `LODAdvancedFlyout.tsx`), `LOD0` remains the immutable source mesh, generated `LOD1`–`LOD3` rows inspect into the viewport without overwriting the active base asset, and mesh export stays solely in the Mesh Viewer bottom-dock Export modal.
+Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, Texture, LOD, and Collision. Selecting a derived mesh loads its retained asset into the viewer; selecting a Collision output toggles its non-destructive Three.js viewport overlay (`collisionGroupRef`) without altering the source mesh or `activeMeshAssetId`. For LOD generation (`LODPanel.tsx` + `LODAdvancedFlyout.tsx`), `LOD0` remains the immutable source mesh, generated `LOD1`–`LOD3` rows inspect into the viewport without overwriting the active base asset, and mesh export stays solely in the Mesh Viewer bottom-dock Export modal.
 
 The Mesh Viewer bottom dock is the mesh export entrypoint. Its modal separates single-mesh export from selected-category workspace archive export. Animation clip and animated-GLB exports remain in the Animation workflow. Do not add duplicate download buttons to specialist panels.
 
@@ -64,7 +65,7 @@ Main tool routes:
 
 - `/workspace/generate`
 - `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr`
-- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/segmentation`
+- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
 - `/workspace/workflows`
 - `/workspace/assets`, `/workspace/jobs`, `/workspace/logs`

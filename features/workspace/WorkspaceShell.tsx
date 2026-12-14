@@ -74,6 +74,10 @@ const LODPanel = dynamic(() => import('./Panels/LODPanel').then(mod => mod.LODPa
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const CollisionPanel = dynamic(() => import('./Panels/CollisionPanel').then(mod => mod.CollisionPanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <PanelLoadingFallback />,
@@ -126,6 +130,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'rigging': 'rigging',
   'refine': 'refine',
   'lod': 'lod',
+  'collision': 'collision',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -392,6 +397,8 @@ export const WorkspaceShell: React.FC = () => {
         return <RefinePanel />;
       case 'lod':
         return <LODPanel />;
+      case 'collision':
+        return <CollisionPanel />;
       default:
         return <GeneratePanel />;
     }

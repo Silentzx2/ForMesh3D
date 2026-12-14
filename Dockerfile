@@ -70,7 +70,7 @@ ENV no_proxy=$no_proxy
 
 # Copy dependency manifests and setup scripts first so app code changes keep heavy layers cached.
 COPY package.json bun.lock ./
-COPY backend/requirements.txt backend/requirements-models.txt ./backend/
+COPY requirements.txt requirements-models.txt ./
 COPY scripts/ ./scripts/
 COPY backend/scripts/ ./backend/scripts/
 COPY manager.sh ./

@@ -129,4 +129,4 @@ Keep this file in sync when:
 - vendoring new backend code → update Section 5,
 - bundling a new asset → update Section 3.
 
-Frontend direct dependency versions are declared in `package.json` and locked in `bun.lock`. Backend dependency ranges and pins are declared in `backend/requirements.txt` and `backend/requirements-models.txt`. Vendored model licenses remain governed by their upstream license files.
+Frontend direct dependency versions are declared in `package.json` and locked in `bun.lock`. Backend dependency ranges and pins are declared in root `requirements.txt` and `requirements-models.txt`. Vendored model licenses remain governed by their upstream license files.

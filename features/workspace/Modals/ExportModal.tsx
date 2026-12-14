@@ -39,6 +39,7 @@ const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[]
   { id: 'segment', label: 'Segment' },
   { id: 'texture', label: 'Texture' },
   { id: 'lod', label: 'LOD' },
+  { id: 'collision', label: 'Collision' },
 ];
 
 interface SingleGlbExportCandidate {
@@ -59,6 +60,7 @@ const ARCHIVE_CATEGORIES = [
   { id: 'refine', label: 'Refine' },
   { id: 'uv', label: 'UV' },
   { id: 'lod', label: 'LOD' },
+  { id: 'collision', label: 'Collision' },
   { id: 'rigging', label: 'Rigging' },
   { id: 'animation', label: 'Animation' },
   { id: 'thumbnails', label: 'Thumbnails' },
@@ -199,6 +201,7 @@ export const ExportModal: React.FC = () => {
       segmentation: 3,
       texture: 4,
       lod: 5,
+      collision: 6,
     };
     (Object.entries(categoryQueryIndex) as [ArchiveCategory, number][]).forEach(([archiveCat, queryIdx]) => {
       const query = outputQueries[queryIdx];

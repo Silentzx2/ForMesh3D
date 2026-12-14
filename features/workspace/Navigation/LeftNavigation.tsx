@@ -4,7 +4,7 @@ import React from 'react';
 import { useWorkspaceTool, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Shield } from 'lucide-react';
 import {
   GitFork,
   Layers,
@@ -98,6 +98,12 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       label: 'LOD',
       tooltip: 'Static Mesh LOD Generation (LOD1–LOD3)',
       icon: Layers,
+    },
+    {
+      id: 'collision',
+      label: 'Collision',
+      tooltip: 'Collision Geometry Generator (CoACD / Hull / Proxy)',
+      icon: Shield,
     },
   ];
 
