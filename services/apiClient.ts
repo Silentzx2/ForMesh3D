@@ -39,7 +39,135 @@ import {
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod';
+
+export interface LODProfileDefinition {
+  id: string;
+  label: string;
+  description: string;
+  ratios: number[];
+  max_error: number;
+  preserve_boundary: boolean;
+  protect_sharp_features: boolean;
+  preserve_uv_seams: boolean;
+}
+
+export interface LODProfilesResponse {
+  default_profile: string;
+  default_lod_count: number;
+  min_lod_count: number;
+  max_lod_count: number;
+  lod0_semantics: string;
+  supported_formats: string[];
+  unsupported_formats: string[];
+  bounds: {
+    ratio: { min: number; max: number; unit: string };
+    max_error: { min: number; max: number; unit: string };
+  };
+  profiles: LODProfileDefinition[];
+}
+
+export interface LODCapabilityResponse {
+  supported: boolean;
+  workspace_id: string;
+  source_asset_id: string;
+  source: {
+    filename: string;
+    format: string;
+    byte_size: number;
+    triangle_count?: number;
+    vertex_count?: number;
+    material_count?: number;
+    submesh_count?: number;
+    texture_count?: number;
+    node_count?: number;
+    attributes?: string[];
+  };
+  reason: string | null;
+  error_code: string | null;
+}
+
+export interface LODLevelResult {
+  asset_id: string;
+  level: number;
+  label: string;
+  filename: string;
+  relative_path: string;
+  format: string;
+  byte_size: number;
+  sha256: string;
+  target_ratio: number;
+  target_triangles: number;
+  triangle_count: number;
+  vertex_count: number;
+  actual_ratio_pct: number;
+  reduction_from_prev_pct: number;
+  material_count: number;
+  submesh_count: number;
+  node_count: number;
+  deviation_metric: {
+    name: string;
+    unit: string;
+    threshold: number;
+    warning_threshold: number;
+    value: number;
+    mean_deviation_pct: number;
+    quadric_error: number;
+    status: 'pass' | 'warn' | 'fail';
+  };
+  preservation: Record<string, boolean>;
+  qa_status: 'pass' | 'warn' | 'fail';
+  warnings: string[];
+  download_url: string;
+}
+
+export interface LODOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  source_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  config?: Record<string, unknown>;
+  source?: LODCapabilityResponse['source'] & { sha256?: string; immutable_verified?: boolean };
+  levels: LODLevelResult[];
+  qa_status?: 'pass' | 'warn' | 'fail' | null;
+  warnings: string[];
+  error?: { message?: string; error_code?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface LODWorkspaceAssetsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  operations: LODOperationRecord[];
+}
+
+export interface LODGenerateRequest {
+  workspace_id: string;
+  asset_id?: string;
+  mesh_file_id?: string;
+  lod_preset: string;
+  lod_count: number;
+  level_ratios?: number[];
+  max_error?: number;
+  preserve_boundary?: boolean;
+  protect_sharp_features?: boolean;
+  preserve_uv_seams?: boolean;
+  parent_operation_id?: string;
+}
+
+export interface LODGenerateResponse {
+  job_id: string;
+  operation_id: string;
+  workspace_id: string;
+  source_asset_id: string;
+  status: string;
+  message: string;
+  reused?: boolean;
+}
 
 export interface WorkspaceOperationOutputAsset {
   asset_id: string;
@@ -387,6 +515,43 @@ class ApiClient {
       `/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}/outputs`,
       { params: { category }, signal },
     );
+    return response.data;
+  }
+
+  async getLODProfiles(signal?: AbortSignal): Promise<LODProfilesResponse> {
+    const response = await this.client.get<LODProfilesResponse>('/api/v1/lod/profiles', { signal });
+    return response.data;
+  }
+
+  async checkLODCapability(
+    workspaceId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<LODCapabilityResponse> {
+    const response = await this.client.get<LODCapabilityResponse>('/api/v1/lod/capability', {
+      params: { workspace_id: workspaceId, asset_id: assetId },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetLODs(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<LODWorkspaceAssetsResponse> {
+    const response = await this.client.get<LODWorkspaceAssetsResponse>(
+      `/api/v1/lod/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async generateMeshLODs(
+    payload: LODGenerateRequest,
+    signal?: AbortSignal,
+  ): Promise<LODGenerateResponse> {
+    const response = await this.client.post<LODGenerateResponse>('/api/v1/lod', payload, { signal });
     return response.data;
   }
 

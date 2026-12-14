@@ -578,6 +578,9 @@ def _resolve_manifest_path(model_path: Optional[str]) -> Optional[Path]:
 
 def _is_model_weights_available(model_config: Any) -> bool:
     """Check manifest files or a minimally complete local model directory."""
+    caps = getattr(model_config, "capabilities", {}) or {}
+    if caps.get("cpu_only") is True and caps.get("weights_required") is False:
+        return True
     path = _resolve_manifest_path(getattr(model_config, "model_path", None))
     if path is None:
         return False
@@ -665,6 +668,9 @@ async def list_models(
             display_desc = getattr(cfg, "description", None) or getattr(cfg, "ui_note", None) or ""
             vram_req = getattr(cfg, "vram_requirement", None) or 0
             vram_badge = getattr(cfg, "ui_badge", None) or (f"{round(vram_req / 1024)}GB VRAM" if vram_req else "CPU Only")
+            caps = getattr(cfg, "capabilities", {}) if cfg else {}
+            is_cpu_only = bool(isinstance(caps, dict) and caps.get("cpu_only") is True)
+            runtime_ready = weights_ok and (cuda_available or is_cpu_only)
             model_details[mid] = {
                 "id": mid,
                 "feature": feat,
@@ -681,14 +687,14 @@ async def list_models(
                 "default_for_feature": getattr(cfg, "default_for_feature", False) if cfg else False,
                 "status": (
                     "weights_missing" if not weights_ok
-                    else "gpu_unavailable" if not cuda_available
+                    else "gpu_unavailable" if not (cuda_available or is_cpu_only)
                     else "ready"
                 ),
                 "weights_available": weights_ok,
                 "weights_downloadable": downloadable,
                 "readiness_reason": (
-                    "ready" if weights_ok and cuda_available
-                    else "GPU/CUDA unavailable" if weights_ok and not cuda_available
+                    "ready" if runtime_ready
+                    else "GPU/CUDA unavailable" if weights_ok and not (cuda_available or is_cpu_only)
                     else "local checkpoint missing; download or install model weights"
                 ),
                 "cuda_available": cuda_available,
@@ -1951,6 +1957,11 @@ async def get_workspace_operation_status(operation_id: str, _: bool = Depends(ve
             "asset_id": asset_id,
             "relative_mesh_path": result.get("relative_mesh_path"),
             "model_url": model_url,
+            "levels": result.get("levels"),
+            "source": result.get("source"),
+            "config": result.get("config"),
+            "qa_status": result.get("qa_status"),
+            "warnings": result.get("warnings"),
         },
         "error": error,
         "model_url": model_url,
@@ -2098,6 +2109,7 @@ def get_source_operation_outputs(
         "rigging": {"rigging", "rig", "auto_rig"},
         "segment": {"segmentation", "mesh_segmentation", "segment"},
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
+        "lod": {"lod", "mesh_lod"},
     }
     operation_types = category_types.get(category.strip().lower())
     if operation_types is None:
@@ -3168,6 +3180,7 @@ def download_workspace_archive(
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",
+        "lod": "lod",
     }
     valid_categories = set(category_dirs) | {"thumbnails", "metadata"}
     invalid = include_set - valid_categories

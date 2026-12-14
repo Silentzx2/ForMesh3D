@@ -42,6 +42,8 @@ export const DERIVED_OPERATION_TYPES = new Set([
   'orientation',
   'edit',
   'refine',
+  'lod',
+  'mesh_lod',
   'tool',
 ]);
 
@@ -52,6 +54,8 @@ export const DERIVED_JOB_PREFIXES = [
   'mesh_retopology_',
   'refine_',
   'mesh_refinement_',
+  'lod_',
+  'mesh_lod_',
   'uv_',
   'unwrap_',
   'segment_',
@@ -62,7 +66,7 @@ export const DERIVED_JOB_PREFIXES = [
   'motion_generation_',
 ];
 
-const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation)(?:[\\/]|$)/i;
+const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation|lod)(?:[\\/]|$)/i;
 
 export function isDerivedAssetPath(path?: unknown): boolean {
   return typeof path === 'string' && DERIVED_PATH_RE.test(path);
@@ -279,6 +283,18 @@ export interface WorkspaceGenerationActionsContextValue {
     modelParameters?: Record<string, any>;
     customSettings?: Record<string, any>;
   }) => Promise<void>;
+  runLODGeneration: (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    lodPreset: string;
+    lodCount: number;
+    levelRatios?: number[];
+    maxError?: number;
+    preserveBoundary?: boolean;
+    protectSharpFeatures?: boolean;
+    preserveUvSeams?: boolean;
+    parentOperationId?: string;
+  }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
   processBatchQueue: () => Promise<void>;
   cancelBatchProcessing: () => Promise<void>;
   retryFailedBatchItems: () => Promise<void>;

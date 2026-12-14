@@ -45,6 +45,7 @@
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
 | **Mesh processing** | Run retopology, UV unwrapping, and semantic segmentation. |
+| **Static mesh LOD** | Generate one to three lower-detail levels from a persisted static mesh, inspect measured geometry/QA metadata, and export through the existing Mesh Viewer export flow. |
 | **Character tools** | Auto-rig characters, generate motion, preview clips, and export animated GLBs. |
 | **Browser Rig Mode** | Place bones, assign humanoid roles, bind basic skin weights, retarget bundled CC0 animations, and export rigged assets. |
 | **Node workflows** | Build, validate, save, import, export, and execute sequential DAG pipelines. |
@@ -199,7 +200,7 @@ ForMesh3D/
 ├── patcher/                   # GPU diagnostics and worker-scoped model patches
 ├── scripts/                   # Setup, start, stop, and validation scripts
 ├── Docs/                      # Maintained project documentation
-├── PLANS/                     # Scoped LOD service and panel implementation plan
+├── PLANS/                     # Owner-approved feature implementation plans
 └── assets/                    # README banner and screenshots
 ```
 
@@ -218,7 +219,7 @@ The v2.0.0 release removes repository test files and automated test jobs at the 
 - [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract.
 - [MCP server](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md).
 - [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md).
-- [LOD generation plan](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
+- [LOD implementation plan](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
 
 When documentation and runtime behavior disagree, verify the current code, `backend/config/models.yaml`, and the live OpenAPI schema before changing either.

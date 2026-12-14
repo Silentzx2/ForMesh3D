@@ -1,6 +1,6 @@
 # Active Architecture Decisions
 
-This file records current binding decisions. Detailed shipped history belongs in Git and `Docs/CHANGELOG.md`. The scoped LOD service and panel execution plan is maintained in `PLANS/README.md`; it is not a general project backlog.
+This file records current binding decisions. Detailed shipped history belongs in Git and `Docs/CHANGELOG.md`. Owner-approved feature implementation plans and phase gates belong in `PLANS/README.md` and its linked files.
 
 ## ADR-CFG-001: One model manifest and one parameter schema per model
 

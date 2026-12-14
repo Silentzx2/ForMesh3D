@@ -863,3 +863,46 @@ mesh_refinement:
       "512": 12288
       "1024": 24576
       "1536": 49152
+mesh_lod:
+
+  ## ============================================================================
+  ## Meshopt Static LOD (CPU Attribute-Preserving Simplification)
+  ## ============================================================================
+  meshoptimizer_lod:
+    parameter_file: "models/meshoptimizer_lod.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.lod.lod_adapter"
+      class: "StaticMeshLODAdapter"
+    weights_downloadable: false
+    name: "Meshopt LOD"
+    label: "Static LOD"
+    description: "Attribute-preserving static mesh LOD chain (LOD1-LOD3)"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 2
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+      - stl
+    supported_outputs:
+      - glb
+      - obj
+      - ply
+      - stl
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_lod: true
+      lod_profiles:
+        - cinematic
+        - high
+        - medium
+        - low
+        - mobile
+        - custom
+      min_lod_count: 1
+      max_lod_count: 3
+    model_type: lod

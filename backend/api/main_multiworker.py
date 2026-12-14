@@ -40,6 +40,7 @@ from .routers import (
     auto_rigging,
     file_upload,
     mesh_generation,
+    mesh_lod,
     mesh_refinement,
     mesh_retopology,
     mesh_segmentation,
@@ -400,6 +401,8 @@ app.include_router(
 )
 
 app.include_router(mesh_retopology.router, prefix="/api/v1", tags=["Mesh Retopology"])
+
+app.include_router(mesh_lod.router, prefix="/api/v1", tags=["Mesh LOD"])
 
 app.include_router(mesh_refinement.router, prefix="/api/v1", tags=["Mesh Refinement"])
 

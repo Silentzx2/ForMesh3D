@@ -12,6 +12,7 @@
 | Model catalog | `backend/config/models.yaml`, `backend/config/models/*.yaml` | Model registration, capabilities, resource metadata, and parameter schemas. |
 | Scheduler | `backend/core/scheduler/` | Job and operation lifecycle, resource planning, worker dispatch, and persistence coordination. |
 | Model adapters | `backend/adapters/` | Model-specific input preparation, upstream calls, and output handling. |
+| LOD service | `backend/services/lod_service.py`, `backend/services/lod_engine.mjs` | CPU static-mesh LOD generation (`meshoptimizer` + `@gltf-transform` / `pymeshlab`) and deviation QA. |
 | Upstream loader | `backend/core/utils/upstream.py` | Resolve pinned third-party source and local checkpoints. |
 | Model patches | `patcher/` | GPU diagnostics and model-scoped compatibility patches. |
 | Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
