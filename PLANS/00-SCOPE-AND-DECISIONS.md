@@ -1,87 +1,60 @@
-# 00 — Scope and locked decisions
+# Scope and locked decisions
 
-## 1. Objective
+## Product outcome
 
-Provide a reliable, repeatable way to generate a bounded LOD chain from an existing selected mesh in the ForMesh3D Workspace. The result must be persisted as source-linked derived artifacts and be inspectable in the existing 3D viewer.
+Add a dedicated Collision Generator to the current Workspace. A user selects a persisted mesh, chooses a method and profile, generates collision geometry, inspects it independently from the visual mesh, regenerates safely and exports using the existing Workspace export flow.
 
-This is a specialist mesh-processing operation. It does not make the entire game-ready production pipeline complete.
+Collision geometry is a simplified physical representation. It is not a visual replacement and not a physics simulation.
 
-## 2. Supported input scope
+## Methods
 
-Initial supported classes:
+### Convex Decomposition
+Split concave geometry into multiple convex hulls. Initial production backend: CoACD, subject to the M1 compatibility gate.
 
-- Static props.
-- Static environment meshes.
-- Static modular pieces only when the selected processor can preserve object/submesh boundaries and transforms.
+### Single Convex Hull
+Create one convex hull around selected geometry. This is straightforward but fills holes/concavities and can cause loose collision bounds or false-positive contacts. The UI must explain this trade-off.
 
-Input format support is not assumed from the viewport loader list. M0/M1 must establish a format-by-format round-trip matrix for each candidate processor.
+### Primitive Proxy
+Fit a primitive representation. Initial candidates are Box, Sphere and Capsule, but only show a type when its fitting algorithm, transform handling and QA are implemented and verified. A single primitive may be too coarse for highly concave or disconnected geometry; show measured warnings.
 
-Unsupported until separately designed and tested:
+## Profiles
 
-- Skinned or deforming characters.
-- Skeletons, skin weights, bind poses, morph targets and animation-linked geometry.
-- Animated scene nodes or meshes whose transforms/animation must be rewritten.
-- Any format or asset structure that cannot round-trip required data.
-- Unsupported/non-finite or corrupt geometry that cannot be safely rejected or repaired under an explicit policy.
+For methods with meaningful tunable parameters, offer Fast, Balanced and Precise, with Custom after manual edits. These names do not authorize invented numeric values. Derive parameters using the pinned library API, a representative fixture set and measured quality/runtime. A method with no meaningful quality parameters must not show a cosmetic quality selector; Single Convex Hull may have a fixed deterministic profile.
 
-A skinned mesh must never silently fall through to static-mesh decimation.
+A preset is the full backend-owned settings object, not a label. The same effective settings must drive UI, validation, execution, metadata and QA.
 
-## 3. LOD level model
+## Advanced contract
 
-- LOD0 represents the accepted source mesh. It is not a simplified copy and must not overwrite the source.
-- LOD1, LOD2 and LOD3 are optional progressively lower-detail derived levels.
-- The existing public artifact selectors are `lod0` through `lod3`; do not silently invent LOD4+.
-- The UI level count is the total number of levels, including LOD0. Candidate choices are 2, 3 or 4 total levels. M0 must verify the current `lod_count` contract and preserve compatibility.
-- A request for two total levels means LOD0 plus LOD1; four means LOD0 through LOD3.
-- Do not create empty placeholder files or return a selector as successful when the corresponding artifact does not exist.
-- Every requested lower level must have a strictly lower measured triangle count than its predecessor. If a processor cannot achieve that safely, fail the operation instead of fabricating counts or returning a duplicate level.
+Advanced exposes every meaningful, safe and verified parameter the selected method consumes. Show true defaults, bounds, units, descriptions, dependencies and warnings. No frontend-only default registry, unsupported CLI flags, ignored values or hidden silent overrides. A manual edit marks Custom. Reset restores the whole selected preset atomically.
 
-Reduction targets and quality tolerances are profile-driven. Exact numeric defaults are selected only after representative-fixture benchmarking; this plan does not invent unverified algorithm thresholds.
+## Source/artifact rules
 
-## 4. Source and artifact invariants
+- Source is a persisted Workspace mesh asset. Persist an upload using existing flow before submit; never use browser Blob URLs or client absolute paths as canonical identity.
+- Pin workspace ID, source asset ID, source operation lineage and source digest at submission.
+- Never mutate or overwrite the visual source.
+- Store outputs below the existing workspace root in `collision/`, sibling to `mesh/`.
+- Prefer one compound GLB with separately named hull/primitive nodes plus `collision.json` and `qa.json`. Per-hull files are optional only when a verified consumer requires them.
+- Persist method, preset, effective settings, backend/library version, seed, source digest, output complexity and QA evidence.
 
-1. The input asset is resolved by its authoritative workspace asset identity, not by an arbitrary client filesystem path.
-2. The source file and its canonical asset record remain unchanged.
-3. LOD0 points to the source asset or its canonical source artifact. Avoid needless byte-for-byte duplication.
-4. Each lower LOD is an operation-owned derived artifact with source and operation lineage.
-5. Use existing canonical workspace storage helpers and path layout. Do not introduce a parallel storage root, temporary preview lifecycle, or guessed `master/` / `game_ready/` directories.
-6. Validate staged outputs before publication.
-7. Publish atomically through the existing persistence contract. A failed/cancelled operation must not expose an incomplete LOD chain as ready.
-8. SQLite is authoritative for workspace, asset, job and operation state. Manifests are projections.
-9. A generic model URL or source URL must never be promoted to an LOD artifact URL.
-10. LOD-operation completion and LOD QA are not equivalent to overall game-ready status.
+## Dynamic Physics is separate
 
-## 5. UI decisions
+A future Physics panel may expose Static/Dynamic/Kinematic body type, mass/density, friction, restitution, gravity, damping, center of mass, inertia, axis constraints and CCD. None belongs in Collision Generator. Do not add a physics runtime, simulation loop, physics materials or engine-specific dependency.
 
-- New dedicated LOD panel within the existing Workspace. Reuse the existing specialist-panel layout and route/navigation patterns.
-- Main panel: selected source summary, preset, total level count, required-preservation summary, primary Generate action, and operation/result summary.
-- Advanced flyout: only settings whose effects are understood, implemented and validated.
-- Main panel should fit its available panel area without a vertical scrollbar in the normal desktop layout.
-- Avoid visible scrollbars in the flyout when content fits. If a small viewport genuinely requires overflow, use the existing accessible scroll container and never clip or hide required controls.
-- Existing components and icon system only. No raw HTML-based custom UI, new design system or parallel dropdown implementation.
-- No download button in the LOD panel. Use the existing Mesh Viewer bottom-dock Export flow.
-- Hover help must also work on keyboard focus; no action may be available only through hover.
+## Legacy collision cleanup
 
-## 6. Explicit non-goals
+The current code contains old collision-related generation/postprocess fields such as `generateCollision`, `physics_enabled` and `physics_config`. They do not prove an independent collision service exists.
 
-Do not include:
+M0 must trace every writer, reader, API field, config default, saved preference, MCP/client contract and artifact path. Remove only collision-specific obsolete flags/branches after proving they are unused or defining deliberate compatibility. Do not remove the broader postprocess pipeline, LOD, or unrelated generation behavior.
 
-- Collision generation or physics assets.
-- PBR baking, material authoring or texture painting.
-- General mesh editing, retopology or UV unwrapping redesign.
-- Auto-rigging, skinning, animation, retargeting or character LOD.
-- Unity/Unreal package generation or claims of engine-ready compatibility.
-- Node Workflow Editor nodes or a new graph/queue system.
-- Batch asset processing or asset assembly.
-- New workspace, asset library, database, scheduler or persistence framework.
-- A broad rewrite of `artifact_utils.py`, the global postprocessing dispatcher or Production Pipeline.
-- UI redesign of other existing panels.
-- Cleanup of unrelated code, docs, dependencies or workflows.
+## Out of scope
 
-If the LOD service cannot use a truthful existing operation path, identify the minimal LOD-scoped gap in M0. Do not use this as permission to refactor the global production pipeline. Stop for owner approval if the required change crosses that boundary.
+- Automatic collision generation after image-to-3D.
+- Reusing legacy postprocess job as the new feature.
+- Physics simulation, rigid-body state/materials/mass/gravity.
+- LOD, retopology, remeshing, UV, PBR, rigging, segmentation or animation changes.
+- Second scheduler, queue, database, storage manager, asset registry or export surface.
+- Unrelated cleanup/refactors.
 
-## 7. Dependency policy
+## Ready-to-use outcome
 
-Prefer the current installed and declared dependency set. The first candidates to verify are PyMeshLab, Trimesh, the existing glTF Transform/meshoptimizer package declarations and the current fast-simplification use. Their presence does not prove suitability.
-
-No new dependency or version change without owner approval under `AGENTS.md`.
+A user can select a persisted supported asset, use all three methods, use valid profiles and complete Advanced settings, generate real collision geometry, see QA, preview it, regenerate safely, reload the workspace and export through existing UI. See `15-FINAL-REVIEW-AND-READY-TO-USE.md`.
