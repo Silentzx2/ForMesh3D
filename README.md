@@ -199,6 +199,7 @@ ForMesh3D/
 ├── patcher/                   # GPU diagnostics and worker-scoped model patches
 ├── scripts/                   # Setup, start, stop, and validation scripts
 ├── Docs/                      # Maintained project documentation
+├── PLANS/                     # Scoped LOD service and panel implementation plan
 └── assets/                    # README banner and screenshots
 ```
 
@@ -217,7 +218,7 @@ The v2.0.0 release removes repository test files and automated test jobs at the 
 - [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract.
 - [MCP server](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md).
 - [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md).
-- [Tasks](Docs/TASKS.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
+- [LOD generation plan](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
 
 When documentation and runtime behavior disagree, verify the current code, `backend/config/models.yaml`, and the live OpenAPI schema before changing either.

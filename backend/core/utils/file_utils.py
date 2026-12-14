@@ -831,7 +831,7 @@ class OutputPathGenerator:
 
 
 # ==============================================================================
-# Workspace Storage Manager & Manifest Projection (Docs/TASKS.md §21 & §22)
+# Workspace Storage Manager & Manifest Projection
 # ==============================================================================
 
 class WorkspaceStorageManager:

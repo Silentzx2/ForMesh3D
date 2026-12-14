@@ -386,7 +386,7 @@ class OperationModel(Base):
 
 
 # ==============================================================================
-# ID Format Generators (Docs/TASKS.md §21 & §22)
+# ID Format Generators
 # ==============================================================================
 
 def generate_workspace_id(name: str, existing_ids: Optional[Set[str]] = None) -> str:
