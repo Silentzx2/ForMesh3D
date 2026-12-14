@@ -45,6 +45,7 @@
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
 | **Mesh processing** | Run retopology, UV unwrapping, and semantic segmentation. |
+| **Static mesh LOD** | Generate one to three lower-detail levels from a persisted static mesh, inspect measured geometry/QA metadata, and export through the existing Mesh Viewer export flow. |
 | **Character tools** | Auto-rig characters, generate motion, preview clips, and export animated GLBs. |
 | **Browser Rig Mode** | Place bones, assign humanoid roles, bind basic skin weights, retarget bundled CC0 animations, and export rigged assets. |
 | **Node workflows** | Build, validate, save, import, export, and execute sequential DAG pipelines. |
