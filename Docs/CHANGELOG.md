@@ -2,6 +2,11 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## 2026-12-13: Focused workspace loading states
+
+- Added first-load skeletons for workspace assets, job history and saved workflows; added lazy-module fallbacks for workspace panels, viewport controls, rig editor and property inspectors. Existing operation progress, mesh loading and background-refresh content remain unchanged.
+- Documented the initial-load-only and reduced-motion loading contract in `Docs/DESIGN.md`.
+
 ## v2.0.0 - 2026-12-12
 
 - Set the ForMesh3D application and package release version to `2.0.0`.

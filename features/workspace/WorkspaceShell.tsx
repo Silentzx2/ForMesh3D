@@ -76,6 +76,15 @@ const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => m
 });
 const ViewportToolOverlay = dynamic(() => import('./Viewport/ViewportToolOverlay').then(mod => mod.ViewportToolOverlay), {
   ssr: false,
+  loading: () => (
+    <div role="status" aria-label="Loading viewport controls" className="pointer-events-none absolute inset-0 z-10">
+      <div className="absolute top-4 right-4 flex items-center gap-2">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={`viewport-control-${index}`} className="h-7 w-9 rounded-full bg-white/[0.06] motion-reduce:animate-none" />
+        ))}
+      </div>
+    </div>
+  ),
 });
 
 import { RightWorkspacePanel } from './RightPanel/RightWorkspacePanel';

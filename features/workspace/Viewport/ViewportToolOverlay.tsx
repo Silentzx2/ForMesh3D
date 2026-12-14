@@ -29,6 +29,20 @@ import { useRigStore } from '@/stores/useRigStore';
 
 const RigPanel = dynamic(() => import('./RigPanel').then((mod) => mod.RigPanel), {
   ssr: false,
+  loading: () => (
+    <aside role="status" aria-label="Loading rig editor" className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.14] p-3 space-y-3">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-4 w-4 motion-reduce:animate-none" />
+        <Skeleton className="h-3 w-16 motion-reduce:animate-none" />
+      </div>
+      <div className="flex gap-2">
+        <Skeleton className="h-7 flex-1 motion-reduce:animate-none" />
+        <Skeleton className="h-7 w-7 motion-reduce:animate-none" />
+        <Skeleton className="h-7 w-7 motion-reduce:animate-none" />
+      </div>
+      <Skeleton className="h-24 w-full motion-reduce:animate-none" />
+    </aside>
+  ),
 });
 import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
 import { requestMeshOrientation } from '../components/MeshOrientationModal';
