@@ -3,7 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --font-mono-fallback: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --background: 0 0% 0%;
@@ -109,9 +109,6 @@
   --color-studio-white-8: hsl(var(--studio-white-8));
   --color-studio-white-10: hsl(var(--studio-white-10));
   --shadow-header-float: 0 2px 40px 0 rgba(0, 0, 0, 0.3);
-  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 1px rgba(255, 255, 255, 0.1) inset;
-  --backdrop-blur-20: 20px;
-  --backdrop-blur-14: 14px;
 }
 
 /* Custom radius utilities for Tailwind v4 */
@@ -219,16 +216,6 @@
 
 /* ── Premium SaaS Card Styling ── */
 
-  .glass {
-    background: hsl(var(--card));
-    border: 1px solid hsl(var(--border));
-    transition: color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, opacity 200ms ease-out, transform 200ms ease-out, box-shadow 200ms ease-out;
-  }
-  .glass:hover {
-    border-color: hsl(var(--border));
-    box-shadow: 0 1px 3px hsl(0 0% 0% / 0.1);
-  }
-
   .glow-border {
     border: 1px solid hsl(var(--border));
     transition: color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, opacity 200ms ease-out, transform 200ms ease-out, box-shadow 200ms ease-out;
@@ -249,40 +236,6 @@
   }
 
   /* ── Scrollbar System ───────────────────────────────────── */
-
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--border) / 0.6) transparent;
-  }
-  .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
-  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: hsl(var(--border) / 0.6);
-    border-radius: 10px;
-  }
-  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.4);
-  }
-
-  /* ── Spotlight Effect ───────────────────────────────────── */
-
-  .spotlight {
-    position: relative;
-    overflow: hidden;
-  }
-  .spotlight::after {
-    content: '';
-    position: absolute;
-    width: 200px;
-    height: 200px;
-    background: radial-gradient(circle, hsl(var(--primary) / 0.08) 0%, transparent 70%);
-    border-radius: 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-  }
-  .spotlight:hover::after { opacity: 1; }
 
   /* ── Premium Badge / Chip ───────────────────────────────── */
 
@@ -357,8 +310,6 @@
     scrollbar-width: none;
   }
   .no-scrollbar::-webkit-scrollbar { display: none; }
-  .blur-sm { filter: blur(4px); }
-  .blur-md { filter: blur(8px); }
   .scale-105 { transform: scale(1.05); }
   .animate-shimmer {
     position: relative;
@@ -737,19 +688,8 @@ html.light {
   --radius: 0.75rem;
   --radius-sm: 0.5rem;
   --radius-lg: 1rem;
-  --glass-blur: 12px;
-  --glass-border-opacity: 0.1;
-  --glass-bg-opacity: 0.08;
-  --glass-enabled: 1;
-  --surface-opacity: 0.06;
-  --shadow-intensity: 0.4;
   --shadow-color: var(--primary);
-  --neon-glow-intensity: 0.15;
-  --animation-speed: 1;
   --base-font-size: 16px;
-  --spacing-multiplier: 1;
-  --nav-bg-opacity: 0.8;
-  --nav-backdrop-blur: 12px;
   --accent-secondary: 45 100% 43.9%;
   --accent-gradient-from: var(--primary);
   --accent-gradient-to: 45 100% 70%;
@@ -784,27 +724,6 @@ html.light {
 html { font-size: var(--base-font-size, 16px); }
 * { border-radius: var(--border-radius, 0); }
 button, input, textarea, select { border-radius: var(--border-radius, 0.75rem); }
-
-.glass-card{
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-}
-.glass-subtle {
-  background: hsl(var(--surface-2));
-  border: 1px solid hsl(var(--border) / 0.5);
-}
-.glass-strong {
-  background: hsl(var(--surface-1));
-  border: 1px solid hsl(var(--border));
-}
-.glass-ultra {
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-}
-.glass-card {
-  border-radius: var(--radius, 0.75rem);
-  padding: 1.5rem;
-}
 
 /* ── Ambient Glow (gated by data-ambient-glow) ── */
 .bg-mesh-gradient {

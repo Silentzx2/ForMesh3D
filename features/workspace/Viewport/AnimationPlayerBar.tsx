@@ -167,7 +167,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <div
         id="viewport-animation-player"
         role="alert"
-        className="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-rose-500/40 shadow-lg text-xs text-rose-200 max-w-md"
+        className="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-rose-500/40 shadow-lg text-xs text-rose-200 max-w-md"
       >
         <Film className="w-3.5 h-3.5 text-rose-400 shrink-0" />
         <span className="truncate">{clipError || 'Failed to bind motion clip.'}</span>
@@ -193,7 +193,7 @@ export const AnimationPlayerBar: React.FC = () => {
       <div
         id="viewport-animation-player"
         role="status"
-        className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-lg text-xs text-zinc-200"
+        className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-lg text-xs text-zinc-200"
       >
         <div className="w-3.5 h-3.5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
         <span>{label}</span>
@@ -294,7 +294,7 @@ export const AnimationPlayerBar: React.FC = () => {
     <div
       id="viewport-animation-player"
       aria-label="Animation player"
-      className="pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-lg select-none max-w-[680px] w-max"
+      className="pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-lg select-none max-w-[680px] w-max"
     >
       {/* Play / Pause */}
       <button

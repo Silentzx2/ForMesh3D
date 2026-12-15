@@ -196,7 +196,7 @@ export function GpuVramLineChart({
     const current = payload[0]?.payload as TelemetryPoint;
 
     return (
-      <div className="p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-[hsl(var(--border))] shadow-2xl backdrop-blur-md text-xs font-mono space-y-1.5 min-w-[170px] z-50">
+      <div className="p-3 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl text-xs font-mono space-y-1.5 min-w-[170px] z-50">
         <div className="flex items-center justify-between border-b border-[hsl(var(--border))] pb-1 mb-1">
           <span className="text-[hsl(var(--muted-foreground))] font-sans font-semibold text-[11px]">{label}</span>
           <span className="text-[10px] text-[hsl(var(--chart-vram))] flex items-center gap-1">

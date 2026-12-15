@@ -304,12 +304,12 @@ export const TexturePanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header and in-panel Texture / PBR Bake routing */}
-      <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            <StudioPaintbrush className="w-3.5 h-3.5" />
+          <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
+            <StudioPaintbrush className="w-4 h-4" />
           </div>
-          <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
             Texture
           </h2>
         </div>
@@ -333,7 +333,7 @@ export const TexturePanel: React.FC = () => {
       </div>
 
       {/* Scrollable Tool Body */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         {/* Compact Active-Mesh Strip */}
         <ActiveMeshBar
           showRefineAction
@@ -771,7 +771,7 @@ export const TexturePanel: React.FC = () => {
               type="button"
               onClick={handleGenerate}
               disabled={!hasValidMesh || !activeImage || isMeshUploading}
-              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
+              className="w-full h-10 rounded-[10px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Sparkles className="w-3.5 h-3.5 text-black" />
               <span>Generate Textures</span>

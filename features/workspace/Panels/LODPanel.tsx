@@ -464,14 +464,14 @@ export const LODPanel: React.FC = () => {
     0;
 
   return (
-    <div className="h-full flex flex-col bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] select-none">
+    <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none">
       {/* Compact Header */}
-      <div className="px-3 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2 flex-shrink-0">
+      <div className="px-3.5 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/12 border border-[hsl(var(--primary))]/25 flex items-center justify-center flex-shrink-0">
             <Layers className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
           </div>
-          <span className="text-xs font-semibold tracking-tight truncate">LOD Generation</span>
+          <span className="text-[13px] font-semibold tracking-[-0.01em] truncate">LOD</span>
           <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-white/[0.06]">
             Meshopt
           </span>
@@ -487,7 +487,7 @@ export const LODPanel: React.FC = () => {
             aria-label="LOD generation help"
             className="h-6 w-6 rounded-full text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
+            <HelpCircle className="w-4 h-4" />
           </Button>
         </SimpleTooltip>
       </div>
@@ -499,6 +499,7 @@ export const LODPanel: React.FC = () => {
           onUploadFile={meshUpload.upload}
           onCancelUpload={meshUpload.cancel}
           onResetUpload={meshUpload.reset}
+          dropZoneWhenEmpty
         />
 
         {/* Source summary card when persisted */}
@@ -557,15 +558,6 @@ export const LODPanel: React.FC = () => {
         )}
 
         {/* No source / unpersisted / runtime unavailable / unsupported alerts */}
-        {!isInitialLoading && !hasValidMesh && (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[hsl(var(--surface-2))]/60 px-3 py-4 text-center space-y-1">
-            <p className="text-xs font-medium text-[hsl(var(--foreground))]">No mesh selected</p>
-            <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
-              Upload or select a static GLB, glTF, OBJ, PLY, or STL mesh in this workspace to generate LODs.
-            </p>
-          </div>
-        )}
-
         {!isInitialLoading && hasValidMesh && !isPersistedSource && !isMeshUploading && (
           <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
             Save or upload this mesh into a workspace before generating persisted LOD levels.
@@ -970,7 +962,7 @@ export const LODPanel: React.FC = () => {
               onClick={handleCancel}
               className="w-full h-8 text-xs font-semibold gap-1.5"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
               <span>{isCancelling ? 'Cancelling...' : 'Cancel generation'}</span>
             </Button>
           </div>
@@ -985,7 +977,7 @@ export const LODPanel: React.FC = () => {
               type="button"
               disabled={!canGenerate}
               onClick={handleGenerate}
-              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full h-10 rounded-[10px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5 text-black" />
               <span>

@@ -39,6 +39,8 @@ export interface ActiveMeshBarProps {
   onMeshUploaded?: (asset: ModelAsset) => void;
   /** Show a quick Refine pill that jumps to Model -> Refine with this active mesh */
   showRefineAction?: boolean;
+  /** Render a full drag-and-drop target instead of the compact row when no mesh is active */
+  dropZoneWhenEmpty?: boolean;
   className?: string;
 }
 
@@ -50,6 +52,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
   onUploadingChange,
   onMeshUploaded,
   showRefineAction = false,
+  dropZoneWhenEmpty = false,
   className = '',
 }) => {
   const { currentAsset } = useWorkspaceAssets();
@@ -71,6 +74,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
 
   const validMesh = isValidMeshAsset(currentAsset) ? currentAsset : null;
   const faceCount = validMesh ? (validMesh.triangles || validMesh.faces || 0) : 0;
+  const isDropZoneEmpty = dropZoneWhenEmpty && !validMesh && !isUploading;
 
   const handleOpenAssets = () => {
     setActiveRightTab('assets');
@@ -117,10 +121,13 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
         if (!related || !e.currentTarget.contains(related)) setIsDragOver(false);
       }}
       onDrop={handleDrop}
+      onClick={isDropZoneEmpty ? () => fileInputRef.current?.click() : undefined}
       className={`rounded-xl border transition-colors ${
         isDragOver
           ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-0))]'
-          : 'border-white/[0.08] bg-[hsl(var(--surface-1))]'
+          : isDropZoneEmpty
+            ? 'border-dashed border-white/[0.14] bg-[hsl(var(--surface-1))] hover:border-white/[0.24] hover:bg-[hsl(var(--surface-2))] cursor-pointer'
+            : 'border-white/[0.08] bg-[hsl(var(--surface-1))]'
       } ${className}`}
     >
       <input
@@ -244,6 +251,43 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
                 <span>Upload</span>
               </button>
             </SimpleTooltip>
+          </div>
+        </div>
+      ) : isDropZoneEmpty ? (
+        <div className="px-3 py-5 flex flex-col items-center justify-center text-center gap-2">
+          <div
+            className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
+              isDragOver
+                ? 'bg-[hsl(var(--primary))] border-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
+                : 'bg-[hsl(var(--surface-3))] border-white/[0.1] text-[hsl(var(--primary))]'
+            }`}
+          >
+            <Box className="w-4 h-4" />
+          </div>
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-zinc-100">
+              {isDragOver ? 'Drop 3D Mesh Here' : 'Drop a mesh or click to upload'}
+            </p>
+            <p className="text-[10px] font-mono text-zinc-400">GLB, GLTF, OBJ, FBX, STL, PLY</p>
+            <p className="text-[9px] font-mono text-zinc-500">Up to 150 MB</p>
+          </div>
+          <div className="flex items-center gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={handleOpenAssets}
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <HugeiconsIcon icon={FolderOpenIcon} size={12} />
+              <span>Assets</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <HugeiconsIcon icon={UploadIcon} size={12} />
+              <span>Upload</span>
+            </button>
           </div>
         </div>
       ) : (

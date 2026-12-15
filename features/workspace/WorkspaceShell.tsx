@@ -426,7 +426,7 @@ export const WorkspaceShell: React.FC = () => {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setIsMobileNavOpen(false)}
-                className="fixed inset-0 bg-black/60 z-40 md:hidden"
+                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
               />
               {/* Drawer */}
               <motion.aside
@@ -504,11 +504,11 @@ export const WorkspaceShell: React.FC = () => {
             <div
               aria-hidden="true"
               onClick={() => setIsLeftPanelOpen(false)}
-              className="fixed inset-0 z-[19] bg-black/60 md:hidden"
+              className="fixed inset-0 z-[19] bg-black/60 backdrop-blur-[2px] md:hidden"
             />
           )}
 
-          {/* Left Fused Studio Pair: Nav Rail (56px) + Tool Panel (248px) inside one rounded-[20px] shell */}
+          {/* Left Fused Studio Pair: Nav Rail (60px) + Tool Panel (248px) inside one rounded-[20px] shell */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
@@ -519,7 +519,7 @@ export const WorkspaceShell: React.FC = () => {
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="hidden md:block w-[56px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[60px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>

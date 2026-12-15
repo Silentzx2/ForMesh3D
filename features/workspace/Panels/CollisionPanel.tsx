@@ -486,16 +486,10 @@ export const CollisionPanel: React.FC = () => {
         onUploadFile={meshUpload.upload}
         onCancelUpload={meshUpload.cancel}
         onResetUpload={meshUpload.reset}
+        dropZoneWhenEmpty
       />
 
-      {!hasValidMesh ? (
-        <div className="rounded-xl border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--surface-1))]/60 p-3 text-center space-y-1.5">
-          <p className="text-xs font-medium text-[hsl(var(--foreground))]">No source mesh active</p>
-          <p className="text-[11px] text-[hsl(var(--muted-foreground))] leading-snug">
-            Upload a static GLB, glTF, OBJ, PLY, or STL above or select one from Workspace History.
-          </p>
-        </div>
-      ) : isMeshUploading ? (
+      {!hasValidMesh ? null : isMeshUploading ? (
         <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
           <Skeleton className="h-3.5 w-2/3" />
           <Skeleton className="h-3 w-full" />

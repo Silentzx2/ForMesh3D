@@ -754,7 +754,7 @@ export const BakePanel: React.FC = () => {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className="w-full h-9 rounded-[25px] font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color,box-shadow,opacity] cursor-pointer studio-cta-primary active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
+              className="w-full h-9 rounded-[10px] font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color,box-shadow,opacity] cursor-pointer studio-cta-primary active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Sparkles className="w-3.5 h-3.5 fill-current text-black" />
               <span>Bake Textures</span>

@@ -50,7 +50,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
           />
           
           {/* Main Icon Container */}
-          <div className="relative z-10 flex items-center justify-center w-20 h-20 rounded-2xl bg-[hsl(var(--destructive)/0.1)] border border-[hsl(var(--destructive)/0.3)] backdrop-blur-sm shadow-[0_0_40px_hsl(var(--destructive)/0.2)]"
+          <div className="relative z-10 flex items-center justify-center w-20 h-20 rounded-2xl bg-[hsl(var(--destructive)/0.1)] border border-[hsl(var(--destructive)/0.3)] shadow-[0_0_40px_hsl(var(--destructive)/0.2)]"
                style={{ animation: 'fade-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards', opacity: 0 }}
           >
             <HugeiconsIcon 

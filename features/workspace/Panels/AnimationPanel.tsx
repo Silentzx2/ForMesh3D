@@ -622,10 +622,10 @@ export const AnimationPanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2">
           <StudioAnimate className="w-4 h-4 text-[hsl(var(--primary))]" />
-          <h2 className="text-[13px] font-semibold text-white">Animation</h2>
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em]">Animation</h2>
         </div>
         <button
           type="button"
@@ -648,7 +648,7 @@ export const AnimationPanel: React.FC = () => {
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         <ActiveMeshBar />
         {hasValidMesh && !hasRiggedMesh && (
           <p role="status" className="text-xs text-amber-300">The selected mesh has no loaded skeleton. Run Auto Rigging and select the rigged asset before generating or applying motion.</p>
@@ -814,7 +814,7 @@ export const AnimationPanel: React.FC = () => {
               type="button"
               onClick={handleGenerate}
               disabled={!hasRiggedMesh || !motionPrompt.trim() || isSubmitting}
-              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
+              className="w-full h-10 rounded-[10px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <span>{isSubmitting ? 'Queueing...' : 'Generate'}</span>
             </button>
@@ -881,7 +881,7 @@ export const AnimationPanel: React.FC = () => {
               className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <SimpleTooltip label="Refresh">
-                <RotateCw className="w-3.5 h-3.5" />
+                <RotateCw className="w-4 h-4" />
               </SimpleTooltip>
             </button>
           </div>
@@ -1076,7 +1076,7 @@ export const AnimationPanel: React.FC = () => {
                                 aria-label={`Download ${item.name} NPZ`}
                                 className="p-1.5 rounded-lg text-zinc-400 hover:text-primary hover:bg-white/10 cursor-pointer"
                               >
-                                <Download className="w-3.5 h-3.5" />
+                                <Download className="w-4 h-4" />
                               </a>
                             </SimpleTooltip>
                           )}
@@ -1086,7 +1086,7 @@ export const AnimationPanel: React.FC = () => {
                             aria-label={`Delete ${item.name}`}
                             className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/10 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>

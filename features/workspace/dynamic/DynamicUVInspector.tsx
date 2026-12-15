@@ -291,11 +291,11 @@ export const DynamicUVInspector: React.FC = () => {
 
         {/* Real UV Overlay Badge */}
         {uvData && uvData.hasUV ? (
-          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md border-[hsl(var(--primary))]/30 text-[9px] font-mono text-[hsl(var(--primary))] font-bold">
+          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 text-[9px] font-mono text-[hsl(var(--primary))] font-bold">
             Real Mesh UV Wireframe
           </div>
         ) : (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-black/80 backdrop-blur-sm text-center space-y-2">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-[hsl(var(--surface-0))]/95 text-center space-y-2">
             <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <AlertCircle className="w-4 h-4" aria-hidden="true" />
             </div>

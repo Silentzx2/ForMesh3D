@@ -113,7 +113,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
     >
       <div className="relative mb-1">
         <IconComp
-          weight={active ? 'fill' : 'duotone'}
+          weight="fill"
           className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
             active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-400 group-hover:text-zinc-200'
           }`}
@@ -204,7 +204,11 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
           const active = isCurrentActive(t);
           const executing = t.kind === 'tool' && runningTools.includes(t.id as ToolType);
           // Nested tools stay visible while the parent or a child is active, unless the user toggled them closed.
-          const expanded = !!t.children && active && collapsedParentId !== t.id;
+          // A child reached from the palette/route always reveals its own row, even if the parent was collapsed earlier.
+          const expanded =
+            !!t.children &&
+            active &&
+            (collapsedParentId !== t.id || t.children.some(child => isToolActive(child.id)));
           const expandTransition = prefersReducedMotion ? { duration: 0 } : MOTION_FAST;
 
           const button = (

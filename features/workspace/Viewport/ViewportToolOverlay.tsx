@@ -496,7 +496,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               onClick={() => void handleAdjustMeshOrientation()}
               disabled={isOrienting || isExecuting}
               aria-label="Adjust and save mesh orientation"
-              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-100 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-100 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <RotateCcw className={`w-4 h-4 ${isOrienting ? 'animate-spin' : ''}`} />
             </button>
@@ -507,7 +507,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Right Viewport Dock: 3-icon grouped pill + detached Help (?) + detached Reset */}
       <div className="pointer-events-auto absolute top-16 right-4 flex flex-col items-center gap-2 sm:top-24 z-20">
         {/* 3-Icon Grouped Pill (Settings, Snapshot, Wireframe/Grid) */}
-        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
+        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
           {/* 1. Viewport Settings */}
           <SimpleTooltip label="Viewport Settings" side="left">
             <button
@@ -571,7 +571,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -839,7 +839,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               className={`w-9 h-9 rounded-full border border-white/[0.18] shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
                 isHelpOpen
                   ? 'bg-accent text-accent-foreground'
-                  : 'bg-[hsl(var(--surface-2))]/95 text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  : 'bg-[hsl(var(--surface-2))] text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
             >
               <HugeiconsIcon icon={HelpCircleIcon} size={16} />
@@ -851,7 +851,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={helpPopoverRef}
               role="dialog"
               aria-label="Viewport Shortcuts"
-              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -886,7 +886,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             type="button"
             onClick={resetCamera}
             aria-label="Reset camera view"
-            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -899,7 +899,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         <div className="relative w-full xl:w-auto xl:max-w-none max-w-full">
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[10px] bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button

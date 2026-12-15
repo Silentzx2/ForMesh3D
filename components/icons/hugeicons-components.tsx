@@ -3,19 +3,20 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import type { ComponentProps } from 'react';
 import {
   Bone as PhosphorBone,
-  BoundingBox as PhosphorBoundingBox,
+  CornersOut as PhosphorCornersOut,
+  CubeFocus as PhosphorCubeFocus,
   Cube as PhosphorCube,
   FolderOpen as PhosphorFolderOpen,
+  GridFour as PhosphorGridFour,
   GridNine as PhosphorGridNine,
-  MapTrifold as PhosphorMapTrifold,
   Oven as PhosphorOven,
   PaintBrush as PhosphorPaintBrush,
+  ShareNetwork as PhosphorShareNetwork,
   PersonSimpleRun as PhosphorPersonSimpleRun,
+  Shapes as PhosphorShapes,
   Sparkle as PhosphorSparkle,
-  SquareSplitHorizontal as PhosphorSquareSplitHorizontal,
   Stack as PhosphorStack,
   Terminal as PhosphorTerminal,
-  TreeStructure as PhosphorTreeStructure,
 } from '@phosphor-icons/react';
 import {
   AlertCircleIcon, BoneIcon, BoxIcon,
@@ -96,8 +97,8 @@ export const Zap = component(ZapIcon, 'Zap');
 export const StudioCube = toolIcon(PhosphorCube, 'StudioCube');
 export const StudioPaintbrush = toolIcon(PhosphorPaintBrush, 'StudioPaintbrush');
 export const StudioRetopo = toolIcon(PhosphorGridNine, 'StudioRetopo');
-export const StudioUV = toolIcon(PhosphorMapTrifold, 'StudioUV');
-export const StudioSegment = toolIcon(PhosphorSquareSplitHorizontal, 'StudioSegment');
+export const StudioUV = toolIcon(PhosphorCornersOut, 'StudioUV');
+export const StudioSegment = toolIcon(PhosphorShapes, 'StudioSegment');
 export const StudioBone = toolIcon(PhosphorBone, 'StudioBone');
 export const StudioAnimate = toolIcon(PhosphorPersonSimpleRun, 'StudioAnimate');
 export const StudioTerminal = toolIcon(PhosphorTerminal, 'StudioTerminal');
@@ -105,5 +106,5 @@ export const StudioFolder = toolIcon(PhosphorFolderOpen, 'StudioFolder');
 export const StudioRefine = toolIcon(PhosphorSparkle, 'StudioRefine');
 export const StudioBake = toolIcon(PhosphorOven, 'StudioBake');
 export const StudioLOD = toolIcon(PhosphorStack, 'StudioLOD');
-export const StudioCollision = toolIcon(PhosphorBoundingBox, 'StudioCollision');
-export const StudioNodes = toolIcon(PhosphorTreeStructure, 'StudioNodes');
+export const StudioCollision = toolIcon(PhosphorCubeFocus, 'StudioCollision');
+export const StudioNodes = toolIcon(PhosphorShareNetwork, 'StudioNodes');

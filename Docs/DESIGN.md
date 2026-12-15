@@ -27,6 +27,16 @@ Keep the desktop workspace layout intact. Small-screen behavior reuses the same 
 
 The left tool rail keeps one flat list; a parent tool reveals its child tools inline directly below it whenever the parent or a child is active (Model → Refine, Texture → PBR Bake, Rig → Animate), and clicking that active parent again toggles the children closed. Children use the same rail item styling, never a side flyout or a separate tree glyph, and every tool must also stay reachable from the command palette so nothing depends on hover.
 
+## 3.1 Typography, icons, and panel rhythm
+
+- **Type**: `Plus Jakarta Sans` is the workspace UI face (`--font-ui`, loaded in `app/layout.tsx`), with `JetBrains Mono` reserved for ids, seeds, and technical badges. Do not reintroduce a second UI sans (for example Inter) or mix typefaces within one panel.
+- **Tool icons**: one family only — Phosphor, imported through the single facade `components/icons/hugeicons-components.tsx` (`Studio*` exports). Rail icons are `weight="fill"` at 20px; active uses `--primary` with a soft glow, inactive uses `zinc-400` (hover `zinc-200`). Do not mix a second icon family or per-file stroke weights in the rail.
+- **Panel headers**: every tool panel header uses `py-3 px-3.5` with a bottom hairline, a 24px rounded icon chip (`bg-primary/15`), a 13px semibold title with `tracking-[-0.01em]`, and an optional mono capability badge on the right. Tool bodies use `p-3.5`. Keep this one rhythm instead of per-panel padding.
+- **Rail geometry**: the rail is 60px wide so a 20px icon plus an 11px-or-smaller label fits without clipping; rail rows are `py-3`. Changing either value requires re-checking the longest labels (`Collision`, `Smart UV`, `PBR Bake`, `Animate`).
+- **Mesh intake**: mesh-driven tools start with the shared `ActiveMeshBar` (active mesh, Switch/Assets, Upload, drag-and-drop, upload progress). Tools that exist only to consume a mesh (LOD, Collision) pass `dropZoneWhenEmpty` so the empty state is a full dashed drop target ("Drop a mesh or click to upload") instead of a thin row plus a duplicate text-only card.
+- **Surfaces, not glass**: panels, docks, the top header, HUD pills, and tooltips use solid surface tokens (`surface-0`–`surface-3`). Do not use translucent + `backdrop-blur` "glassmorphism" on UI chrome. `backdrop-blur-sm` is reserved for modal/drawer scrims (`ui/dialog`, `ui/alert-dialog`, `ui/drawer`, delete/orientation modals, mobile overlay scrims) where blur communicates depth behind a blocking layer.
+- **Top header**: `surface-3` (one step above the panels) with a hairline border and inset top highlight, so the bar reads as its own raised layer instead of merging with the panel or the page background.
+
 ## 4. Model and parameter controls
 
 The model list comes from the backend catalog. The selected model's capabilities, defaults, and parameter schema drive advanced controls. Do not hardcode model-specific parameter ranges or show settings that the selected adapter does not implement.
