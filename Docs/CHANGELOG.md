@@ -2,6 +2,12 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## 2026-12-15: TaoFlowForge thin native adapter and no-texture request clamp
+
+- Rebuilt `backend/adapters/taoflowforge/taoflowforge_adapter.py` as a thin CUDA-required wrapper over vendored `TaoFlowForgePipeline.iter_run()`, preserving predicted Stage-2 topology, upstream hole-fill/orientation repair, and geometry-only normalized GLB output; it resolves stage checkpoints and optional local DINOv3/RMBG assets without downloading, honors scheduler low-VRAM placement via upstream `offload`, reports stage progress, validates the exported GLB, and removes the deleted `patcher.taoflowforge` dependency and stale env step overrides.
+- Added `.last_hidden_state` output compatibility to the standalone DINOv3 shim (`backend/utils/dinov3_vit.py`) so upstream `DinoConditioner` works with transformers 4.44.2; updated `backend/config/models/taoflowforge_image_to_3d.yaml` to upstream revision `2de101ea...` with `parameters: {}`, and enabled `taoflowforge_image_to_3d` in `backend/config/models.yaml` with GLB-only output, `low_vram_supported: true`, and verified capabilities; GPU runtime/weights and upstream topology quality remain unvalidated on this host.
+- Fixed `buildGenerationParameters.ts` so models with `supports_texture: false` always send `texture_enabled: false` even when workspace defaults enable texture globally.
+
 ## 2026-12-15: Pixal3D native adapter rebuild (`image_to_3d`)
 
 - Rebuilt `backend/adapters/pixal3d/pixal3d_adapter.py` as a thin CUDA-required wrapper around vendored `Pixal3DImageTo3DPipeline.run()` + `o_voxel.postprocess.to_glb()`, preserving camera-aware projection conditioning, native PBR GLB output, and upstream low-VRAM CPU offload; backend selection stays native on `sm >= 80`, and missing checkpoints/CUDA fail explicitly.

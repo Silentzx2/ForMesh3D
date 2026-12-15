@@ -400,7 +400,10 @@ class DINOv3ViTModel(nn.Module):
         hidden_states = self.embeddings(pixel_values, bool_masked_pos=bool_masked_pos)
         position_embeddings = self.rope_embeddings(pixel_values)
         hidden_states = self.model(hidden_states, position_embeddings=position_embeddings)
-        return self.norm(hidden_states)
+        output = self.norm(hidden_states)
+        # Upstream TaoFlowForge expects the HF output object's .last_hidden_state.
+        output.last_hidden_state = output
+        return output
 
     @classmethod
     def from_pretrained(

@@ -174,7 +174,7 @@ export function buildGenerationParameters(
   // Texture generation is independent of mesh decimation/retopology postprocessing.
   // When enablePostprocess is false, decimation and LODs are bypassed,
   // but texture generation options remain active if texture is enabled.
-  const textureEnabled = Boolean(
+  const textureEnabled = modelCapabilities.supports_texture !== false && Boolean(
     settings.texture_enabled ??
     settings.textureEnabled ??
     (settings.generateTexture !== false)

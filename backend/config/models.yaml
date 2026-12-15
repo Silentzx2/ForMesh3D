@@ -383,7 +383,6 @@ image_to_3d:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/Taobao3D/TaoFlowForge
     capabilities:
       adapter_owned_inference_profile: true
@@ -393,7 +392,8 @@ image_to_3d:
         parameter_unit: null
         semantics: "target_num_vertices is unwired; capability not yet verified."
         reaches_upstream: false
-        evidence: "TaoFlowForge target_num_vertices exists but is not connected to generation."
+        evidence: "TaoFlowForge target_num_vertices is not connected to generation."
+      low_vram_supported: true
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
