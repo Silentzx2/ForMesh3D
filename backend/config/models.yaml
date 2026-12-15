@@ -279,7 +279,7 @@ image_to_3d:
       "1024": 24576
 
   ## ============================================================================
-  ## Pixal3D (Disabled)
+  ## Pixal3D (Camera-Aware PBR, Native Low-VRAM Offload)
   ## ============================================================================
   pixal3d_image_to_3d:
     parameter_file: "models/pixal3d_image_to_3d.yaml"
@@ -289,30 +289,36 @@ image_to_3d:
     weights_downloadable: true
     name: "Pixal3D"
     label: "Camera-Aware Shape"
-    description: "Camera-aware single-image 3D shape generation"
+    description: "Camera-aware single-image 3D generation with native PBR texture output"
     enabled: true
     vram_requirement: 18432
+    low_vram_requirement: 10240
     max_workers: 1
     supported_inputs:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/Pixal3D
     capabilities:
       adapter_owned_inference_profile: true
       native_target:
-        capability: "NATIVE_INDIRECT_CONTROL"
-        parameter_name: "pipeline_type"
+        capability: "UNSUPPORTED"
+        parameter_name: null
         parameter_unit: null
-        semantics: "Indirect detail control via pipeline_type preset; does not specify a final triangle count."
-        reaches_upstream: true
-        evidence: "Pixal3D exposes pipeline_type presets as indirect resolution controls; no direct face-count parameter exists."
-        value_mapping:
-          strategy: "constant"
-          value: "1536_cascade"
-      raw_mesh: true
-      texture_generation: false
+        semantics: "No native generation-time triangle-count parameter; pipeline_type selects 1024/1536 cascade resolution only."
+        reaches_upstream: false
+        evidence: "Pixal3DImageTo3DPipeline.run() takes pipeline_type and max_num_tokens; decimation_target is applied in o_voxel.postprocess.to_glb()."
+      raw_mesh: false
+      texture_generation: true
+      supports_pbr: true
+      native_pbr: true
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
       image_to_3d: true
     model_type: mesh
   ## ============================================================================

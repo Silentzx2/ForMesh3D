@@ -1373,7 +1373,15 @@ async def image_to_3d(
                 "rig_type": rig_type,
                 "export_formats": export_formats,
                 "slicer_handoff": slicer_handoff,
-                "low_vram": mesh_request.low_vram if mesh_request.low_vram is not None else param_low_vram,
+                **(
+                    {
+                        "low_vram": mesh_request.low_vram
+                        if mesh_request.low_vram is not None
+                        else param_low_vram
+                    }
+                    if (mesh_request.low_vram is not None or param_low_vram is not None)
+                    else {}
+                ),
                 **params,
                 **({"seed": request_seed} if request_seed is not None else {}),
             },

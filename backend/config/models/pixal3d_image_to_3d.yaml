@@ -2,13 +2,14 @@ schema_version: 1
 upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
 audit_status: adapter_boundary_reviewed
 parameters:
-  "resolution":
-    type: integer
-    default: 1024
-    options: [1024, 1536]
+  "pipeline_type":
+    type: string
+    default: "1024_cascade"
+    options: ["1024_cascade", "1536_cascade"]
     widget: pills
     owner: model
     visibility: visible
+    description: "Upstream Pixal3DImageTo3DPipeline.run(pipeline_type): selects the cascade HR resolution (1024 or 1536); strongly affects VRAM and runtime."
   "max_num_tokens":
     type: integer
     default: 49152
@@ -16,6 +17,31 @@ parameters:
     widget: pills
     owner: model
     visibility: visible
+    description: "Upstream Pixal3DImageTo3DPipeline.run(max_num_tokens): maximum cascade SLat tokens; affects peak VRAM and runtime."
+  "preprocess_image":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream Pixal3DImageTo3DPipeline.run(preprocess_image): runs BiRefNet background removal and crop when input lacks alpha."
+  "low_vram":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream pipeline.low_vram: keeps models on CPU and moves each stage to GPU on demand to cut peak VRAM from ~18GB to ~10-12GB at slower runtime."
+  "fov_degrees":
+    type: number
+    default: 49.13
+    min: 10.0
+    max: 120.0
+    step: 0.5
+    widget: number
+    owner: model
+    visibility: visible
+    description: "Horizontal camera FOV in degrees; converted to upstream camera_angle_x radians and distance via inference.distance_from_fov(). Upstream MoGe-2 auto-FOV is not installed, so this fixed/dataset FOV drives projection conditioning."
   "sparse_structure_sampler_params.steps":
     type: integer
     default: 12
@@ -25,6 +51,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream sparse_structure_sampler_params.steps: stage-1 sparse structure diffusion steps."
   "sparse_structure_sampler_params.guidance_strength":
     type: number
     default: 7.5
@@ -34,6 +61,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream sparse_structure_sampler_params.guidance_strength: stage-1 CFG strength."
   "shape_slat_sampler_params.steps":
     type: integer
     default: 12
@@ -43,6 +71,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream shape_slat_sampler_params.steps: stage-2 shape SLat diffusion steps."
   "shape_slat_sampler_params.guidance_strength":
     type: number
     default: 7.5
@@ -52,3 +81,24 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream shape_slat_sampler_params.guidance_strength: stage-2 shape CFG strength."
+  "tex_slat_sampler_params.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Upstream tex_slat_sampler_params.steps: stage-3 PBR texture SLat diffusion steps."
+  "tex_slat_sampler_params.guidance_strength":
+    type: number
+    default: 1.0
+    min: 1.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Upstream tex_slat_sampler_params.guidance_strength: stage-3 texture CFG strength (1.0 skips the negative pass)."
