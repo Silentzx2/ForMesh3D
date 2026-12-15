@@ -47,12 +47,13 @@
 | **Mesh processing** | Run retopology, UV unwrapping, and semantic segmentation. |
 | **Static mesh LOD** | Generate one to three lower-detail levels from a persisted static mesh, inspect measured geometry/QA metadata, and export through the existing Mesh Viewer export flow. |
 | **Collision generator** | Generate static-mesh convex decompositions (`coacd==1.0.14`), single convex hulls, or primitive proxies (`box`, `sphere`, `capsule`), preview them via a non-destructive viewport overlay, and export through Mesh Viewer Export. |
+| **Texture baking** | Bake high-poly Normal (`OpenGL +Y` / `DirectX -Y`), AO, Curvature, Base Color, and `ORM` maps onto UV0 low-poly meshes via Blender Cycles (`blender_bake`) with non-destructive viewport preview. |
 | **Character tools** | Auto-rig characters, generate motion, preview clips, and export animated GLBs. |
 | **Browser Rig Mode** | Place bones, assign humanoid roles, bind basic skin weights, retarget bundled CC0 animations, and export rigged assets. |
 | **Node workflows** | Build, validate, save, import, export, and execute sequential DAG pipelines. |
 | **Workspace assets** | Organize source and derived assets, switch active meshes, and use workspace URLs. |
-| **Tool results** | Browse retopology, rigging, segmentation, and texture outputs. |
-| **Export** | Export GLB, OBJ, STL, PLY, and FBX files, or download selected categories as a TAR.GZ archive. |
+| **Tool results** | Browse retopology, rigging, segmentation, texture, LOD, collision, and bake outputs. |
+| **Export** | Export GLB, OBJ, STL, PLY, and FBX files, package Game Engine bundles (Unreal 5, Unity, Godot 4, Generic glTF), or download selected categories as a TAR.GZ archive. |
 | **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
 | **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
 

@@ -39,6 +39,7 @@ from core.utils.exceptions import BaseAPIException
 from .routers import (
     auto_rigging,
     file_upload,
+    mesh_bake,
     mesh_collision,
     mesh_generation,
     mesh_lod,
@@ -406,6 +407,8 @@ app.include_router(mesh_retopology.router, prefix="/api/v1", tags=["Mesh Retopol
 app.include_router(mesh_lod.router, prefix="/api/v1", tags=["Mesh LOD"])
 
 app.include_router(mesh_collision.router, prefix="/api/v1", tags=["Mesh Collision"])
+
+app.include_router(mesh_bake.router, prefix="/api/v1", tags=["Mesh Bake"])
 
 app.include_router(mesh_refinement.router, prefix="/api/v1", tags=["Mesh Refinement"])
 

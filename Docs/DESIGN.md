@@ -8,7 +8,7 @@ ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextu
 
 The design uses the dark surfaces and shared CSS variables defined in `app/globals.css`. Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
 
-Use the existing icon packages and shared Radix-based primitives. Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
+Use the existing icon packages and shared Radix-based primitives (`StudioSelect` via `@radix-ui/react-select` — never raw HTML `<select>` in panels/flyouts/modals). Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
 
 ## 3. Workspace hierarchy
 
@@ -17,7 +17,7 @@ Use the existing icon packages and shared Radix-based primitives. Do not add dec
 | Application shell and routing | `app/` and `features/workspace/WorkspaceShell.tsx` |
 | Header and navigation | `components/` and `features/workspace/` |
 | Generate, texture, remesh, UV, LOD, segmentation, rigging, animation | `features/workspace/Panels/` |
-| Specialist tools | `features/workspace/Panels/` (`LODPanel.tsx`, `CollisionPanel.tsx`, etc.) | Contextual right-dock tool controls, advanced flyouts, and source-scoped QA summaries. |
+| Specialist tools | `features/workspace/Panels/` (`LODPanel.tsx`, `CollisionPanel.tsx`, `BakePanel.tsx`, etc.) | Contextual right/left-dock tool controls, advanced flyouts, and source-scoped QA summaries. |
 | Node Workflow Editor | `features/workspace/Workflows/` |
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
@@ -43,7 +43,7 @@ Keep canonical asset URLs separate from viewer-only state. Derived previews must
 
 ## 6. Tool Results and export
 
-Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, Texture, LOD, and Collision. Selecting a derived mesh loads its retained asset into the viewer; selecting a Collision output toggles its non-destructive Three.js viewport overlay (`collisionGroupRef`) without altering the source mesh or `activeMeshAssetId`. For LOD generation (`LODPanel.tsx` + `LODAdvancedFlyout.tsx`), `LOD0` remains the immutable source mesh, generated `LOD1`–`LOD3` rows inspect into the viewport without overwriting the active base asset, and mesh export stays solely in the Mesh Viewer bottom-dock Export modal.
+Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, Texture, LOD, Collision, and Bake. Selecting a derived mesh loads its retained asset into the viewer; selecting a Collision output toggles its non-destructive Three.js viewport overlay (`collisionGroupRef`), and selecting a Bake output toggles non-destructive baked material preview (`bakedPreviewUrl`), without altering source meshes or `activeMeshAssetId`. For LOD generation (`LODPanel.tsx` + `LODAdvancedFlyout.tsx`), `LOD0` remains immutable, `LOD1`–`LOD3` inspect without overwriting the active base asset, and mesh/engine package export stays solely in the Mesh Viewer bottom-dock Export modal (`Individual`, `Game Engine`, and `Archive` tabs).
 
 The Mesh Viewer bottom dock is the mesh export entrypoint. Its modal separates single-mesh export from selected-category workspace archive export. Animation clip and animated-GLB exports remain in the Animation workflow. Do not add duplicate download buttons to specialist panels.
 
@@ -65,7 +65,7 @@ Main tool routes:
 
 - `/workspace/generate`
 - `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr`
-- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/segmentation`
+- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
 - `/workspace/workflows`
 - `/workspace/assets`, `/workspace/jobs`, `/workspace/logs`

@@ -1,60 +1,58 @@
-# Scope and locked decisions
+# Scope and Locked Decisions
 
-## Product outcome
+## 1. Why These Two Capabilities Together
 
-Add a dedicated Collision Generator to the current Workspace. A user selects a persisted mesh, chooses a method and profile, generates collision geometry, inspects it independently from the visual mesh, regenerates safely and exports using the existing Workspace export flow.
+ForMesh3D currently produces dense AI meshes (`100k+` tris), quad retopology (`TriFlow`), UVs (`PartUV`), PBR textures, static LODs (`meshoptimizer_lod`), and collision geometry (`coacd_collision`). However, two critical game-production gaps remain before assets drop cleanly into Unreal Engine 5, Unity, or Godot 4:
 
-Collision geometry is a simplified physical representation. It is not a visual replacement and not a physics simulation.
+1. **Detail Loss Across Retopo/LOD:** Simplifying a `188k`-triangle sculpture down to `5k–15k` faces flattens geometric surface detail unless high-poly normals, occlusion, and edge curvature are baked onto the low-poly mesh's UVs and packed cleanly into game PBR textures (`ORM`).
+2. **Engine Import Friction:** Raw `.glb` files require manual per-asset scaling (`m → cm`), coordinate axis fixes (`Y-up → Z-up`), LOD grouping, collider prefix/suffix renaming (`UCX_` vs `-convcolonly`), normal green-channel flipping (OpenGL `+Y` vs DirectX `-Y`), and texture packing inside each engine.
 
-## Methods
+This initiative solves both cleanly inside existing Workspace boundaries.
 
-### Convex Decomposition
-Split concave geometry into multiple convex hulls. Initial production backend: CoACD, subject to the M1 compatibility gate.
+---
 
-### Single Convex Hull
-Create one convex hull around selected geometry. This is straightforward but fills holes/concavities and can cause loose collision bounds or false-positive contacts. The UI must explain this trade-off.
+## 2. Module 1 Scope — High-to-Low Texture Baking (`bake`)
 
-### Primitive Proxy
-Fit a primitive representation. Initial candidates are Box, Sphere and Capsule, but only show a type when its fitting algorithm, transform handling and QA are implemented and verified. A single primitive may be too coarse for highly concave or disconnected geometry; show measured warnings.
+### Supported Inputs
+- **High-Poly Source:** Any persisted static workspace mesh (base `generate` mesh, `refine`, high-poly upload, or un-decimated sculpt) containing valid triangle/polygon geometry (`>= 4` faces, finite vertices, `<= 200 MiB`).
+- **Low-Poly Target:** Any persisted static UV-mapped workspace mesh in the same workspace (typically a retained `retopology`, `uv`, `lod` asset, or uploaded low-poly mesh).
+- **Pre-condition:** Low-poly target **must** have at least one valid finite UV map (`UV0` / `TEXCOORD_0`). Meshes without UVs fail preflight loudly with a direct prompt to run **Smart UV** first (no silent blind Smart-Project overwrite during bake unless user explicitly selects Smart UV separately).
 
-## Profiles
+### Supported Bake Channels (Real Cycles Passes Only)
+| Map Key | Cycles Bake Method | Output Space & Format | Notes |
+|---|---|---|---|
+| `normal` | `TANGENT` space Normal bake (`use_selected_to_active=True`) | Linear 8/16-bit PNG (`RGB`), `POS_X`, `POS_Y` (OpenGL) default or `NEG_Y` (DirectX) | Matches MikkTSpace tangents generated/verified on low-poly GLB |
+| `ao` | `AMBIENT_OCCLUSION` Cycles pass | Linear grayscale/RGB PNG (`L` / `RGB`), configurable samples (`16–128`) | Distance-bounded (`ao_distance`) self + high-poly occlusion |
+| `curvature` | Geometry `Pointiness` / edge-cavity shader node routed cleanly into `EMIT` pass | Linear grayscale PNG (`L` / `RGB`), contrast multiplier | Captures bevels & crevices for wear/edge masks; real shader math, no fake sharpening |
+| `base_color` | `EMIT`-routed `Principled BSDF` Base Color / image transfer (when high-poly has color/textures) | sRGB PNG (`RGB`) | Disabled or warning-flagged cleanly if high-poly has zero color/material data |
+| `roughness_metallic` | `EMIT`-routed `Principled BSDF` Roughness & Metallic sockets (when present on high-poly) | Linear PNG (`L` / packed into `ORM`) | Transfers existing PBR roughness/metallic maps onto low-poly UVs |
+| `orm` | Deterministic Python `PIL`/`numpy` channel pack: `R=AO`, `G=Roughness` (`0.5` fallback if missing), `B=Metallic` (`0.0` fallback if missing) | Linear RGB PNG (`orm.png`) | Bound to both `occlusionTexture` & `metallicRoughnessTexture` in `baked.glb` (1 shared texture) |
 
-For methods with meaningful tunable parameters, offer Fast, Balanced and Precise, with Custom after manual edits. These names do not authorize invented numeric values. Derive parameters using the pinned library API, a representative fixture set and measured quality/runtime. A method with no meaningful quality parameters must not show a cosmetic quality selector; Single Convex Hull may have a fixed deterministic profile.
+### Out of Scope for `bake` v1
+- Animated/skinned multi-frame animated normal sequence baking.
+- UDIM multi-tile baking (single `0..1` UV tile per material in v1).
+- Automatic UV unwrapping fallback inside Bake (reuse existing `Smart UV` / `PartUV`).
+- Manual 3D cage painting / brush editing (numeric `cage_extrusion` + `max_ray_distance` + auto bbox-scaled defaults handle cage distance).
 
-A preset is the full backend-owned settings object, not a label. The same effective settings must drive UI, validation, execution, metadata and QA.
+---
 
-## Advanced contract
+## 3. Module 2 Scope — Game Engine Export Profiles (`engine-export`)
 
-Advanced exposes every meaningful, safe and verified parameter the selected method consumes. Show true defaults, bounds, units, descriptions, dependencies and warnings. No frontend-only default registry, unsupported CLI flags, ignored values or hidden silent overrides. A manual edit marks Custom. Reset restores the whole selected preset atomically.
+### Supported Target Profiles
+| Profile ID | Label | Format(s) | Axis / Units | LOD Packaging | Collision Packaging | PBR / Normal Convention |
+|---|---|---|---|---|---|---|
+| `generic_gltf` | Generic glTF / WebGL | `.glb` | `+Y` Up / meters (`1.0`) | Included as sibling `.glb` files or single folder | Included as separate `.glb` or named sibling nodes | OpenGL `+Y`, ORM (`R=AO, G=Roughness, B=Metallic`) |
+| `unreal_5` | Unreal Engine 5 | `.fbx` (+ textures folder) or `.glb` (Interchange) | `+Z` Up / `-Y` Forward (`axis_forward='-Y', axis_up='Z'`) / UE scale (`cm`) | `Empty` parent with `empty["fbx_type"]="LodGroup"` wrapping `SM_<Name>_LOD0`, `_LOD1`, ... | Sibling closed hulls outside `LodGroup`: `UCX_<Name>_01`, `UBX_`, `USP_`, `UCP_` | DirectX `-Y` normal (`NEG_Y`) by default in FBX pack, `ORM` texture |
+| `unity` | Unity (URP / Built-in / `glTFast`) | `.glb` (`glTFast`) or `.fbx` | `+Y` Up / `+Z` Forward (`FBX` Y-up), meters (`1.0`) | Child hierarchy named `<Name>_LOD0`, `<Name>_LOD1`, ... | Separate collision GLB/FBX or `<Name>_Collider_00` helper nodes | OpenGL `+Y` normal; `ORM` (for `glTFast`) or optional Unity `MaskMap` (`R=Metallic, G=AO, A=1-Roughness`) in FBX |
+| `godot_4` | Godot 4 | `.glb` (preferred native glTF) | `+Y` Up / meters (`1.0`) | Base high-quality mesh without `_LOD0` suffix (Godot 4 runs `meshoptimizer` automatically; optional separate LOD GLBs if checked) | Appended invisible collision children suffixed `-convcolonly` (convex hulls) / `-colonly` (concave/exact) | OpenGL `+Y` normal, `ORM` packed glTF material |
 
-## Source/artifact rules
+### Export Prep Transforms (Applied ONLY on Ephemeral Export Copy)
+- **Pivot Placement:** `keep` (preserve canonical workspace origin) vs `bottom_center` (shift mesh + LODs + collision hulls identically so bounding-box `min.y = 0`, `center.x = 0`, `center.z = 0`). Zero drift between visual mesh, LODs, and colliders!
+- **Real-World Height Scale (`optional target_height_m`):** Uniform scale multiplier to normalize overall height to a user-entered target (e.g. `1.80` m character, `0.90` m chair), scaling visual mesh, LODs, and collision hulls identically.
+- **Texture Resolution Cap:** `original` | `2048` | `1024` | `512` power-of-two downscale via LANCZOS / Linear filter on export textures.
+- **Channel Packing:** `orm` (standard glTF/UE/Godot) or `unity_maskmap` (when Unity FBX selected) or `keep`.
 
-- Source is a persisted Workspace mesh asset. Persist an upload using existing flow before submit; never use browser Blob URLs or client absolute paths as canonical identity.
-- Pin workspace ID, source asset ID, source operation lineage and source digest at submission.
-- Never mutate or overwrite the visual source.
-- Store outputs below the existing workspace root in `collision/`, sibling to `mesh/`.
-- Prefer one compound GLB with separately named hull/primitive nodes plus `collision.json` and `qa.json`. Per-hull files are optional only when a verified consumer requires them.
-- Persist method, preset, effective settings, backend/library version, seed, source digest, output complexity and QA evidence.
-
-## Dynamic Physics is separate
-
-A future Physics panel may expose Static/Dynamic/Kinematic body type, mass/density, friction, restitution, gravity, damping, center of mass, inertia, axis constraints and CCD. None belongs in Collision Generator. Do not add a physics runtime, simulation loop, physics materials or engine-specific dependency.
-
-## Legacy collision cleanup
-
-The current code contains old collision-related generation/postprocess fields such as `generateCollision`, `physics_enabled` and `physics_config`. They do not prove an independent collision service exists.
-
-M0 must trace every writer, reader, API field, config default, saved preference, MCP/client contract and artifact path. Remove only collision-specific obsolete flags/branches after proving they are unused or defining deliberate compatibility. Do not remove the broader postprocess pipeline, LOD, or unrelated generation behavior.
-
-## Out of scope
-
-- Automatic collision generation after image-to-3D.
-- Reusing legacy postprocess job as the new feature.
-- Physics simulation, rigid-body state/materials/mass/gravity.
-- LOD, retopology, remeshing, UV, PBR, rigging, segmentation or animation changes.
-- Second scheduler, queue, database, storage manager, asset registry or export surface.
-- Unrelated cleanup/refactors.
-
-## Ready-to-use outcome
-
-A user can select a persisted supported asset, use all three methods, use valid profiles and complete Advanced settings, generate real collision geometry, see QA, preview it, regenerate safely, reload the workspace and export through existing UI. See `15-FINAL-REVIEW-AND-READY-TO-USE.md`.
+### Out of Scope for `engine-export` v1
+- Third-party binary encoders not installed in `requirements.txt` / Docker (`toktx` / KTX-Software CLI, proprietary USDZ converter, Blender add-ons not bundled with Blender 4.0.2).
+- Replacing or adding a second Export modal/button outside the Mesh Viewer bottom-dock Export flow (`AGENTS.md` Export UX Ownership).
+- Runtime engine `.uasset` / `.unitypackage` binary serialization (standard DCC interchange `.fbx` / `.glb` + textures + `IMPORT_NOTES.txt` / JSON manifest).

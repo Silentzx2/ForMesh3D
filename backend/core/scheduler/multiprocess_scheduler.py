@@ -198,6 +198,7 @@ _FEATURE_TO_OP_TYPE = {
     "motion_generation": "animation",
     "mesh_lod": "lod",
     "mesh_collision": "collision",
+    "mesh_bake": "bake",
 }
 
 
@@ -1649,11 +1650,12 @@ class MultiprocessModelScheduler:
                     from core.utils.file_utils import get_workspace_storage_manager
 
                     ws_dir = get_workspace_storage_manager().get_workspace_dir(str(ws_id))
-                    cand_stage = (ws_dir / "collision" / f".staging_{op_id}").resolve()
-                    if cand_stage.is_dir() and cand_stage.is_relative_to(ws_dir):
-                        import shutil as _shutil
+                    for sub in ("collision", "bake"):
+                        cand_stage = (ws_dir / sub / f".staging_{op_id}").resolve()
+                        if cand_stage.is_dir() and cand_stage.is_relative_to(ws_dir):
+                            import shutil as _shutil
 
-                        _shutil.rmtree(cand_stage, ignore_errors=True)
+                            _shutil.rmtree(cand_stage, ignore_errors=True)
                 except Exception:
                     pass
             if not op_id:
@@ -2015,11 +2017,12 @@ class MultiprocessModelScheduler:
                 self._cancel_requested_jobs.add(job_id)
                 if job_id in self._active_postprocess_cancels:
                     self._active_postprocess_cancels[job_id].set()
+                job = await self.job_queue.get_job(job_id)
                 stopped = await self._stop_worker_for_job(job_id, "cancelled by user")
-                if not stopped:
-                    job = await self.job_queue.get_job(job_id)
-                    if job and _extract_job_status(job) == "queued":
-                        await self.job_queue.cancel_job(job_id)
+                if not stopped and job and _extract_job_status(job) == "queued":
+                    await self.job_queue.cancel_job(job_id)
+                if job:
+                    self._mark_job_operation_cancelled(job)
                 await clear_request(job_id)
             except Exception:
                 logger.error(
@@ -2755,6 +2758,132 @@ class MultiprocessModelScheduler:
                                     "parts": col_payload.get("parts") or [],
                                     "qa_status": col_payload.get("qa_status"),
                                     "warnings": col_payload.get("warnings") or [],
+                                }
+                                if _op_id:
+                                    try:
+                                        _db.update_operation_execution_status(_op_id, ExecutionStatus.PROCESSING)
+                                    except Exception:
+                                        pass
+                                    _db.update_operation_execution_status(
+                                        _op_id,
+                                        ExecutionStatus.COMPLETED,
+                                        progress=1.0,
+                                        result=op_result,
+                                    )
+                                    try:
+                                        _db.update_operation_persistence_status(_op_id, PersistenceStatus.SAVING)
+                                    except Exception:
+                                        pass
+                                    _db.update_operation_persistence_status(_op_id, PersistenceStatus.SAVED)
+
+                                _ws_mgr.build_manifest_projection(_ws_id, _db)
+                            except Exception:
+                                if _pub_dir:
+                                    _shutil.rmtree(_pub_dir, ignore_errors=True)
+                                raise
+                            finally:
+                                _db.close()
+
+                        elif _feature == "mesh_bake":
+                            from core.utils.file_utils import get_workspace_storage_manager
+                            from core.scheduler.database_manager import DatabaseManager
+                            from core.scheduler.database_models import ExecutionStatus, PersistenceStatus
+                            import shutil as _shutil
+
+                            bake_payload = final_result.get("bake_result") or {}
+                            staged_dir = bake_payload.get("staging_dir")
+                            if not staged_dir:
+                                raise RuntimeError("Bake worker completed without staged artifacts")
+
+                            _ws_mgr = get_workspace_storage_manager()
+                            _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")
+                            _low_asset_id = (
+                                job_request.metadata.get("low_asset_id")
+                                or job_request.inputs.get("low_asset_id")
+                            )
+                            _high_asset_id = (
+                                job_request.metadata.get("high_asset_id")
+                                or job_request.inputs.get("high_asset_id")
+                            )
+                            _db = DatabaseManager()
+                            _pub_dir: Optional[Path] = None
+                            try:
+                                _operation_record = _db.get_operation(_op_id) if _op_id else None
+                                if _operation_record and _operation_record.execution_status == ExecutionStatus.CANCELLED:
+                                    _shutil.rmtree(staged_dir, ignore_errors=True)
+                                    logger.info("Skipping bake publication for cancelled operation %s", _op_id)
+                                    return
+
+                                _ws_id = _target_ws_id or (_operation_record.workspace_id if _operation_record else None)
+                                if not _ws_id or not _db.get_workspace(_ws_id):
+                                    raise ValueError("Bake operation workspace does not exist")
+
+                                if not _low_asset_id and _operation_record:
+                                    _low_asset_id = _operation_record.input_asset_id
+                                _hi_sha = job_request.metadata.get("high_sha256")
+                                _lo_sha = job_request.metadata.get("low_sha256")
+                                _hi_path = job_request.inputs.get("high_mesh_path")
+                                _lo_path = job_request.inputs.get("low_mesh_path")
+                                if _hi_sha and _hi_path and Path(_hi_path).is_file() and _sha256_existing_file(_hi_path) != _hi_sha:
+                                    raise RuntimeError("High-poly source changed during baking")
+                                if _lo_sha and _lo_path and Path(_lo_path).is_file() and _sha256_existing_file(_lo_path) != _lo_sha:
+                                    raise RuntimeError("Low-poly target changed during baking")
+
+                                published = _ws_mgr.publish_bake_artifact(_ws_id, staged_dir)
+                                _pub_dir = Path(published["artifact_dir"])
+                                _pub_glb = Path(published["glb_path"])
+                                _rel_glb = str(published["relative_glb_path"])
+                                _rel_thumb = published.get("relative_thumb_path")
+                                _asset_id = f"ast_{uuid.uuid4().hex[:12]}"
+                                _glb_sha = _sha256_existing_file(_pub_glb)
+
+                                _db.add_asset(
+                                    asset_id=_asset_id,
+                                    workspace_id=_ws_id,
+                                    file_type="mesh",
+                                    relative_path=_rel_glb,
+                                    original_filename=published["filename"],
+                                    byte_size=_pub_glb.stat().st_size,
+                                    sha256=_glb_sha,
+                                    thumbnail_path=_rel_thumb,
+                                    operation_id=_op_id,
+                                    operation_type="bake",
+                                    asset_type="baked_glb",
+                                    source_asset_id=_low_asset_id,
+                                    is_retained=1,
+                                )
+
+                                _ws_dir = _ws_mgr.get_workspace_dir(_ws_id)
+                                _dl_url = f"/api/v1/system/jobs/{_asset_id}/download"
+                                final_result["asset_id"] = _asset_id
+                                final_result["workspace_id"] = _ws_id
+                                final_result["asset_root"] = str(_ws_dir)
+                                final_result["output_mesh_path"] = str(_pub_glb)
+                                final_result["mesh_path"] = str(_pub_glb)
+                                final_result["output_path"] = str(_pub_glb)
+                                final_result["file_path"] = str(_pub_glb)
+                                final_result["relative_mesh_path"] = _rel_glb
+                                final_result["download_url"] = _dl_url
+
+                                _qa = bake_payload.get("qa") or {}
+                                _meta = bake_payload.get("metadata") or {}
+                                op_result = {
+                                    "asset_id": _asset_id,
+                                    "filename": published["filename"],
+                                    "version": published["version_tag"],
+                                    "relative_mesh_path": _rel_glb,
+                                    "relative_thumb_path": _rel_thumb,
+                                    "download_url": _dl_url,
+                                    "format": "glb",
+                                    "byte_size": int(_pub_glb.stat().st_size),
+                                    "sha256": _glb_sha,
+                                    "high_asset_id": _high_asset_id,
+                                    "low_asset_id": _low_asset_id,
+                                    "maps": published.get("maps_relative") or {},
+                                    "settings": _meta.get("settings") or {},
+                                    "qa": _qa,
+                                    "qa_status": _qa.get("qa_status"),
+                                    "warnings": _qa.get("warnings") or [],
                                 }
                                 if _op_id:
                                     try:

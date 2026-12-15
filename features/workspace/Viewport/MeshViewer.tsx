@@ -428,6 +428,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const controlsRef = useRef<OrbitControls | null>(null);
   const rigTransformRef = useRef<TransformControls | null>(null);
   const rigGroupRef = useRef<THREE.Group | null>(null);
+  const bakedPreviewUrl = useViewerStore((state) => state.bakedPreviewUrl);
+  const bakedPreviewVisible = useViewerStore((state) => state.bakedPreviewVisible);
+  const bakedMapPreviewKey = useViewerStore((state) => state.bakedMapPreviewKey);
+  const bakedMapPreviewUrl = useViewerStore((state) => state.bakedMapPreviewUrl);
+  const bakedChannelMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const bakedChannelTexRef = useRef<THREE.Texture | null>(null);
   const collisionGroupRef = useRef<THREE.Group | null>(null);
   const visualNormalizationRef = useRef<{ center: THREE.Vector3; sizeY: number; scale: number } | null>(null);
   const [visualModelRevision, setVisualModelRevision] = useState(0);
@@ -1399,6 +1405,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       overlayChild.visible = false;
     }
 
+    // Baked channel map diagnostic preview overrides shading while preserving wireframe & original material
+    if (bakedChannelMatRef.current) {
+      mesh.material = bakedChannelMatRef.current;
+      return;
+    }
+
     // Wireframe shading mode: dark solid base occludes internal faces so only external wireframe shows
     if (mode === 'wireframe') {
       if (!mesh.userData.__wireBaseMaterial) {
@@ -1721,6 +1733,68 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     });
     invalidateRenderRef.current();
   }, [showWireframe, wireframeMode, effectiveShadingMode, applyShadingToMesh]);
+
+  // Apply or clear single baked texture map (Normal / AO / Curvature / ORM / Base Color) onto loaded 3D mesh
+  useEffect(() => {
+    let cancelled = false;
+    const disposeBakedChannel = () => {
+      bakedChannelMatRef.current?.dispose();
+      bakedChannelMatRef.current = null;
+      bakedChannelTexRef.current?.dispose();
+      bakedChannelTexRef.current = null;
+    };
+    const reapplyAll = () => {
+      modelGroupRef.current?.traverse((child) => {
+        if (child instanceof THREE.Mesh && !child.userData?.__isWireframeOverlay) {
+          applyShadingToMesh(child, effectiveShadingMode, Boolean(showWireframe));
+        }
+      });
+      invalidateRenderRef.current();
+    };
+
+    if (!bakedMapPreviewUrl) {
+      disposeBakedChannel();
+      reapplyAll();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      bakedMapPreviewUrl,
+      (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        disposeBakedChannel();
+        tex.flipY = false;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace =
+          bakedMapPreviewKey === 'base_color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tex.needsUpdate = true;
+        bakedChannelTexRef.current = tex;
+        bakedChannelMatRef.current = new THREE.MeshBasicMaterial({
+          map: tex,
+          toneMapped: false,
+        });
+        reapplyAll();
+      },
+      undefined,
+      () => {
+        if (cancelled) return;
+        disposeBakedChannel();
+        reapplyAll();
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      disposeBakedChannel();
+    };
+  }, [bakedMapPreviewUrl, bakedMapPreviewKey, effectiveShadingMode, showWireframe, applyShadingToMesh]);
 
   // 3. Reset Camera / Fit to screen helper
   const fitCameraToModel = useCallback((object: THREE.Object3D) => {
@@ -2491,12 +2565,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     currentAsset?.artifacts?.collision;
   const isMeshAsset = currentAsset && currentAsset.category !== 'texture' &&
     currentAsset.format !== 'IMAGE' && currentAsset.format !== 'FILE';
-  const modelUrl =
+  const baseModelUrl =
     currentAsset?.source?.viewUrl ||
     currentAsset?.source?.localUrl ||
     (isMeshAsset ? artifactUrl || assetFileUrl : null) ||
     (currentAsset ? null : loadedModelUrl) ||
     null;
+  const modelUrl = bakedPreviewVisible && bakedPreviewUrl ? bakedPreviewUrl : baseModelUrl;
 
   useEffect(() => {
     invalidateRenderRef.current();

@@ -79,6 +79,8 @@ Workspace texture requests include `workspace_id`; they create a `texture` opera
 | UV unwrapping | POST /api/v1/unwrap | GET /api/v1/unwrap/available-models, supported formats, pack methods |
 | Static mesh LOD | POST /api/v1/lod | GET /api/v1/lod/profiles, supported-formats, capability, workspace/{workspace_id}/assets/{source_asset_id} |
 | Static mesh collision | POST /api/v1/collision | GET /api/v1/collision/profiles, supported-formats, capability, workspace/{workspace_id}/assets/{source_asset_id} |
+| Texture baking | POST /api/v1/bake | GET /api/v1/bake/profiles, capability, workspace/{workspace_id}/candidates, workspace/{workspace_id}/assets/{low_asset_id}, workspace/{workspace_id}/operations/{operation_id}/map/{map_name} |
+| Game engine export | POST /api/v1/system/workspaces/{workspace_id}/export-package | GET /api/v1/system/export/profiles, workspaces/{workspace_id}/export-inventory |
 | Motion generation | POST /api/v1/motion | checkpoints, available models, supported formats |
 
 These are scheduler-backed AI workflows. Do not assume a Script-engine discriminator or fallback unless it appears in the live request model.

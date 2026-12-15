@@ -2,6 +2,11 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## 2026-12-15: High-to-Low Texture Baking (`blender_bake`) and Game Engine Export Profiles
+
+- Added CPU high-to-low and single-mesh self-bake Cycles texture baking & ORM channel packing (`blender_bake` via `backend/services/bake_service.py`, `backend/services/blender_scripts/bake_cycles.py`, `backend/services/bake_gltf_bind.mjs`, `StaticMeshBakeAdapter`, and `/api/v1/bake/*`): transfers or self-bakes tangent-space Normal (`OpenGL +Y` / `DirectX -Y`, 8/16-bit), AO (`AMBIENT_OCCLUSION`), Geometry Pointiness Curvature, and optional Base Color / Roughness / Metallic onto UV0 meshes (`high == low` runs `use_selected_to_active=False` Mesh Maps self-bake when no separate LOD/retopo pair exists) with `ORM` packing (`R=AO, G=Roughness, B=Metallic`), Lengyel VEC4 tangents, atomic `bake/vNNN/` storage, and non-destructive `BakePanel.tsx` / `Tool Results -> Bake` viewport preview (`StudioSelect`, zero raw `<select>`). Also fixed multi-worker external cancellation to sync SQLite `operations.execution_status` and clean `bake/`/`collision/` staging directories.
+- Added Game Engine Export Profiles (`backend/services/engine_export_service.py`, `engine_gltf_package.mjs`, `blender_scripts/export_engine_fbx.py`, `/api/v1/system/export/profiles`, `/api/v1/system/workspaces/{id}/export-inventory`, and `/api/v1/system/workspaces/{id}/export-package`) integrated into `ExportModal.tsx`'s **Game Engine** tab: builds verified `.zip` bundles for Unreal Engine 5 (`SM_` `LodGroup` FBX + top-level `UCX_/UBX_/USP_/UCP_` colliders + DirectX `-Y` normal), Godot 4 (`-convcolonly` GLB without `_LOD0` trap), Unity (`GLB` / `FBX` + `MaskMap` + sibling collision), and Generic glTF with shared ephemeral pivot/height transform and texture caps.
+
 ## 2026-12-14: Dedicated Collision Generator and Workspace panel
 
 - Added CPU-backed static mesh Collision Generator (`coacd_collision` via `backend/services/collision_service.py`, `StaticMeshCollisionAdapter`, and `/api/v1/collision/*` router): supports `convex_decomposition` (`coacd==1.0.14`, `fast`/`balanced`/`precise` presets, isolated child subprocess cancellation with `PR_SET_PDEATHSIG` and read-only SQLite polling, dense-mesh `>20k -> 16k` CoACD working simplification with full-resolution QA), `convex_hull`, and `primitive_proxy` (`box`/`sphere`/`capsule`), structural/approximation QA (`coverage_distance`, `overfill_ratio`), atomic `collision/vNNN/` (`collision.glb`, `collision.json`, `qa.json`) persistence, archive dot-dir filtering, moved `requirements.txt`/`requirements-models.txt` to repo root, and stopped emitting bogus `physics_enabled: true` from generation presets (`generateCollision: false` default).
@@ -11,8 +16,3 @@ This log records recent shipped changes. Older implementation detail belongs in 
 
 - Added CPU-backed static mesh LOD generation (`meshoptimizer_lod` via `backend/services/lod_service.py` + `lod_engine.mjs`, `StaticMeshLODAdapter`, and `/api/v1/lod/*` router): generates `LOD1`–`LOD3` while keeping `LOD0` immutable, validates static-only formats (`GLB`/`GLTF` with materials/UVs/hierarchy preserved via `@gltf-transform/functions` + `meshoptimizer`, `OBJ`/`PLY`/`STL` via `pymeshlab`), measures Hausdorff surface deviation, and atomically publishes results to SQLite + workspace `lod/` archives.
 - Added the Workspace LOD panel (`LODPanel.tsx`, `LODAdvancedFlyout.tsx`, `/workspace/lod`), Tool Results `LOD` category, and `lod` archive export support in `ExportModal.tsx`.
-
-## 2026-12-13: Focused workspace loading states
-
-- Added first-load skeletons for workspace assets, job history and saved workflows; added lazy-module fallbacks for workspace panels, viewport controls, rig editor and property inspectors. Existing operation progress, mesh loading and background-refresh content remain unchanged.
-- Documented the initial-load-only and reduced-motion loading contract in `Docs/DESIGN.md`.

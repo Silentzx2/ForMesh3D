@@ -150,6 +150,15 @@ interface ViewerState {
   setCollisionOverlayOpacity: (opacity: number) => void;
   setCollisionOverlayStatus: (status: 'hidden' | 'loading' | 'visible' | 'error', error?: string | null) => void;
   clearCollisionOverlay: () => void;
+  bakedPreviewUrl: string | null;
+  bakedPreviewTargetId: string | null;
+  bakedPreviewVisible: boolean;
+  bakedMapPreviewKey: string | null;
+  bakedMapPreviewUrl: string | null;
+  setBakedPreview: (url: string | null, targetId?: string | null, visible?: boolean) => void;
+  setBakedPreviewVisible: (visible: boolean) => void;
+  setBakedMapPreview: (key: string | null, url: string | null) => void;
+  clearBakedPreview: () => void;
 }
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
@@ -234,6 +243,35 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
       collisionOverlayVisible: false,
       collisionOverlayStatus: 'hidden',
       collisionOverlayError: null,
+    }),
+  bakedPreviewUrl: null,
+  bakedPreviewTargetId: null,
+  bakedPreviewVisible: false,
+  bakedMapPreviewKey: null,
+  bakedMapPreviewUrl: null,
+  setBakedPreview: (url, targetId = null, visible = true) =>
+    set({
+      bakedPreviewUrl: url,
+      bakedPreviewTargetId: targetId,
+      bakedPreviewVisible: Boolean(url && visible),
+    }),
+  setBakedPreviewVisible: (visible) =>
+    set((s) => ({
+      bakedPreviewVisible: Boolean(visible && s.bakedPreviewUrl),
+      ...(visible ? {} : { bakedMapPreviewKey: null, bakedMapPreviewUrl: null }),
+    })),
+  setBakedMapPreview: (key, url) =>
+    set({
+      bakedMapPreviewKey: url ? key : null,
+      bakedMapPreviewUrl: url,
+    }),
+  clearBakedPreview: () =>
+    set({
+      bakedPreviewUrl: null,
+      bakedPreviewTargetId: null,
+      bakedPreviewVisible: false,
+      bakedMapPreviewKey: null,
+      bakedMapPreviewUrl: null,
     }),
 
   // Request a new mesh selection. Starts the selection request counter so that

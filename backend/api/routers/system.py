@@ -22,7 +22,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 import psutil
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, Body
@@ -2116,6 +2116,7 @@ def get_source_operation_outputs(
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
         "lod": {"lod", "mesh_lod"},
         "collision": {"collision", "mesh_collision"},
+        "bake": {"bake", "mesh_bake"},
     }
     operation_types = category_types.get(category.strip().lower())
     if operation_types is None:
@@ -3188,6 +3189,7 @@ def download_workspace_archive(
         "animation": "animation",
         "lod": "lod",
         "collision": "collision",
+        "bake": "bake",
     }
     valid_categories = set(category_dirs) | {"thumbnails", "metadata"}
     invalid = include_set - valid_categories
@@ -3377,6 +3379,121 @@ def download_workspace_archive(
     except Exception as exc:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Error creating archive: {exc}") from exc
+
+
+class EngineExportPackageRequest(BaseModel):
+    source_asset_id: str = Field(..., min_length=1, max_length=128)
+    engine_profile: str = Field("unreal_5")
+    container_format: str = Field("auto")
+    include_lods: bool = Field(True)
+    include_collision: bool = Field(True)
+    include_baked_maps: bool = Field(True)
+    pivot_mode: str = Field("keep")
+    target_height_m: Optional[float] = Field(None)
+    texture_resolution: str = Field("original")
+    pack_orm: bool = Field(True)
+    normal_convention: str = Field("auto")
+    asset_name: Optional[str] = Field(None, max_length=64)
+
+    @field_validator("source_asset_id")
+    @classmethod
+    def _validate_src_id(cls, value: str) -> str:
+        clean = str(value or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", clean):
+            raise ValueError("Invalid source_asset_id")
+        return clean
+
+
+@router.get("/export/profiles", summary="Get supported game engine export profiles and conventions")
+async def get_engine_export_profiles(_: bool = Depends(verify_api_key)):
+    from services.engine_export_service import get_export_profiles_metadata
+
+    return get_export_profiles_metadata()
+
+
+@router.get(
+    "/workspaces/{workspace_id}/export-inventory",
+    summary="Inspect persisted visual, baked, LOD, and collision availability for a workspace asset",
+)
+async def get_workspace_export_inventory(
+    workspace_id: str,
+    source_asset_id: str = Query(..., min_length=1, max_length=128),
+    _: bool = Depends(verify_api_key),
+):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", workspace_id) or not re.fullmatch(
+        r"[a-zA-Z0-9_-]{1,128}", source_asset_id
+    ):
+        raise HTTPException(status_code=422, detail="Invalid identifier")
+
+    from core.scheduler.database_manager import DatabaseManager
+    from services.engine_export_service import EngineExportError, discover_workspace_export_inventory
+
+    with closing(DatabaseManager()) as db:
+        try:
+            inv = discover_workspace_export_inventory(db, workspace_id, source_asset_id)
+        except EngineExportError as exc:
+            status = 404 if "NOT_FOUND" in exc.error_code or "MISSING" in exc.error_code else 422
+            raise HTTPException(status_code=status, detail=str(exc))
+
+    has_baked = bool(inv["baked_glb"])
+    return {
+        "workspace_id": workspace_id,
+        "source_asset_id": source_asset_id,
+        "source_filename": inv["source_asset"].original_filename or inv["source_path"].name,
+        "has_baked": has_baked,
+        "baked_filename": inv["baked_glb"].name if has_baked else None,
+        "baked_maps": sorted(inv["baked_maps"].keys()),
+        "lod_count": len(inv["lods"]),
+        "lod_labels": [l["label"] for l in inv["lods"]],
+        "has_collision": bool(inv["collision_glb"]),
+        "collision_part_count": len(inv["collision_parts"]),
+    }
+
+
+@router.post(
+    "/workspaces/{workspace_id}/export-package",
+    summary="Build and stream an engine-ready .zip package (UE5, Unity, Godot 4, Generic glTF)",
+)
+def export_workspace_engine_package(
+    workspace_id: str,
+    request: EngineExportPackageRequest,
+    _: bool = Depends(verify_api_key),
+):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", workspace_id):
+        raise HTTPException(status_code=422, detail="Invalid workspace_id")
+
+    from core.scheduler.database_manager import DatabaseManager
+    from services.engine_export_service import EngineExportError, build_engine_export_package
+
+    with closing(DatabaseManager()) as db:
+        try:
+            zip_path, cleanup_dir, zip_filename = build_engine_export_package(
+                db,
+                workspace_id=workspace_id,
+                source_asset_id=request.source_asset_id,
+                engine_profile=request.engine_profile,
+                container_format=request.container_format,
+                include_lods=request.include_lods,
+                include_collision=request.include_collision,
+                include_baked_maps=request.include_baked_maps,
+                pivot_mode=request.pivot_mode,
+                target_height_m=request.target_height_m,
+                texture_resolution=request.texture_resolution,
+                pack_orm=request.pack_orm,
+                normal_convention=request.normal_convention,
+                asset_name=request.asset_name,
+            )
+        except EngineExportError as exc:
+            status = 404 if "NOT_FOUND" in exc.error_code or "MISSING" in exc.error_code else 422
+            raise HTTPException(status_code=status, detail=str(exc))
+
+    return FileResponse(
+        path=str(zip_path),
+        filename=zip_filename,
+        media_type="application/zip",
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(shutil.rmtree, str(cleanup_dir), ignore_errors=True),
+    )
 
 
 @router.get("/jobs/{job_id}/thumbnail", summary="Download job thumbnail")
@@ -4216,6 +4333,8 @@ async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
                     cat = "rigging"
                 elif "/collision/" in f"/{rel}":
                     cat = "collision"
+                elif "/bake/" in f"/{rel}":
+                    cat = "texture"
                 elif "lod" in rel or any(f"lod{i}" in fname for i in range(4)):
                     cat = "lod"
                 elif "texture" in rel or ext in (".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr", ".hdr"):

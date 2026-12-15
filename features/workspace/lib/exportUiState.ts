@@ -1,4 +1,4 @@
-export type ExportAction = 'single-glb' | 'workspace-archive';
+export type ExportAction = 'single-glb' | 'engine-package' | 'workspace-archive';
 
 export type ExportUiState =
   | { status: 'idle' }

@@ -4,7 +4,7 @@ import React from 'react';
 import { useWorkspaceTool, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { FolderOpen, Shield } from 'lucide-react';
+import { FolderOpen, Shield, Stamp } from 'lucide-react';
 import {
   GitFork,
   Layers,
@@ -104,6 +104,12 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       label: 'Collision',
       tooltip: 'Collision Geometry Generator (CoACD / Hull / Proxy)',
       icon: Shield,
+    },
+    {
+      id: 'bake',
+      label: 'Bake',
+      tooltip: 'High-to-Low Texture Baking & ORM Packing (Cycles)',
+      icon: Stamp,
     },
   ];
 

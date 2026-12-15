@@ -947,3 +947,39 @@ mesh_collision:
         - precise
         - custom
     model_type: collision
+
+mesh_bake:
+
+  ## ============================================================================
+  ## Blender 4.0 Cycles High-to-Low Texture Baker + ORM Packer (CPU)
+  ## ============================================================================
+  blender_bake:
+    parameter_file: "models/blender_bake.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.bake.bake_adapter"
+      class: "StaticMeshBakeAdapter"
+    weights_downloadable: false
+    name: "Blender Cycles Bake"
+    label: "Texture Bake"
+    description: "High-to-low normal, ambient occlusion, curvature, base color, and ORM texture baker"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 1
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+    supported_outputs:
+      - glb
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_bake: true
+      quality_profiles:
+        - fast
+        - balanced
+        - high
+        - custom
+    model_type: bake

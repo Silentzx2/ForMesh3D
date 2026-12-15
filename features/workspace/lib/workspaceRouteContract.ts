@@ -1,6 +1,6 @@
 const WORKSPACE_TOOL_SEGMENTS = new Set([
   'generate', 'retopology', 'texture', 'texture-edit', 'texture-pbr',
-  'smart-uv', 'segmentation', 'animate', 'rigging', 'refine', 'lod', 'collision',
+  'smart-uv', 'segmentation', 'animate', 'rigging', 'refine', 'lod', 'collision', 'bake',
 ]);
 
 const WORKSPACE_VIEW_SEGMENTS = new Set(['assets', 'jobs', 'logs', 'workflows']);

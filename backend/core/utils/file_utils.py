@@ -1143,6 +1143,81 @@ class WorkspaceStorageManager:
             shutil.rmtree(final_dir, ignore_errors=True)
             raise
 
+    def publish_bake_artifact(
+        self,
+        workspace_id: str,
+        staging_dir: Union[str, Path],
+    ) -> Dict[str, Any]:
+        """Atomically promote a verified staged bake directory (baked.glb + PNG maps + JSONs) to bake/vNNN/."""
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(workspace_id)
+        bake_root = (ws_dir / "bake").resolve()
+        if not bake_root.is_relative_to(ws_dir):
+            raise ValueError("Bake output directory is outside its workspace")
+        bake_root.mkdir(parents=True, exist_ok=True)
+
+        st_dir = Path(staging_dir).resolve(strict=True)
+        if st_dir.is_symlink() or not st_dir.is_dir() or not st_dir.is_relative_to(bake_root):
+            raise ValueError("Invalid bake staging directory")
+
+        glb_src = (st_dir / "baked.glb").resolve(strict=True)
+        meta_src = (st_dir / "bake.json").resolve(strict=True)
+        qa_src = (st_dir / "qa.json").resolve(strict=True)
+        for req in (glb_src, meta_src, qa_src):
+            if req.is_symlink() or not req.is_file():
+                raise FileNotFoundError(f"Staged bake artifact missing: {req.name}")
+
+        version = 1
+        while True:
+            version_tag = f"v{version:03d}"
+            final_dir = bake_root / version_tag
+            if not final_dir.exists() and not final_dir.is_symlink():
+                break
+            version += 1
+
+        staging_bundle = bake_root / f".publish_{uuid.uuid4().hex}"
+        try:
+            staging_bundle.mkdir()
+            for entry in st_dir.iterdir():
+                if entry.is_symlink() or not entry.is_file():
+                    continue
+                if entry.name.startswith("_"):
+                    continue
+                shutil.copy2(entry, staging_bundle / entry.name)
+            os.replace(staging_bundle, final_dir)
+
+            if st_dir.name.startswith(".staging_"):
+                shutil.rmtree(st_dir, ignore_errors=True)
+
+            final_glb = (final_dir / "baked.glb").resolve(strict=True)
+            final_meta = (final_dir / "bake.json").resolve(strict=True)
+            final_qa = (final_dir / "qa.json").resolve(strict=True)
+            thumb_cand = final_dir / "bake_thumb.png"
+            final_thumb = thumb_cand.resolve() if thumb_cand.is_file() else None
+            map_files = {}
+            for key in ("normal", "ao", "curvature", "orm", "base_color"):
+                cand = final_dir / f"{key}.png"
+                if cand.is_file():
+                    map_files[key] = cand.relative_to(ws_dir).as_posix()
+
+            return {
+                "version": version,
+                "version_tag": version_tag,
+                "artifact_dir": final_dir,
+                "glb_path": final_glb,
+                "meta_path": final_meta,
+                "qa_path": final_qa,
+                "thumb_path": final_thumb,
+                "relative_glb_path": final_glb.relative_to(ws_dir).as_posix(),
+                "relative_thumb_path": final_thumb.relative_to(ws_dir).as_posix() if final_thumb else None,
+                "maps_relative": map_files,
+                "filename": f"{workspace_id}_baked_{version_tag}.glb",
+            }
+        except Exception:
+            shutil.rmtree(staging_bundle, ignore_errors=True)
+            shutil.rmtree(final_dir, ignore_errors=True)
+            raise
+
     def publish_animation_asset(
         self,
         workspace_id: str,

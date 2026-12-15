@@ -39,7 +39,7 @@ import {
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
 
 export type CollisionMethodId = 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
 
@@ -169,6 +169,163 @@ export interface CollisionWorkspaceAssetsResponse {
   workspace_id: string;
   source_asset_id: string;
   operations: CollisionOperationRecord[];
+}
+
+export interface BakePresetInfo {
+  id: 'fast' | 'balanced' | 'high' | 'custom';
+  label: string;
+  description: string;
+  params: Record<string, number>;
+}
+
+export interface BakeProfilesResponse {
+  model_id: string;
+  blender_available: boolean;
+  blender_runtime: string;
+  supported_formats: string[];
+  presets: BakePresetInfo[];
+  resolutions: number[];
+  normal_conventions: Array<{ id: 'opengl' | 'directx'; label: string; engines: string }>;
+  bit_depths: number[];
+  schema: Record<string, { min: number; max: number; step: number; default: number; unit?: string }>;
+}
+
+export interface BakeCandidateMesh {
+  asset_id: string;
+  filename: string;
+  relative_path: string;
+  operation_type?: string | null;
+  asset_type?: string | null;
+  source_asset_id?: string | null;
+  byte_size: number;
+  faces: number | null;
+  has_uv: boolean | null;
+  thumbnail_url: string;
+}
+
+export interface BakeCapabilityResponse {
+  workspace_id: string;
+  low_asset_id: string;
+  high_asset_id?: string | null;
+  ready: boolean;
+  readiness_state: 'single_only' | 'missing_uv' | 'unsupported' | 'disjoint' | 'ready';
+  bake_mode?: 'self' | 'high_to_low';
+  blender_available: boolean;
+  blender_runtime: string;
+  blocking_code?: string | null;
+  blocking_reason?: string | null;
+  warnings: string[];
+  low: {
+    vertices: number;
+    faces: number;
+    has_uv: boolean;
+    has_textures: boolean;
+    diagonal_m: number;
+  };
+  high?: {
+    vertices: number;
+    faces: number;
+    has_uv: boolean;
+    has_textures: boolean;
+    diagonal_m: number;
+  } | null;
+  pair?: {
+    bbox_iou: number;
+    overlap_ratio: number;
+    scale_ratio: number;
+    high_has_textures: boolean;
+    recommended_cage_extrusion: number;
+    recommended_max_ray_distance: number;
+  } | null;
+}
+
+export interface BakeOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  high_asset_id?: string | null;
+  low_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  settings: Record<string, unknown>;
+  qa: {
+    qa_status?: string;
+    ray_miss_pct?: number;
+    resolution?: number;
+    normal_convention?: string;
+    bit_depth_normal?: number;
+    has_tangents?: boolean;
+    textures_embedded?: number;
+    baked_glb_bytes?: number;
+    elapsed_ms?: number;
+    warnings?: string[];
+  };
+  qa_status?: string | null;
+  warnings: string[];
+  artifact?: {
+    asset_id: string;
+    filename: string;
+    version?: string | null;
+    byte_size: number;
+    download_url: string;
+    thumbnail_url?: string | null;
+    map_urls: Record<string, string>;
+  } | null;
+  error?: { message?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export type EngineProfileId = 'unreal_5' | 'unity' | 'godot_4' | 'generic_gltf';
+
+export interface EngineExportProfileDef {
+  id: EngineProfileId;
+  label: string;
+  short_desc: string;
+  default_container: 'fbx' | 'glb';
+  supported_containers: Array<'fbx' | 'glb'>;
+  axes_summary: string;
+  normal_summary: string;
+  collision_summary: string;
+  lod_summary: string;
+  notes: string[];
+}
+
+export interface EngineExportProfilesResponse {
+  profiles: EngineExportProfileDef[];
+  fbx_supported: boolean;
+  fbx_runtime: string;
+  texture_resolutions: string[];
+  pivot_modes: Array<{ id: 'keep' | 'bottom_center'; label: string }>;
+}
+
+export interface EngineExportInventoryResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  source_filename: string;
+  has_baked: boolean;
+  baked_filename?: string | null;
+  baked_maps: string[];
+  lod_count: number;
+  lod_labels: string[];
+  has_collision: boolean;
+  collision_part_count: number;
+}
+
+export interface EngineExportPackageRequest {
+  source_asset_id: string;
+  engine_profile: EngineProfileId;
+  container_format: 'auto' | 'fbx' | 'glb';
+  include_lods: boolean;
+  include_collision: boolean;
+  include_baked_maps: boolean;
+  pivot_mode: 'keep' | 'bottom_center';
+  target_height_m: number | null;
+  texture_resolution: string;
+  pack_orm: boolean;
+  normal_convention: 'auto' | 'opengl' | 'directx';
+  asset_name?: string;
 }
 
 export interface LODProfileDefinition {
@@ -710,6 +867,85 @@ class ApiClient {
     const response = await this.client.get<CollisionWorkspaceAssetsResponse>(
       `/api/v1/collision/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}`,
       { signal },
+    );
+    return response.data;
+  }
+
+  async getBakeProfiles(signal?: AbortSignal): Promise<BakeProfilesResponse> {
+    const response = await this.client.get<BakeProfilesResponse>('/api/v1/bake/profiles', { signal });
+    return response.data;
+  }
+
+  async listBakeCandidates(
+    workspaceId: string,
+    signal?: AbortSignal,
+  ): Promise<{ workspace_id: string; active_mesh_asset_id?: string | null; candidates: BakeCandidateMesh[] }> {
+    const response = await this.client.get(
+      `/api/v1/bake/workspace/${encodeURIComponent(workspaceId)}/candidates`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async checkBakeCapability(
+    workspaceId: string,
+    lowAssetId: string,
+    highAssetId?: string | null,
+    signal?: AbortSignal,
+  ): Promise<BakeCapabilityResponse> {
+    const response = await this.client.get<BakeCapabilityResponse>('/api/v1/bake/capability', {
+      params: {
+        workspace_id: workspaceId,
+        low_asset_id: lowAssetId,
+        ...(highAssetId ? { high_asset_id: highAssetId } : {}),
+      },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetBakes(
+    workspaceId: string,
+    lowAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<{ workspace_id: string; low_asset_id: string; operations: BakeOperationRecord[] }> {
+    const response = await this.client.get(
+      `/api/v1/bake/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(lowAssetId)}`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async getEngineExportProfiles(signal?: AbortSignal): Promise<EngineExportProfilesResponse> {
+    const response = await this.client.get<EngineExportProfilesResponse>('/api/v1/system/export/profiles', {
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceExportInventory(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<EngineExportInventoryResponse> {
+    const response = await this.client.get<EngineExportInventoryResponse>(
+      `/api/v1/system/workspaces/${encodeURIComponent(workspaceId)}/export-inventory`,
+      {
+        params: { source_asset_id: sourceAssetId },
+        signal,
+      },
+    );
+    return response.data;
+  }
+
+  async exportEnginePackage(
+    workspaceId: string,
+    request: EngineExportPackageRequest,
+  ): Promise<Blob> {
+    const response = await this.client.post(
+      `/api/v1/system/workspaces/${encodeURIComponent(workspaceId)}/export-package`,
+      request,
+      { responseType: 'blob', timeout: 180_000 },
     );
     return response.data;
   }

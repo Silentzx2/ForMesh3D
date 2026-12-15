@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { Boxes } from 'lucide-react';
 import { useWorkspaceTool, useWorkspaceAssets } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useRigStore } from '@/stores/useRigStore';
@@ -9,6 +10,7 @@ import { type RigNamingPreset } from '../rig/skinWeights';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { StudioSelect } from '@/components/ui/studio-select';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +21,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, DownloadIcon, LayersIcon, LoaderCircle } from '@hugeicons/core-free-icons';
 import { toast } from 'sonner';
-import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
+import { getApiClient, type EngineProfileId, type WorkspaceOutputCategory } from '@/services/apiClient';
 import {
   ensureGlbArtifactUrl,
   exportUiReducer,
@@ -40,6 +42,7 @@ const OUTPUT_EXPORT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[]
   { id: 'texture', label: 'Texture' },
   { id: 'lod', label: 'LOD' },
   { id: 'collision', label: 'Collision' },
+  { id: 'bake', label: 'Bake' },
 ];
 
 interface SingleGlbExportCandidate {
@@ -61,6 +64,7 @@ const ARCHIVE_CATEGORIES = [
   { id: 'uv', label: 'UV' },
   { id: 'lod', label: 'LOD' },
   { id: 'collision', label: 'Collision' },
+  { id: 'bake', label: 'Baked Maps' },
   { id: 'rigging', label: 'Rigging' },
   { id: 'animation', label: 'Animation' },
   { id: 'thumbnails', label: 'Thumbnails' },
@@ -80,9 +84,19 @@ export const ExportModal: React.FC = () => {
   const rigNeedsBind = useRigStore((state) => state.needsBind);
   const rigBones = useRigStore((state) => state.bones);
   const [exportState, dispatchExport] = useReducer(exportUiReducer, initialExportUiState);
-  const [exportTab, setExportTab] = useState<'individual' | 'archive'>('individual');
+  const [exportTab, setExportTab] = useState<'individual' | 'engine' | 'archive'>('individual');
   const [exportFormat, setExportFormat] = useState<'glb' | 'obj' | 'stl' | 'ply' | 'fbx'>('glb');
   const [rigNamingPreset, setRigNamingPreset] = useState<RigNamingPreset>('custom');
+  const [engineProfile, setEngineProfile] = useState<EngineProfileId>('unreal_5');
+  const [engineContainer, setEngineContainer] = useState<'auto' | 'fbx' | 'glb'>('auto');
+  const [engineAssetName, setEngineAssetName] = useState('MeshAsset');
+  const [enginePivotMode, setEnginePivotMode] = useState<'keep' | 'bottom_center'>('keep');
+  const [engineHeightInput, setEngineHeightInput] = useState('');
+  const [engineTexCap, setEngineTexCap] = useState('2048');
+  const [enginePackOrm, setEnginePackOrm] = useState(true);
+  const [engineIncludeLods, setEngineIncludeLods] = useState(true);
+  const [engineIncludeCollision, setEngineIncludeCollision] = useState(true);
+  const [engineIncludeBaked, setEngineIncludeBaked] = useState(true);
   const exportLockRef = useRef(false);
   const [selectedArchiveCategories, setSelectedArchiveCategories] = useState<ArchiveCategory[]>(
     () => ARCHIVE_CATEGORIES.map((category) => category.id),
@@ -162,7 +176,7 @@ export const ExportModal: React.FC = () => {
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
   const isFetchingOutputs = outputQueries.some((q) => q.isFetching);
 
-  const workspaceSummaryQuery = useQueries({
+    const workspaceSummaryQuery = useQueries({
     queries: [{
       queryKey: ['export-workspace-summary', archiveWorkspaceId],
       queryFn: async ({ signal }: { signal?: AbortSignal }) => {
@@ -175,6 +189,23 @@ export const ExportModal: React.FC = () => {
       staleTime: 20_000,
       retry: false,
     }],
+  });
+
+  const engineProfilesQuery = useQuery({
+    queryKey: ['engine-export-profiles'],
+    queryFn: ({ signal }) => getApiClient().getEngineExportProfiles(signal),
+    enabled: Boolean(isExportModalOpen),
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+  const engineInventoryQuery = useQuery({
+    queryKey: ['engine-export-inventory', archiveWorkspaceId, sourceAssetId],
+    queryFn: ({ signal }) =>
+      getApiClient().getWorkspaceExportInventory(archiveWorkspaceId!, sourceAssetId!, signal),
+    enabled: Boolean(isExportModalOpen && archiveWorkspaceId && sourceAssetId),
+    staleTime: 10_000,
+    retry: 1,
   });
 
   const disabledArchiveCategories = useMemo(() => {
@@ -202,6 +233,7 @@ export const ExportModal: React.FC = () => {
       texture: 4,
       lod: 5,
       collision: 6,
+      bake: 7,
     };
     (Object.entries(categoryQueryIndex) as [ArchiveCategory, number][]).forEach(([archiveCat, queryIdx]) => {
       const query = outputQueries[queryIdx];
@@ -247,7 +279,9 @@ export const ExportModal: React.FC = () => {
 
   useEffect(() => {
     if (selectedCandidate) {
-      setExportFilename(sanitizeExportBaseName(selectedCandidate.name));
+      const cleaned = sanitizeExportBaseName(selectedCandidate.name);
+      setExportFilename(cleaned);
+      setEngineAssetName(cleaned.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 64) || 'MeshAsset');
     }
   }, [selectedCandidate?.id, selectedCandidate?.name]);
 
@@ -265,7 +299,13 @@ export const ExportModal: React.FC = () => {
     try {
       await operation();
       dispatchExport({ type: 'success', action });
-      toast.success(action === 'single-glb' ? 'Mesh GLB exported' : 'Workspace archive downloaded');
+      toast.success(
+        action === 'single-glb'
+          ? 'Mesh exported'
+          : action === 'engine-package'
+            ? 'Game engine bundle downloaded'
+            : 'Workspace archive downloaded',
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Export failed.';
       dispatchExport({ type: 'failure', action, message });
@@ -319,6 +359,41 @@ export const ExportModal: React.FC = () => {
     downloadBlob(blob, `${safeName}.${exportFormat}`);
   });
 
+  const handleEnginePackageExport = () => runExport('engine-package', async () => {
+    if (!archiveWorkspaceId || !sourceAssetId) {
+      throw new Error('Save or select a persisted workspace mesh first.');
+    }
+    const trimmedH = engineHeightInput.trim();
+    let parsedHeight: number | null = null;
+    if (trimmedH) {
+      const val = Number(trimmedH);
+      if (!Number.isFinite(val) || val < 0.05 || val > 200) {
+        throw new Error('Target height must be between 0.05 and 200 meters.');
+      }
+      parsedHeight = val;
+    }
+    const cleanAsset = engineAssetName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'MeshAsset';
+    const inv = engineInventoryQuery.data;
+    const blob = await getApiClient().exportEnginePackage(archiveWorkspaceId, {
+      source_asset_id: sourceAssetId,
+      engine_profile: engineProfile,
+      container_format: engineContainer,
+      include_lods: Boolean(engineIncludeLods && (inv?.lod_count ?? 0) > 0),
+      include_collision: Boolean(engineIncludeCollision && inv?.has_collision),
+      include_baked_maps: Boolean(engineIncludeBaked && inv?.has_baked),
+      pivot_mode: enginePivotMode,
+      target_height_m: parsedHeight,
+      texture_resolution: engineTexCap,
+      pack_orm: enginePackOrm,
+      normal_convention: 'auto',
+      asset_name: cleanAsset,
+    });
+    if (!blob || !blob.size) {
+      throw new Error('The server returned an empty engine export zip.');
+    }
+    downloadBlob(blob, `${cleanAsset}_${engineProfile}.zip`);
+  });
+
   const handleWorkspaceArchive = () => runExport('workspace-archive', async () => {
     if (!archiveWorkspaceId) throw new Error('Select a workspace asset before creating an archive.');
     if (effectiveArchiveCategories.length === 0) {
@@ -349,7 +424,14 @@ export const ExportModal: React.FC = () => {
   };
 
   const isSingleExporting = exportState.status === 'exporting' && exportState.action === 'single-glb';
+  const isEngineExporting = exportState.status === 'exporting' && exportState.action === 'engine-package';
   const isArchiveExporting = exportState.status === 'exporting' && exportState.action === 'workspace-archive';
+  const activeProfileMeta = useMemo(
+    () => engineProfilesQuery.data?.profiles?.find((p) => p.id === engineProfile) ?? null,
+    [engineProfilesQuery.data, engineProfile],
+  );
+  const engineInv = engineInventoryQuery.data;
+  const fbxSupported = engineProfilesQuery.data?.fbx_supported ?? true;
 
   return (
     <Dialog
@@ -365,21 +447,37 @@ export const ExportModal: React.FC = () => {
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-          <div role="tablist" aria-label="Export mode" className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
+          <div role="tablist" aria-label="Export mode" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
             <button
               type="button"
               role="tab"
               aria-selected={exportTab === 'individual'}
               disabled={isExporting}
               onClick={() => setExportTab('individual')}
-              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 exportTab === 'individual'
                   ? 'bg-primary text-black shadow-sm'
                   : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
-              <HugeiconsIcon icon={DownloadIcon} size={14} className="shrink-0" />
-              <span>Individual Mesh</span>
+              <HugeiconsIcon icon={DownloadIcon} size={13} className="shrink-0" />
+              <span className="truncate">Individual</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={exportTab === 'engine'}
+              disabled={isExporting}
+              onClick={() => setExportTab('engine')}
+              className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                exportTab === 'engine'
+                  ? 'bg-primary text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <Boxes className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate sm:hidden">Engine</span>
+              <span className="truncate hidden sm:inline">Game Engine</span>
             </button>
             <button
               type="button"
@@ -387,14 +485,14 @@ export const ExportModal: React.FC = () => {
               aria-selected={exportTab === 'archive'}
               disabled={isExporting}
               onClick={() => setExportTab('archive')}
-              className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 exportTab === 'archive'
                   ? 'bg-primary text-black shadow-sm'
                   : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
-              <HugeiconsIcon icon={Archive} size={14} className="shrink-0" />
-              <span>Workspace Archive</span>
+              <HugeiconsIcon icon={Archive} size={13} className="shrink-0" />
+              <span className="truncate">Archive</span>
             </button>
           </div>
 
@@ -623,6 +721,238 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'single-glb' && (
+              <p className="text-[10px] text-rose-400" role="alert">
+                {exportState.message}
+              </p>
+            )}
+          </section>
+          ) : exportTab === 'engine' ? (
+          <section
+            aria-labelledby="export-engine-title"
+            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
+                <Boxes className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 id="export-engine-title" className="text-xs font-bold text-white">
+                  Game Engine Pack (.zip)
+                </h3>
+                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                  Bundles visuals, baked PBR maps, LOD chain, and collision hulls using your target engine&apos;s exact coordinate and naming rules.
+                </p>
+              </div>
+            </div>
+
+            {/* 2x2 Engine Profile Selector */}
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-medium text-zinc-400">Target engine</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(engineProfilesQuery.data?.profiles ?? [
+                  { id: 'unreal_5' as EngineProfileId, label: 'Unreal Engine 5', short_desc: 'FBX + DX Normal' },
+                  { id: 'unity' as EngineProfileId, label: 'Unity', short_desc: 'GLB / FBX' },
+                  { id: 'godot_4' as EngineProfileId, label: 'Godot 4', short_desc: 'GLB Native' },
+                  { id: 'generic_gltf' as EngineProfileId, label: 'Generic glTF', short_desc: 'Standard PBR' },
+                ]).map((prof) => {
+                  const active = engineProfile === prof.id;
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => {
+                        setEngineProfile(prof.id);
+                        setEngineContainer('auto');
+                      }}
+                      className={`rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'border-primary bg-primary/15 text-white'
+                          : 'border-white/[0.08] bg-[hsl(var(--surface-1))] text-zinc-300 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold truncate">{prof.label}</div>
+                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">{prof.short_desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeProfileMeta && (
+                <div className="rounded-md border border-white/[0.08] bg-[hsl(var(--surface-0))] px-2.5 py-1.5 text-[10px] font-mono text-zinc-400 tabular-nums">
+                  {activeProfileMeta.axes_summary} · {activeProfileMeta.normal_summary} · {activeProfileMeta.collision_summary}
+                </div>
+              )}
+            </div>
+
+            {/* Package Inclusions */}
+            <div className="rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5 space-y-2">
+              <span className="text-[10px] font-medium text-zinc-400 block">Include in package</span>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_baked ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+                <span className="flex items-center gap-2 min-w-0">
+                  <Checkbox
+                    checked={Boolean(engineIncludeBaked && engineInv?.has_baked)}
+                    disabled={isExporting || !engineInv?.has_baked}
+                    onCheckedChange={(c) => setEngineIncludeBaked(c === true)}
+                  />
+                  <span className="truncate">Baked PBR Maps & Low-Poly</span>
+                </span>
+                <span className="text-[10px] font-mono shrink-0">
+                  {engineInv?.has_baked ? engineInv.baked_filename || 'Ready' : 'No bake saved'}
+                </span>
+              </label>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${(engineInv?.lod_count ?? 0) > 0 ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+                <span className="flex items-center gap-2 min-w-0">
+                  <Checkbox
+                    checked={Boolean(engineIncludeLods && (engineInv?.lod_count ?? 0) > 0)}
+                    disabled={isExporting || (engineInv?.lod_count ?? 0) === 0}
+                    onCheckedChange={(c) => setEngineIncludeLods(c === true)}
+                  />
+                  <span className="truncate">LOD Chain</span>
+                </span>
+                <span className="text-[10px] font-mono shrink-0">
+                  {(engineInv?.lod_count ?? 0) > 0 ? `${engineInv?.lod_labels.join(', ')}` : 'No LODs saved'}
+                </span>
+              </label>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_collision ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+                <span className="flex items-center gap-2 min-w-0">
+                  <Checkbox
+                    checked={Boolean(engineIncludeCollision && engineInv?.has_collision)}
+                    disabled={isExporting || !engineInv?.has_collision}
+                    onCheckedChange={(c) => setEngineIncludeCollision(c === true)}
+                  />
+                  <span className="truncate">Collision Geometry</span>
+                </span>
+                <span className="text-[10px] font-mono shrink-0">
+                  {engineInv?.has_collision ? `${engineInv.collision_part_count} hulls` : 'No collision saved'}
+                </span>
+              </label>
+            </div>
+
+            {/* Prep & Optimization (Radix StudioSelects — ZERO raw HTML <select>) */}
+            <div className="space-y-2.5 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
+              <div className="space-y-1">
+                <label htmlFor="engine-export-asset-name" className="text-[10px] font-medium text-zinc-400">
+                  Asset name
+                </label>
+                <input
+                  id="engine-export-asset-name"
+                  type="text"
+                  value={engineAssetName}
+                  disabled={isExporting}
+                  onChange={(e) => setEngineAssetName(e.target.value)}
+                  placeholder="MeshAsset"
+                  className="w-full h-8 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 text-xs text-zinc-100 outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-medium text-zinc-400 block">Pivot alignment</span>
+                  <StudioSelect
+                    ariaLabel="Pivot alignment"
+                    value={enginePivotMode}
+                    disabled={isExporting}
+                    onValueChange={(v) => setEnginePivotMode(v as 'keep' | 'bottom_center')}
+                    options={[
+                      { value: 'keep', label: 'Keep Original' },
+                      { value: 'bottom_center', label: 'Bottom-Center' },
+                    ]}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-medium text-zinc-400 block">Texture cap</span>
+                  <StudioSelect
+                    ariaLabel="Texture resolution cap"
+                    value={engineTexCap}
+                    disabled={isExporting}
+                    onValueChange={setEngineTexCap}
+                    options={[
+                      { value: 'original', label: 'Original' },
+                      { value: '512', label: '512 px' },
+                      { value: '1024', label: '1024 px' },
+                      { value: '2048', label: '2048 px' },
+                      { value: '4096', label: '4096 px' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-medium text-zinc-400 block">Container format</span>
+                  <StudioSelect
+                    ariaLabel="Engine package container format"
+                    value={engineContainer}
+                    disabled={isExporting}
+                    onValueChange={(v) => setEngineContainer(v as 'auto' | 'fbx' | 'glb')}
+                    options={[
+                      { value: 'auto', label: `Auto (${(activeProfileMeta?.default_container || 'glb').toUpperCase()})` },
+                      ...(activeProfileMeta?.supported_containers.includes('fbx')
+                        ? [{ value: 'fbx', label: 'FBX Binary', disabled: !fbxSupported }]
+                        : []),
+                      { value: 'glb', label: 'GLB (glTF 2.0)' },
+                    ]}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="engine-export-height-m" className="text-[10px] font-medium text-zinc-400 block">
+                    Target height (m)
+                  </label>
+                  <input
+                    id="engine-export-height-m"
+                    type="text"
+                    inputMode="decimal"
+                    value={engineHeightInput}
+                    disabled={isExporting}
+                    onChange={(e) => setEngineHeightInput(e.target.value)}
+                    placeholder="Keep original"
+                    className="w-full h-8 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 text-xs font-mono text-right tabular-nums text-zinc-100 outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              <label className="pt-1 flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
+                <Checkbox
+                  checked={enginePackOrm}
+                  disabled={isExporting}
+                  onCheckedChange={(c) => setEnginePackOrm(c === true)}
+                />
+                <span>Pack ORM texture (R:AO G:Roughness B:Metallic)</span>
+              </label>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              className="w-full h-11 rounded-full"
+              disabled={!archiveWorkspaceId || !sourceAssetId || isExporting}
+              aria-busy={isEngineExporting}
+              onClick={() => void handleEnginePackageExport()}
+            >
+              {isEngineExporting ? (
+                <>
+                  <HugeiconsIcon icon={LoaderCircle} size={15} className="mr-1.5 animate-spin" />
+                  Packaging {activeProfileMeta?.label || engineProfile}…
+                </>
+              ) : (
+                <>
+                  <Boxes className="w-4 h-4 mr-1.5" />
+                  Export {activeProfileMeta?.label || 'Engine'} Pack (.zip)
+                </>
+              )}
+            </Button>
+
+            {(!archiveWorkspaceId || !sourceAssetId) && (
+              <p className="text-[10px] text-zinc-500" role="status">
+                Save or select a workspace mesh to enable Game Engine packaging.
+              </p>
+            )}
+            {exportState.status === 'success' && exportState.action === 'engine-package' && (
+              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+                Engine package bundle downloaded successfully.
+              </p>
+            )}
+            {exportState.status === 'failed' && exportState.action === 'engine-package' && (
               <p className="text-[10px] text-rose-400" role="alert">
                 {exportState.message}
               </p>

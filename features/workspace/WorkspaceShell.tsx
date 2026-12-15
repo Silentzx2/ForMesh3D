@@ -78,6 +78,10 @@ const CollisionPanel = dynamic(() => import('./Panels/CollisionPanel').then(mod 
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const BakePanel = dynamic(() => import('./Panels/BakePanel').then(mod => mod.BakePanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <PanelLoadingFallback />,
@@ -131,6 +135,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'refine': 'refine',
   'lod': 'lod',
   'collision': 'collision',
+  'bake': 'bake',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -399,6 +404,8 @@ export const WorkspaceShell: React.FC = () => {
         return <LODPanel />;
       case 'collision':
         return <CollisionPanel />;
+      case 'bake':
+        return <BakePanel />;
       default:
         return <GeneratePanel />;
     }

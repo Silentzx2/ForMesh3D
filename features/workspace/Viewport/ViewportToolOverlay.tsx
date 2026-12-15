@@ -92,6 +92,7 @@ const OUTPUT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'texture', label: 'Texture' },
   { id: 'lod', label: 'LOD' },
   { id: 'collision', label: 'Collision' },
+  { id: 'bake', label: 'Bake' },
 ];
 
 const formatOutputSize = (bytes: number) => (
@@ -1156,10 +1157,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 Select a source mesh from the Assets panel to view its Retopology, Rigging, Segment, and Texture operations.
               </div>
             ) : (
-              <div className="flex min-h-[220px] max-h-[296px]" aria-live="polite">
+              <div className="flex min-h-[220px] max-h-[348px]" aria-live="polite">
                 {/* Fixed Left Category Rail */}
-                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col justify-between gap-1">
-                  <div className="flex flex-col gap-0.5">
+                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col gap-1 min-h-0">
+                  <div className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
                       const categoryQuery = outputCategoryQueries[categoryIndex];
                       const matchingData =
@@ -1180,7 +1181,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                             if (!expandedOutputCategories.has(category.id)) toggleOutputCategory(category.id);
                           }}
                           onPointerDown={(e) => e.stopPropagation()}
-                          className={`relative w-full min-h-[38px] px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          className={`relative w-full min-h-[31px] shrink-0 px-2 py-1 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                             isActiveCat
                               ? 'bg-white/[0.08] text-primary font-semibold'
                               : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
@@ -1252,11 +1253,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       ) : (
                         <div className="grid grid-cols-2 gap-2 content-start">
                           {allOutputs.map(({ op, out }, idx) => {
-                            const isOutputActive = Boolean(
-                              currentAsset &&
-                              assetSelectionState !== 'error' &&
-                              (currentAsset.asset_id === out.asset_id || currentAsset.id === out.asset_id),
-                            );
+                            const viewerState = useViewerStore.getState();
+                            const isBakeOutput =
+                              out.asset_type === 'baked_glb' ||
+                              String(op.operation_type || '').toLowerCase() === 'bake';
+                            const isCollisionOutput =
+                              out.asset_type === 'collision_glb' ||
+                              String(op.operation_type || '').toLowerCase() === 'collision';
+                            const isOutputActive = isBakeOutput
+                              ? Boolean(viewerState.bakedPreviewVisible && viewerState.bakedPreviewUrl === (out.download_url || ''))
+                              : isCollisionOutput
+                                ? Boolean(viewerState.collisionOverlayVisible && viewerState.collisionOverlayUrl === (out.download_url || ''))
+                                : Boolean(
+                                    currentAsset &&
+                                    assetSelectionState !== 'error' &&
+                                    (currentAsset.asset_id === out.asset_id || currentAsset.id === out.asset_id),
+                                  );
                             const isOutputLoading =
                               isOutputActive &&
                               (assetSelectionState === 'selecting' ||
@@ -1300,6 +1312,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                           viewer.setCollisionOverlayVisible(false);
                                         } else {
                                           viewer.setCollisionOverlay(nextUrl, targetSrcId, true);
+                                        }
+                                        return;
+                                      }
+                                      if (
+                                        out.asset_type === 'baked_glb' ||
+                                        String(op.operation_type || '').toLowerCase() === 'bake'
+                                      ) {
+                                        const viewer = useViewerStore.getState();
+                                        const nextUrl = out.download_url || '';
+                                        const sameActive =
+                                          viewer.bakedPreviewVisible &&
+                                          viewer.bakedPreviewUrl === nextUrl;
+                                        if (sameActive) {
+                                          viewer.setBakedPreviewVisible(false);
+                                        } else {
+                                          viewer.setBakedPreview(nextUrl, outputSourceAssetId || null, true);
                                         }
                                         return;
                                       }
