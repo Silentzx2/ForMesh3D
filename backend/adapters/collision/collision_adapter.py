@@ -119,18 +119,39 @@ class StaticMeshCollisionAdapter(BaseModel):
             operation_type="collision",
         )
 
+    def _resolve_sqlite_path(self) -> Optional[Path]:
+        db_url = os.environ.get("DATABASE_URL", "").strip()
+        if db_url.startswith("sqlite:///"):
+            raw = db_url[len("sqlite:///"):]
+            if raw and raw != ":memory:":
+                return Path(raw)
+        elif db_url:
+            return None
+        data_dir = os.environ.get(
+            "DATA_DIR",
+            str(Path(__file__).resolve().parents[2] / "storage"),
+        )
+        return Path(data_dir) / "job_queue.db"
+
     def _is_cancelled(self, operation_id: Optional[str]) -> bool:
         if os.getppid() == 1:
             return True
         if not operation_id:
             return False
+        db_file = self._resolve_sqlite_path()
+        if not db_file or not db_file.is_file():
+            return False
         try:
-            from core.scheduler.database_manager import DatabaseManager
-            from core.scheduler.database_models import ExecutionStatus
+            import sqlite3
 
-            with closing(DatabaseManager()) as db:
-                op = db.get_operation(operation_id)
-                return bool(op and op.execution_status == ExecutionStatus.CANCELLED)
+            with closing(sqlite3.connect(f"file:{db_file}?mode=ro", uri=True, timeout=0.5)) as conn:
+                row = conn.execute(
+                    "SELECT execution_status FROM operations WHERE operation_id = ? LIMIT 1",
+                    (str(operation_id),),
+                ).fetchone()
+                if not row:
+                    return False
+                return str(row[0] or "").strip().lower() == "cancelled"
         except Exception:
             return False
 
@@ -151,7 +172,7 @@ class StaticMeshCollisionAdapter(BaseModel):
             import time
 
             now = time.monotonic()
-            if now - last_check["ts"] >= 0.4:
+            if now - last_check["ts"] >= 1.0:
                 last_check["ts"] = now
                 last_check["cancelled"] = self._is_cancelled(operation_id)
             return last_check["cancelled"]

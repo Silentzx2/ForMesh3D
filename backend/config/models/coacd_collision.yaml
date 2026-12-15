@@ -41,7 +41,7 @@ parameters:
 
   preprocess_resolution:
     type: integer
-    default: 40
+    default: 36
     min: 20
     max: 100
     step: 5
@@ -52,7 +52,7 @@ parameters:
 
   resolution:
     type: integer
-    default: 1600
+    default: 1400
     min: 500
     max: 5000
     step: 100
@@ -63,7 +63,7 @@ parameters:
 
   mcts_nodes:
     type: integer
-    default: 16
+    default: 14
     min: 8
     max: 40
     step: 2
@@ -74,7 +74,7 @@ parameters:
 
   mcts_iterations:
     type: integer
-    default: 120
+    default: 90
     min: 40
     max: 300
     step: 10
@@ -85,7 +85,7 @@ parameters:
 
   mcts_max_depth:
     type: integer
-    default: 3
+    default: 2
     min: 1
     max: 4
     step: 1
@@ -112,7 +112,7 @@ parameters:
 
   max_convex_hull:
     type: integer
-    default: -1
+    default: 48
     min: -1
     max: 128
     step: 1

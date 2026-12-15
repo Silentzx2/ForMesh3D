@@ -29,7 +29,9 @@ MAX_SOURCE_BYTES = 200 * 1024 * 1024
 MIN_SOURCE_TRIANGLES = 4
 MAX_TOTAL_HULLS = 256
 MAX_TOTAL_OUTPUT_TRIANGLES = 250_000
-COACD_TIMEOUT_SECONDS = 120
+COACD_DENSE_DECIMATE_THRESHOLD = 20_000
+COACD_WORKING_TARGET_FACES = 16_000
+COACD_TIMEOUT_SECONDS = 300
 COACD_VERSION = "1.0.14"
 
 COLLISION_METHODS: Dict[str, Dict[str, Any]] = {
@@ -71,7 +73,7 @@ COACD_QUALITY_PRESETS: Dict[str, Dict[str, Any]] = {
             "preprocess_resolution": 30,
             "resolution": 1000,
             "mcts_nodes": 12,
-            "mcts_iterations": 80,
+            "mcts_iterations": 60,
             "mcts_max_depth": 2,
             "pca": False,
             "merge": True,
@@ -91,14 +93,14 @@ COACD_QUALITY_PRESETS: Dict[str, Dict[str, Any]] = {
         "params": {
             "threshold": 0.05,
             "preprocess_mode": "auto",
-            "preprocess_resolution": 40,
-            "resolution": 1600,
-            "mcts_nodes": 16,
-            "mcts_iterations": 120,
-            "mcts_max_depth": 3,
+            "preprocess_resolution": 36,
+            "resolution": 1400,
+            "mcts_nodes": 14,
+            "mcts_iterations": 90,
+            "mcts_max_depth": 2,
             "pca": False,
             "merge": True,
-            "max_convex_hull": -1,
+            "max_convex_hull": 48,
             "decimate": True,
             "max_ch_vertex": 256,
             "extrude": False,
@@ -110,20 +112,20 @@ COACD_QUALITY_PRESETS: Dict[str, Dict[str, Any]] = {
     "precise": {
         "id": "precise",
         "label": "Precise",
-        "description": "Tighter concavity threshold and raw hull vertices matching CoACD reference defaults.",
+        "description": "Tighter concavity threshold and higher sampling/MCTS search budget.",
         "params": {
-            "threshold": 0.03,
+            "threshold": 0.035,
             "preprocess_mode": "auto",
-            "preprocess_resolution": 50,
-            "resolution": 2000,
-            "mcts_nodes": 20,
-            "mcts_iterations": 150,
+            "preprocess_resolution": 45,
+            "resolution": 1800,
+            "mcts_nodes": 16,
+            "mcts_iterations": 120,
             "mcts_max_depth": 3,
             "pca": False,
             "merge": True,
             "max_convex_hull": -1,
-            "decimate": False,
-            "max_ch_vertex": 512,
+            "decimate": True,
+            "max_ch_vertex": 384,
             "extrude": False,
             "extrude_margin": 0.01,
             "seed": 42,
@@ -153,7 +155,7 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": 500,
             "max": 5000,
             "step": 100,
-            "default": 1600,
+            "default": 1400,
             "unit": "samples",
             "section": "quality",
             "description": "Surface sampling resolution used to score concavity error during MCTS cuts.",
@@ -165,7 +167,7 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": 8,
             "max": 40,
             "step": 2,
-            "default": 16,
+            "default": 14,
             "unit": "nodes",
             "section": "quality",
             "description": "Candidate cutting planes explored per tree node.",
@@ -177,7 +179,7 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": 40,
             "max": 300,
             "step": 10,
-            "default": 120,
+            "default": 90,
             "unit": "iterations",
             "section": "quality",
             "description": "Search budget per decomposition split. Higher values take longer with non-monotonic gains.",
@@ -189,10 +191,10 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": 1,
             "max": 4,
             "step": 1,
-            "default": 3,
+            "default": 2,
             "unit": "depth",
             "section": "quality",
-            "description": "Lookahead cutting depth. Depth 4 markedly increases runtime on dense meshes.",
+            "description": "Lookahead cutting depth. Depth 3+ markedly increases runtime on dense meshes.",
         },
         {
             "key": "preprocess_mode",
@@ -212,7 +214,7 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": 20,
             "max": 100,
             "step": 5,
-            "default": 40,
+            "default": 36,
             "unit": "voxels",
             "section": "preprocess",
             "depends_on": {"key": "preprocess_mode", "not_equals": "off"},
@@ -234,7 +236,7 @@ METHOD_PARAMETER_SCHEMAS: Dict[str, List[Dict[str, Any]]] = {
             "min": -1,
             "max": 128,
             "step": 1,
-            "default": -1,
+            "default": 48,
             "unit": "hulls",
             "section": "complexity",
             "depends_on": {"key": "merge", "equals": True},
@@ -844,31 +846,51 @@ def _execute_coacd_isolated(
         existing_pp = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = f"{backend_dir}{os.pathsep}{existing_pp}" if existing_pp else backend_dir
 
+        def _set_pdeathsig() -> None:
+            try:
+                import ctypes
+                import signal as _sig
+
+                libc = ctypes.CDLL("libc.so.6")
+                libc.prctl(1, _sig.SIGTERM)
+            except Exception:
+                pass
+
         proc = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), "--coacd-worker", str(in_npz), str(out_npz), str(cfg_json)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=env,
+            preexec_fn=_set_pdeathsig if os.name == "posix" else None,
         )
         start_t = time.monotonic()
-        while proc.poll() is None:
-            if cancel_checker is not None and cancel_checker():
+        try:
+            while proc.poll() is None:
+                if cancel_checker is not None and cancel_checker():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    raise InterruptedError("Collision generation cancelled by user.")
+                if (time.monotonic() - start_t) > timeout_seconds:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    raise TimeoutError(f"CoACD exceeded {timeout_seconds}s time limit.")
+                time.sleep(0.25)
+        finally:
+            if proc.poll() is None:
                 proc.terminate()
                 try:
-                    proc.wait(timeout=3)
+                    proc.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                    proc.wait(timeout=2)
-                raise InterruptedError("Collision generation cancelled by user.")
-            if (time.monotonic() - start_t) > timeout_seconds:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-                raise TimeoutError(f"CoACD exceeded {timeout_seconds}s time limit.")
-            time.sleep(0.15)
+                    proc.wait(timeout=1)
 
         stdout_bytes, stderr_bytes = proc.communicate()
         if proc.returncode != 0:
@@ -1031,9 +1053,28 @@ def generate_collision_artifact(
         comp_name = target["node_name"]
 
         if eff_method == "convex_decomposition":
+            work_mesh = tmesh
+            if len(tmesh.faces) > COACD_DENSE_DECIMATE_THRESHOLD:
+                # Simplify only an ephemeral working copy so 100k+ meshes decompose fast while QA still measures full source
+                try:
+                    simplified = tmesh.simplify_quadric_decimation(face_count=COACD_WORKING_TARGET_FACES)
+                    if (
+                        simplified is not None
+                        and len(simplified.faces) >= MIN_SOURCE_TRIANGLES
+                        and np.all(np.isfinite(simplified.vertices))
+                    ):
+                        work_mesh = simplified
+                        logger.info(
+                            "Simplified dense working copy %s for CoACD: %d -> %d faces",
+                            comp_name,
+                            len(tmesh.faces),
+                            len(work_mesh.faces),
+                        )
+                except Exception as dec_exc:
+                    logger.warning("Dense working simplification skipped for %s: %s", comp_name, dec_exc)
             coacd_parts = _execute_coacd_isolated(
-                vertices=np.asarray(tmesh.vertices, dtype=np.float64),
-                faces=np.asarray(tmesh.faces, dtype=np.int32),
+                vertices=np.asarray(work_mesh.vertices, dtype=np.float64),
+                faces=np.asarray(work_mesh.faces, dtype=np.int32),
                 params=eff_params,
                 cancel_checker=cancel_checker,
                 timeout_seconds=COACD_TIMEOUT_SECONDS,
