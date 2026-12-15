@@ -508,7 +508,7 @@ export const WorkspaceShell: React.FC = () => {
             />
           )}
 
-          {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
+          {/* Left Fused Studio Pair: Nav Rail (56px) + Tool Panel (248px) inside one rounded-[20px] shell */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
@@ -519,7 +519,7 @@ export const WorkspaceShell: React.FC = () => {
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="hidden md:block w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[56px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
@@ -534,18 +534,10 @@ export const WorkspaceShell: React.FC = () => {
                     id="tool-content-drawer"
                     className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
                   >
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.div
-                        key={activeTool}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.14, ease: 'easeOut' }}
-                        className="h-full w-full flex flex-col overflow-hidden"
-                      >
-                        {renderToolPanel()}
-                      </motion.div>
-                    </AnimatePresence>
+                    {/* Instant tool mount: no exit-then-enter wait, the panel switches on the same frame as the click. */}
+                    <div key={activeTool} className="h-full w-full flex flex-col overflow-hidden">
+                      {renderToolPanel()}
+                    </div>
                   </div>
                 </aside>
               )}

@@ -113,9 +113,9 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
     >
       <div className="relative mb-1">
         <IconComp
-          weight="fill"
-          className={`w-[22px] h-[22px] ${RAIL_ICON_MOTION} ${
-            active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-500 group-hover:text-zinc-300'
+          weight={active ? 'fill' : 'duotone'}
+          className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
+            active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-400 group-hover:text-zinc-200'
           }`}
         />
         {executing && (
@@ -138,7 +138,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
         <svg
           aria-hidden="true"
           viewBox="0 0 8 5"
-          className={`mt-0.5 w-[7px] h-[4px] fill-current transition-transform duration-200 ${
+          className={`mt-0.5 w-[8px] h-[5px] fill-current transition-transform duration-200 ${
             expanded ? 'rotate-180' : ''
           } ${expanded ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-200'}`}
         >
