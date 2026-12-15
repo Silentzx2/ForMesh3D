@@ -180,6 +180,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </CommandItem>
 
           <CommandItem
+            value="refine hi3d refinement geometry image conditioned detail"
+            onSelect={() => runAction(() => navigateToTool('refine'))}
+          >
+            <HugeiconsIcon icon={SparklesIcon} size={16} className="mr-2 h-4 w-4 text-primary shrink-0" />
+            <span>Geometry Refine</span>
+            <span className="ml-2 text-xs text-muted-foreground">Hi3D image-conditioned refinement</span>
+          </CommandItem>
+
+          <CommandItem
+            value="pbr bake baking texture maps cycles orm ao high to low"
+            onSelect={() => runAction(() => navigateToTool('bake'))}
+          >
+            <HugeiconsIcon icon={SunIcon} size={16} className="mr-2 h-4 w-4 text-primary shrink-0" />
+            <span>PBR Bake</span>
+            <span className="ml-2 text-xs text-muted-foreground">High-to-low baking & ORM packing</span>
+          </CommandItem>
+
+          <CommandItem
             value="uv unwrapping lscm charts seam partuv"
             onSelect={() => runAction(() => navigateToTool('uv'))}
           >

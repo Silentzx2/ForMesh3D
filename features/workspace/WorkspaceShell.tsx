@@ -124,7 +124,7 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'retopology': 'remesh',
   'texture': 'texture',
   'texture-edit': 'texture',
-  'texture-pbr': 'pbr',
+  'texture-pbr': 'bake',
   'smart-uv': 'uv',
   'segmentation': 'segment',
   'animate': 'animation',
@@ -386,7 +386,6 @@ export const WorkspaceShell: React.FC = () => {
       case 'uv':
         return <UVPanel />;
       case 'texture':
-      case 'pbr':
         return <TexturePanel />;
       case 'rigging':
         return <RiggingPanel />;

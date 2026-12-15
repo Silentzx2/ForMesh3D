@@ -14,7 +14,6 @@ export type ToolType =
   | 'texture'
   | 'edit'
   | 'uv'
-  | 'pbr'
   | 'environment'
   | 'animation'
   | 'rigging'
@@ -490,7 +489,7 @@ export interface RemeshSettings {
 }
 
 export interface TextureSettings {
-  workflow: 'texture' | 'pbr';
+  workflow: 'texture';
   mode: 'ai' | 'manual';
   style: 'realistic' | 'game' | 'stylized' | 'anime';
   resolution: '512' | '1K' | '2K' | '4K' | '8K';

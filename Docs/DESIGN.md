@@ -25,6 +25,8 @@ Use the existing icon packages and shared Radix-based primitives (`StudioSelect`
 
 Keep the desktop workspace layout intact. Small-screen behavior reuses the same panels and controls in responsive overlays, not a separate mobile application.
 
+The left tool rail keeps one flat list; a parent tool reveals its child tools inline directly below it whenever the parent or a child is active (Model → Refine, Texture → PBR Bake, Rig → Animate), and clicking that active parent again toggles the children closed. Children use the same rail item styling, never a side flyout or a separate tree glyph, and every tool must also stay reachable from the command palette so nothing depends on hover.
+
 ## 4. Model and parameter controls
 
 The model list comes from the backend catalog. The selected model's capabilities, defaults, and parameter schema drive advanced controls. Do not hardcode model-specific parameter ranges or show settings that the selected adapter does not implement.
@@ -64,7 +66,7 @@ Keep queue and run state backend-owned. The UI may retain draft state for recove
 Main tool routes:
 
 - `/workspace/generate`
-- `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr`
+- `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr` (legacy alias → bake)
 - `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
 - `/workspace/workflows`

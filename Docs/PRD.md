@@ -25,7 +25,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
-| Texture | Image-guided texture painting and supported PBR workflows. |
+| Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping using adapter-supported settings. |
 | LOD | CPU static-mesh `LOD1`–`LOD3` generation (`meshoptimizer_lod`) with immutable `LOD0` source preservation. |

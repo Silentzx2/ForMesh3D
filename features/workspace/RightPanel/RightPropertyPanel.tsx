@@ -111,7 +111,7 @@ export const RightPropertyPanel: React.FC = () => {
       let targetSection: string | null = null;
       if (activeTool === 'edit') {
         targetSection = 'transform';
-      } else if (activeTool === 'texture' || activeTool === 'pbr' || activeTool === 'remesh' || activeTool === 'model' || activeTool === 'uv' || activeTool === 'segment' || activeTool === 'animation' || activeTool === 'rigging') {
+      } else if (activeTool === 'texture' || activeTool === 'remesh' || activeTool === 'model' || activeTool === 'uv' || activeTool === 'segment' || activeTool === 'animation' || activeTool === 'rigging') {
         targetSection = 'context';
       }
       if (targetSection && !manualOverridesRef.current.has(targetSection)) {
@@ -286,7 +286,7 @@ export const RightPropertyPanel: React.FC = () => {
     );
   }
 
-  if (activeTool === 'texture' || activeTool === 'pbr') {
+  if (activeTool === 'texture') {
     return (
       <div id="panel-properties-inspector" className="flex flex-col h-full bg-[hsl(var(--surface-1))] text-xs select-none overflow-hidden">
         <InspectorHeader

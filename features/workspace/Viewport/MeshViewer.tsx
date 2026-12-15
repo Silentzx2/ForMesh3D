@@ -352,7 +352,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const emptyStateCopy = (() => {
     switch (activeTool) {
       case 'texture':
-      case 'pbr':
         return { title: 'Ready to Texture a Model?', description: 'Load a model or image to prepare its materials.' };
       case 'remesh':
         return { title: 'Ready to Optimize Topology?', description: 'Load a mesh to refine its topology and polygon density.' };

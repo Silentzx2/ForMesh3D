@@ -135,7 +135,6 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   uv: '/workspace/smart-uv',
   segment: '/workspace/segmentation',
   edit: '/workspace/texture-edit',
-  pbr: '/workspace/texture-pbr',
   environment: '/workspace/generate',
   animation: '/workspace/animate',
   rigging: '/workspace/rigging',
