@@ -316,7 +316,7 @@ image_to_3d:
       image_to_3d: true
     model_type: mesh
   ## ============================================================================
-  ## TRELLIS.2 (Disabled)
+  ## TRELLIS.2 (Cascaded O-Voxel Image-to-3D)
   ## ============================================================================
   trellis2_image_to_3d:
     parameter_file: "models/trellis2_image_to_3d.yaml"
@@ -326,15 +326,15 @@ image_to_3d:
     weights_downloadable: true
     name: "TRELLIS.2"
     label: "Cascade 3D"
-    description: "Cascaded FlexiDualGrid 3D geometry and texture generation"
+    description: "Cascaded FlexiDualGrid 3D geometry and PBR texture generation"
     enabled: true
     vram_requirement: 23552
+    low_vram_requirement: 16384
     max_workers: 1
     supported_inputs:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
       adapter_owned_inference_profile: true
@@ -342,12 +342,21 @@ image_to_3d:
         capability: "UNSUPPORTED"
         parameter_name: null
         parameter_unit: null
-        semantics: "No native face-count parameter; target is logged only, never enforced."
+        semantics: "No native generation-time face-count parameter; decimation_target controls post-decode CuMesh simplification."
         reaches_upstream: false
-        evidence: "TRELLIS.2 upstream path exposes no direct generation-time face-count control."
-      raw_mesh: true
-      texture_generation: false
+        evidence: "Trellis2ImageTo3DPipeline.run() takes pipeline_type and max_num_tokens; decimation_target is applied in o_voxel.postprocess.to_glb()."
+      raw_mesh: false
+      texture_generation: true
       image_to_3d: true
+      supports_pbr: true
+      native_pbr: true
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
     model_type: mesh
   ## ============================================================================
   ## TaoFlowForge (Disabled)
@@ -594,7 +603,7 @@ image_mesh_painting:
       multi_gpu_strategy: accelerate_component_dispatch
     model_type: texture
   ## ============================================================================
-  ## TRELLIS.2 Paint (Disabled)
+  ## TRELLIS.2 Paint (O-Voxel PBR Texturing)
   ## ============================================================================
   trellis2_image_mesh_painting:
     parameter_file: "models/trellis2_image_mesh_painting.yaml"
@@ -607,18 +616,28 @@ image_mesh_painting:
     description: "Cascaded FlexiDualGrid PBR texture painting for existing meshes"
     enabled: true
     vram_requirement: 23552
+    low_vram_requirement: 16384
     max_workers: 1
     supported_inputs:
       - mesh
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
       adapter_owned_inference_profile: true
       texture_generation: true
       texture_refine: true
+      supports_pbr: true
+      native_pbr: true
+      supports_delighting: false
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
     model_type: texture
 text_mesh_painting:
 

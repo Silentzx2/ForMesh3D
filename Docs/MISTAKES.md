@@ -1,14 +1,7 @@
 # MISTAKES (read before every task, append only)
-
-## What belongs in this log
-Record only durable lessons: policy/permission violations, user corrections/bans, repeatable process failures, and general prevention rules. Do not log one-off code defects.
-
-## Entry format
-Append at the bottom, one or two lines maximum:
+Record only durable lessons (policy/permission violations, user corrections/bans, repeatable process failures, general prevention rules; never one-off code defects).
+Format (append at bottom, max 1-2 lines, keep <= 80 lines total by merging duplicates without dropping USER-BAN entries):
 `- [YYYY-MM-DD] [MISTAKE|USER-BAN] <durable rule> -> <prevention / correct action>`
-
-Keep dates for historical entries. Merge duplicates rather than repeating the same lesson. USER-BAN entries are permanent and must not be weakened unless the user explicitly says so.
-
 ## Durable lessons
 
 - [2026-12-02] [MISTAKE] Non-idempotent UI actions must not rely only on render-scheduled state to prevent duplicate submissions -> acquire a synchronous action lock and define explicit state transitions.
@@ -78,3 +71,4 @@ Keep dates for historical entries. Merge duplicates rather than repeating the sa
 - [2026-12-15] [MISTAKE] Fixed-height popovers without internal scroll clip new categories, route hydration re-activates stale collision/bake previews, and folder-wide Tailwind class replacements rewrite unrelated glyphs -> give category rails overflow-y-auto, pass fromHydration so overlays stay opt-in, and diff every touched file after a scoped replacement.
 - [2026-12-15] [USER-BAN] No glassmorphism in the workspace UI: no translucent+blurred panels, docks, headers or toolbars -> use solid surface tokens; keep backdrop blur only on modal/drawer scrims.
 - [2026-12-15] [USER-BAN] Do not ship a global route-level loading spinner (app/loading.tsx); the owner considers it unnecessary -> rely on in-panel loading skeletons/status instead.
+- [2026-12-15] [MISTAKE] Hardcoding a generic router field like `resolution` or retaining previous model parameters across model switches silently breaks schema-validated models -> check YAML schemas before injecting router keys and reset `modelParameters` on model switch.

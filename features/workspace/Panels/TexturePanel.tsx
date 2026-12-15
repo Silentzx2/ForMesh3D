@@ -264,7 +264,7 @@ export const TexturePanel: React.FC = () => {
   const handleModelSelect = (modelId: string) => {
     setSelectedModel(modelId);
     setGenerationSettings((prev) => ({ ...prev, aiModel: modelId }));
-    setTextureSettings((prev) => ({ ...prev, modelId }));
+    setTextureSettings((prev) => ({ ...prev, modelId, modelParameters: {} }));
     setIsModelDropdownOpen(false);
   };
 
