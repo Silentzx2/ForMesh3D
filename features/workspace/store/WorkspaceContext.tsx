@@ -680,7 +680,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     systemStatsStatusRef.current = systemStats.status;
   }, [polledSystemStats, systemStats.status]);
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [executionStatus, setExecutionStatus] = useState<WorkspaceExecutionStatus>('idle');
@@ -3799,7 +3798,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     toolPanelOpen: isLeftPanelOpen, setToolPanelOpen: setIsLeftPanelOpen,
     isRightPanelOpen, setIsRightPanelOpen,
     rightPanelOpen: isRightPanelOpen, setRightPanelOpen: setIsRightPanelOpen,
-    isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, navigateToMainNav: navigateToMain,
     openRefineWithActiveMesh,
@@ -3809,7 +3807,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     leftPanelWidth, setLeftPanelWidth,
     rightPanelWidth, setRightPanelWidth,
     isRightPanelOpen, setIsRightPanelOpen,
-    isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, openRefineWithActiveMesh]);
 

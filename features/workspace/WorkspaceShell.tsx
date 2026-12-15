@@ -117,9 +117,6 @@ const WorkflowEditorPage = dynamic(() => import('./Workflows/WorkflowEditorPage'
 const ExportModal = dynamic(() => import('./Modals/ExportModal').then(mod => mod.ExportModal), {
   ssr: false,
 });
-const SettingsModal = dynamic(() => import('./Modals/SettingsModal').then(mod => mod.SettingsModal), {
-  ssr: false,
-});
 import type { ToolType } from './types';
 
 const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
@@ -146,7 +143,7 @@ export const WorkspaceShell: React.FC = () => {
     mainNav, setMainNav, activeTool, setActiveTool,
     isLeftPanelOpen, isRightPanelOpen,
     setIsLeftPanelOpen, setIsRightPanelOpen,
-    navigateToTool, navigateToMainNav, setIsSettingsOpen,
+    navigateToTool, navigateToMainNav,
   } = useWorkspaceTool();
   const { currentAsset } = useWorkspaceAssets();
   const { environmentSettings } = useWorkspaceGenerationSettings();
@@ -251,9 +248,6 @@ export const WorkspaceShell: React.FC = () => {
       } else if (matches('nav-logs', 'Ctrl/Cmd + 4')) {
         e.preventDefault();
         navigateToMainNav('logs');
-      } else if (matches('nav-settings', 'Ctrl/Cmd + ,')) {
-        e.preventDefault();
-        setIsSettingsOpen(true);
       } else if (matches('tool-model', 'G')) {
         e.preventDefault();
         navigateToTool('model');
@@ -294,7 +288,7 @@ export const WorkspaceShell: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen, setIsSettingsOpen]);
+  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen]);
 
   useEffect(() => {
     const rawPath = pathname?.toLowerCase() ?? '';
@@ -623,7 +617,6 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </AnimatePresence>
       </div>
-      <SettingsModal />
       <ExportModal />
       </div>
     </div>

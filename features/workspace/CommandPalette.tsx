@@ -26,7 +26,6 @@ import {
   PaletteIcon,
   PlayIcon,
   RotateCw,
-  SettingsIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   StarIcon,
@@ -53,7 +52,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const {
     navigateToMain,
     navigateToTool,
-    setIsSettingsOpen,
     setActiveRightTab,
     setRightPanelMode,
     setIsRightPanelOpen,
@@ -255,21 +253,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </CommandItem>
 
           <CommandItem
-            value="logs backend system console"
+            value="logs"
             onSelect={() => runAction(() => navigateToMain('logs'))}
           >
             <HugeiconsIcon icon={LayersIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
             <span>Logs</span>
             <CommandShortcut>⌘ 4</CommandShortcut>
-          </CommandItem>
-
-          <CommandItem
-            value="settings preferences configuration shortcuts"
-            onSelect={() => runAction(() => setIsSettingsOpen(true))}
-          >
-            <HugeiconsIcon icon={SettingsIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
-            <span>Preferences & Settings</span>
-            <CommandShortcut>⌘ ,</CommandShortcut>
           </CommandItem>
         </CommandGroup>
 

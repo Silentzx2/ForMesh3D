@@ -158,8 +158,6 @@ export interface WorkspaceToolContextValue {
   setIsRightPanelOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (open: boolean) => void;
-  isSettingsOpen: boolean;
-  setIsSettingsOpen: (open: boolean) => void;
   isExportModalOpen: boolean;
   setIsExportModalOpen: (open: boolean) => void;
   navigateToTool: (tool: ToolType) => void;
