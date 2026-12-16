@@ -206,25 +206,7 @@ def build_server(config: MCPConfig) -> FastMCP:
             if resp.status_code >= 400:
                 await resp.aclose()
                 return JSONResponse({"detail": f"Backend returned {resp.status_code}"}, status_code=resp.status_code)
-            headers = {}
-            if cd := resp.headers.get("content-disposition"):
-                headers["Content-Disposition"] = cd
-            if cl := resp.headers.get("content-length"):
-                headers["Content-Length"] = cl
-
-            async def _iter_bytes():
-                try:
-                    async for chunk in resp.aiter_bytes(chunk_size=65536):
-                        yield chunk
-                finally:
-                    await resp.aclose()
-
-            return StreamingResponse(
-                _iter_bytes(),
-                status_code=resp.status_code,
-                media_type=resp.headers.get("content-type", "application/octet-stream"),
-                headers=headers,
-            )
+            return _streaming_response(resp)
         except Exception as exc:
             logger.exception("Unexpected error in /download")
             return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
@@ -235,6 +217,30 @@ def build_server(config: MCPConfig) -> FastMCP:
         return bool(token) and await PersonalTokenVerifier(
             config.token, config.enabled, config.env_file
         ).verify_token(token) is not None
+
+    def _streaming_response(resp: Any) -> Response:
+        headers = {}
+        if cd := resp.headers.get("content-disposition"):
+            headers["Content-Disposition"] = cd
+        # httpx decodes compressed bodies, so upstream Content-Length would truncate the stream.
+        if not resp.headers.get("content-encoding") and (
+            cl := resp.headers.get("content-length")
+        ):
+            headers["Content-Length"] = cl
+
+        async def _iter_bytes():
+            try:
+                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    yield chunk
+            finally:
+                await resp.aclose()
+
+        return StreamingResponse(
+            _iter_bytes(),
+            status_code=resp.status_code,
+            media_type=resp.headers.get("content-type", "application/octet-stream"),
+            headers=headers,
+        )
 
     async def _stream_backend(
         method: str,
@@ -252,25 +258,7 @@ def build_server(config: MCPConfig) -> FastMCP:
                     {"detail": f"Backend returned {resp.status_code}"},
                     status_code=resp.status_code,
                 )
-            headers = {}
-            if cd := resp.headers.get("content-disposition"):
-                headers["Content-Disposition"] = cd
-            if cl := resp.headers.get("content-length"):
-                headers["Content-Length"] = cl
-
-            async def _iter_bytes():
-                try:
-                    async for chunk in resp.aiter_bytes(chunk_size=65536):
-                        yield chunk
-                finally:
-                    await resp.aclose()
-
-            return StreamingResponse(
-                _iter_bytes(),
-                status_code=resp.status_code,
-                media_type=resp.headers.get("content-type", "application/octet-stream"),
-                headers=headers,
-            )
+            return _streaming_response(resp)
         except Exception:
             logger.exception("Unexpected error in %s", event)
             return JSONResponse({"detail": "Transfer failed"}, status_code=500)

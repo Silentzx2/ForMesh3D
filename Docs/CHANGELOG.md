@@ -11,6 +11,7 @@ This log records recent shipped changes. Older implementation detail belongs in 
 - Added high-to-low texture baking with Blender Cycles for Normal, AO, Curvature, optional Base Color, ORM packing, GLB material binding, source immutability checks, and retained bake artifacts.
 - Added Game Engine Pack export profiles for Unreal Engine 5, Unity, Godot 4, and Generic glTF. Export preparation applies consistent pivot and scale transforms to visual meshes, LODs, and colliders on temporary copies.
 - Integrated Bake, LOD, Collision, and Game Engine Pack into the existing workspace and Mesh Viewer export flows.
+- Exposed MCP tools plus authenticated streaming proxy routes for LOD, collision, bake, and engine export; proxy downloads omit stale upstream `Content-Length` when compressed responses are decoded.
 
 ### Model pipeline and runtime
 
