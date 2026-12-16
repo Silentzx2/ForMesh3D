@@ -14,6 +14,15 @@
 </p>
 
 <p align="center">
+  <a href="https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb">
+    <img alt="Open ForMesh3D testing notebook in Google Colab" src="https://colab.research.google.com/assets/colab-badge.svg" />
+  </a>
+  <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb">
+    <img alt="Open ForMesh3D testing notebook in Kaggle" src="https://kaggle.com/static/images/open-in-kaggle.svg" />
+  </a>
+</p>
+
+<p align="center">
   <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
@@ -181,6 +190,15 @@ The container uses `NEXT_HOST=0.0.0.0` so the host port mapping can reach Next.j
 - On Ubuntu, run `bash scripts/cuda_installer.sh` to install or select the CUDA 12.4 toolkit.
 - `bash scripts/build.sh` is a manual source-build fallback. Setup does not invoke it automatically.
 - The legacy flags `--auto`, `--gpu`, and `--skip-cuda` are obsolete. Use `--base`, `--cpu`, or `--cuda`.
+
+## Cloud testing notebook
+
+Use [`Notebook/ForMesh3D.ipynb`](Notebook/ForMesh3D.ipynb) for cloud GPU testing on Kaggle or Google Colab. The notebook clones the repository, installs the CUDA stack, configures tunnels and model storage, downloads checkpoints through `backend/scripts/download_models.sh`, and starts ForMesh3D.
+
+Click the **Open in Colab** or **Open in Kaggle** icon at the top of this README to import the notebook directly into your account, then select a GPU runtime and run the cells in order.
+
+- [Open testing notebook in Google Colab](https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb)
+- [Open testing notebook in Kaggle](https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb)
 
 ## Project structure
 

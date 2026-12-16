@@ -2021,6 +2021,16 @@ async def delete_file(
     if asset_id:
         try:
             db = DatabaseManager()
+            asset = db.get_asset(asset_id)
+            if asset and asset.thumbnail_path and asset.workspace_id:
+                try:
+                    thumb_path = resolve_workspace_asset_path(
+                        asset.workspace_id, asset.thumbnail_path
+                    )
+                    if thumb_path is not None:
+                        thumb_path.unlink(missing_ok=True)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    logger.warning("Failed to delete uploaded thumbnail %s: %s", asset_id, exc)
             db.delete_asset(asset_id)
             db.clear_workspace_asset_references(asset_id)
             db.clear_operation_input_asset_references(asset_id)
