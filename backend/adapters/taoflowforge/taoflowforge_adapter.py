@@ -14,6 +14,7 @@ import json
 import logging
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -60,6 +61,7 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             feature_type=kwargs.get("feature_type", self.FEATURE_TYPE),
         )
         self._pipeline: Any = None
+        self._stage_configs: Optional[tuple[Any, Any, Any]] = None
         self.device: Optional[str] = None
         self._offload = "on"
         self.native_topology = True
@@ -128,6 +130,7 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
                 output_dir=Path(tempfile.gettempdir()) / "taoflowforge",
             )
             pipeline = TaoFlowForgePipeline.from_config(config, device=device)
+            self._stage_configs = (config.stage0, config.stage1, config.stage2)
 
         self._pipeline = self.model = pipeline
         self.device = device
@@ -142,6 +145,7 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             with contextlib.suppress(Exception):
                 self._pipeline.close()
         self._pipeline = None
+        self._stage_configs = None
         self.model = None
         self.device = None
         self._offload = "on"
@@ -149,6 +153,44 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             torch.cuda.empty_cache()
 
     # ── Inference & export ────────────────────────────────────────────────────
+
+    def _apply_request_config(self, inputs: Dict[str, Any]) -> tuple[bool, str]:
+        """Apply per-request stage settings to the loaded pipeline configs."""
+        if self._stage_configs is None or self._pipeline is None:
+            return False, "TaoFlowForge pipeline configs are not loaded"
+        base0, base1, base2 = self._stage_configs
+        raw0 = inputs.get("stage0") or {}
+        raw1 = inputs.get("stage1") or {}
+        raw2 = inputs.get("stage2") or {}
+        try:
+            stage0 = replace(
+                base0,
+                num_steps=int(raw0.get("num_steps", base0.num_steps)),
+                cfg_scale=float(raw0.get("cfg_scale", base0.cfg_scale)),
+                occupancy_threshold=float(
+                    raw0.get("occupancy_threshold", base0.occupancy_threshold)
+                ),
+            )
+            stage1 = replace(
+                base1,
+                num_steps=int(raw1.get("num_steps", base1.num_steps)),
+                cfg_scale=float(raw1.get("cfg_scale", base1.cfg_scale)),
+                occupancy_threshold=float(
+                    raw1.get("occupancy_threshold", base1.occupancy_threshold)
+                ),
+            )
+            stage2 = replace(
+                base2,
+                num_steps=int(raw2.get("num_steps", base2.num_steps)),
+                cfg_scale=float(raw2.get("cfg_scale", base2.cfg_scale)),
+                edge_threshold=float(raw2.get("edge_threshold", base2.edge_threshold)),
+            )
+        except (TypeError, ValueError) as error:
+            return False, f"Invalid TaoFlowForge stage parameters: {error}"
+        self._pipeline.stage0_config = stage0
+        self._pipeline.stage1_config = stage1
+        self._pipeline.stage2_config = stage2
+        return True, ""
 
     def _process_request(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         if self._pipeline is None:
@@ -161,6 +203,10 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
         seed = 42 if raw_seed is None else int(raw_seed)
         if not 0 <= seed < 2**32:
             return {"success": False, "error": f"seed must lie in [0, 2**32), got {seed}"}
+        config_ok, config_error = self._apply_request_config(inputs)
+        if not config_ok:
+            return {"success": False, "error": config_error}
+        fill_holes = bool(inputs.get("fill_holes", True))
 
         progress_cb = inputs.get("progress_callback")
 
@@ -183,7 +229,7 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
                     image_path,
                     output_dir=workdir,
                     seed=seed,
-                    fill_holes=True,
+                    fill_holes=fill_holes,
                     show_progress=False,
                 ):
                     if update.result is not None:
@@ -234,8 +280,18 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
                     "seed": seed,
                     "offload": self._offload,
                     "low_vram": self._offload == "on",
-                    "fill_holes": True,
+                    "fill_holes": fill_holes,
                     "image_size": _IMAGE_SIZE,
+                    "stage_steps": {
+                        "stage0": self._pipeline.stage0_config.num_steps,
+                        "stage1": self._pipeline.stage1_config.num_steps,
+                        "stage2": self._pipeline.stage2_config.num_steps,
+                    },
+                    "stage_cfg_scale": {
+                        "stage0": self._pipeline.stage0_config.cfg_scale,
+                        "stage1": self._pipeline.stage1_config.cfg_scale,
+                        "stage2": self._pipeline.stage2_config.cfg_scale,
+                    },
                     "native_topology": True,
                     "topology_source": "predicted_stage2",
                     "geometry_only_glb": True,

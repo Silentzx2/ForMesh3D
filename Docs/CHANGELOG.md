@@ -15,7 +15,7 @@ This log records recent shipped changes. Older implementation detail belongs in 
 ### Model pipeline and runtime
 
 - Rebuilt Pixal3D and TRELLIS.2 adapters as thin native wrappers over vendored pipelines, preserving native output handling and scheduler-owned resource placement.
-- Rebuilt the TaoFlowForge geometry-only adapter around its vendored pipeline, with local asset resolution, scheduler low-VRAM offload mapping, stage progress, and GLB validation.
+- Rebuilt the TaoFlowForge geometry-only adapter around its vendored pipeline, with local asset resolution, scheduler low-VRAM offload mapping, stage progress, GLB validation, and visible stage step/CFG/threshold plus `fill_holes` parameters.
 - Aligned model manifests and parameter schemas with upstream pipeline contracts, including model-owned texture and resolution settings.
 - Updated the vendored third-party source pointer for the newly integrated model pipelines.
 
