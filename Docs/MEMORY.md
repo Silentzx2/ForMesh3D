@@ -2,9 +2,9 @@
 
 This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
-## Release v2.0.0
+## Release v2.0.1
 
-- Application/package release version: `2.0.0`.
+- Application/package release version: `2.0.1`.
 - All repository test files and test-only CI jobs were removed at the owner's explicit direction. Remaining CI performs TypeScript checking, Python compilation, and shell syntax validation only. Do not describe these checks as regression-test coverage.
 
 ## Model registry and parameter schemas
@@ -15,14 +15,14 @@ This file records concise implementation facts that are easy to lose during futu
 - Runtime APIs expose model readiness, supported formats, capabilities, and projected defaults.
 - A registry entry marked enabled is not proof that its checkpoint and runtime are ready on a host.
 - PartUV supports distortion threshold, output format, pack method `blender|auto`, sample-on-faces, and sample batch size. Unsupported atlas, margin, strategy, symmetry, and separate-parts settings are not exposed. Blender packing normalizes `sys.argv` because Blender keeps its own flags and the vendored `pack_blender.py` parses argv with argparse.
-- Adapter weights resolve through `backend/loader.get_model_weights_dir` (honors `MODEL_STORAGE_ROOT`, default `backend/pretrained`); never hardcode the pretrained path. TriFlow has no silent decimation fallback — missing weights fail loudly.
+- Adapter weights resolve through `backend/loader.get_model_weights_dir` (honors `MODEL_STORAGE_ROOT`, default `backend/pretrained`); never hardcode the pretrained path. TriFlow has no silent decimation fallback; missing weights fail loudly.
 - `pyfqmr-triflow` is a compiled Cython extension installed as a wheel; never add its source dir to `sys.path` (it shadows the built `Simplify` module).
 - Segmentation adapters must write individual parts to `<output_stem>_parts` next to the output mesh and keep them; the scheduler publishes/archives them in place (workspace adapters write final paths directly).
 - Static mesh LOD (`meshoptimizer_lod`, `cpu_only: true`, `weights_required: false`) runs via `backend/services/lod_service.py` + `lod_engine.mjs` (`@gltf-transform/functions` + `meshoptimizer` for `GLB`/`GLTF`, `pymeshlab` for static `OBJ`/`PLY`/`STL`), rejects skinned/animated/morph meshes up front, keeps `LOD0` immutable, and publishes `LOD1`–`LOD3` atomically without overwriting `active_mesh_asset_id`.
 - Static mesh collision (`coacd_collision`, `cpu_only: true`, `weights_required: false`, pinned `coacd==1.0.14`) runs via `backend/services/collision_service.py` + `backend/adapters/collision/collision_adapter.py`, supports `convex_decomposition` (`fast`/`balanced`/`precise`), `convex_hull`, and `primitive_proxy` (`box`/`sphere`/`capsule`), isolates CoACD execution in a cancellable child subprocess (`PR_SET_PDEATHSIG` + read-only `sqlite3` cancel polling), simplifies dense working copies (`>20k -> 16k` faces) while running QA against the full unmodified source, blocks `preprocess_mode="off"` on open/non-manifold meshes, publishes `collision/vNNN/` (`collision.glb`, `collision.json`, `qa.json`) atomically without mutating `active_mesh_asset_id`, and clears `generateCollision` / `physics_enabled` false by default on base generation.
 - Texture baking (`blender_bake`, `cpu_only: true`, `weights_required: false`) runs Cycles baking in a child subprocess (`backend/services/blender_scripts/bake_cycles.py` via `bpy 4.0` wheel or Blender CLI OBJ fallback), packs `orm.png` (`PIL`/`numpy`), binds VEC4 tangents + PBR maps (`bake_gltf_bind.mjs`), and publishes `bake/vNNN/` atomically. Engine package exports (`backend/services/engine_export_service.py`, `engine_gltf_package.mjs`, `blender_scripts/export_engine_fbx.py`) share an ephemeral pivot/scale transform across visuals, LODs, and colliders for Unreal 5, Unity, Godot 4, and Generic glTF.
 - TRELLIS.2 (`trellis2_image_to_3d` -> `Trellis2ImageTo3DPipeline.run` + `o_voxel.postprocess.to_glb`, `trellis2_image_mesh_painting` -> `Trellis2TexturingPipeline.run` with `config_file="texturing_pipeline.json"`) is CUDA-required, keeps `sm >= 80` backends native, and relies on `_schedule_image_mesh_painting` not overwriting model-owned `resolution` (`[512, 1024]`) with `texture_resolution`.
-- TaoFlowForge (`taoflowforge_image_to_3d` -> `TaoFlowForgePipeline.iter_run`) is a registered, CUDA-required geometry-only adapter over vendored stages 0-2; it never downloads weights, resolves optional local DINOv3/RMBG assets only, honors scheduler low-VRAM placement via upstream `offload`, and remains runtime/quality unvalidated on hosts without GPU/weights while upstream Stage-2 conditioning remains unresolved. Models with `supports_texture: false` never receive `texture_enabled: true` from the workspace generation builder.
+- TaoFlowForge (`taoflowforge_image_to_3d` -> `TaoFlowForgePipeline.iter_run`) is a CUDA-required geometry-only adapter over vendored stages 0-2; it resolves local DINOv3/RMBG assets without downloading, honors scheduler low-VRAM placement via upstream `offload`, and validates the exported GLB. Models with `supports_texture: false` never receive `texture_enabled: true` from the workspace generation builder.
 
 ## Runtime and service startup
 

@@ -19,3 +19,9 @@ SQLite owns workspace, asset, job, operation, and workflow identity. Files are r
 Rig Mode owns its bone hierarchy, humanoid roles, binding state, and skin-weight generation in browser state. The Three.js viewer derives the displayed skeleton from that state. Rig editing alone does not mutate canonical workspace files; export is explicit.
 
 Workspace and derived-asset deletion is permanent. Delete operations serialize with workspace writes and reject active jobs, operations, persistence saves, and workflow runs. There is no trash, restore, or purge system.
+
+## ADR-GAME-001: Non-destructive baking and engine packaging
+
+Texture baking is a scheduler-backed workspace operation. It reads persisted high-poly and UV-mapped low-poly assets from the same workspace, validates their ownership and geometry, and publishes versioned bake artifacts without mutating either source asset. Blender Cycles performs the bake; the service binds the generated maps to a GLB and validates the result before publication.
+
+Game Engine Pack is owned by the Mesh Viewer Export modal. The packager works on temporary copies and applies the same pivot and scale transform to the visual mesh, retained LODs, and collision geometry. Canonical workspace assets remain unchanged. Supported profiles are Unreal Engine 5, Unity, Godot 4, and Generic glTF.

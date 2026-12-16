@@ -2,22 +2,39 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
-## 2026-12-15: TaoFlowForge thin native adapter and no-texture request clamp
+## v2.0.1 - 2026-12-16
 
-- Rebuilt `backend/adapters/taoflowforge/taoflowforge_adapter.py` as a thin CUDA-required wrapper over vendored `TaoFlowForgePipeline.iter_run()`, preserving predicted Stage-2 topology, upstream hole-fill/orientation repair, and geometry-only normalized GLB output; it resolves stage checkpoints and optional local DINOv3/RMBG assets without downloading, honors scheduler low-VRAM placement via upstream `offload`, reports stage progress, validates the exported GLB, and removes the deleted `patcher.taoflowforge` dependency and stale env step overrides.
-- Added `.last_hidden_state` output compatibility to the standalone DINOv3 shim (`backend/utils/dinov3_vit.py`) so upstream `DinoConditioner` works with transformers 4.44.2; updated `backend/config/models/taoflowforge_image_to_3d.yaml` to upstream revision `2de101ea...` with `parameters: {}`, and enabled `taoflowforge_image_to_3d` in `backend/config/models.yaml` with GLB-only output, `low_vram_supported: true`, and verified capabilities; GPU runtime/weights and upstream topology quality remain unvalidated on this host.
-- Fixed `buildGenerationParameters.ts` so models with `supports_texture: false` always send `texture_enabled: false` even when workspace defaults enable texture globally.
+### Game-ready mesh production
 
-## 2026-12-15: Pixal3D native adapter rebuild (`image_to_3d`)
+- Added static mesh LOD generation with immutable source preservation, measured geometry metadata, quality checks, and retained LOD1-LOD3 outputs.
+- Added collision generation for convex decomposition, single convex hulls, and primitive proxies, including dense-mesh handling, cancellable isolation, non-destructive viewport overlays, and structural/approximation QA.
+- Added high-to-low texture baking with Blender Cycles for Normal, AO, Curvature, optional Base Color, ORM packing, GLB material binding, source immutability checks, and retained bake artifacts.
+- Added Game Engine Pack export profiles for Unreal Engine 5, Unity, Godot 4, and Generic glTF. Export preparation applies consistent pivot and scale transforms to visual meshes, LODs, and colliders on temporary copies.
+- Integrated Bake, LOD, Collision, and Game Engine Pack into the existing workspace and Mesh Viewer export flows.
 
-- Rebuilt `backend/adapters/pixal3d/pixal3d_adapter.py` as a thin CUDA-required wrapper around vendored `Pixal3DImageTo3DPipeline.run()` + `o_voxel.postprocess.to_glb()`, preserving camera-aware projection conditioning, native PBR GLB output, and upstream low-VRAM CPU offload; backend selection stays native on `sm >= 80`, and missing checkpoints/CUDA fail explicitly.
-- Replaced the Pixal3D parameter schema with upstream `pipeline_type` (`1024_cascade`/`1536_cascade`), `max_num_tokens`, `preprocess_image`, `low_vram`, `fov_degrees`, and per-stage sampler steps/guidance; the adapter applies the official `inference.py` sampler overrides (`guidance_rescale`/`rescale_t`) and reuses the shared texture-size and mesh-validation helpers.
-- Updated `backend/config/models.yaml` for native PBR/textured output (`raw_mesh: false`, `texture_generation: true`, `supports_pbr: true`, `native_pbr: true`, 1K/2K/4K texture options, `low_vram_requirement: 10240`, GLB-only output) and fixed `image_to_3d` job inputs so an omitted `low_vram` uses the schema default instead of sending `null`.
+### Model pipeline and runtime
 
-## 2026-12-15: TRELLIS.2 native adapter rebuild (`image_to_3d` and `image_mesh_painting`)
+- Rebuilt Pixal3D and TRELLIS.2 adapters as thin native wrappers over vendored pipelines, preserving native output handling and scheduler-owned resource placement.
+- Rebuilt the TaoFlowForge geometry-only adapter around its vendored pipeline, with local asset resolution, scheduler low-VRAM offload mapping, stage progress, and GLB validation.
+- Aligned model manifests and parameter schemas with upstream pipeline contracts, including model-owned texture and resolution settings.
+- Updated the vendored third-party source pointer for the newly integrated model pipelines.
 
-- Rebuilt `backend/adapters/trellis2/trellis2_adapter.py` as a thin lifecycle/forwarding wrapper around vendored `Trellis2ImageTo3DPipeline.run()` + `o_voxel.postprocess.to_glb()` (`Trellis2ImageTo3DAdapter`) and `Trellis2TexturingPipeline.run(..., config_file="texturing_pipeline.json")` (`Trellis2ImageMeshPaintingAdapter`), keeping `sm >= 80` backends native and failing explicitly on missing checkpoints or missing CUDA.
-- Aligned `backend/config/models.yaml`, `backend/config/models/trellis2_image_to_3d.yaml`, and `backend/config/models/trellis2_image_mesh_painting.yaml` with upstream signatures/capabilities (`raw_mesh: false`, `texture_generation: true`, `supports_pbr: true`), fixed `_schedule_image_mesh_painting` in `backend/api/routers/mesh_generation.py` so model-owned `resolution` schemas are not clobbered by `texture_resolution`, and cleared stale `modelParameters` on model switch in `features/workspace/Panels/TexturePanel.tsx`.
+### Workspace experience and maintenance
+
+- Added dedicated LOD, Collision, and Bake panels with advanced flyouts, source-scoped results, progress and cancellation handling, and non-destructive previews.
+- Added Game Engine Pack to the existing Export modal and expanded export inventory and packaging behavior.
+- Refined workspace navigation, panel layout, typography, icon consistency, loading skeletons, lazy loading, and mesh drop targets.
+- Removed obsolete settings and presentation components, unused loading UI, and stale glassmorphism styles.
+- Improved scheduler lifecycle handling, cancellation coordination, artifact publication, and generation parameter isolation.
+
+This release records the implementation changes integrated on `dev`. Exact API contracts remain defined by the live OpenAPI schema and current router code.
+
+## 2026-12-15: Native model adapter rebuilds
+
+- Rebuilt Pixal3D as a thin CUDA-required wrapper around the vendored image-to-3D pipeline and native GLB export path. Its parameter schema now follows the upstream cascade, token, preprocessing, low-VRAM, camera, and sampler controls.
+- Rebuilt TRELLIS.2 image-to-3D and image-mesh-painting adapters as thin wrappers around vendored pipelines, preserving native modern-GPU execution and model-owned texture resolution settings.
+- Rebuilt TaoFlowForge as a geometry-only adapter around the vendored staged pipeline, with local asset resolution, scheduler low-VRAM offload mapping, progress reporting, and GLB validation.
+- Removed obsolete model-specific patcher dependencies and aligned model manifests with adapter capabilities.
 
 ## 2026-12-15: Workspace UI refresh (Tripo-referenced typography, rail icons, panel rhythm)
 

@@ -1,67 +1,41 @@
-# Game-Ready Texture Baking & Engine Export Profiles — Implementation Plan
+# Game-Ready Texture Baking and Engine Export - Implementation Record
 
-**Status:** Plan only. No implementation code, dependency manifests, or runtime configs are modified by this documentation task.  
-**Target Branch:** `dev`  
-**Baseline Commit Reviewed:** `6d0f8fd41023373c960f2ecc5aec1087533156fa`  
-**Research & Plan Date:** 2026-12-15
+**Status:** Implemented and integrated on `dev`.
+**Release:** `v2.0.1`
+**Implementation baseline:** `0a0ddf924c6a6d371cb2c98c2097be92dfec8da3`
+**Last reviewed:** 2026-12-16
 
----
+This directory preserves the design contracts and implementation decisions for the game-ready asset pipeline. It is an implementation reference, not a list of pending work. Current source code, model schemas, route registration, and the live OpenAPI document are authoritative if a detail differs.
 
-## Goal
+## Delivered capabilities
 
-Complete the final two pillars needed to turn ForMesh3D outputs into production game-engine assets without changing canonical source meshes:
+1. **Texture baking:** Blender Cycles high-to-low baking for Normal, AO, Curvature, optional Base Color, and ORM maps. Results are validated and published as retained workspace artifacts without mutating source meshes.
+2. **Game Engine Pack:** Export profiles for Unreal Engine 5, Unity, Godot 4, and Generic glTF. Visual meshes, LODs, collision geometry, and baked maps are packaged using temporary export copies and shared pivot/scale transforms.
+3. **Workspace integration:** Dedicated Bake, LOD, and Collision panels, advanced flyouts, source-scoped Tool Results, progress and cancellation, non-destructive previews, and a single Mesh Viewer Export entry point.
+4. **Lifecycle safety:** Workspace ownership checks, canonical path resolution, staging and atomic publication, source immutability, cancellation isolation, and package validation.
 
-1. **High-to-Low Texture Baking & ORM Channel Packing (`bake`):** Bake tangent-space Normal (`+Y` OpenGL or `-Y` DirectX), Ambient Occlusion (AO), Curvature, and optional Base/Material transfer from a high-poly mesh onto any UV-mapped low-poly mesh (LOD1–LOD3, Retopo, or custom asset), compute/verify MikkTSpace tangents, pack `ORM` (`R=AO, G=Roughness, B=Metallic`), and persist atomic `bake/vNNN/` artifacts.
-2. **Game Engine Export Profiles (`engine-export`):** Package visual meshes + LODs + Collision hulls + PBR/ORM textures into ready-to-import bundles for **Unreal Engine 5**, **Unity**, **Godot 4**, and **Generic glTF**, directly inside the existing Mesh Viewer bottom-dock Export modal (`ExportModal.tsx`), with strict axis/unit, collider prefix/suffix, LOD hierarchy, texture cap, and pivot/scale preflight transforms applied only to ephemeral export copies.
+## Implementation map
 
----
+| Area | Current source of truth |
+|---|---|
+| Bake engine and persistence | `backend/services/bake_service.py`, `backend/services/blender_scripts/bake_cycles.py`, `backend/adapters/bake/` |
+| Bake API and model schema | `backend/api/routers/mesh_bake.py`, `backend/config/models/blender_bake.yaml`, `backend/config/models.yaml` |
+| Engine packaging | `backend/services/engine_export_service.py`, `backend/services/engine_gltf_package.mjs`, `backend/services/blender_scripts/export_engine_fbx.py` |
+| LOD | `backend/services/lod_service.py`, `backend/services/lod_engine.mjs`, `backend/api/routers/mesh_lod.py` |
+| Collision | `backend/services/collision_service.py`, `backend/adapters/collision/`, `backend/api/routers/mesh_collision.py` |
+| Workspace UI | `features/workspace/Panels/BakePanel.tsx`, `LODPanel.tsx`, `CollisionPanel.tsx`, `features/workspace/Modals/ExportModal.tsx` |
+| Route reference | `Docs/api-documentation.md` |
+| Architecture and UX | `Docs/ARCHITECTURE.md`, `Docs/DESIGN.md`, `Docs/PRD.md` |
 
-## Capability Map
+## Design records
 
-| Module ID | Responsibility | Depends On |
-|---|---|---|
-| `bake` | High→Low Cycles map baking, MikkTSpace tangent validation, ORM texture packing, `/workspace/bake` UI, non-destructive baked material preview | Existing `Blender 4.0.2` (`find_blender_binary`), `@gltf-transform/* 4.5.1`, `PIL 12.3.0`, SQLite ops/assets |
-| `engine-export` | Engine-specific packaging (`unreal_5`, `unity`, `godot_4`, `generic_gltf`), FBX/GLB transform + hierarchy builders, ORM/MaskMap remap, bottom-dock `ExportModal` mode | Existing `ExportModal.tsx`, `mesh` + `lod` + `collision` + optional `bake` artifacts |
+1. [Scope and locked decisions](./00-SCOPE-AND-DECISIONS.md)
+2. [Codebase audit and stack map](./01-M0-AUDIT-AND-CODEBASE-MAP.md)
+3. [Web research and stack verification](./02-WEB-RESEARCH-AND-STACK-VERIFICATION.md)
+4. [Bake service and API contract](./03-BAKE-SERVICE-AND-API-CONTRACT.md)
+5. [Engine export contract](./04-ENGINE-EXPORT-CONTRACT.md)
+6. [UI/UX design specification](./05-UI-UX-DESIGN-SPEC.md)
+7. [Lifecycle safety and edge cases](./06-LIFECYCLE-SAFETY-AND-EDGE-CASES.md)
+8. [Milestones and verification runbook](./07-PHASES-VERIFICATION-AND-RUNBOOK.md)
 
-Build order: **M0 Audit & Fixtures → M1 Bake Engine → M2 Bake API/Persistence → M3 Bake UI & Preview → M4 Engine Packager Backend → M5 ExportModal Engine UI → M6 Cross-Module Integration & QA → M7 End-to-End Verification & Docs Sync**
-
----
-
-## Read in Order
-
-1. [`00-SCOPE-AND-DECISIONS.md`](./00-SCOPE-AND-DECISIONS.md) — Locked decisions, non-goals, and architectural boundaries
-2. [`01-M0-AUDIT-AND-CODEBASE-MAP.md`](./01-M0-AUDIT-AND-CODEBASE-MAP.md) — Live repo file map, reusable helpers, and dependencies already installed
-3. [`02-WEB-RESEARCH-AND-STACK-VERIFICATION.md`](./02-WEB-RESEARCH-AND-STACK-VERIFICATION.md) — Official Blender 4.0, glTF 2.0, UE5, Godot 4, and Unity specifications
-4. [`03-BAKE-SERVICE-AND-API-CONTRACT.md`](./03-BAKE-SERVICE-AND-API-CONTRACT.md) — Blender Cycles bake pipeline, YAML schema, API routes, QA, and `bake/vNNN/` storage
-5. [`04-ENGINE-EXPORT-CONTRACT.md`](./04-ENGINE-EXPORT-CONTRACT.md) — Engine Export Profiles, transform math, node naming, packaging formats, and ZIP/FBX/GLB validation
-6. [`05-UI-UX-DESIGN-SPEC.md`](./05-UI-UX-DESIGN-SPEC.md) — Minimalist studio UI/UX (`BakePanel`, `BakeAdvancedFlyout`, `ExportModal` Game Engine Pack) with accessibility & tokens
-7. [`06-LIFECYCLE-SAFETY-AND-EDGE-CASES.md`](./06-LIFECYCLE-SAFETY-AND-EDGE-CASES.md) — State machines, subprocess cancel/timeout, path safety, UV/ray-miss guards, and dense-mesh scaling
-8. [`07-PHASES-VERIFICATION-AND-RUNBOOK.md`](./07-PHASES-VERIFICATION-AND-RUNBOOK.md) — Ordered M0–M7 milestones, E2E browser + Blender/engine verification matrix, CI, and ready-to-use checklist
-
-Before implementation, always re-read root `AGENTS.md` and `Docs/MISTAKES.md`.
-
----
-
-## Fixed Owner & Policy Decisions
-
-- **Zero new dependencies:** Reuse already-installed `Blender 4.0.2` (`/usr/bin/blender`), `@gltf-transform/* 4.5.1`, `PIL 12.3.0`, `trimesh 4.12.0`, `pymeshlab`, `scipy 1.15.3`, and `xatlas 0.0.11`. Do not add `pygltf` encoders or external `toktx` binaries unless explicitly approved later.
-- **Single Export Entry Point (`AGENTS.md` Export UX Ownership):** Keep the Mesh Viewer bottom-dock **Export** button (`ExportModal.tsx`) as the sole mesh/package export entrypoint. Do not add duplicate export/download buttons inside `BakePanel.tsx`, `LODPanel.tsx`, `CollisionPanel.tsx`, or `RightPropertyPanel.tsx`.
-- **Source & Derived Immutability:** High-poly source, low-poly input, `LOD`, and `collision` artifacts remain bit-for-bit immutable. Baking publishes into `bake/vNNN/`; engine packaging writes strictly to ephemeral export temp buffers/archives.
-- **CPU-First Reliability:** Cycles baking runs CPU-only by default (`vram_requirement: 0`, `cpu_only: true`, `weights_required: false`) using existing `find_blender_binary()` so CPU machines work out of the box alongside GPU servers without disturbing GPU inference workers.
-- **SQLite Authoritative:** `AssetModel` + `OperationModel` own all `bake` assets/status; manifests (`bake.json`, `qa.json`) are projections only.
-- **No Test Files Rule (`Docs/MISTAKES.md` #73):** Never add repository test/spec files or test directories; verify via static CI checks, temporary uncommitted scripts, headless Blender/Node inspections, and live `agent-browser` E2E.
-
----
-
-## Milestone Tracker
-
-| Milestone | Scope | Exit Gate |
-|---|---|---|
-| M0 | Live code audit + Cycles/FBX headless fixture check | Zero unverified paths or script assumptions |
-| M1 | `bake_service.py` + Blender Cycles script + ORM packer + QA | Normal, AO, Curvature, ORM valid on real fixture pair |
-| M2 | `blender_bake.yaml`, `StaticMeshBakeAdapter`, `/api/v1/bake*`, `bake/vNNN/` publish & delete | Queued async job completes, persists, survives reload |
-| M3 | `BakePanel.tsx`, `BakeAdvancedFlyout.tsx`, `/workspace/bake`, Tool Results, non-destructive preview | Accessible UI + live preview toggle without source overwrite |
-| M4 | `engine_export_service.py` + `POST /api/v1/system/workspaces/{ws_id}/export-package` | Valid Unreal 5, Unity, Godot 4, Generic glTF bundles |
-| M5 | `ExportModal.tsx` `Game Engine Pack` tab integration | Export modal builds & downloads verified `.zip` / `.glb` / `.fbx` |
-| M6 | Full E2E (`188k` high → `LOD1`/Retopo bake → UE5/Godot/Unity export) | Real browser + round-trip binary QA pass |
-| M7 | Docs sync (`Docs/*`, `README.md`) + `AGENTS.md` Section I audit | Score >= 85, zero gaps, clean git push |
+For current behavior, use the source paths above and the latest entries in [Docs/CHANGELOG.md](../Docs/CHANGELOG.md). Re-read root `AGENTS.md` and `Docs/MISTAKES.md` before future implementation work.

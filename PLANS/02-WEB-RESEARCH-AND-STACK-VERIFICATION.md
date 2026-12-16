@@ -1,4 +1,4 @@
-# Web Research & Authoritative Technical Contracts
+# Web Research & Authoritative Technical Contracts\n\n> Implementation status: research and stack decisions in this record informed the shipped `v2.0.1` bake and engine-export implementation. Current source and manifests are authoritative.
 
 **Research Date:** 2026-12-15  
 Every technical detail below was verified against official documentation and tested against the live installed runtime (`Blender 4.0.2`, `glTF-Transform 4.5.1`).

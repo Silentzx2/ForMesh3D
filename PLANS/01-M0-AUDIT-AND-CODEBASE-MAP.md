@@ -1,4 +1,4 @@
-# M0 — Live Codebase Audit & Verified Stack Map
+# M0 - Live Codebase Audit & Verified Stack Map
 
 Verified directly against `dev` at commit `6d0f8fd41023373c960f2ecc5aec1087533156fa`.
 
@@ -52,4 +52,4 @@ No runtime dependency additions or `requirements*.txt` edits are required for v1
 2. **DB Polling Loops (`MISTAKES.md` #78):** Never instantiate `DatabaseManager()` inside subprocess cancel-polling loops; use a pure read-only `sqlite3.connect("file:...?mode=ro", uri=True)` check every `1.0s` + Linux `PR_SET_PDEATHSIG`.
 3. **Dot-Directory Archive Leakage (`MISTAKES.md` #77):** Keep excluding `part.startswith(".")` during export packaging & archive assembly so `.staging_*` never leaks.
 4. **Cross-Branch Local Helpers:** Use module-level `_sha256_existing_file` inside `multiprocess_scheduler.py` when publishing `mesh_bake` results.
-5. **Client Export Limits:** Do not run Blender Cycles baking or multi-asset FBX packaging on the browser main thread or Next.js route timeout (`504` risk on large bakes) — run baking via the asynchronous Redis/scheduler queue and return canonical download URLs for packaged archives.
+5. **Client Export Limits:** Do not run Blender Cycles baking or multi-asset FBX packaging on the browser main thread or Next.js route timeout (`504` risk on large bakes) - run baking via the asynchronous Redis/scheduler queue and return canonical download URLs for packaged archives.

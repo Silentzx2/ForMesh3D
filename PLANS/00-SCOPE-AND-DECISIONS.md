@@ -1,17 +1,17 @@
-# Scope and Locked Decisions
+# Scope and Locked Decisions\n\n> Implementation status: shipped in `v2.0.1` on `dev`. This file preserves the original scope and decisions; current source code and `Docs/` define the live contract.
 
 ## 1. Why These Two Capabilities Together
 
-ForMesh3D currently produces dense AI meshes (`100k+` tris), quad retopology (`TriFlow`), UVs (`PartUV`), PBR textures, static LODs (`meshoptimizer_lod`), and collision geometry (`coacd_collision`). However, two critical game-production gaps remain before assets drop cleanly into Unreal Engine 5, Unity, or Godot 4:
+At the time this work was scoped, ForMesh3D produced dense AI meshes (`100k+` tris), quad retopology (`TriFlow`), UVs (`PartUV`), PBR textures, static LODs (`meshoptimizer_lod`), and collision geometry (`coacd_collision`). The implementation recorded here closes the remaining texture-baking and engine-packaging gaps for Unreal Engine 5, Unity, and Godot 4.
 
 1. **Detail Loss Across Retopo/LOD:** Simplifying a `188k`-triangle sculpture down to `5k–15k` faces flattens geometric surface detail unless high-poly normals, occlusion, and edge curvature are baked onto the low-poly mesh's UVs and packed cleanly into game PBR textures (`ORM`).
 2. **Engine Import Friction:** Raw `.glb` files require manual per-asset scaling (`m → cm`), coordinate axis fixes (`Y-up → Z-up`), LOD grouping, collider prefix/suffix renaming (`UCX_` vs `-convcolonly`), normal green-channel flipping (OpenGL `+Y` vs DirectX `-Y`), and texture packing inside each engine.
 
-This initiative solves both cleanly inside existing Workspace boundaries.
+The shipped implementation solves both inside the existing Workspace boundaries.
 
 ---
 
-## 2. Module 1 Scope — High-to-Low Texture Baking (`bake`)
+## 2. Module 1 Scope - High-to-Low Texture Baking (`bake`)
 
 ### Supported Inputs
 - **High-Poly Source:** Any persisted static workspace mesh (base `generate` mesh, `refine`, high-poly upload, or un-decimated sculpt) containing valid triangle/polygon geometry (`>= 4` faces, finite vertices, `<= 200 MiB`).
@@ -36,7 +36,7 @@ This initiative solves both cleanly inside existing Workspace boundaries.
 
 ---
 
-## 3. Module 2 Scope — Game Engine Export Profiles (`engine-export`)
+## 3. Module 2 Scope - Game Engine Export Profiles (`engine-export`)
 
 ### Supported Target Profiles
 | Profile ID | Label | Format(s) | Axis / Units | LOD Packaging | Collision Packaging | PBR / Normal Convention |

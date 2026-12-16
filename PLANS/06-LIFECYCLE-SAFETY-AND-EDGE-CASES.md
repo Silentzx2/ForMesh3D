@@ -1,4 +1,4 @@
-# Operation Lifecycle, Implicit State Machines, Security & Failure Handling
+# Operation Lifecycle, Implicit State Machines, Security & Failure Handling\n\n> Implementation status: the lifecycle and safety design described here is implemented in `v2.0.1`. Current service and scheduler code remain authoritative.
 
 ---
 

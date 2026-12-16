@@ -1,4 +1,4 @@
-# UI/UX Design Specification (`BakePanel` + `ExportModal` Engine Pack)
+# UI/UX Design Specification (`BakePanel` + `ExportModal` Engine Pack)\n\n> Implementation status: the Bake panel and Game Engine Pack UX described here are shipped in `v2.0.1`. `Docs/DESIGN.md` records the current shared workspace design rules.
 
 Guided by Anthropic `frontend-design` + `Docs/DESIGN.md` tokens (`--surface-0/1/2/3`, `#f9cf00` primary yellow, crisp sans headings + `tabular-nums` monospace telemetry). Zero AI-slop gradient washes, zero tracked ALL-CAPS eyebrow clutter above every label, sentence-case active copy, and strict restraint.
 
@@ -50,7 +50,7 @@ Fits `1440×900` right/left studio sidebar (~`256px` panel width) cleanly withou
 
 ### Key `BakePanel` Interaction Rules
 1. **Zero UV Guard:** If selected low-poly mesh lacks `UV0`, replace maps controls cleanly with an actionable notice: `"This mesh has no UV coordinates yet. Run Smart UV first to unwrap before baking."` + one secondary action button `"Open Smart UV"` (navigates to `/workspace/smart-uv` keeping active asset selected!).
-2. **High/Low Pair Auto-Match:** If active asset is an `LOD1..3` or `retopology`/`uv` derived asset, auto-select its lineage `source_asset_id` as **High-poly source**! If active asset is the root high-poly mesh (`188k`), auto-pick latest retained `LOD1` or `Retopo` asset as Low-poly target when available (or prompt user clearly to pick/generate one — never silently bake high-poly onto itself unless intentionally checked!).
+2. **High/Low Pair Auto-Match:** If active asset is an `LOD1..3` or `retopology`/`uv` derived asset, auto-select its lineage `source_asset_id` as **High-poly source**! If active asset is the root high-poly mesh (`188k`), auto-pick latest retained `LOD1` or `Retopo` asset as Low-poly target when available (or prompt user clearly to pick/generate one - never silently bake high-poly onto itself unless intentionally checked!).
 3. **Preview Toggle:** `"Preview Baked"` loads `bake/vNNN/baked.glb` into viewer overlay/preview slot (`useViewerStore`) without changing `currentAsset` or source SHA. Toggle off restores original material instantaneously.
 4. **Tool Results Integration:** Bottom-dock `Tool Results` adds `"Bake"` category displaying baked map + GLB versions scoped to the source/target pair.
 
@@ -60,7 +60,7 @@ Fits `1440×900` right/left studio sidebar (~`256px` panel width) cleanly withou
 
 Reuses shared `AdvancedSettingsFlyout` (`role="dialog"`, `Escape` focus return, `SimpleTooltip label={...}`, local numeric draft + blur flush + stale timer cancel on source/preset switch):
 - **Ray & Cage Casting:**
-  - `Normal space`: `OpenGL (+Y — glTF / Unity / Godot)` | `DirectX (-Y — Unreal Engine)`
+  - `Normal space`: `OpenGL (+Y - glTF / Unity / Godot)` | `DirectX (-Y - Unreal Engine)`
   - `Cage extrusion`: slider + numeric input (`normalized bbox fraction`, e.g. `0.02`, range `0.001..0.25`)
   - `Max ray distance`: slider + numeric input (`normalized bbox fraction`, e.g. `0.08`, range `0.005..0.5`)
   - `UV bleed margin`: slider + numeric input (`px`, range `2..64`)
@@ -73,7 +73,7 @@ Reuses shared `AdvancedSettingsFlyout` (`role="dialog"`, `Escape` focus return, 
 
 ---
 
-## 4. `ExportModal.tsx` — Game Engine Pack Mode (Single Entry Point Preserved)
+## 4. `ExportModal.tsx` - Game Engine Pack Mode (Single Entry Point Preserved)
 
 Inside existing `ExportModal.tsx`, evolve the top segmented mode strip cleanly:
 
@@ -110,7 +110,7 @@ Inside existing `ExportModal.tsx`, evolve the top segmented mode strip cleanly:
 
 ### UI Rules Inside `ExportModal.tsx`
 - Zero duplicate controls in `BakePanel`, `LODPanel`, or `CollisionPanel`.
-- Disabled toggles (`LOD Chain` disabled with subtle badge `"No LODs saved"` when absent; `Collision` disabled `"No collision saved"` when absent) tell the truth — never pretend missing artifacts will be packed!
+- Disabled toggles (`LOD Chain` disabled with subtle badge `"No LODs saved"` when absent; `Collision` disabled `"No collision saved"` when absent) tell the truth - never pretend missing artifacts will be packed!
 - `Asset Name` input sanitizes cleanly (`A-Za-z0-9_-`, auto-defaulted from asset name).
 - Export button prevents double-click via `exportLockRef` + loading state `"Packaging Unreal 5 Bundle..."`.
 - Responsive on narrow `375×812` mobile screens (`grid-cols-2` engine selector, `max-h-[85vh] overflow-y-auto` dialog body).

@@ -1,6 +1,6 @@
 # Product Requirements
 
-> Last reviewed: 2026-12-15
+> Last reviewed: 2026-12-16
 > Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
@@ -48,7 +48,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 - `enabled` controls registry eligibility. It does not guarantee that local weights are installed or that the model is runtime-ready.
 - The runtime model API reports weight and readiness information. Use it instead of inferring readiness from the registry alone.
 - Direct3D-S2 and Hi3D v1.0 carry unstable status metadata. Treat them as unstable even when present in the registry.
-- TaoFlowForge is registered and enabled, but GPU runtime/weights and upstream topology quality are not validated on this host; report real readiness instead of assuming it works.
+- TaoFlowForge is registered and enabled as a geometry-only adapter. Host-specific availability is reported by the live model readiness API.
 - The TRELLIS text-painting entry is marked unsupported. Do not present it as a working workflow.
 
 ## 5. Persistence and identity

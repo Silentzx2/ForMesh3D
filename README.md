@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-503BE3?style=for-the-badge&labelColor=181818" />
+  <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
 <p align="center">
@@ -221,7 +221,7 @@ The v2.0.0 release removes repository test files and automated test jobs at the 
 - [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract.
 - [MCP server](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md).
 - [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md).
-- [LOD implementation plan](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
+- [Game-ready implementation record](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
 
 When documentation and runtime behavior disagree, verify the current code, `backend/config/models.yaml`, and the live OpenAPI schema before changing either.

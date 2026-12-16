@@ -1,4 +1,4 @@
-# Bake Service, Parameter Schema, API, and Persistence Contract (`bake`)
+# Bake Service, Parameter Schema, API, and Persistence Contract (`bake`)\n\n> Implementation status: the bake service, API, scheduler, and persistence contracts described here are shipped in `v2.0.1`. Consult current routers, schemas, and service code for exact live behavior.
 
 ---
 
@@ -26,16 +26,16 @@ BakePanel → apiClient (same-origin proxy) → POST /api/v1/bake
 
 | Key | Type | Default | Range / Options | Dependency | Notes |
 |---|---|---|---|---|---|
-| `quality` | enum | `balanced` | `fast`, `balanced`, `high`, `custom` | — | Drives `ao_samples`, `normal_samples`, `margin_px` |
-| `resolution` | enum | `2048` | `512`, `1024`, `2048`, `4096` | — | Square power-of-two output size (`px`) |
+| `quality` | enum | `balanced` | `fast`, `balanced`, `high`, `custom` | - | Drives `ao_samples`, `normal_samples`, `margin_px` |
+| `resolution` | enum | `2048` | `512`, `1024`, `2048`, `4096` | - | Square power-of-two output size (`px`) |
 | `maps` | flags / booleans | `normal=true, ao=true, curvature=true, base_color=false, orm_pack=true` | booleans | `orm_pack` enabled if `ao` or roughness exists | Controls which Cycles passes run (skips disabled passes to save runtime!) |
 | `normal_convention` | enum | `opengl` | `opengl`, `directx` | `bake_normal == true` | OpenGL `+Y` (`POS_Y`, glTF/Godot/Unity) vs DirectX `-Y` (`NEG_Y`, UE5) |
-| `cage_extrusion` | number | `0.02` | `0.001` .. `0.25` | — | Auto-scaled fraction of source bounding-box diagonal (`ratio`) converted cleanly to world meters in Blender script |
-| `max_ray_distance` | number | `0.08` | `0.005` .. `0.5` | — | Bounding-box diagonal fraction capping ray length to stop back-face bleed on thin geometry |
+| `cage_extrusion` | number | `0.02` | `0.001` .. `0.25` | - | Auto-scaled fraction of source bounding-box diagonal (`ratio`) converted cleanly to world meters in Blender script |
+| `max_ray_distance` | number | `0.08` | `0.005` .. `0.5` | - | Bounding-box diagonal fraction capping ray length to stop back-face bleed on thin geometry |
 | `ao_samples` | integer | `32` | `8` .. `128` (step `8`) | `bake_ao == true` | Cycles AO ray samples (`Fast: 16`, `Balanced: 32`, `High: 64`) |
 | `ao_distance` | number | `0.25` | `0.02` .. `2.0` | `bake_ao == true` | Fraction of bounding diagonal for AO falloff distance |
 | `curvature_contrast` | number | `1.5` | `0.5` .. `4.0` | `bake_curvature == true` | Pointiness contrast multiplier (`0.5 ± 0.5/contrast`) |
-| `margin_px` | integer | `16` | `2` .. `64` | — | Dilation bleed margin (`EXTEND`) preventing UV mipmap seams |
+| `margin_px` | integer | `16` | `2` .. `64` | - | Dilation bleed margin (`EXTEND`) preventing UV mipmap seams |
 | `bit_depth_normal` | enum | `8` | `8`, `16` | `bake_normal == true` | 8-bit PNG default vs 16-bit PNG for banding-sensitive hard surfaces |
 
 ### Quality Presets (`Fast / Balanced / High`)

@@ -1,4 +1,4 @@
-# Game Engine Export Profiles Contract (`engine-export`)
+# Game Engine Export Profiles Contract (`engine-export`)\n\n> Implementation status: the engine-export profiles and packaging flow described here are shipped in `v2.0.1`. Current service code and live API schemas are authoritative.
 
 ---
 
