@@ -30,7 +30,7 @@ import { toast } from 'sonner';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
-import { JobProgressBar, JobProgressStage } from '../components';
+import { JobProgressBar, JobProgressStage, UploadDropzone } from '../components';
 import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -362,6 +362,21 @@ export const GeneratePanel: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleImageFiles = async (files: FileList) => {
+    dragCounterRef.current = 0;
+    setIsDragOver(false);
+    const file = files[0];
+    if (file) {
+      if (isMeshFile(file)) {
+        setInputTab('mesh');
+        await uploadMesh(file);
+        toast.success(`3D Mesh loaded: ${file.name}`);
+      } else {
+        processImageFile(file);
+      }
+    }
+  };
+
   const handleMeshUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     dragCounterRef.current = 0;
     setIsDragOver(false);
@@ -377,6 +392,22 @@ export const GeneratePanel: React.FC = () => {
       }
     }
     if (meshInputRef.current) meshInputRef.current.value = '';
+  };
+
+  const handleMeshFiles = async (files: FileList) => {
+    dragCounterRef.current = 0;
+    setIsDragOver(false);
+    const file = files[0];
+    if (file) {
+      if (isImageFile(file)) {
+        setInputTab('image');
+        processImageFile(file);
+      } else {
+        setInputTab('mesh');
+        await uploadMesh(file);
+        toast.success(`3D Mesh loaded: ${file.name}`);
+      }
+    }
   };
 
   const handleUnifiedDrop = async (e: React.DragEvent<HTMLDivElement>) => {
@@ -597,97 +628,41 @@ export const GeneratePanel: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Upload concept image"
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={handleCardDragOver}
-                onDragEnter={handleCardDragEnter}
-                onDragLeave={handleCardDragLeave}
-                onDrop={handleUnifiedDrop}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-between cursor-pointer ${
-                  isDragOver
-                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                    : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
-                }`}
-              >
-                {/* Top Right Tip Lightbulb */}
-                <div className="w-full flex justify-end">
-                  <SimpleTooltip label="Image prompt tips">
-                    <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors">
-                      <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
-                    </span>
-                  </SimpleTooltip>
-                </div>
-
-                {/* Center Upload Prompt */}
-                <div className="flex flex-col items-center text-center -mt-1">
-                  <ImageIcon
-                    className={`w-7 h-7 mb-1 transition-[transform,color] ${
-                      isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-zinc-200 group-hover:text-white group-hover:scale-105'
-                    }`}
-                  />
-                  <span className="text-xs font-bold text-white tracking-wide">
-                    {isDragOver ? 'Drop Image Here' : 'Upload Image'}
-                  </span>
-                  <span className="text-[10px] text-zinc-300 font-mono mt-0.5">JPG, PNG, WEBP · Size ≤ 20MB</span>
-                </div>
-
-                {/* Bottom Helper Note */}
-                <div className="text-[10px] font-medium text-zinc-300 group-hover:text-white flex items-center gap-1 transition-colors pb-0.5">
-                  <span>Front view or clean background recommended</span>
-                </div>
-              </div>
+              <UploadDropzone
+                icon={<ImageIcon className="w-5 h-5" />}
+                title="Upload Image"
+                dragTitle="Drop Image Here"
+                hint="JPG, PNG, WEBP"
+                note="Size ≤ 20MB"
+                tip={
+                  <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
+                }
+                accept="image/png,image/jpeg,image/webp,image/*"
+                onFiles={handleImageFiles}
+                ariaLabel="Upload concept image"
+                disabled={isMeshUploading}
+                busy={imageUploadProgress.uploading}
+                progress={imageUploadProgress.uploading ? imageUploadProgress.percent : undefined}
+                height="h-[185px]"
+                padding="p-2"
+              />
             )
           ) : (
-            /* 3D Mesh Upload Tab View */
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Upload 3D Mesh"
-              onClick={() => !isMeshUploading && meshInputRef.current?.click()}
-              onDragOver={handleCardDragOver}
-              onDragEnter={handleCardDragEnter}
-              onDragLeave={handleCardDragLeave}
-              onDrop={handleUnifiedDrop}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (!isMeshUploading) meshInputRef.current?.click();
-                }
-              }}
-              className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
-                isDragOver
-                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                  : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
-              }`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
-                  isDragOver
-                    ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
-                    : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
-                }`}
-              >
-                <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" strokeWidth={2} />
-              </div>
-              <span className="text-xs font-bold text-white tracking-wide">
-                {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload 3D Mesh'}
-              </span>
-              <span className="text-[10px] text-zinc-400 mt-1 font-medium">
-                OBJ, FBX, STL, GLB, PLY
-              </span>
-              <span className="text-[9px] text-zinc-400 font-mono mt-0.5">
-                Size ≤ 150MB
-              </span>
-            </div>
+            <UploadDropzone
+              icon={<Box className="w-5 h-5" strokeWidth={2} />}
+              title="Upload 3D Mesh"
+              dragTitle="Drop 3D Mesh Here"
+              hint="OBJ, FBX, STL, GLB, PLY"
+              note="Size ≤ 150MB"
+              accept=".glb,.gltf,.obj,.fbx,.stl,.ply"
+              onFiles={handleMeshFiles}
+              ariaLabel="Upload 3D Mesh"
+              disabled={isMeshUploading}
+              busy={isMeshUploading}
+              progress={isMeshUploading ? (meshUploadState.percent ?? undefined) : undefined}
+              height="h-[185px]"
+              padding="p-3"
+            />
           )}
         </div>
 

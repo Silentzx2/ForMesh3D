@@ -2,6 +2,17 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## v2.0.3 - 2026-12-16
+
+### Generate panel: reusable UploadDropzone component
+
+- Added `features/workspace/components/UploadDropzone.tsx` — presentational drop zone with hidden input, drag-drop, keyboard (Enter/Space), click, and progress bar.
+- Replaced both Image and 3D Mesh upload areas in Generate panel with the new component.
+- Colors: outer card `surface-1`/`border`, dropzone idle `surface-0`/`surface-4` dashed, icon chip `surface-3`, hover `border-primary/70 bg-surface-1`, drag-over `border-primary bg-primary/10`, focus ring `primary`, disabled `opacity-50`.
+- Removed lightbulb glow drop-shadow and icon scale animation; tooltip preserved.
+- Kept validation, upload, preview, and state handlers in GeneratePanel; component passes `FileList` to parent `onFiles`.
+- Other panels (RefinePanel, TexturePanel, ActiveMeshBar) have different behavior — left unchanged, listed for future reuse.
+
 ## v2.0.2 - 2026-12-16
 
 ### Design system: color migration to neutral + primary yellow

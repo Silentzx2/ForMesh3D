@@ -20,6 +20,25 @@ Use the existing icon packages and shared Radix-based primitives (`StudioSelect`
 - **ProgressBar**: `--primary` (active/loading), `--status-online` (success), `--destructive` (error), `--muted-foreground` (idle).
 - **Functional 3D visualization colors excluded**: shading modes (cyberpunk/Neon Dual-Tone), segmentation part colors, axis gizmo, UV/normal/weight visualization, material data. These remain unchanged.
 
+### 2.2 UploadDropzone component
+
+Reusable drop zone for file uploads. Used in Generate panel (Image and 3D Mesh tabs).
+
+**Props**: `icon`, `title`, `dragTitle`, `hint?`, `note?`, `tip?`, `accept`, `multiple?`, `disabled?`, `busy?`, `progress?`, `onFiles(files)`, `ariaLabel`, `height?`, `padding?`, `className?`.
+
+**Colors (tokens only)**:
+- Outer card: `bg-surface-1 border-border`
+- Dropzone idle: `bg-surface-0 border-dashed border-surface-4 radius-12`
+- Icon chip (36px): `bg-surface-2 text-foreground`
+- Title: `foreground 13px semibold`
+- Hint/note: `muted-foreground 11px`
+- Hover: `border-primary/70 bg-surface-1`
+- Drag over: `border-primary bg-primary/10`, icon/title → `primary`
+- Focus-visible: `ring-2 ring-primary`
+- Disabled: `opacity-50`, no hover
+
+**Behavior**: click/Enter/Space opens hidden input; drag-drop accepted; input value reset after selection; progress bar when `busy` + `progress`.
+
 ## 3. Workspace hierarchy
 
 | Surface | Owner |

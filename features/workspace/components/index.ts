@@ -6,5 +6,7 @@ export { QualityBadge, computeQualityMetrics } from './QualityBadge';
 export type { QualityBadgeProps, QualityMetrics } from './QualityBadge';
 export { ActiveMeshBar, isValidMeshAsset } from './ActiveMeshBar';
 export type { ActiveMeshBarProps } from './ActiveMeshBar';
+export { UploadDropzone } from './UploadDropzone';
+export type { UploadDropzoneProps } from './UploadDropzone';
 export { deriveDownstreamToolState } from './useToolPanelState';
 export type { DownstreamToolPanelState } from './useToolPanelState';
