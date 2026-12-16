@@ -12,6 +12,7 @@ import { getApiClient } from '@/services/apiClient';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { getJobPresentation } from '../lib/jobPresentation';
+import { Skeleton } from '@/components/ui/skeleton';
 
 
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -55,6 +56,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
   const { setGenerationSettings, setRemeshSettings, setTextureSettings } = useWorkspaceGenerationSettings();
 
   const [jobsList, setJobsList] = useState<RealJobItem[]>([]);
+  const [isJobsListLoading, setIsJobsListLoading] = useState(true);
   const [selectedJobId, setSelectedJobId] = useState<string>(propJobId || activeTask?.id || '');
   const [selectedJob, setSelectedJob] = useState<RealJobItem | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,6 +93,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
       }
     } catch (err) {
       console.warn('Could not fetch jobs history:', err);
+    } finally {
+      setIsJobsListLoading(false);
     }
   }, [selectedJobId]);
 
@@ -357,7 +361,20 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
 
           {/* List items */}
           <div className="flex-1 overflow-y-auto divide-y divide-white/[0.04]">
-            {filteredJobs.length === 0 ? (
+            {isJobsListLoading ? (
+              <div role="status" aria-label="Loading jobs" className="p-3 space-y-3">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <div key={`job-skeleton-${index}`} className="space-y-2 border-b border-white/[0.04] pb-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <Skeleton className="h-3 w-28 bg-white/[0.08] motion-reduce:animate-none" />
+                      <Skeleton className="h-3 w-14 rounded bg-white/[0.08] motion-reduce:animate-none" />
+                    </div>
+                    <Skeleton className="h-2.5 w-2/3 bg-white/[0.08] motion-reduce:animate-none" />
+                    <Skeleton className="h-2 w-1/2 bg-white/[0.08] motion-reduce:animate-none" />
+                  </div>
+                ))}
+              </div>
+            ) : filteredJobs.length === 0 ? (
               <div className="p-6 text-center text-xs text-zinc-500 space-y-1">
                 <HugeiconsIcon icon={Box} size={16} className="w-6 h-6 text-zinc-600 mx-auto mb-2 opacity-50" />
                 <p>No jobs found</p>

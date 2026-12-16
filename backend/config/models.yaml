@@ -279,7 +279,7 @@ image_to_3d:
       "1024": 24576
 
   ## ============================================================================
-  ## Pixal3D (Disabled)
+  ## Pixal3D (Camera-Aware PBR, Native Low-VRAM Offload)
   ## ============================================================================
   pixal3d_image_to_3d:
     parameter_file: "models/pixal3d_image_to_3d.yaml"
@@ -289,34 +289,40 @@ image_to_3d:
     weights_downloadable: true
     name: "Pixal3D"
     label: "Camera-Aware Shape"
-    description: "Camera-aware single-image 3D shape generation"
+    description: "Camera-aware single-image 3D generation with native PBR texture output"
     enabled: true
     vram_requirement: 18432
+    low_vram_requirement: 10240
     max_workers: 1
     supported_inputs:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/Pixal3D
     capabilities:
       adapter_owned_inference_profile: true
       native_target:
-        capability: "NATIVE_INDIRECT_CONTROL"
-        parameter_name: "pipeline_type"
+        capability: "UNSUPPORTED"
+        parameter_name: null
         parameter_unit: null
-        semantics: "Indirect detail control via pipeline_type preset; does not specify a final triangle count."
-        reaches_upstream: true
-        evidence: "Pixal3D exposes pipeline_type presets as indirect resolution controls; no direct face-count parameter exists."
-        value_mapping:
-          strategy: "constant"
-          value: "1536_cascade"
-      raw_mesh: true
-      texture_generation: false
+        semantics: "No native generation-time triangle-count parameter; pipeline_type selects 1024/1536 cascade resolution only."
+        reaches_upstream: false
+        evidence: "Pixal3DImageTo3DPipeline.run() takes pipeline_type and max_num_tokens; decimation_target is applied in o_voxel.postprocess.to_glb()."
+      raw_mesh: false
+      texture_generation: true
+      supports_pbr: true
+      native_pbr: true
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
       image_to_3d: true
     model_type: mesh
   ## ============================================================================
-  ## TRELLIS.2 (Disabled)
+  ## TRELLIS.2 (Cascaded O-Voxel Image-to-3D)
   ## ============================================================================
   trellis2_image_to_3d:
     parameter_file: "models/trellis2_image_to_3d.yaml"
@@ -326,15 +332,15 @@ image_to_3d:
     weights_downloadable: true
     name: "TRELLIS.2"
     label: "Cascade 3D"
-    description: "Cascaded FlexiDualGrid 3D geometry and texture generation"
+    description: "Cascaded FlexiDualGrid 3D geometry and PBR texture generation"
     enabled: true
     vram_requirement: 23552
+    low_vram_requirement: 16384
     max_workers: 1
     supported_inputs:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
       adapter_owned_inference_profile: true
@@ -342,12 +348,21 @@ image_to_3d:
         capability: "UNSUPPORTED"
         parameter_name: null
         parameter_unit: null
-        semantics: "No native face-count parameter; target is logged only, never enforced."
+        semantics: "No native generation-time face-count parameter; decimation_target controls post-decode CuMesh simplification."
         reaches_upstream: false
-        evidence: "TRELLIS.2 upstream path exposes no direct generation-time face-count control."
-      raw_mesh: true
-      texture_generation: false
+        evidence: "Trellis2ImageTo3DPipeline.run() takes pipeline_type and max_num_tokens; decimation_target is applied in o_voxel.postprocess.to_glb()."
+      raw_mesh: false
+      texture_generation: true
       image_to_3d: true
+      supports_pbr: true
+      native_pbr: true
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
     model_type: mesh
   ## ============================================================================
   ## TaoFlowForge (Disabled)
@@ -368,7 +383,6 @@ image_to_3d:
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/Taobao3D/TaoFlowForge
     capabilities:
       adapter_owned_inference_profile: true
@@ -378,7 +392,8 @@ image_to_3d:
         parameter_unit: null
         semantics: "target_num_vertices is unwired; capability not yet verified."
         reaches_upstream: false
-        evidence: "TaoFlowForge target_num_vertices exists but is not connected to generation."
+        evidence: "TaoFlowForge target_num_vertices is not connected to generation."
+      low_vram_supported: true
       raw_mesh: true
       texture_generation: false
       image_to_3d: true
@@ -594,7 +609,7 @@ image_mesh_painting:
       multi_gpu_strategy: accelerate_component_dispatch
     model_type: texture
   ## ============================================================================
-  ## TRELLIS.2 Paint (Disabled)
+  ## TRELLIS.2 Paint (O-Voxel PBR Texturing)
   ## ============================================================================
   trellis2_image_mesh_painting:
     parameter_file: "models/trellis2_image_mesh_painting.yaml"
@@ -607,18 +622,28 @@ image_mesh_painting:
     description: "Cascaded FlexiDualGrid PBR texture painting for existing meshes"
     enabled: true
     vram_requirement: 23552
+    low_vram_requirement: 16384
     max_workers: 1
     supported_inputs:
       - mesh
       - image
     supported_outputs:
       - glb
-      - obj
     model_path: backend/pretrained/TRELLIS.2
     capabilities:
       adapter_owned_inference_profile: true
       texture_generation: true
       texture_refine: true
+      supports_pbr: true
+      native_pbr: true
+      supports_delighting: false
+      supported_texture_resolutions:
+        - 1K
+        - 2K
+        - 4K
+      default_texture_resolution: 2K
+      low_vram_supported: true
+      multi_gpu: false
     model_type: texture
 text_mesh_painting:
 
@@ -863,3 +888,123 @@ mesh_refinement:
       "512": 12288
       "1024": 24576
       "1536": 49152
+mesh_lod:
+
+  ## ============================================================================
+  ## Meshopt Static LOD (CPU Attribute-Preserving Simplification)
+  ## ============================================================================
+  meshoptimizer_lod:
+    parameter_file: "models/meshoptimizer_lod.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.lod.lod_adapter"
+      class: "StaticMeshLODAdapter"
+    weights_downloadable: false
+    name: "Meshopt LOD"
+    label: "Static LOD"
+    description: "Attribute-preserving static mesh LOD chain (LOD1-LOD3)"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 2
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+      - stl
+    supported_outputs:
+      - glb
+      - obj
+      - ply
+      - stl
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_lod: true
+      lod_profiles:
+        - cinematic
+        - high
+        - medium
+        - low
+        - mobile
+        - custom
+      min_lod_count: 1
+      max_lod_count: 3
+    model_type: lod
+
+mesh_collision:
+
+  ## ============================================================================
+  ## CoACD + Trimesh Static Collision Generator (CPU, Cancellable Child Worker)
+  ## ============================================================================
+  coacd_collision:
+    parameter_file: "models/coacd_collision.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.collision.collision_adapter"
+      class: "StaticMeshCollisionAdapter"
+    weights_downloadable: false
+    name: "CoACD Collision"
+    label: "Collision Generator"
+    description: "Convex decomposition (CoACD 1.0.14), single convex hull, and primitive collision proxies"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 1
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+      - stl
+    supported_outputs:
+      - glb
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_collision: true
+      methods:
+        - convex_decomposition
+        - convex_hull
+        - primitive_proxy
+      quality_profiles:
+        - fast
+        - balanced
+        - precise
+        - custom
+    model_type: collision
+
+mesh_bake:
+
+  ## ============================================================================
+  ## Blender 4.0 Cycles High-to-Low Texture Baker + ORM Packer (CPU)
+  ## ============================================================================
+  blender_bake:
+    parameter_file: "models/blender_bake.yaml"
+    default_for_feature: true
+    adapter:
+      module: "adapters.bake.bake_adapter"
+      class: "StaticMeshBakeAdapter"
+    weights_downloadable: false
+    name: "Blender Cycles Bake"
+    label: "Texture Bake"
+    description: "High-to-low normal, ambient occlusion, curvature, base color, and ORM texture baker"
+    enabled: true
+    vram_requirement: 0
+    max_workers: 1
+    supported_inputs:
+      - glb
+      - gltf
+      - obj
+      - ply
+    supported_outputs:
+      - glb
+    capabilities:
+      cpu_only: true
+      weights_required: false
+      static_bake: true
+      quality_profiles:
+        - fast
+        - balanced
+        - high
+        - custom
+    model_type: bake

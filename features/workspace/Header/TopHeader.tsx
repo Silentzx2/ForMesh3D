@@ -16,7 +16,6 @@ import {
   HexagonIcon,
   LayersIcon,
   Menu,
-  SettingsIcon,
   SparklesIcon,
 } from '@hugeicons/core-free-icons';
 
@@ -26,7 +25,7 @@ interface TopHeaderProps {
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobileNavOpen }) => {
-  const { activeTool, navigateToTool, setIsSettingsOpen } = useWorkspaceTool();
+  const { activeTool, navigateToTool } = useWorkspaceTool();
   const { systemStats } = useWorkspaceSystem();
 
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -61,7 +60,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-9 px-2 bg-[hsl(var(--surface-1))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-1))]/95 md:rounded-[25px] md:overflow-visible md:border md:border-white/[0.14]"
+      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-white/[0.14] md:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
@@ -224,22 +223,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         <NotificationCenter />
         <MCPConnectionManager />
 
-        {/* Quick Settings Icon */}
-        <SimpleTooltip label="Quick Settings" side="bottom">
-          <button
-            id="btn-header-settings"
-            onClick={() => setIsSettingsOpen(true)}
-            className="group w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 active:scale-95 cursor-pointer"
-            aria-label="Quick Settings"
-          >
-            <HugeiconsIcon icon={SettingsIcon} size={16} className="w-3 h-3 md:w-4 md:h-4 transition-transform duration-300 group-hover:rotate-45 group-hover:scale-105 group-hover:text-white" />
-          </button>
-        </SimpleTooltip>
-
+        {/* Global Command Palette (T-02) */}
+        <CommandPalette />
       </div>
-
-      {/* Global Command Palette (T-02) */}
-      <CommandPalette />
     </header>
   );
 };

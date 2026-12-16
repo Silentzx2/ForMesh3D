@@ -37,6 +37,7 @@ import { Copy, Download, Eye, FilePlus2, FolderOpen, Image as ImageIcon, Loader2
 import type { ModelRuntimeDetails } from '@/types/api';
 import { getApiClient } from '@/services/apiClient';
 import { normalizeModelAsset } from '../types';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { mintWorkspaceId } from '../lib/workspaceRouteContract';
 import { mergeSchemaDefaults, ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
@@ -2495,8 +2496,16 @@ const START_Y = 120;
               </div>
               <div className="max-h-80 overflow-y-auto p-3 space-y-2 text-xs">
                 {isLoadingList ? (
-                  <div className="flex items-center justify-center py-6 text-[hsl(var(--muted-foreground))] gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Loading workflows...
+                  <div role="status" aria-label="Loading workflows" className="space-y-2 py-1">
+                    {Array.from({ length: 3 }, (_, index) => (
+                      <div key={`workflow-skeleton-${index}`} className="flex items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] p-2.5">
+                        <Skeleton className="h-8 w-8 rounded-lg motion-reduce:animate-none" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <Skeleton className="h-3 w-2/3 motion-reduce:animate-none" />
+                          <Skeleton className="h-2.5 w-1/2 motion-reduce:animate-none" />
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 ) : savedWorkflows.length === 0 ? (
                   <p className="text-center py-6 text-[hsl(var(--muted-foreground))]">

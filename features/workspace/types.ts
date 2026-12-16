@@ -14,11 +14,13 @@ export type ToolType =
   | 'texture'
   | 'edit'
   | 'uv'
-  | 'pbr'
   | 'environment'
   | 'animation'
   | 'rigging'
-  | 'refine';
+  | 'refine'
+  | 'lod'
+  | 'collision'
+  | 'bake';
 
 export interface ActiveTask {
   /** Stable frontend task key; never use as a backend job, workspace, operation, or asset ID. */
@@ -31,7 +33,7 @@ export interface ActiveTask {
   /** Exact image-to-mesh request used to create this operation; retained for deterministic regeneration. */
   submissionSnapshot?: { endpoint: string; body: Record<string, unknown> };
   isLocal?: boolean;
-  type: 'image-to-3d' | 'segment' | 'remesh' | 'texture' | 'animation' | 'rigging' | 'uv' | 'edit' | 'refine';
+  type: 'image-to-3d' | 'segment' | 'remesh' | 'texture' | 'animation' | 'rigging' | 'uv' | 'edit' | 'refine' | 'lod' | 'collision' | 'bake';
   title: string;
   inputImage?: string;
   inputImageName?: string;
@@ -487,7 +489,7 @@ export interface RemeshSettings {
 }
 
 export interface TextureSettings {
-  workflow: 'texture' | 'pbr';
+  workflow: 'texture';
   mode: 'ai' | 'manual';
   style: 'realistic' | 'game' | 'stylized' | 'anime';
   resolution: '512' | '1K' | '2K' | '4K' | '8K';

@@ -144,13 +144,13 @@ export const SegmentationPanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            <StudioSegment className="w-3.5 h-3.5" />
+          <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
+            <StudioSegment className="w-4 h-4" />
           </div>
-          <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
-            Mesh Segmentation
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
+            Segmentation
           </h2>
         </div>
         <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
@@ -159,7 +159,7 @@ export const SegmentationPanel: React.FC = () => {
       </div>
 
       {/* Scrollable Tool Body */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         <ActiveMeshBar
           showRefineAction
           uploadState={meshUpload.state}
@@ -386,7 +386,7 @@ export const SegmentationPanel: React.FC = () => {
               type="button"
               onClick={handleRunSegmentation}
               disabled={!hasValidMesh || isMeshUploading || partFieldReadiness.status !== 'ready'}
-              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
+              className="w-full h-10 rounded-[10px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Scissors className="w-3.5 h-3.5 text-black" />
               <span>Run AI Segmentation</span>

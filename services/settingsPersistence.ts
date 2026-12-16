@@ -222,7 +222,6 @@ export const DEFAULT_WORKSPACE_SHORTCUTS: ShortcutDefinition[] = [
   { id: 'nav-assets', name: 'Assets Library', description: 'Navigate to Asset Outputs', defaultKey: 'Ctrl/Cmd + 2', category: 'navigation' },
   { id: 'nav-jobs', name: 'Jobs & Execution', description: 'Navigate to Task & Job Queue', defaultKey: 'Ctrl/Cmd + 3', category: 'navigation' },
   { id: 'nav-logs', name: 'System Logs', description: 'Open System Telemetry & Logs', defaultKey: 'Ctrl/Cmd + 4', category: 'navigation' },
-  { id: 'nav-settings', name: 'Preferences', description: 'Open Studio Settings', defaultKey: 'Ctrl/Cmd + ,', category: 'navigation' },
   { id: 'view-fit', name: 'Fit Model to Viewport', description: 'Frame camera around model bounds', defaultKey: 'F', category: 'viewport' },
   { id: 'view-home', name: 'Reset Camera Home', description: 'Reset camera to default isometric view', defaultKey: 'Home', category: 'viewport' },
 ];

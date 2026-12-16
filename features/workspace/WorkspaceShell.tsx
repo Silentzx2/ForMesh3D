@@ -19,10 +19,15 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
 import { settingsPersistence } from '@/services/settingsPersistence';
 import { useUIStore } from '@/stores/useUIStore';
+import { Skeleton } from '@/components/ui/skeleton';
 // Dynamic imports for heavy 3D components and panels
 const MeshViewer = dynamic(() => import('./Viewport/MeshViewer').then(mod => mod.MeshViewer), {
   ssr: false,
-  loading: () => <div className="w-full h-full bg-[hsl(var(--surface-0))] animate-pulse" />
+  loading: () => (
+    <div role="status" aria-label="Loading 3D viewport" className="w-full h-full flex items-center justify-center bg-[hsl(var(--surface-0))]">
+      <Skeleton aria-hidden="true" className="h-24 w-24 rounded-2xl bg-white/[0.06] motion-reduce:animate-none" />
+    </div>
+  )
 });
 
 import { MOTION_FAST, MOTION_SPRING } from '@/lib/motion';
@@ -30,10 +35,10 @@ import { MOTION_FAST, MOTION_SPRING } from '@/lib/motion';
 import { GeneratePanel } from './Panels/GeneratePanel';
 
 const PanelLoadingFallback = () => (
-  <div className="w-full h-full p-4 space-y-4 animate-pulse bg-[hsl(var(--surface-0))]">
-    <div className="h-7 bg-white/5 rounded-lg w-1/2" />
-    <div className="h-20 bg-white/5 rounded-lg w-full" />
-    <div className="h-36 bg-white/5 rounded-lg w-full" />
+  <div role="status" aria-label="Loading workspace panel" className="w-full h-full p-4 space-y-4 bg-[hsl(var(--surface-0))]">
+    <Skeleton className="h-7 w-1/2 bg-white/[0.06] motion-reduce:animate-none" />
+    <Skeleton className="h-20 w-full bg-white/[0.06] motion-reduce:animate-none" />
+    <Skeleton className="h-36 w-full bg-white/[0.06] motion-reduce:animate-none" />
   </div>
 );
 
@@ -65,33 +70,51 @@ const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
+const LODPanel = dynamic(() => import('./Panels/LODPanel').then(mod => mod.LODPanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
+const CollisionPanel = dynamic(() => import('./Panels/CollisionPanel').then(mod => mod.CollisionPanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
+const BakePanel = dynamic(() => import('./Panels/BakePanel').then(mod => mod.BakePanel), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const ViewportToolOverlay = dynamic(() => import('./Viewport/ViewportToolOverlay').then(mod => mod.ViewportToolOverlay), {
   ssr: false,
+  loading: () => (
+    <div role="status" aria-label="Loading viewport controls" className="pointer-events-none absolute inset-0 z-10">
+      <div className="absolute top-4 right-4 flex items-center gap-2">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={`viewport-control-${index}`} className="h-7 w-9 rounded-full bg-white/[0.06] motion-reduce:animate-none" />
+        ))}
+      </div>
+    </div>
+  ),
 });
 
 import { RightWorkspacePanel } from './RightPanel/RightWorkspacePanel';
 
 const OutputsPage = dynamic(() => import('./Dashboard/OutputsPage').then(mod => mod.OutputsPage), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsPanel), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 const WorkflowEditorPage = dynamic(() => import('./Workflows/WorkflowEditorPage').then(mod => mod.WorkflowEditorPage), {
   ssr: false,
-  loading: () => <div className="w-full h-full animate-pulse bg-[hsl(var(--surface-0))]" />,
+  loading: () => <PanelLoadingFallback />,
 });
 
 const ExportModal = dynamic(() => import('./Modals/ExportModal').then(mod => mod.ExportModal), {
-  ssr: false,
-});
-const SettingsModal = dynamic(() => import('./Modals/SettingsModal').then(mod => mod.SettingsModal), {
   ssr: false,
 });
 import type { ToolType } from './types';
@@ -101,12 +124,15 @@ const ROUTE_SEGMENT_TO_TOOL: Record<string, ToolType> = {
   'retopology': 'remesh',
   'texture': 'texture',
   'texture-edit': 'texture',
-  'texture-pbr': 'pbr',
+  'texture-pbr': 'bake',
   'smart-uv': 'uv',
   'segmentation': 'segment',
   'animate': 'animation',
   'rigging': 'rigging',
   'refine': 'refine',
+  'lod': 'lod',
+  'collision': 'collision',
+  'bake': 'bake',
 };
 
 export const WorkspaceShell: React.FC = () => {
@@ -117,7 +143,7 @@ export const WorkspaceShell: React.FC = () => {
     mainNav, setMainNav, activeTool, setActiveTool,
     isLeftPanelOpen, isRightPanelOpen,
     setIsLeftPanelOpen, setIsRightPanelOpen,
-    navigateToTool, navigateToMainNav, setIsSettingsOpen,
+    navigateToTool, navigateToMainNav,
   } = useWorkspaceTool();
   const { currentAsset } = useWorkspaceAssets();
   const { environmentSettings } = useWorkspaceGenerationSettings();
@@ -222,9 +248,6 @@ export const WorkspaceShell: React.FC = () => {
       } else if (matches('nav-logs', 'Ctrl/Cmd + 4')) {
         e.preventDefault();
         navigateToMainNav('logs');
-      } else if (matches('nav-settings', 'Ctrl/Cmd + ,')) {
-        e.preventDefault();
-        setIsSettingsOpen(true);
       } else if (matches('tool-model', 'G')) {
         e.preventDefault();
         navigateToTool('model');
@@ -265,7 +288,7 @@ export const WorkspaceShell: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen, setIsSettingsOpen]);
+  }, [navigateToMainNav, navigateToTool, router, setIsLeftPanelOpen]);
 
   useEffect(() => {
     const rawPath = pathname?.toLowerCase() ?? '';
@@ -363,7 +386,6 @@ export const WorkspaceShell: React.FC = () => {
       case 'uv':
         return <UVPanel />;
       case 'texture':
-      case 'pbr':
         return <TexturePanel />;
       case 'rigging':
         return <RiggingPanel />;
@@ -371,6 +393,12 @@ export const WorkspaceShell: React.FC = () => {
         return <AnimationPanel />;
       case 'refine':
         return <RefinePanel />;
+      case 'lod':
+        return <LODPanel />;
+      case 'collision':
+        return <CollisionPanel />;
+      case 'bake':
+        return <BakePanel />;
       default:
         return <GeneratePanel />;
     }
@@ -398,7 +426,7 @@ export const WorkspaceShell: React.FC = () => {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setIsMobileNavOpen(false)}
-                className="fixed inset-0 bg-black/60 z-40 md:hidden"
+                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
               />
               {/* Drawer */}
               <motion.aside
@@ -476,11 +504,11 @@ export const WorkspaceShell: React.FC = () => {
             <div
               aria-hidden="true"
               onClick={() => setIsLeftPanelOpen(false)}
-              className="fixed inset-0 z-[19] bg-black/60 md:hidden"
+              className="fixed inset-0 z-[19] bg-black/60 backdrop-blur-[2px] md:hidden"
             />
           )}
 
-          {/* Left Fused Studio Pair: Nav Rail (54px) + Tool Panel (248px) inside one rounded-[20px] shell */}
+          {/* Left Fused Studio Pair: Nav Rail (60px) + Tool Panel (248px) inside one rounded-[20px] shell */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
@@ -491,7 +519,7 @@ export const WorkspaceShell: React.FC = () => {
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="hidden md:block w-[54px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[60px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
@@ -506,18 +534,10 @@ export const WorkspaceShell: React.FC = () => {
                     id="tool-content-drawer"
                     className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
                   >
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.div
-                        key={activeTool}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.14, ease: 'easeOut' }}
-                        className="h-full w-full flex flex-col overflow-hidden"
-                      >
-                        {renderToolPanel()}
-                      </motion.div>
-                    </AnimatePresence>
+                    {/* Instant tool mount: no exit-then-enter wait, the panel switches on the same frame as the click. */}
+                    <div key={activeTool} className="h-full w-full flex flex-col overflow-hidden">
+                      {renderToolPanel()}
+                    </div>
                   </div>
                 </aside>
               )}
@@ -588,7 +608,6 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </AnimatePresence>
       </div>
-      <SettingsModal />
       <ExportModal />
       </div>
     </div>

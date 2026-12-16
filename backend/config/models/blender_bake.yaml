@@ -1,0 +1,115 @@
+schema_version: 1
+audit_status: adapter_boundary_reviewed
+parameters:
+  quality:
+    type: string
+    default: "balanced"
+    options: ["fast", "balanced", "high", "custom"]
+    widget: pills
+    owner: model
+    visibility: visible
+    description: "Quality preset controlling Cycles normal samples, AO samples, and bleed margin."
+
+  resolution:
+    type: integer
+    default: 2048
+    options: [512, 1024, 2048, 4096]
+    widget: pills
+    owner: model
+    visibility: visible
+    description: "Square output texture map resolution in pixels."
+
+  normal_convention:
+    type: string
+    default: "opengl"
+    options: ["opengl", "directx"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Tangent-space normal green-channel direction (+Y OpenGL for glTF/Unity/Godot, -Y DirectX for UE5)."
+
+  cage_extrusion:
+    type: number
+    default: 0.02
+    min: 0.001
+    max: 0.25
+    step: 0.005
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Outward ray-cast cage offset as a fraction of bounding-box diagonal."
+
+  max_ray_distance:
+    type: number
+    default: 0.08
+    min: 0.005
+    max: 0.5
+    step: 0.005
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Maximum ray cast distance as a fraction of bounding-box diagonal to prevent thin-shell bleed."
+
+  ao_samples:
+    type: integer
+    default: 32
+    min: 8
+    max: 128
+    step: 8
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Ambient occlusion Cycles ray sample count."
+
+  normal_samples:
+    type: integer
+    default: 4
+    min: 1
+    max: 16
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Normal pass anti-aliasing sample count."
+
+  ao_distance:
+    type: number
+    default: 0.25
+    min: 0.02
+    max: 2.0
+    step: 0.05
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Ambient occlusion ray falloff radius as a fraction of bounding-box diagonal."
+
+  curvature_contrast:
+    type: number
+    default: 1.5
+    min: 0.5
+    max: 4.0
+    step: 0.1
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Pointiness contrast multiplier for curvature map baking."
+
+  margin_px:
+    type: integer
+    default: 16
+    min: 2
+    max: 64
+    step: 2
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "UV island dilation padding in pixels to avoid mipmap seams."
+
+  bit_depth_normal:
+    type: integer
+    default: 8
+    options: [8, 16]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Bit depth per channel for baked normal PNG output."

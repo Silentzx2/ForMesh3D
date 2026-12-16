@@ -29,6 +29,20 @@ import { useRigStore } from '@/stores/useRigStore';
 
 const RigPanel = dynamic(() => import('./RigPanel').then((mod) => mod.RigPanel), {
   ssr: false,
+  loading: () => (
+    <aside role="status" aria-label="Loading rig editor" className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.14] p-3 space-y-3">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-4 w-4 motion-reduce:animate-none" />
+        <Skeleton className="h-3 w-16 motion-reduce:animate-none" />
+      </div>
+      <div className="flex gap-2">
+        <Skeleton className="h-7 flex-1 motion-reduce:animate-none" />
+        <Skeleton className="h-7 w-7 motion-reduce:animate-none" />
+        <Skeleton className="h-7 w-7 motion-reduce:animate-none" />
+      </div>
+      <Skeleton className="h-24 w-full motion-reduce:animate-none" />
+    </aside>
+  ),
 });
 import { getApiClient, type WorkspaceOutputCategory } from '@/services/apiClient';
 import { requestMeshOrientation } from '../components/MeshOrientationModal';
@@ -76,6 +90,9 @@ const OUTPUT_CATEGORIES: { id: WorkspaceOutputCategory; label: string }[] = [
   { id: 'rigging', label: 'Rigging' },
   { id: 'segment', label: 'Segment' },
   { id: 'texture', label: 'Texture' },
+  { id: 'lod', label: 'LOD' },
+  { id: 'collision', label: 'Collision' },
+  { id: 'bake', label: 'Bake' },
 ];
 
 const formatOutputSize = (bytes: number) => (
@@ -177,7 +194,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
     queries: OUTPUT_CATEGORIES.map(({ id }) => ({
       queryKey: ['workspace-operation-outputs', workspaceId, outputSourceAssetId, id],
       queryFn: ({ signal }) => getApiClient().getWorkspaceOperationOutputs(workspaceId!, outputSourceAssetId!, id, signal),
-      enabled: Boolean(isOutputContextReady && workspaceId && outputSourceAssetId),
+      enabled: Boolean(isOutputsOpen && isOutputContextReady && workspaceId && outputSourceAssetId),
       staleTime: 20_000,
       gcTime: 5 * 60 * 1000,
       retry: false,
@@ -288,14 +305,19 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         return;
       }
       const key = event.key.toLowerCase();
-      if (key === 'r') {
-        resetCamera();
-      } else if (key === 'g') {
-        setShowGrid(showGrid === false ? true : false);
-      } else if (key === 'w') {
+      // Shift-modified viewport shortcuts avoid collisions with workspace tool navigation.
+      if (event.shiftKey) {
+        if (key === 'r') {
+          resetCamera();
+        } else if (key === 'g') {
+          setShowGrid(showGrid === false ? true : false);
+        } else if (key === 'e' && hasRenderableMesh) {
+          setIsExploded(!isExploded);
+        }
+        return;
+      }
+      if (key === 'w') {
         setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off');
-      } else if (key === 'e' && hasRenderableMesh) {
-        setIsExploded(!isExploded);
       } else if (key === 'o') {
         setCameraProjection(cameraProjection === 'perspective' ? 'orthographic' : 'perspective');
       }
@@ -474,7 +496,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               onClick={() => void handleAdjustMeshOrientation()}
               disabled={isOrienting || isExecuting}
               aria-label="Adjust and save mesh orientation"
-              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-100 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-100 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <RotateCcw className={`w-4 h-4 ${isOrienting ? 'animate-spin' : ''}`} />
             </button>
@@ -485,7 +507,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Right Viewport Dock: 3-icon grouped pill + detached Help (?) + detached Reset */}
       <div className="pointer-events-auto absolute top-16 right-4 flex flex-col items-center gap-2 sm:top-24 z-20">
         {/* 3-Icon Grouped Pill (Settings, Snapshot, Wireframe/Grid) */}
-        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
+        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
           {/* 1. Viewport Settings */}
           <SimpleTooltip label="Viewport Settings" side="left">
             <button
@@ -549,7 +571,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -817,7 +839,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               className={`w-9 h-9 rounded-full border border-white/[0.18] shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
                 isHelpOpen
                   ? 'bg-accent text-accent-foreground'
-                  : 'bg-[hsl(var(--surface-2))]/95 text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  : 'bg-[hsl(var(--surface-2))] text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
             >
               <HugeiconsIcon icon={HelpCircleIcon} size={16} />
@@ -829,7 +851,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={helpPopoverRef}
               role="dialog"
               aria-label="Viewport Shortcuts"
-              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))]/95 border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-zinc-200">
@@ -864,7 +886,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             type="button"
             onClick={resetCamera}
             aria-label="Reset camera view"
-            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -877,7 +899,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         <div className="relative w-full xl:w-auto xl:max-w-none max-w-full">
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[25px] bg-[hsl(var(--surface-2))]/95 border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[10px] bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button
@@ -1071,11 +1093,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={outputsTriggerRef}
               type="button"
               onClick={() => {
-                if (!hasOperationOutputs) return;
                 setIsOutputsOpen((open) => !open);
               }}
               aria-label="Tool results"
-              disabled={!hasOperationOutputs}
+              disabled={!workspaceId || !outputSourceAssetId}
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
@@ -1136,10 +1157,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 Select a source mesh from the Assets panel to view its Retopology, Rigging, Segment, and Texture operations.
               </div>
             ) : (
-              <div className="flex min-h-[220px] max-h-[296px]" aria-live="polite">
+              <div className="flex min-h-[220px] max-h-[348px]" aria-live="polite">
                 {/* Fixed Left Category Rail */}
-                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col justify-between gap-1">
-                  <div className="flex flex-col gap-0.5">
+                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col gap-1 min-h-0">
+                  <div className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
                       const categoryQuery = outputCategoryQueries[categoryIndex];
                       const matchingData =
@@ -1160,7 +1181,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                             if (!expandedOutputCategories.has(category.id)) toggleOutputCategory(category.id);
                           }}
                           onPointerDown={(e) => e.stopPropagation()}
-                          className={`relative w-full min-h-[38px] px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          className={`relative w-full min-h-[31px] shrink-0 px-2 py-1 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                             isActiveCat
                               ? 'bg-white/[0.08] text-primary font-semibold'
                               : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
@@ -1232,11 +1253,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       ) : (
                         <div className="grid grid-cols-2 gap-2 content-start">
                           {allOutputs.map(({ op, out }, idx) => {
-                            const isOutputActive = Boolean(
-                              currentAsset &&
-                              assetSelectionState !== 'error' &&
-                              (currentAsset.asset_id === out.asset_id || currentAsset.id === out.asset_id),
-                            );
+                            const viewerState = useViewerStore.getState();
+                            const isBakeOutput =
+                              out.asset_type === 'baked_glb' ||
+                              String(op.operation_type || '').toLowerCase() === 'bake';
+                            const isCollisionOutput =
+                              out.asset_type === 'collision_glb' ||
+                              String(op.operation_type || '').toLowerCase() === 'collision';
+                            const isOutputActive = isBakeOutput
+                              ? Boolean(viewerState.bakedPreviewVisible && viewerState.bakedPreviewUrl === (out.download_url || ''))
+                              : isCollisionOutput
+                                ? Boolean(viewerState.collisionOverlayVisible && viewerState.collisionOverlayUrl === (out.download_url || ''))
+                                : Boolean(
+                                    currentAsset &&
+                                    assetSelectionState !== 'error' &&
+                                    (currentAsset.asset_id === out.asset_id || currentAsset.id === out.asset_id),
+                                  );
                             const isOutputLoading =
                               isOutputActive &&
                               (assetSelectionState === 'selecting' ||
@@ -1259,6 +1291,46 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   onClick={() => {
                                     if (!out.can_load_in_viewer || isOutputActive || isOutputLoading) return;
                                     try {
+                                      if (
+                                        out.asset_type === 'collision_glb' ||
+                                        String(op.operation_type || '').toLowerCase() === 'collision'
+                                      ) {
+                                        const viewer = useViewerStore.getState();
+                                        const targetSrcId =
+                                          outputSourceAssetId ||
+                                          currentAsset?.source_asset_id ||
+                                          currentAsset?.sourceAssetId ||
+                                          currentAsset?.asset_id ||
+                                          currentAsset?.id ||
+                                          null;
+                                        const nextUrl = out.download_url || '';
+                                        const sameActive =
+                                          viewer.collisionOverlayVisible &&
+                                          viewer.collisionOverlayUrl === nextUrl &&
+                                          viewer.collisionOverlaySourceAssetId === targetSrcId;
+                                        if (sameActive) {
+                                          viewer.setCollisionOverlayVisible(false);
+                                        } else {
+                                          viewer.setCollisionOverlay(nextUrl, targetSrcId, true);
+                                        }
+                                        return;
+                                      }
+                                      if (
+                                        out.asset_type === 'baked_glb' ||
+                                        String(op.operation_type || '').toLowerCase() === 'bake'
+                                      ) {
+                                        const viewer = useViewerStore.getState();
+                                        const nextUrl = out.download_url || '';
+                                        const sameActive =
+                                          viewer.bakedPreviewVisible &&
+                                          viewer.bakedPreviewUrl === nextUrl;
+                                        if (sameActive) {
+                                          viewer.setBakedPreviewVisible(false);
+                                        } else {
+                                          viewer.setBakedPreview(nextUrl, outputSourceAssetId || null, true);
+                                        }
+                                        return;
+                                      }
                                       const viewerAsset = normalizeModelAsset({
                                         id: out.asset_id,
                                         asset_id: out.asset_id,

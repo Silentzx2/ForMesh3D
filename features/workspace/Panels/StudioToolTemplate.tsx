@@ -21,7 +21,6 @@ export interface StudioToolConfig {
     | 'retopo'
     | 'uv'
     | 'texture'
-    | 'pbr'
     | 'rig'
     | 'animate';
   actionLabel: string;

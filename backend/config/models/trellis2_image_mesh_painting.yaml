@@ -1,5 +1,5 @@
 schema_version: 1
-upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+upstream_revision: c5405ba4932124504438d87a94cd82dd0a6ac239
 audit_status: adapter_boundary_reviewed
 parameters:
   "resolution":
@@ -9,19 +9,29 @@ parameters:
     widget: pills
     owner: model
     visibility: visible
+    description: "Upstream Trellis2TexturingPipeline.run(resolution): O-Voxel encoding grid and flow model resolution; strongly affects VRAM and runtime."
   "texture_size":
     type: integer
     default: 2048
     options: [1024, 2048, 4096]
-    widget: pills
+    widget: hidden
     owner: model
-    visibility: visible
+    visibility: hidden
+    description: "Upstream Trellis2TexturingPipeline.run(texture_size): baked PBR atlas size (px), driven by top-level texture_resolution."
   "preprocess_image":
     type: boolean
     default: true
     widget: toggle
     owner: model
     visibility: visible
+    description: "Upstream Trellis2TexturingPipeline.run(preprocess_image): runs BiRefNet background removal and crop when input lacks alpha."
+  "low_vram":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream pipeline.low_vram: offloads inactive TRELLIS.2 submodules to CPU between stages to save VRAM."
   "tex_slat_sampler_params.steps":
     type: integer
     default: 12
@@ -31,6 +41,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream tex_slat_sampler_params.steps: texture SLat sampling steps; linearly affects runtime."
   "tex_slat_sampler_params.guidance_strength":
     type: number
     default: 3.0
@@ -40,3 +51,4 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream tex_slat_sampler_params.guidance_strength: texture SLat CFG strength."

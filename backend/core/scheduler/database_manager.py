@@ -206,7 +206,7 @@ class DatabaseManager:
             raise
 
     def _backup_database_if_exists(self):
-        """Create an automated hot backup before schema alteration (Docs/TASKS.md §8.5)."""
+        """Create an automated hot backup before schema alteration."""
         if not self.database_url or not self.database_url.startswith("sqlite:///"):
             return
         if self.database_url in _BACKED_UP_DBS:

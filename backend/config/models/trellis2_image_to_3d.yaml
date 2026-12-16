@@ -1,7 +1,15 @@
 schema_version: 1
-upstream_revision: b19e9f32b608fe2f08b7dcb43754fcff52506879
+upstream_revision: c5405ba4932124504438d87a94cd82dd0a6ac239
 audit_status: adapter_boundary_reviewed
 parameters:
+  "pipeline_type":
+    type: string
+    default: "1024_cascade"
+    options: ["512", "1024", "1024_cascade", "1536_cascade"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Upstream Trellis2ImageTo3DPipeline.run(pipeline_type): selects voxel resolution and cascade mode; strongly affects VRAM and runtime."
   "max_num_tokens":
     type: integer
     default: 49152
@@ -9,6 +17,38 @@ parameters:
     widget: pills
     owner: model
     visibility: visible
+    description: "Upstream Trellis2ImageTo3DPipeline.run(max_num_tokens): maximum cascade SLat tokens; affects peak VRAM and runtime."
+  "preprocess_image":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream Trellis2ImageTo3DPipeline.run(preprocess_image): runs BiRefNet background removal and crop when input lacks alpha."
+  "decimation_target":
+    type: integer
+    default: 500000
+    min: 10000
+    max: 1000000
+    step: 10000
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Upstream o_voxel.postprocess.to_glb(decimation_target): CuMesh target face budget before UV unwrap; affects export runtime and file size."
+  "remesh":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream o_voxel.postprocess.to_glb(remesh): runs narrow-band dual contouring remeshing (remesh_band=1, remesh_project=0)."
+  "low_vram":
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Upstream pipeline.low_vram: offloads inactive TRELLIS.2 submodules to CPU between stages to save VRAM."
   "sparse_structure_sampler_params.steps":
     type: integer
     default: 12
@@ -18,6 +58,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream sparse_structure_sampler_params.steps: stage-1 diffusion steps; linearly affects runtime."
   "sparse_structure_sampler_params.guidance_strength":
     type: number
     default: 7.5
@@ -27,6 +68,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream sparse_structure_sampler_params.guidance_strength: stage-1 CFG strength."
   "shape_slat_sampler_params.steps":
     type: integer
     default: 12
@@ -36,6 +78,7 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream shape_slat_sampler_params.steps: stage-2 shape SLat steps; linearly affects runtime."
   "shape_slat_sampler_params.guidance_strength":
     type: number
     default: 7.5
@@ -45,3 +88,24 @@ parameters:
     widget: slider
     owner: model
     visibility: visible
+    description: "Upstream shape_slat_sampler_params.guidance_strength: stage-2 shape CFG strength."
+  "tex_slat_sampler_params.steps":
+    type: integer
+    default: 12
+    min: 1
+    max: 50
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Upstream tex_slat_sampler_params.steps: stage-3 PBR texture SLat steps; linearly affects runtime."
+  "tex_slat_sampler_params.guidance_strength":
+    type: number
+    default: 1.0
+    min: 1.0
+    max: 20.0
+    step: 0.5
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Upstream tex_slat_sampler_params.guidance_strength: stage-3 texture CFG strength (1.0 skips neg_cond pass)."

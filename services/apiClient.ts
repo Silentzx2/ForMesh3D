@@ -39,7 +39,422 @@ import {
   MotionGenerationRequest,
 } from '@/types/api';
 
-export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture';
+export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
+
+export type CollisionMethodId = 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+
+export interface CollisionMethodDefinition {
+  id: CollisionMethodId;
+  label: string;
+  description: string;
+  backend: string;
+  supports_quality_profiles: boolean;
+  default_quality: string | null;
+}
+
+export interface CollisionQualityPreset {
+  id: string;
+  label: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CollisionParameterSchemaField {
+  key: string;
+  label: string;
+  type: 'number' | 'integer' | 'boolean' | 'enum';
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: string[];
+  default: unknown;
+  unit: string | null;
+  section: string;
+  depends_on?: { key: string; equals?: unknown; not_equals?: unknown; in?: unknown[] };
+  warning?: string;
+  description: string;
+}
+
+export interface CollisionProfilesResponse {
+  default_method: CollisionMethodId;
+  methods: CollisionMethodDefinition[];
+  quality_presets: Record<string, CollisionQualityPreset[]>;
+  parameter_schemas: Record<CollisionMethodId, CollisionParameterSchemaField[]>;
+  supported_formats: string[];
+  unsupported_formats: string[];
+  limits: {
+    max_source_bytes: number;
+    min_source_triangles: number;
+    max_total_hulls: number;
+    max_total_output_triangles: number;
+    coacd_timeout_seconds: number;
+  };
+}
+
+export interface CollisionCapabilityResponse {
+  supported: boolean;
+  workspace_id: string;
+  source_asset_id: string;
+  source: {
+    filename: string;
+    format: string;
+    byte_size: number;
+    component_count?: number;
+    triangle_count?: number;
+    vertex_count?: number;
+    watertight?: boolean;
+    open_boundary_edges?: number;
+    non_manifold_edges?: number;
+    bounds?: { min: number[]; max: number[]; extent: number[]; diagonal: number };
+    warnings?: string[];
+  };
+  reason: string | null;
+  error_code: string | null;
+}
+
+export interface CollisionArtifactInfo {
+  asset_id: string;
+  filename: string;
+  version?: string | null;
+  relative_path: string;
+  format: string;
+  byte_size: number;
+  sha256: string;
+  download_url: string;
+}
+
+export interface CollisionOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  source_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  method?: CollisionMethodId | null;
+  quality?: string | null;
+  effective_parameters?: Record<string, unknown>;
+  backend?: { engine?: string; coacd_version?: string | null; trimesh_version?: string; seed?: number | null };
+  source?: CollisionCapabilityResponse['source'] & { sha256?: string; immutable_verified?: boolean };
+  metrics?: {
+    part_count?: number;
+    total_vertices?: number;
+    total_triangles?: number;
+    total_volume?: number;
+    source_volume?: number | null;
+    overfill_ratio?: number | null;
+    coverage_distance?: { unit: string; max_pct: number; p95_pct: number; mean_pct: number };
+    byte_size?: number;
+    elapsed_ms?: number;
+    peak_rss_mb?: number;
+  };
+  parts?: Array<{
+    index: number;
+    node_name: string;
+    source_component: string;
+    shape_type: string;
+    vertex_count: number;
+    triangle_count: number;
+    volume: number;
+  }>;
+  artifact?: CollisionArtifactInfo | null;
+  qa_status?: 'pass' | 'warn' | 'fail' | null;
+  warnings: string[];
+  error?: { message?: string; error_code?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface CollisionWorkspaceAssetsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  operations: CollisionOperationRecord[];
+}
+
+export interface BakePresetInfo {
+  id: 'fast' | 'balanced' | 'high' | 'custom';
+  label: string;
+  description: string;
+  params: Record<string, number>;
+}
+
+export interface BakeProfilesResponse {
+  model_id: string;
+  blender_available: boolean;
+  blender_runtime: string;
+  supported_formats: string[];
+  presets: BakePresetInfo[];
+  resolutions: number[];
+  normal_conventions: Array<{ id: 'opengl' | 'directx'; label: string; engines: string }>;
+  bit_depths: number[];
+  schema: Record<string, { min: number; max: number; step: number; default: number; unit?: string }>;
+}
+
+export interface BakeCandidateMesh {
+  asset_id: string;
+  filename: string;
+  relative_path: string;
+  operation_type?: string | null;
+  asset_type?: string | null;
+  source_asset_id?: string | null;
+  byte_size: number;
+  faces: number | null;
+  has_uv: boolean | null;
+  thumbnail_url: string;
+}
+
+export interface BakeCapabilityResponse {
+  workspace_id: string;
+  low_asset_id: string;
+  high_asset_id?: string | null;
+  ready: boolean;
+  readiness_state: 'single_only' | 'missing_uv' | 'unsupported' | 'disjoint' | 'ready';
+  bake_mode?: 'self' | 'high_to_low';
+  blender_available: boolean;
+  blender_runtime: string;
+  blocking_code?: string | null;
+  blocking_reason?: string | null;
+  warnings: string[];
+  low: {
+    vertices: number;
+    faces: number;
+    has_uv: boolean;
+    has_textures: boolean;
+    diagonal_m: number;
+  };
+  high?: {
+    vertices: number;
+    faces: number;
+    has_uv: boolean;
+    has_textures: boolean;
+    diagonal_m: number;
+  } | null;
+  pair?: {
+    bbox_iou: number;
+    overlap_ratio: number;
+    scale_ratio: number;
+    high_has_textures: boolean;
+    recommended_cage_extrusion: number;
+    recommended_max_ray_distance: number;
+  } | null;
+}
+
+export interface BakeOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  high_asset_id?: string | null;
+  low_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  settings: Record<string, unknown>;
+  qa: {
+    qa_status?: string;
+    ray_miss_pct?: number;
+    resolution?: number;
+    normal_convention?: string;
+    bit_depth_normal?: number;
+    has_tangents?: boolean;
+    textures_embedded?: number;
+    baked_glb_bytes?: number;
+    elapsed_ms?: number;
+    warnings?: string[];
+  };
+  qa_status?: string | null;
+  warnings: string[];
+  artifact?: {
+    asset_id: string;
+    filename: string;
+    version?: string | null;
+    byte_size: number;
+    download_url: string;
+    thumbnail_url?: string | null;
+    map_urls: Record<string, string>;
+  } | null;
+  error?: { message?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export type EngineProfileId = 'unreal_5' | 'unity' | 'godot_4' | 'generic_gltf';
+
+export interface EngineExportProfileDef {
+  id: EngineProfileId;
+  label: string;
+  short_desc: string;
+  default_container: 'fbx' | 'glb';
+  supported_containers: Array<'fbx' | 'glb'>;
+  axes_summary: string;
+  normal_summary: string;
+  collision_summary: string;
+  lod_summary: string;
+  notes: string[];
+}
+
+export interface EngineExportProfilesResponse {
+  profiles: EngineExportProfileDef[];
+  fbx_supported: boolean;
+  fbx_runtime: string;
+  texture_resolutions: string[];
+  pivot_modes: Array<{ id: 'keep' | 'bottom_center'; label: string }>;
+}
+
+export interface EngineExportInventoryResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  source_filename: string;
+  has_baked: boolean;
+  baked_filename?: string | null;
+  baked_maps: string[];
+  lod_count: number;
+  lod_labels: string[];
+  has_collision: boolean;
+  collision_part_count: number;
+}
+
+export interface EngineExportPackageRequest {
+  source_asset_id: string;
+  engine_profile: EngineProfileId;
+  container_format: 'auto' | 'fbx' | 'glb';
+  include_lods: boolean;
+  include_collision: boolean;
+  include_baked_maps: boolean;
+  pivot_mode: 'keep' | 'bottom_center';
+  target_height_m: number | null;
+  texture_resolution: string;
+  pack_orm: boolean;
+  normal_convention: 'auto' | 'opengl' | 'directx';
+  asset_name?: string;
+}
+
+export interface LODProfileDefinition {
+  id: string;
+  label: string;
+  description: string;
+  ratios: number[];
+  max_error: number;
+  preserve_boundary: boolean;
+  protect_sharp_features: boolean;
+  preserve_uv_seams: boolean;
+}
+
+export interface LODProfilesResponse {
+  default_profile: string;
+  default_lod_count: number;
+  min_lod_count: number;
+  max_lod_count: number;
+  lod0_semantics: string;
+  supported_formats: string[];
+  unsupported_formats: string[];
+  bounds: {
+    ratio: { min: number; max: number; unit: string };
+    max_error: { min: number; max: number; unit: string };
+  };
+  profiles: LODProfileDefinition[];
+}
+
+export interface LODCapabilityResponse {
+  supported: boolean;
+  workspace_id: string;
+  source_asset_id: string;
+  source: {
+    filename: string;
+    format: string;
+    byte_size: number;
+    triangle_count?: number;
+    vertex_count?: number;
+    material_count?: number;
+    submesh_count?: number;
+    texture_count?: number;
+    node_count?: number;
+    attributes?: string[];
+  };
+  reason: string | null;
+  error_code: string | null;
+}
+
+export interface LODLevelResult {
+  asset_id: string;
+  level: number;
+  label: string;
+  filename: string;
+  relative_path: string;
+  format: string;
+  byte_size: number;
+  sha256: string;
+  target_ratio: number;
+  target_triangles: number;
+  triangle_count: number;
+  vertex_count: number;
+  actual_ratio_pct: number;
+  reduction_from_prev_pct: number;
+  material_count: number;
+  submesh_count: number;
+  node_count: number;
+  deviation_metric: {
+    name: string;
+    unit: string;
+    threshold: number;
+    warning_threshold: number;
+    value: number;
+    mean_deviation_pct: number;
+    quadric_error: number;
+    status: 'pass' | 'warn' | 'fail';
+  };
+  preservation: Record<string, boolean>;
+  qa_status: 'pass' | 'warn' | 'fail';
+  warnings: string[];
+  download_url: string;
+}
+
+export interface LODOperationRecord {
+  operation_id: string;
+  job_id?: string | null;
+  workspace_id: string;
+  source_asset_id: string;
+  execution_status: string;
+  persistence_status: string;
+  progress: number;
+  config?: Record<string, unknown>;
+  source?: LODCapabilityResponse['source'] & { sha256?: string; immutable_verified?: boolean };
+  levels: LODLevelResult[];
+  qa_status?: 'pass' | 'warn' | 'fail' | null;
+  warnings: string[];
+  error?: { message?: string; error_code?: string } | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface LODWorkspaceAssetsResponse {
+  workspace_id: string;
+  source_asset_id: string;
+  operations: LODOperationRecord[];
+}
+
+export interface LODGenerateRequest {
+  workspace_id: string;
+  asset_id?: string;
+  mesh_file_id?: string;
+  lod_preset: string;
+  lod_count: number;
+  level_ratios?: number[];
+  max_error?: number;
+  preserve_boundary?: boolean;
+  protect_sharp_features?: boolean;
+  preserve_uv_seams?: boolean;
+  parent_operation_id?: string;
+}
+
+export interface LODGenerateResponse {
+  job_id: string;
+  operation_id: string;
+  workspace_id: string;
+  source_asset_id: string;
+  status: string;
+  message: string;
+  reused?: boolean;
+}
 
 export interface WorkspaceOperationOutputAsset {
   asset_id: string;
@@ -386,6 +801,151 @@ class ApiClient {
     const response = await this.client.get<WorkspaceOperationOutputsResponse>(
       `/api/v1/system/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}/outputs`,
       { params: { category }, signal },
+    );
+    return response.data;
+  }
+
+  async getLODProfiles(signal?: AbortSignal): Promise<LODProfilesResponse> {
+    const response = await this.client.get<LODProfilesResponse>('/api/v1/lod/profiles', { signal });
+    return response.data;
+  }
+
+  async checkLODCapability(
+    workspaceId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<LODCapabilityResponse> {
+    const response = await this.client.get<LODCapabilityResponse>('/api/v1/lod/capability', {
+      params: { workspace_id: workspaceId, asset_id: assetId },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetLODs(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<LODWorkspaceAssetsResponse> {
+    const response = await this.client.get<LODWorkspaceAssetsResponse>(
+      `/api/v1/lod/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async generateMeshLODs(
+    payload: LODGenerateRequest,
+    signal?: AbortSignal,
+  ): Promise<LODGenerateResponse> {
+    const response = await this.client.post<LODGenerateResponse>('/api/v1/lod', payload, { signal });
+    return response.data;
+  }
+
+  async getCollisionProfiles(signal?: AbortSignal): Promise<CollisionProfilesResponse> {
+    const response = await this.client.get<CollisionProfilesResponse>('/api/v1/collision/profiles', { signal });
+    return response.data;
+  }
+
+  async checkCollisionCapability(
+    workspaceId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<CollisionCapabilityResponse> {
+    const response = await this.client.get<CollisionCapabilityResponse>('/api/v1/collision/capability', {
+      params: { workspace_id: workspaceId, asset_id: assetId },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetCollision(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<CollisionWorkspaceAssetsResponse> {
+    const response = await this.client.get<CollisionWorkspaceAssetsResponse>(
+      `/api/v1/collision/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(sourceAssetId)}`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async getBakeProfiles(signal?: AbortSignal): Promise<BakeProfilesResponse> {
+    const response = await this.client.get<BakeProfilesResponse>('/api/v1/bake/profiles', { signal });
+    return response.data;
+  }
+
+  async listBakeCandidates(
+    workspaceId: string,
+    signal?: AbortSignal,
+  ): Promise<{ workspace_id: string; active_mesh_asset_id?: string | null; candidates: BakeCandidateMesh[] }> {
+    const response = await this.client.get(
+      `/api/v1/bake/workspace/${encodeURIComponent(workspaceId)}/candidates`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async checkBakeCapability(
+    workspaceId: string,
+    lowAssetId: string,
+    highAssetId?: string | null,
+    signal?: AbortSignal,
+  ): Promise<BakeCapabilityResponse> {
+    const response = await this.client.get<BakeCapabilityResponse>('/api/v1/bake/capability', {
+      params: {
+        workspace_id: workspaceId,
+        low_asset_id: lowAssetId,
+        ...(highAssetId ? { high_asset_id: highAssetId } : {}),
+      },
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceAssetBakes(
+    workspaceId: string,
+    lowAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<{ workspace_id: string; low_asset_id: string; operations: BakeOperationRecord[] }> {
+    const response = await this.client.get(
+      `/api/v1/bake/workspace/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(lowAssetId)}`,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async getEngineExportProfiles(signal?: AbortSignal): Promise<EngineExportProfilesResponse> {
+    const response = await this.client.get<EngineExportProfilesResponse>('/api/v1/system/export/profiles', {
+      signal,
+    });
+    return response.data;
+  }
+
+  async getWorkspaceExportInventory(
+    workspaceId: string,
+    sourceAssetId: string,
+    signal?: AbortSignal,
+  ): Promise<EngineExportInventoryResponse> {
+    const response = await this.client.get<EngineExportInventoryResponse>(
+      `/api/v1/system/workspaces/${encodeURIComponent(workspaceId)}/export-inventory`,
+      {
+        params: { source_asset_id: sourceAssetId },
+        signal,
+      },
+    );
+    return response.data;
+  }
+
+  async exportEnginePackage(
+    workspaceId: string,
+    request: EngineExportPackageRequest,
+  ): Promise<Blob> {
+    const response = await this.client.post(
+      `/api/v1/system/workspaces/${encodeURIComponent(workspaceId)}/export-package`,
+      request,
+      { responseType: 'blob', timeout: 180_000 },
     );
     return response.data;
   }

@@ -264,7 +264,7 @@ export const TexturePanel: React.FC = () => {
   const handleModelSelect = (modelId: string) => {
     setSelectedModel(modelId);
     setGenerationSettings((prev) => ({ ...prev, aiModel: modelId }));
-    setTextureSettings((prev) => ({ ...prev, modelId }));
+    setTextureSettings((prev) => ({ ...prev, modelId, modelParameters: {} }));
     setIsModelDropdownOpen(false);
   };
 
@@ -296,41 +296,36 @@ export const TexturePanel: React.FC = () => {
   };
 
   const activeImage = imagePreview || generationSettings.image || textureSettings.referenceImage;
-  const showAdvancedInline = isTextureSettingsOpen || activeTool === 'pbr';
+  const showAdvancedInline = isTextureSettingsOpen;
 
   return (
     <div
       data-panel-state={panelState}
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
-      {/* Header and in-panel Texture / PBR routing */}
-      <div className="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.08] flex-shrink-0">
+      {/* Header and in-panel Texture / PBR Bake routing */}
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-5 h-5 rounded-md bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
-            {activeTool === 'pbr' ? <Layers className="w-3.5 h-3.5" /> : <StudioPaintbrush className="w-3.5 h-3.5" />}
+          <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
+            <StudioPaintbrush className="w-4 h-4" />
           </div>
-          <h2 className="text-xs font-semibold text-zinc-100 tracking-normal truncate">
-            {activeTool === 'pbr' ? 'PBR Materials' : 'Texture'}
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
+            Texture
           </h2>
         </div>
         <div className="flex items-center gap-0.5 rounded-full bg-[hsl(var(--surface-0))] border border-white/[0.08] p-0.5 flex-shrink-0">
           <button
             type="button"
             onClick={() => navigateToTool('texture')}
-            aria-current={activeTool === 'texture' ? 'page' : undefined}
-            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-              activeTool === 'texture' ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]' : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-            }`}
+            aria-current="page"
+            className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer bg-[hsl(var(--foreground))] text-[hsl(var(--background))]"
           >
             Texture
           </button>
           <button
             type="button"
-            onClick={() => navigateToTool('pbr')}
-            aria-current={activeTool === 'pbr' ? 'page' : undefined}
-            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-              activeTool === 'pbr' ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]' : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
-            }`}
+            onClick={() => navigateToTool('bake')}
+            className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]"
           >
             PBR
           </button>
@@ -338,7 +333,7 @@ export const TexturePanel: React.FC = () => {
       </div>
 
       {/* Scrollable Tool Body */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 workspace-tool-body">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         {/* Compact Active-Mesh Strip */}
         <ActiveMeshBar
           showRefineAction
@@ -776,10 +771,10 @@ export const TexturePanel: React.FC = () => {
               type="button"
               onClick={handleGenerate}
               disabled={!hasValidMesh || !activeImage || isMeshUploading}
-              className="w-full h-10 rounded-[25px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
+              className="w-full h-10 rounded-[10px] studio-cta-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Sparkles className="w-3.5 h-3.5 text-black" />
-              <span>{activeTool === 'pbr' ? 'Generate PBR Maps' : 'Generate Textures'}</span>
+              <span>Generate Textures</span>
             </button>
             <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
               <span>Atlas: {textureQuality}</span>

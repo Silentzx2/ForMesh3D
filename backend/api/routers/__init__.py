@@ -4,12 +4,17 @@ import importlib
 __all__ = [
     "auto_rigging",
     "file_upload",
+    "mesh_bake",
+    "mesh_collision",
     "mesh_generation",
+    "mesh_lod",
+    "mesh_refinement",
     "mesh_retopology",
     "mesh_segmentation",
     "mesh_uv_unwrapping",
     "motion_generation",
     "system",
+    "workflows",
 ]
 
 

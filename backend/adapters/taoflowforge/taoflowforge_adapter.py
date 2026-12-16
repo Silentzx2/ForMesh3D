@@ -1,121 +1,173 @@
 """
-╔══════════════════════════════════════════════════════════════════════════════╗
-║  TaoFlowForge Image-to-Raw-Mesh Adapter (Disabled by Default in models.yaml) ║
-╠══════════════════════════════════════════════════════════════════════════════╣
-║  Repo     : backend/thirdparty/Taobao3D/TaoFlowForge (TaoFlowForgePipeline)  ║
-║  Weights  : backend/pretrained/Taobao3D/TaoFlowForge (fail-fast local)       ║
-║  Patcher  : patcher.taoflowforge (applied BEFORE upstream import)            ║
-║  States   : UNLOADED -> LOADING -> LOADED -> PROCESSING -> LOADED / ERROR    ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+Thin ForMesh3D integration adapter for vendored TaoFlowForge.
+
+Calls upstream TaoFlowForgePipeline.iter_run() directly and preserves predicted
+Stage-2 topology plus upstream hole-fill/orientation repair and normalized
+geometry-only GLB export. Upstream requires CUDA and local checkpoints; no
+weights are downloaded at runtime.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
-import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-import numpy as np
+import torch
 import trimesh
 
-os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
-
-try:
-    import torch
-except ImportError:  # pragma: no cover
-    torch = None
-
-from core.models.base import BaseModel, ModelStatus
+from core.models.base import BaseModel
 from core.utils.upstream import resolve_pretrained, use_thirdparty
 from ..trellis2_mesh_validation import validate_mesh_arrays
 
 logger = logging.getLogger(__name__)
 
+_MODEL_KEY = "Taobao3D/TaoFlowForge"
+_CHECKPOINTS = ("stage0.pt", "stage1.pt", "stage2.pt")
+_DINO_DIR = "dinov3-vitl16-pretrain-lvd1689m"
+_RMBG_DIRS = ("RMBG-2.0", "RMBG-1.4", "briaai/RMBG-2.0", "briaai/RMBG-1.4")
+_IMAGE_SIZE = 1024
 
-# ── 1. Adapter Class ──────────────────────────────────────────────────────────
+
+def _non_empty_dir(path: Path) -> bool:
+    return path.is_dir() and any(path.iterdir())
+
+
+def _first_local_dir(roots: tuple[Path, ...], names: tuple[str, ...]) -> Optional[Path]:
+    for root in roots:
+        for name in names:
+            candidate = root / name
+            if _non_empty_dir(candidate):
+                return candidate
+    return None
+
 
 class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
-    """TaoFlowForge — Image to Raw Mesh (progressive native mesh)."""
+    """TaoFlowForge — progressive native mesh image-to-3D (geometry only)."""
 
-    MODEL_KEY = "Taobao3D/TaoFlowForge"
+    MODEL_KEY = _MODEL_KEY
     FEATURE_TYPE = "image_to_3d"
 
     def __init__(self, vram_requirement: int, **kwargs: Any):
         super().__init__(
             vram_requirement=vram_requirement,
             model_id=kwargs.get("model_id"),
-            model_path=None,
+            model_path=kwargs.get("model_path"),
             feature_type=kwargs.get("feature_type", self.FEATURE_TYPE),
         )
-        self.status = ModelStatus.UNLOADED
+        self._pipeline: Any = None
+        self.device: Optional[str] = None
+        self._offload = "on"
         self.native_topology = True
         self.version = "1.0"
-        self._pipeline: Any = None
 
-    # ── 2. Lifecycle (Load / Unload) ──────────────────────────────────────────
+    # ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    def _require_cuda_device(self) -> int:
+        if not torch.cuda.is_available() or self.gpu_id is None:
+            raise RuntimeError(
+                "TaoFlowForge requires a CUDA-capable GPU; CPU-only execution is not supported."
+            )
+        gpu_idx = int(self.gpu_id)
+        torch.cuda.set_device(gpu_idx)
+        return gpu_idx
+
+    def _resolve_offload(self) -> str:
+        strategy = str((self.resource_plan or {}).get("strategy") or "")
+        if not strategy:
+            return "on"
+        return "off" if strategy in {"single_gpu", "multi_gpu"} else "on"
+
+    def _resolve_weights(self) -> tuple[Path, Optional[Path], Optional[Path]]:
+        weights_path = (
+            Path(self.model_path).resolve()
+            if self.model_path
+            else resolve_pretrained(self.MODEL_KEY).resolve()
+        )
+        missing = [name for name in _CHECKPOINTS if not (weights_path / name).is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"TaoFlowForge checkpoints missing in {weights_path}: {missing}"
+            )
+        roots = tuple(dict.fromkeys((weights_path, weights_path.parent, weights_path.parent.parent)))
+        dino = _first_local_dir(roots, (_DINO_DIR,))
+        rembg = _first_local_dir(roots, _RMBG_DIRS)
+        return weights_path, dino, rembg
 
     def _load_model(self) -> Any:
-        weights_path = resolve_pretrained(self.MODEL_KEY).resolve()
-        missing = [f for f in ("stage0.pt", "stage1.pt", "stage2.pt") if not (weights_path / f).is_file()]
-        if missing:
-            raise FileNotFoundError(f"TaoFlowForge checkpoints missing in {weights_path}: {missing}")
+        from core.utils.runtime_compat import get_backend_torchvision_fix
 
-        weights_root = weights_path.parent
-        dino_dir = weights_root / "dinov3-vitl16-pretrain-lvd1689m"
-        dino_ckpt = dino_dir if dino_dir.is_dir() and any(dino_dir.iterdir()) else None
-        rembg_model = next(
-            (weights_root / c for c in ("RMBG-1.4", "RMBG-2.0", "briaai/RMBG-1.4", "briaai/RMBG-2.0")
-             if (weights_root / c).is_dir() and any((weights_root / c).iterdir())),
-            None,
-        )
+        gpu_idx = self._require_cuda_device()
+        get_backend_torchvision_fix().apply_fix()
+        weights_path, dino_dir, rembg_dir = self._resolve_weights()
+        self._offload = self._resolve_offload()
+        device = f"cuda:{gpu_idx}"
 
-        with use_thirdparty("Taobao3D/TaoFlowForge", chdir=False):
-            from patcher.taoflowforge import apply_patch
-            apply_patch()
-            from taoflowforge.config import InferenceConfig, Stage0Config, Stage1Config, Stage2Config
+        with use_thirdparty(self.MODEL_KEY, chdir=False):
+            from taoflowforge.config import (
+                InferenceConfig,
+                Stage0Config,
+                Stage1Config,
+                Stage2Config,
+            )
             from taoflowforge.pipeline import TaoFlowForgePipeline
 
-            use_fast = (
-                os.environ.get("TAOFLOWFORGE_FAST_STEPS", "").lower() in ("1", "true")
-                or os.environ.get("TAOFLOWFORGE_USE_OFFICIAL_STEPS", "1").lower() in ("0", "false")
-            )
-            s0 = int(os.environ.get("TAOFLOWFORGE_STAGE0_STEPS", "5" if use_fast else "50"))
-            s1 = int(os.environ.get("TAOFLOWFORGE_STAGE1_STEPS", "5" if use_fast else "30"))
-            s2 = int(os.environ.get("TAOFLOWFORGE_STAGE2_STEPS", "5" if use_fast else "50"))
-
             config = InferenceConfig(
-                stage0=Stage0Config(checkpoint=weights_path / "stage0.pt", num_steps=s0, cfg_scale=7.5),
-                stage1=Stage1Config(checkpoint=weights_path / "stage1.pt", num_steps=s1, cfg_scale=7.0),
-                stage2=Stage2Config(checkpoint=weights_path / "stage2.pt", num_steps=s2, cfg_scale=3.0),
-                seed=0, offload="on", fill_holes=True, image_size=1024,
+                stage0=Stage0Config(checkpoint=weights_path / "stage0.pt"),
+                stage1=Stage1Config(checkpoint=weights_path / "stage1.pt"),
+                stage2=Stage2Config(checkpoint=weights_path / "stage2.pt"),
+                dino_checkpoint=dino_dir,
+                rembg_model=rembg_dir,
+                offload=self._offload,
+                fill_holes=True,
+                image_size=_IMAGE_SIZE,
                 output_dir=Path(tempfile.gettempdir()) / "taoflowforge",
-                dino_checkpoint=dino_ckpt, rembg_model=rembg_model,
             )
-            device = f"cuda:{self.gpu_id}" if self.gpu_id is not None and torch and torch.cuda.is_available() else "cpu"
-            self.device = device
-            self._pipeline = self.model = TaoFlowForgePipeline.from_config(config, device=device)
-            return self._pipeline
+            pipeline = TaoFlowForgePipeline.from_config(config, device=device)
+
+        self._pipeline = self.model = pipeline
+        self.device = device
+        logger.info(
+            "TaoFlowForge pipeline ready: device=%s offload=%s dino=%s rembg=%s",
+            device, self._offload, bool(dino_dir), bool(rembg_dir),
+        )
+        return pipeline
 
     def _unload_model(self) -> None:
         if self._pipeline is not None:
             with contextlib.suppress(Exception):
                 self._pipeline.close()
-        self._pipeline = self.model = None
+        self._pipeline = None
+        self.model = None
+        self.device = None
+        self._offload = "on"
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
-    # ── 3. Inference & Export ─────────────────────────────────────────────────
+    # ── Inference & export ────────────────────────────────────────────────────
 
     def _process_request(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         if self._pipeline is None:
             return {"success": False, "error": "TaoFlowForge pipeline not loaded"}
         image_path = inputs.get("image_path") or inputs.get("image")
         if not image_path or not Path(image_path).is_file():
-            return {"success": False, "error": f"image not found: {image_path}"}
+            return {"success": False, "error": f"Input image not found: {image_path}"}
 
-        seed = int(inputs["seed"])
+        raw_seed = inputs.get("seed")
+        seed = 42 if raw_seed is None else int(raw_seed)
+        if not 0 <= seed < 2**32:
+            return {"success": False, "error": f"seed must lie in [0, 2**32), got {seed}"}
+
+        progress_cb = inputs.get("progress_callback")
+
+        def _report(stage: str, fraction: float, message: str) -> None:
+            if callable(progress_cb):
+                progress_cb(stage, fraction, message)
+
         workdir = self._create_temporary_output_dir(
             "taoflowforge",
             workspace_id=inputs.get("workspace_id"),
@@ -123,45 +175,82 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
         )
         workdir.mkdir(parents=True, exist_ok=True)
         try:
+            _report("inference", 0.05, "Running TaoFlowForge stages 0-2")
             result = None
-            with (torch.no_grad() if torch is not None else contextlib.nullcontext()):
-                for update in self._pipeline.iter_run(image_path, output_dir=workdir, seed=seed, show_progress=True):
+            stage_fractions = {0: 0.3, 1: 0.55, 2: 0.75}
+            with torch.no_grad():
+                for update in self._pipeline.iter_run(
+                    image_path,
+                    output_dir=workdir,
+                    seed=seed,
+                    fill_holes=True,
+                    show_progress=False,
+                ):
                     if update.result is not None:
                         result = update.result
-            if result is None or result.mesh is None:
-                return {"success": False, "error": "TaoFlowForge produced no mesh"}
+                    elif update.stage in stage_fractions:
+                        _report("inference", stage_fractions[update.stage], update.message)
 
-            validate_mesh_arrays(np.asarray(result.mesh.vertices), np.asarray(result.mesh.faces), stage="decoded mesh", check_domain_box=False)
-            # Primary target: versioned workspace output (no hardcoded filename).
-            final_out = self.get_versioned_output_path(
+            if result is None or not result.glb_path or not Path(result.glb_path).is_file():
+                return {"success": False, "error": "TaoFlowForge produced no GLB mesh"}
+
+            _report("export", 0.9, "Copying and verifying geometry-only GLB")
+            out = self.get_versioned_output_path(
                 inputs.get("workspace_id"), inputs.get("operation_type"), ".glb"
             )
-            final_out.parent.mkdir(parents=True, exist_ok=True)
-            out = Path(result.glb_path) if result.glb_path else final_out
-            if not out.is_file():
-                result.mesh.export(str(out))
-            if not out.is_file() or out.stat().st_size <= 256:
-                return {"success": False, "error": "TaoFlowForge produced an empty or invalid GLB file"}
-            reloaded = trimesh.load(str(out), force="mesh", process=False)
-            validate_mesh_arrays(reloaded.vertices, reloaded.faces, stage="GLB round-trip", check_domain_box=False)
-            if out.resolve() != final_out.resolve():
-                shutil.copy2(str(out), str(final_out))
-            out = final_out
+            out.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.copy2(str(result.glb_path), str(out))
+                if not out.is_file() or out.stat().st_size == 0:
+                    raise RuntimeError(f"TaoFlowForge: exported GLB missing or empty ({out})")
+                reloaded = trimesh.load(str(out), force="mesh", process=False)
+                stats = validate_mesh_arrays(
+                    reloaded.vertices,
+                    reloaded.faces,
+                    stage="TaoFlowForge GLB",
+                    check_domain_box=False,
+                )
+            except Exception:
+                out.unlink(missing_ok=True)
+                raise
 
+            metadata: Dict[str, Any] = {}
+            metadata_path = getattr(result, "metadata_path", None)
+            if metadata_path and Path(metadata_path).is_file():
+                try:
+                    metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+                except Exception:
+                    logger.warning("TaoFlowForge metadata unreadable: %s", metadata_path)
+
+            resolved_out = str(out.resolve())
+            _report("complete", 1.0, "TaoFlowForge inference complete")
             return {
-                "success": True, "output_mesh_path": str(out.resolve()), "mesh_path": str(out.resolve()),
-                "generation_info": {"seed": seed, "num_inference_steps": "adapter_owned"},
+                "success": True,
+                "output_mesh_path": resolved_out,
+                "mesh_path": resolved_out,
+                "actual_face_count": stats["face_count"],
+                "actual_vertex_count": stats["vertex_count"],
+                "generation_info": {
+                    "seed": seed,
+                    "offload": self._offload,
+                    "low_vram": self._offload == "on",
+                    "fill_holes": True,
+                    "image_size": _IMAGE_SIZE,
+                    "native_topology": True,
+                    "topology_source": "predicted_stage2",
+                    "geometry_only_glb": True,
+                    "stages": metadata.get("stages"),
+                    "postprocess": metadata.get("postprocess"),
+                    "normalization": metadata.get("normalization"),
+                },
             }
         finally:
-            try:
-                shutil.rmtree(workdir, ignore_errors=True)
-            except Exception:
-                pass
+            shutil.rmtree(workdir, ignore_errors=True)
 
-    # ── 4. Schema & Metadata ──────────────────────────────────────────────────
+    # ── Schema & metadata ─────────────────────────────────────────────────────
 
     def get_supported_formats(self) -> Dict[str, list[str]]:
-        return {"input": ["png", "jpg", "jpeg", "webp"], "output": ["glb", "obj"]}
+        return {"input": ["png", "jpg", "jpeg", "webp"], "output": ["glb"]}
 
     def get_parameter_schema(self) -> Dict[str, Any]:
-        return {"parameters": {"seed": {"type": "integer", "minimum": 0, "required": False}}}
+        return {"parameters": {}}

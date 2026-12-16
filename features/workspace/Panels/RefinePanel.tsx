@@ -250,10 +250,12 @@ export const RefinePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header */}
-      <div className="flex items-center justify-between p-3 pb-2 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[hsl(var(--primary))]" />
-          <h2 className="text-xs font-medium text-[hsl(var(--foreground))]">Refine Geometry</h2>
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">Refine Geometry</h2>
         </div>
         <SimpleTooltip label="Switch back to Generate (/workspace/generate)">
           <button
@@ -334,7 +336,7 @@ export const RefinePanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))]/90 hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Edit2 className="w-3 h-3" />
                 <span>Replace</span>
@@ -602,7 +604,7 @@ export const RefinePanel: React.FC = () => {
               type="button"
               disabled={!canRefine}
               onClick={() => void handleRefine()}
-              className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
+              className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
                 isFailed ? 'bg-amber-500 hover:bg-amber-400 text-black' : 'studio-cta-primary'
               }`}
             >

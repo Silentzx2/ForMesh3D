@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-503BE3?style=for-the-badge&labelColor=181818" />
+  <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
 <p align="center">
@@ -45,12 +45,15 @@
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
 | **Mesh processing** | Run retopology, UV unwrapping, and semantic segmentation. |
+| **Static mesh LOD** | Generate one to three lower-detail levels from a persisted static mesh, inspect measured geometry/QA metadata, and export through the existing Mesh Viewer export flow. |
+| **Collision generator** | Generate static-mesh convex decompositions (`coacd==1.0.14`), single convex hulls, or primitive proxies (`box`, `sphere`, `capsule`), preview them via a non-destructive viewport overlay, and export through Mesh Viewer Export. |
+| **Texture baking** | Bake high-poly Normal (`OpenGL +Y` / `DirectX -Y`), AO, Curvature, Base Color, and `ORM` maps onto UV0 low-poly meshes via Blender Cycles (`blender_bake`) with non-destructive viewport preview. |
 | **Character tools** | Auto-rig characters, generate motion, preview clips, and export animated GLBs. |
 | **Browser Rig Mode** | Place bones, assign humanoid roles, bind basic skin weights, retarget bundled CC0 animations, and export rigged assets. |
 | **Node workflows** | Build, validate, save, import, export, and execute sequential DAG pipelines. |
 | **Workspace assets** | Organize source and derived assets, switch active meshes, and use workspace URLs. |
-| **Tool results** | Browse retopology, rigging, segmentation, and texture outputs. |
-| **Export** | Export GLB, OBJ, STL, PLY, and FBX files, or download selected categories as a TAR.GZ archive. |
+| **Tool results** | Browse retopology, rigging, segmentation, texture, LOD, collision, and bake outputs. |
+| **Export** | Export GLB, OBJ, STL, PLY, and FBX files, package Game Engine bundles (Unreal 5, Unity, Godot 4, Generic glTF), or download selected categories as a TAR.GZ archive. |
 | **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
 | **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
 
@@ -199,6 +202,7 @@ ForMesh3D/
 ├── patcher/                   # GPU diagnostics and worker-scoped model patches
 ├── scripts/                   # Setup, start, stop, and validation scripts
 ├── Docs/                      # Maintained project documentation
+├── PLANS/                     # Owner-approved feature implementation plans
 └── assets/                    # README banner and screenshots
 ```
 
@@ -217,7 +221,7 @@ The v2.0.0 release removes repository test files and automated test jobs at the 
 - [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract.
 - [MCP server](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md).
 - [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md).
-- [Tasks](Docs/TASKS.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
+- [Game-ready implementation record](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
 
 When documentation and runtime behavior disagree, verify the current code, `backend/config/models.yaml`, and the live OpenAPI schema before changing either.

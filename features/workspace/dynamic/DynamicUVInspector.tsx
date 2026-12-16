@@ -11,7 +11,7 @@ import {
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
-import { buildUVSeamGeometry } from './uvSeams';
+import { buildUVSeamGeometry, clearUVSeamGeometryCache } from './uvSeams';
 
 export const DynamicUVInspector: React.FC = () => {
   const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
@@ -23,10 +23,38 @@ export const DynamicUVInspector: React.FC = () => {
   const [highlightSeams, setHighlightSeams] = useState(false);
   const viewportChecker = shadingMode === 'uv-checker';
   const [forceRefresh, setForceRefresh] = useState(0);
+  const previousShadingModeRef = useRef(shadingMode);
+  const ownsCheckerRef = useRef(false);
 
   useEffect(() => {
     setHighlightSeams(false);
+    return () => {
+      if (!activeModelObject) return;
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      activeModelObject.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        const seamLine = node.children.find((child) => child.userData.__isSeamLine) as THREE.LineSegments | undefined;
+        if (!seamLine) return;
+        node.remove(seamLine);
+        geometries.add(seamLine.geometry);
+        if (Array.isArray(seamLine.material)) seamLine.material.forEach((material) => materials.add(material));
+        else materials.add(seamLine.material);
+        clearUVSeamGeometryCache(node.geometry);
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
+      invalidateViewportRender();
+    };
   }, [activeModelObject]);
+
+  useEffect(() => {
+    if (shadingMode !== 'uv-checker') ownsCheckerRef.current = false;
+  }, [shadingMode]);
+
+  useEffect(() => () => {
+    if (ownsCheckerRef.current) setShadingMode(previousShadingModeRef.current);
+  }, [setShadingMode]);
 
   // Extract REAL UV coordinates and metadata from active Three.js model
   const uvData = useMemo(() => {
@@ -226,13 +254,8 @@ export const DynamicUVInspector: React.FC = () => {
           }
           seamLineCount++;
         } else if (seamLine) {
-          node.remove(seamLine);
-          seamLine.geometry.dispose();
-          if (Array.isArray(seamLine.material)) {
-            seamLine.material.forEach((m) => m.dispose());
-          } else {
-            seamLine.material.dispose();
-          }
+          // Keep cached seam geometry alive while hidden; dispose it on inspector cleanup.
+          seamLine.visible = false;
         }
       }
     });
@@ -244,7 +267,14 @@ export const DynamicUVInspector: React.FC = () => {
 
   // Toggle Procedural UV Checkerboard via shared workspace shading state
   const toggleViewportChecker = () => {
-    setShadingMode(viewportChecker ? 'textured' : 'uv-checker');
+    if (viewportChecker) {
+      ownsCheckerRef.current = false;
+      setShadingMode(previousShadingModeRef.current);
+    } else {
+      previousShadingModeRef.current = shadingMode;
+      ownsCheckerRef.current = true;
+      setShadingMode('uv-checker');
+    }
   };
 
 
@@ -261,11 +291,11 @@ export const DynamicUVInspector: React.FC = () => {
 
         {/* Real UV Overlay Badge */}
         {uvData && uvData.hasUV ? (
-          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md border-[hsl(var(--primary))]/30 text-[9px] font-mono text-[hsl(var(--primary))] font-bold">
+          <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 text-[9px] font-mono text-[hsl(var(--primary))] font-bold">
             Real Mesh UV Wireframe
           </div>
         ) : (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-black/80 backdrop-blur-sm text-center space-y-2">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-[hsl(var(--surface-0))]/95 text-center space-y-2">
             <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <AlertCircle className="w-4 h-4" aria-hidden="true" />
             </div>
@@ -344,22 +374,7 @@ export const DynamicUVInspector: React.FC = () => {
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="grid grid-cols-1 gap-1.5 pt-0.5">
 
-        <button
-          type="button"
-          onClick={() => {
-            toast.info('Unwrapping UV islands with optimal packing...');
-            runUVUnwrapGeneration();
-          }}
-          disabled={isExecuting}
-          className="h-8 px-2 rounded-xl bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isExecuting ? 'animate-spin' : ''}`} />
-          <span>Auto Unwrap UV</span>
-        </button>
-      </div>
 
     </div>
   );

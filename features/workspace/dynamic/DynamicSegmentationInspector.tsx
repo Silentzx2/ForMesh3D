@@ -144,6 +144,19 @@ export const DynamicSegmentationInspector: React.FC = () => {
       m.updateMatrixWorld(true);
     });
     invalidateViewportRender();
+
+    // Restore this model's original part positions when the slider effect reruns,
+    // the active model changes, or the inspector unmounts.
+    return () => {
+      meshes.forEach((mesh) => {
+        const original = mesh.userData.__origPos as THREE.Vector3 | undefined;
+        if (original) {
+          mesh.position.copy(original);
+          mesh.updateMatrixWorld(true);
+        }
+      });
+      invalidateViewportRender();
+    };
   }, [activeModelObject, explodeAmount]);
 
   const totalFaces = useMemo(() => parts.reduce((acc, p) => acc + p.faces, 0), [parts]);

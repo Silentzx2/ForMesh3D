@@ -135,11 +135,13 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   uv: '/workspace/smart-uv',
   segment: '/workspace/segmentation',
   edit: '/workspace/texture-edit',
-  pbr: '/workspace/texture-pbr',
   environment: '/workspace/generate',
   animation: '/workspace/animate',
   rigging: '/workspace/rigging',
   refine: '/workspace/refine',
+  lod: '/workspace/lod',
+  collision: '/workspace/collision',
+  bake: '/workspace/bake',
 };
 
 async function parseApiData<T>(response: Response): Promise<T> {
@@ -677,7 +679,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     systemStatsStatusRef.current = systemStats.status;
   }, [polledSystemStats, systemStats.status]);
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [executionStatus, setExecutionStatus] = useState<WorkspaceExecutionStatus>('idle');
@@ -702,6 +703,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       case 'rigging': return 'rigging';
       case 'animation': return 'animation';
       case 'refine': return 'refine';
+      case 'lod': return 'lod';
+      case 'collision': return 'collision';
+      case 'bake': return 'bake';
       default: return 'model';
     }
   };
@@ -787,7 +791,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       autoOptimizeSettings: { targetPolycount: 0 },
       highResolutionNormalBaking: true,
       generateTexture: true,
-      generateCollision: true,
+      generateCollision: false,
       generateLOD: false,
       lodPreset: "high",
       lodCount: 4,
@@ -968,7 +972,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return finalId;
   }, []);
 
-  const loadCompletedJobResult = useCallback(async (jobId: string, rawData: any, promptTitle?: string) => {
+  const loadCompletedJobResult = useCallback(async (
+    jobId: string,
+    rawData: any,
+    promptTitle?: string,
+    options?: { fromHydration?: boolean },
+  ) => {
+    const fromHydration = Boolean(options?.fromHydration);
     const data = normalizeBackendJob(rawData);
     const result = data.result || (rawData as any)?.result || {};
     const matchingTask = Object.values(jobsByIdRef.current).find(task => task.backendJobId === jobId) ||
@@ -1119,6 +1129,76 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         matchingTask?.type ||
         'generate'
       ).toLowerCase();
+      if (operationType === 'lod' || operationType === 'mesh_lod' || Array.isArray(result?.lod_levels)) {
+        void refreshAssets();
+        void queryClient.invalidateQueries({ queryKey: ['lod-operations'] });
+        void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+        if (shouldActivateResult) {
+          setExecutionState('completed');
+          setPersistenceState(result?.asset_id ? 'saved' : 'save_failed');
+        }
+        return null;
+      }
+      if (operationType === 'bake' || operationType === 'mesh_bake' || Boolean(result?.maps && result?.qa)) {
+        void refreshAssets();
+        void queryClient.invalidateQueries({ queryKey: ['bake-operations'] });
+        void queryClient.invalidateQueries({ queryKey: ['bake-candidates'] });
+        void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+        if (shouldActivateResult) {
+          setExecutionState('completed');
+          setPersistenceState(result?.asset_id ? 'saved' : 'save_failed');
+          const activeAsset = currentAssetRef.current as any;
+          const activeId = activeAsset?.asset_id || activeAsset?.id;
+          const lowId = result?.low_asset_id || candidateSourceAssetId;
+          const highId = result?.high_asset_id;
+          if (
+            (result?.download_url || result?.asset_id) &&
+            (!activeId || activeId === lowId || activeId === highId)
+          ) {
+            const rawBakeUrl =
+              result?.download_url ||
+              `/api/v1/system/jobs/${encodeURIComponent(result.asset_id)}/download`;
+            const proxiedBakeUrl = toProxyUrl(rawBakeUrl) || rawBakeUrl;
+            useViewerStore.getState().setBakedPreview(
+              proxiedBakeUrl,
+              lowId || null,
+              true
+            );
+          }
+        }
+        return null;
+      }
+      if (operationType === 'collision' || operationType === 'mesh_collision' || (result?.method && result?.parts)) {
+        void refreshAssets();
+        void queryClient.invalidateQueries({ queryKey: ['collision-operations'] });
+        void queryClient.invalidateQueries({ queryKey: ['workspace-operation-outputs'] });
+        if (shouldActivateResult) {
+          setExecutionState('completed');
+          setPersistenceState(result?.asset_id ? 'saved' : 'save_failed');
+          const activeAsset = currentAssetRef.current as any;
+          const activeSourceId =
+            activeAsset?.source_asset_id ||
+            activeAsset?.sourceAssetId ||
+            activeAsset?.asset_id ||
+            activeAsset?.id;
+          if (
+            !fromHydration &&
+            (result?.download_url || result?.asset_id) &&
+            (!candidateSourceAssetId || activeSourceId === candidateSourceAssetId)
+          ) {
+            const rawOverlayUrl =
+              result?.download_url ||
+              `/api/v1/system/jobs/${encodeURIComponent(result.asset_id)}/download`;
+            const proxiedOverlayUrl = toProxyUrl(rawOverlayUrl) || rawOverlayUrl;
+            useViewerStore.getState().setCollisionOverlay(
+              proxiedOverlayUrl,
+              candidateSourceAssetId || null,
+              true
+            );
+          }
+        }
+        return null;
+      }
       const isDerivedOperation =
         DERIVED_OPERATION_TYPES.has(operationType) ||
         isDerivedAssetPath(result?.relative_mesh_path || result?.output_mesh_path || result?.mesh_path);
@@ -1345,13 +1425,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
           const resolvedOperationId = (raw as any)?.operation_id || undefined;
           const resolvedBackendJobId = (raw as any)?.job_id || backendJobId;
+          const rawOpType = String((raw as any)?.operation_type || '').toLowerCase();
+          const hydratedTaskType: ActiveTask['type'] =
+            rawOpType === 'lod'
+              ? 'lod'
+              : rawOpType === 'collision' || rawOpType === 'mesh_collision'
+                ? 'collision'
+              : rawOpType === 'bake' || rawOpType === 'mesh_bake'
+                ? 'bake'
+              : rawOpType === 'remesh'
+                ? 'remesh'
+                : rawOpType === 'uv'
+                  ? 'uv'
+                  : rawOpType === 'segment'
+                    ? 'segment'
+                    : rawOpType === 'rigging'
+                      ? 'rigging'
+                      : rawOpType === 'animation'
+                        ? 'animation'
+                        : rawOpType === 'refine'
+                          ? 'refine'
+                          : rawOpType === 'texture'
+                            ? 'texture'
+                            : 'image-to-3d';
           const hydratedTask: ActiveTask = {
             id: `route_${routeId}`,
             backendJobId: resolvedBackendJobId,
             workspaceId: resolvedWorkspaceId,
             operationId: resolvedOperationId,
             isLocal: false,
-            type: 'image-to-3d',
+            type: hydratedTaskType,
             title: (raw as any)?.metadata?.asset_name || (raw as any)?.inputs?.asset_name || `Job_${routeId.slice(0, 6)}`,
             startedAt: raw.created_at ? new Date(raw.created_at).getTime() : Date.now(),
             status: nextStatus,
@@ -1376,7 +1479,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           } else {
             setIsExecuting(false);
             if (nextStatus === 'completed') {
-              loadCompletedJobResult(resolvedBackendJobId, raw, hydratedTask.title);
+              loadCompletedJobResult(resolvedBackendJobId, raw, hydratedTask.title, { fromHydration: true });
             }
           }
         })
@@ -1769,6 +1872,13 @@ function dataURLtoFile(dataURL: string, filename: string): File {
                    toast.success('Motion generation completed', { description: 'Animation clip generated successfully' });
                  }
                } else if ((data.status === 'failed' || data.status === 'cancelled') && task.status !== 'failed' && task.status !== 'interrupted') {
+                 if (task.type === 'lod') {
+                   void queryClient.invalidateQueries({ queryKey: ['lod-operations'] });
+                 } else if (task.type === 'collision') {
+                   void queryClient.invalidateQueries({ queryKey: ['collision-operations'] });
+                 } else if (task.type === 'bake') {
+                   void queryClient.invalidateQueries({ queryKey: ['bake-operations'] });
+                 }
                  const errMsg = data.error_message || 'The job encountered an error during execution';
                  toast.error('Process failed', { description: errMsg });
                  taskPersistence.addNotification({
@@ -1884,6 +1994,26 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     }
   }, [addAsset, setWorkspaceId, setActiveMeshAssetId, setExecutionState, setPersistenceState]);
 
+  const syncViewerOverlaysForAsset = useCallback((asset: ModelAsset) => {
+    const viewer = useViewerStore.getState();
+    const nextOverlayOwnerId = asset.source_asset_id || asset.sourceAssetId || asset.asset_id || asset.id;
+    if (
+      viewer.collisionOverlaySourceAssetId &&
+      viewer.collisionOverlaySourceAssetId !== nextOverlayOwnerId
+    ) {
+      viewer.clearCollisionOverlay();
+    }
+    if (
+      viewer.bakedPreviewTargetId &&
+      viewer.bakedPreviewTargetId !== (asset.asset_id || asset.id) &&
+      viewer.bakedPreviewTargetId !== nextOverlayOwnerId
+    ) {
+      viewer.clearBakedPreview();
+    } else if (viewer.bakedMapPreviewKey) {
+      viewer.setBakedMapPreview(null, null);
+    }
+  }, []);
+
   const selectAsset = useCallback((id: string) => {
     setActiveDerivedAsset(null);
     const target = assetsRef.current.find((asset) => asset.id === id);
@@ -1892,10 +2022,13 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setViewportResetTrigger(prev => prev + 1);
     const viewer = useViewerStore.getState();
     if (!target) {
+      viewer.clearCollisionOverlay();
+      viewer.clearBakedPreview();
       viewer.requestAssetSelection(null);
       viewer.setLoadedModel(null, null, null);
       return;
     }
+    syncViewerOverlaysForAsset(target);
     if (target.category !== 'texture' && target.format !== 'IMAGE' && target.format !== 'FILE') {
       const requestId = viewer.requestAssetSelection(target as any);
       viewer.verifyAsset(requestId);
@@ -1904,7 +2037,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       viewer.requestAssetSelection(null);
       viewer.setLoadedModel(null, null, null);
     }
-  }, [setActiveMeshAssetId]);
+  }, [setActiveMeshAssetId, syncViewerOverlaysForAsset]);
 
   const setCurrentAsset = useCallback((asset: ModelAsset | null) => {
     if (!asset) {
@@ -1912,6 +2045,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       setSelectedAssetId(null);
       setActiveMeshAssetId(null);
       const viewer = useViewerStore.getState();
+      viewer.clearCollisionOverlay();
+      viewer.clearBakedPreview();
       viewer.requestAssetSelection(null);
       viewer.setLoadedModel(null, null, null);
       return;
@@ -1927,6 +2062,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
     setActiveMeshAssetId(selectedId);
     setViewportResetTrigger(prev => prev + 1);
     const viewer = useViewerStore.getState();
+    syncViewerOverlaysForAsset(asset);
     if (asset.category !== 'texture' && asset.format !== 'IMAGE' && asset.format !== 'FILE') {
       const requestId = viewer.requestAssetSelection({ ...asset, id: selectedId } as any);
       viewer.verifyAsset(requestId);
@@ -1954,7 +2090,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
         }
       }
     }
-  }, [addAsset, router, pathname, setActiveTool, setMainNav, setWorkspaceId, setActiveMeshAssetId]);
+  }, [addAsset, router, pathname, setActiveTool, setMainNav, setWorkspaceId, setActiveMeshAssetId, syncViewerOverlaysForAsset]);
 
   const duplicateAsset = useCallback((id: string) => {
     const existing = assets.find(a => a.id === id);
@@ -2219,19 +2355,22 @@ function dataURLtoFile(dataURL: string, filename: string): File {
         operationId: resolvedOperationId,
         isLocal: false,
       };
+      return { ...prev, [localTaskId]: next };
+    });
+    if (currentTask) {
+      const nextStatus = updates.status ?? currentTask.status;
       registerTask({
         id: jobId,
         type: 'generation',
-        status: next.status === 'interrupted' ? 'cancelled' : next.status,
-        progress: next.progress,
-        label: task.title,
-        createdAt: task.startedAt,
+        status: nextStatus === 'interrupted' ? 'cancelled' : nextStatus,
+        progress: updates.progress ?? currentTask.progress,
+        label: currentTask.title,
+        createdAt: currentTask.startedAt,
         updatedAt: Date.now(),
         metadata: { localTaskId, workspaceId: resolvedWorkspaceId, operationId: resolvedOperationId },
       });
       startPolling();
-      return { ...prev, [localTaskId]: next };
-    });
+    }
     setActiveTask(prev => prev && prev.id === localTaskId
       ? { ...prev, ...updates, id: localTaskId, backendJobId: jobId, workspaceId: resolvedWorkspaceId, operationId: resolvedOperationId, isLocal: false }
       : prev);
@@ -2906,6 +3045,262 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
   }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
 
+  const runLODGeneration = useCallback(async (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    lodPreset: string;
+    lodCount: number;
+    levelRatios?: number[];
+    maxError?: number;
+    preserveBoundary?: boolean;
+    protectSharpFeatures?: boolean;
+    preserveUvSeams?: boolean;
+    parentOperationId?: string;
+  }) => {
+    const localTaskId = startTask(
+      'lod',
+      'Static LOD Generation',
+      undefined,
+      'meshoptimizer_lod',
+      undefined,
+      undefined,
+      currentAsset?.source?.viewUrl,
+    );
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const res = await fetch('/api/v1/lod', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace_id: options.workspaceId,
+          asset_id: options.sourceAssetId,
+          lod_preset: options.lodPreset,
+          lod_count: options.lodCount,
+          ...(options.levelRatios ? { level_ratios: options.levelRatios } : {}),
+          ...(options.maxError !== undefined ? { max_error: options.maxError } : {}),
+          ...(options.preserveBoundary !== undefined ? { preserve_boundary: options.preserveBoundary } : {}),
+          ...(options.protectSharpFeatures !== undefined ? { protect_sharp_features: options.protectSharpFeatures } : {}),
+          ...(options.preserveUvSeams !== undefined ? { preserve_uv_seams: options.preserveUvSeams } : {}),
+          ...(options.parentOperationId ? { parent_operation_id: options.parentOperationId } : {}),
+        }),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{
+        job_id: string;
+        operation_id: string;
+        workspace_id: string;
+        source_asset_id: string;
+        status: string;
+        reused?: boolean;
+      }>(res);
+      const jobId = data.job_id;
+      if (!jobId) throw new Error('Backend did not return a LOD job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        {
+          status: data.status === 'processing' ? 'running' : 'queued',
+          currentStep: 'Queued on backend',
+          sourceAssetId: options.sourceAssetId,
+        },
+        {
+          workspaceId: data.workspace_id,
+          operationId: data.operation_id,
+          routePath: `/workspace/lod/${data.workspace_id}`,
+        },
+      );
+      setExecutionStep('LOD generation queued on backend');
+      return { jobId, operationId: data.operation_id, reused: data.reused };
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return null;
+      }
+      const message = error instanceof Error ? error.message : 'LOD submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('LOD generation failed', { description: message });
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
+
+  const runCollisionGeneration = useCallback(async (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    method: 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+    quality?: string | null;
+    parameters?: Record<string, unknown>;
+    parentOperationId?: string;
+  }) => {
+    const localTaskId = startTask(
+      'collision',
+      'Collision Generation',
+      undefined,
+      'coacd_collision',
+      undefined,
+      undefined,
+      currentAsset?.source?.viewUrl,
+    );
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const res = await fetch('/api/v1/collision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace_id: options.workspaceId,
+          asset_id: options.sourceAssetId,
+          method: options.method,
+          ...(options.quality !== undefined ? { quality: options.quality } : {}),
+          ...(options.parameters ? { parameters: options.parameters } : {}),
+          ...(options.parentOperationId ? { parent_operation_id: options.parentOperationId } : {}),
+        }),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{
+        job_id: string;
+        operation_id: string;
+        workspace_id: string;
+        source_asset_id: string;
+        status: string;
+        reused?: boolean;
+      }>(res);
+      const jobId = data.job_id;
+      if (!jobId) throw new Error('Backend did not return a collision job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        {
+          status: data.status === 'processing' ? 'running' : 'queued',
+          currentStep: 'Queued on backend',
+          sourceAssetId: options.sourceAssetId,
+        },
+        {
+          workspaceId: data.workspace_id,
+          operationId: data.operation_id,
+          routePath: `/workspace/collision/${data.workspace_id}`,
+        },
+      );
+      setExecutionStep('Collision generation queued on backend');
+      return { jobId, operationId: data.operation_id, reused: data.reused };
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return null;
+      }
+      const message = error instanceof Error ? error.message : 'Collision submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('Collision generation failed', { description: message });
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
+
+  const runBakeGeneration = useCallback(async (options: {
+    workspaceId: string;
+    highAssetId: string;
+    lowAssetId: string;
+    quality: string;
+    resolution: number;
+    normalConvention: 'opengl' | 'directx';
+    bitDepthNormal: 8 | 16;
+    cageExtrusion: number;
+    maxRayDistance: number;
+    aoSamples: number;
+    normalSamples: number;
+    aoDistance: number;
+    curvatureContrast: number;
+    marginPx: number;
+    maps: {
+      normal: boolean;
+      ao: boolean;
+      curvature: boolean;
+      base_color: boolean;
+      orm_pack: boolean;
+    };
+    parentOperationId?: string;
+    regenerate?: boolean;
+  }) => {
+    const localTaskId = startTask(
+      'bake',
+      'Texture Baking',
+      undefined,
+      'blender_bake',
+      undefined,
+      undefined,
+      currentAsset?.source?.viewUrl,
+    );
+    const signal = activeAbortControllerRef.current?.signal;
+    try {
+      setIsExecuting(true);
+      const res = await fetch('/api/v1/bake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace_id: options.workspaceId,
+          high_asset_id: options.highAssetId,
+          low_asset_id: options.lowAssetId,
+          quality: options.quality,
+          resolution: options.resolution,
+          normal_convention: options.normalConvention,
+          bit_depth_normal: options.bitDepthNormal,
+          cage_extrusion: options.cageExtrusion,
+          max_ray_distance: options.maxRayDistance,
+          ao_samples: options.aoSamples,
+          normal_samples: options.normalSamples,
+          ao_distance: options.aoDistance,
+          curvature_contrast: options.curvatureContrast,
+          margin_px: options.marginPx,
+          maps: options.maps,
+          ...(options.parentOperationId ? { parent_operation_id: options.parentOperationId } : {}),
+          ...(options.regenerate !== undefined ? { regenerate: options.regenerate } : {}),
+        }),
+        signal,
+      });
+      if (!res.ok) throw await parseApiError(res);
+      const data = await parseApiData<{
+        job_id: string;
+        operation_id: string;
+        workspace_id: string;
+        high_asset_id: string;
+        low_asset_id: string;
+        status: string;
+        reused?: boolean;
+      }>(res);
+      const jobId = data.job_id;
+      if (!jobId) throw new Error('Backend did not return a bake job ID');
+      bindBackendJob(
+        localTaskId,
+        jobId,
+        {
+          status: data.status === 'processing' ? 'running' : 'queued',
+          currentStep: 'Queued on backend',
+          sourceAssetId: options.lowAssetId,
+        },
+        {
+          workspaceId: data.workspace_id,
+          operationId: data.operation_id,
+          routePath: `/workspace/bake/${data.workspace_id}`,
+        },
+      );
+      setExecutionStep('Texture bake queued on backend');
+      return { jobId, operationId: data.operation_id, reused: data.reused };
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.message.includes('cancelled')))) {
+        return null;
+      }
+      const message = error instanceof Error ? error.message : 'Texture bake submission failed';
+      setIsExecuting(false);
+      setExecutionStep(message);
+      setActiveTask((prev) => (prev ? { ...prev, status: 'failed' as const, currentStep: message, errorMessage: message } : null));
+      toast.error('Texture baking failed', { description: message });
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }, [currentAsset, startTask, bindBackendJob, parseApiError, parseApiData]);
+
   const runAutoRigging = useCallback(async (options?: {
     skeletonTemplate?: string;
     bindPose?: string;
@@ -3073,7 +3468,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
               rigType: batchItem.rigType ?? 'none',
               exportFormats: batchItem.exportFormats ?? ['glb'],
               slicerHandoff: batchItem.slicerHandoff ?? false,
-              generateCollision: batchItem.generateCollision ?? true,
+              generateCollision: batchItem.generateCollision ?? false,
               preprocessingArtifactId: batchItem.preprocessingArtifactId,
               preprocessingReviewOverride: batchItem.preprocessingReviewOverride ?? false,
               preprocessingPreviewUrl: null,
@@ -3402,7 +3797,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     toolPanelOpen: isLeftPanelOpen, setToolPanelOpen: setIsLeftPanelOpen,
     isRightPanelOpen, setIsRightPanelOpen,
     rightPanelOpen: isRightPanelOpen, setRightPanelOpen: setIsRightPanelOpen,
-    isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, navigateToMainNav: navigateToMain,
     openRefineWithActiveMesh,
@@ -3412,7 +3806,6 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     leftPanelWidth, setLeftPanelWidth,
     rightPanelWidth, setRightPanelWidth,
     isRightPanelOpen, setIsRightPanelOpen,
-    isSettingsOpen, setIsSettingsOpen,
     isExportModalOpen, setIsExportModalOpen,
     navigateToTool, navigateToMain, openRefineWithActiveMesh]);
 
@@ -3481,6 +3874,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
       runMotionGeneration,
+      runLODGeneration,
+      runCollisionGeneration,
+      runBakeGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems,
@@ -3489,6 +3885,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       runUVUnwrapGeneration, runSegmentation,
       runAutoRigging,
       runMotionGeneration,
+      runLODGeneration,
+      runCollisionGeneration,
+      runBakeGeneration,
       processBatchQueue,
       cancelBatchProcessing,
       retryFailedBatchItems]);

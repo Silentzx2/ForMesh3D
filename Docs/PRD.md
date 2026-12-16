@@ -1,6 +1,6 @@
 # Product Requirements
 
-> Last reviewed: 2026-12-12
+> Last reviewed: 2026-12-16
 > Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
@@ -25,15 +25,18 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
-| Texture | Image-guided texture painting and supported PBR workflows. |
+| Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping using adapter-supported settings. |
+| LOD | CPU static-mesh `LOD1`–`LOD3` generation (`meshoptimizer_lod`) with immutable `LOD0` source preservation. |
+| Collision | CPU static-mesh collision generation (`coacd_collision`: `coacd==1.0.14` convex decomposition, single hull, enclosing primitive proxies) with non-destructive viewport overlay and structural/approximation QA. |
+| Bake | CPU high-to-low Cycles texture baking (`blender_bake`: Normal, AO, Curvature, optional Base Color, and `ORM` packing) onto UV0 low-poly meshes with non-destructive viewport preview. |
 | Segmentation | PartField mesh segmentation and retained outputs. |
 | Rigging | SkinTokens and UniRig auto-rigging where weights and runtime are ready. |
 | Animation | ARDY prompt-to-motion, bundled/user clips, viewport playback, and animated GLB export. |
 | Assets | Workspace mesh and derived asset discovery, selection, upload, and permanent deletion. |
-| Outputs | Source-scoped Retopology, Refinement, Rigging, Segmentation, and Texture outputs. |
-| Export | Single-mesh export and selected-category workspace archive export. Animation exports remain in the Animation workflow. |
+| Outputs | Source-scoped Retopology, Refinement, Rigging, Segmentation, Texture, LOD, Collision, and Bake outputs. |
+| Export | Single-mesh export, Game Engine Pack bundles (Unreal Engine 5, Unity, Godot 4, Generic glTF), and selected-category workspace archives inside `ExportModal`. Animation exports remain in the Animation workflow. |
 | Workflows | Saved `formesh3d.workflow` v1 graphs, sequential runs, validation, cancellation, retry, and output handoff. |
 | Jobs and logs | Job history, operation status, progress, and backend log inspection. |
 | Viewport | Browser-side mesh rendering, inspection, orientation, material controls, and shading modes. |
@@ -45,6 +48,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 - `enabled` controls registry eligibility. It does not guarantee that local weights are installed or that the model is runtime-ready.
 - The runtime model API reports weight and readiness information. Use it instead of inferring readiness from the registry alone.
 - Direct3D-S2 and Hi3D v1.0 carry unstable status metadata. Treat them as unstable even when present in the registry.
+- TaoFlowForge is registered and enabled as a geometry-only adapter. Host-specific availability is reported by the live model readiness API.
 - The TRELLIS text-painting entry is marked unsupported. Do not present it as a working workflow.
 
 ## 5. Persistence and identity

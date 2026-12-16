@@ -2,40 +2,45 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
-## v2.0.0 - 2026-12-12
+## v2.0.1 - 2026-12-16
 
-- Set the ForMesh3D application and package release version to `2.0.0`.
-- Removed all repository test files and test-only CI jobs at the owner's explicit direction. Frontend TypeScript, backend Python compilation, and shell syntax checks remain; automated regression coverage is no longer present.
-- Updated the README and maintained project references for the v2.0.0 release.
+### Game-ready mesh production
 
-## 2026-12-12: Dynamic Rigging/UV property inspector controls
+- Added static mesh LOD generation with immutable source preservation, measured geometry metadata, quality checks, and retained LOD1-LOD3 outputs.
+- Added collision generation for convex decomposition, single convex hulls, and primitive proxies, including dense-mesh handling, cancellable isolation, non-destructive viewport overlays, and structural/approximation QA.
+- Added high-to-low texture baking with Blender Cycles for Normal, AO, Curvature, optional Base Color, ORM packing, GLB material binding, source immutability checks, and retained bake artifacts.
+- Added Game Engine Pack export profiles for Unreal Engine 5, Unity, Godot 4, and Generic glTF. Export preparation applies consistent pivot and scale transforms to visual meshes, LODs, and colliders on temporary copies.
+- Integrated Bake, LOD, Collision, and Game Engine Pack into the existing workspace and Mesh Viewer export flows.
 
-- Rigging inspector: the native bone `<select>` is now the project's custom listbox dropdown, and pose edits/pose presets now update the in-panel 3D preview as well as the main viewport. Pose controls are disabled unless a skinned mesh and mapped bones are present, and the selected bone stays valid when the rig changes.
-- UV inspector: "Highlight Seam Cuts" now draws real UV seams (UV discontinuities and island boundaries) instead of sharp/crease edges, and is disabled when the mesh has no UVs. Shared rig bone helpers moved to `features/workspace/dynamic/rigBones.ts`; seam extraction lives in `uvSeams.ts` with unit tests.
+### Model pipeline and runtime
 
-## 2026-12-12: Model and viewport reliability
+- Rebuilt Pixal3D and TRELLIS.2 adapters as thin native wrappers over vendored pipelines, preserving native output handling and scheduler-owned resource placement.
+- Rebuilt the TaoFlowForge geometry-only adapter around its vendored pipeline, with local asset resolution, scheduler low-VRAM offload mapping, stage progress, and GLB validation.
+- Aligned model manifests and parameter schemas with upstream pipeline contracts, including model-owned texture and resolution settings.
+- Updated the vendored third-party source pointer for the newly integrated model pipelines.
 
-- Consolidated the preceding development changes into a single baseline commit while preserving the verified tree.
-- Improved Tool Results interactions and viewport zoom.
-- Added model-specific compatibility updates for Hi3D, Hunyuan3D Paint, TRELLIS, Stable Fast 3D, thumbnails, and scheduler worker diagnostics.
-- Aligned PartUV UI controls, request fields, parameter YAML, packing options, regression tests, and documentation. Unsupported atlas, margin, strategy, symmetry, and separate-parts controls are no longer presented as working features.
-- Fixed TriFlow weight resolution to honor `MODEL_STORAGE_ROOT` via the shared `backend/loader` resolver, and removed its silent decimation fallback. Missing weights now fail loudly instead of returning a downgraded mesh.
-- Fixed TriFlow startup failure `No module named 'pyfqmr_triflow.Simplify'`: the adapter no longer injects the unbuilt `pyfqmr-triflow` source dir onto `sys.path`, so the installed compiled wheel is used.
-- Fixed PartUV UV-unwrap failure after successful unwrapping: `find_blender_binary` was referenced but not imported in the adapter, so Blender packing crashed with `NameError`.
-- Silenced PartUV's per-part `PART: ... created with charts: ...` C++ stdout spam; the vendored pipeline prints it regardless of `CONFIG_verbose`, so the adapter redirects fd 1 to `/dev/null` for the pipeline call.
-- Fixed PartUV Blender packing always failing with exit 2: Blender keeps its own flags in `sys.argv`, but the vendored `pack_blender.py` parses argv with argparse, which never saw `--mesh_folder`. The adapter now normalizes `sys.argv` before the script loads and logs the tail of Blender stderr on failure.
-- Fixed AI segmentation jobs reporting inference success then failing while publishing per-part meshes: PartField deleted its `partfield_parts_*` temp dir before the scheduler copied it, and the dir name did not match the `<output_stem>_parts` persistence contract. Parts are now written next to the output mesh and published in place.
+### Workspace experience and maintenance
 
-## 2026-12-11: Workspace lifecycle and security hardening
+- Added dedicated LOD, Collision, and Bake panels with advanced flyouts, source-scoped results, progress and cancellation handling, and non-destructive previews.
+- Added Game Engine Pack to the existing Export modal and expanded export inventory and packaging behavior.
+- Refined workspace navigation, panel layout, typography, icon consistency, loading skeletons, lazy loading, and mesh drop targets.
+- Removed obsolete settings and presentation components, unused loading UI, and stale glassmorphism styles.
+- Improved scheduler lifecycle handling, cancellation coordination, artifact publication, and generation parameter isolation.
 
-- Workspace and derived-asset deletion is permanent. The trash, restore, and purge subsystem was removed.
-- Hardened workspace file boundaries, uploads, job artifacts, archive extraction, cleanup, and destructive operations.
-- Preserved supported legacy job storage reads while keeping canonical workspace paths SQLite-authoritative.
-- Merged the security hardening work from `security-fix` into `dev` through PR #114.
-- Fixed backend import paths, server-side API-key forwarding, and related runtime regressions.
+This release records the implementation changes integrated on `dev`. Exact API contracts remain defined by the live OpenAPI schema and current router code.
 
-## 2026-12-10: Workflows, viewport, and MCP transfer
+## 2026-12-15: Native model adapter rebuilds
 
-- Improved Node Workflow Editor polling, progress, connection validation, layout, and route handling.
-- Updated MCP upload and download transfer paths. The MCP download proxy requires the personal Bearer token and streams data instead of embedding large assets in tool JSON.
-- Updated upload metadata, workspace asset identity, and workflow input handling.
+- Rebuilt Pixal3D as a thin CUDA-required wrapper around the vendored image-to-3D pipeline and native GLB export path. Its parameter schema now follows the upstream cascade, token, preprocessing, low-VRAM, camera, and sampler controls.
+- Rebuilt TRELLIS.2 image-to-3D and image-mesh-painting adapters as thin wrappers around vendored pipelines, preserving native modern-GPU execution and model-owned texture resolution settings.
+- Rebuilt TaoFlowForge as a geometry-only adapter around the vendored staged pipeline, with local asset resolution, scheduler low-VRAM offload mapping, progress reporting, and GLB validation.
+- Removed obsolete model-specific patcher dependencies and aligned model manifests with adapter capabilities.
+
+## 2026-12-15: Workspace UI refresh (Tripo-referenced typography, rail icons, panel rhythm)
+
+- Switched the workspace UI face to `Plus Jakarta Sans` (`--font-ui` in `app/layout.tsx`, consumed by `--font-sans`) while keeping `JetBrains Mono` for ids/seeds/badges; the previous Inter stack is gone.
+- Replaced the mixed Hugeicons/lucide tool glyphs with one Phosphor family behind the existing `components/icons/hugeicons-components.tsx` facade: filled 20px rail icons (Model cube, Segment shapes, Retopo quad grid, Smart UV unwrap corners, Texture brush, PBR Bake oven, Rig bone, Animate run, LOD stack, Collision bounds, Nodes graph, Assets folder, Logs terminal), `--primary` fill plus soft glow when active, `zinc-400` otherwise.
+- Normalized every tool-panel header to one rhythm (`py-3 px-3.5`, hairline, 24px primary-tinted icon chip, 13px semibold title, mono capability badge) and tool bodies to `p-3.5`; Generate/Refine adopted the same bordered header instead of their bespoke light header, and rail rows use `py-3` in a 60px rail.
+- Fixed rail child disclosure so a nested tool reached from the palette or a deep link always reveals its own row even after the parent was manually collapsed.
+- Removed glassmorphism from the workspace chrome: top header is now solid `surface-3` with a hairline border and inset highlight, HUD pills/tooltips/dropdowns use solid surfaces, `backdrop-blur` is limited to modal/drawer scrims, and the LOD panel now shares the panel (`surface-2`) background instead of the rail surface. Also dropped the dead `GlassCard`/`MetricCard` components plus unused glass/appearance tokens and duplicated `blur-*`/`scrollbar-thin`/`spotlight` CSS (~82 lines removed from `app/globals.css`).
+- Added `ActiveMeshBar dropZoneWhenEmpty` so LOD and Collision show the same dashed drag-and-drop / click-to-upload mesh target as Generate instead of a text-only empty state, and deleted the unused root `app/loading.tsx` spinner (panels keep their own skeletons).

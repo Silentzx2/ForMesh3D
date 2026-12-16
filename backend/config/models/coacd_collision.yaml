@@ -1,0 +1,209 @@
+schema_version: 1
+audit_status: adapter_boundary_reviewed
+parameters:
+  method:
+    type: string
+    default: "convex_decomposition"
+    options: ["convex_decomposition", "convex_hull", "primitive_proxy"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Collision geometry generation algorithm."
+
+  quality:
+    type: string
+    default: "balanced"
+    options: ["fast", "balanced", "precise", "custom"]
+    widget: pills
+    owner: model
+    visibility: visible
+    description: "Benchmark-derived quality preset for CoACD convex decomposition."
+
+  threshold:
+    type: number
+    default: 0.05
+    min: 0.01
+    max: 0.5
+    step: 0.005
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Concavity threshold (normalized bounding-box metric). Lower values split into more finer hulls."
+
+  preprocess_mode:
+    type: string
+    default: "auto"
+    options: ["auto", "on", "off"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Manifold preprocessing mode before CoACD ('off' requires watertight manifold input)."
+
+  preprocess_resolution:
+    type: integer
+    default: 36
+    min: 20
+    max: 100
+    step: 5
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Manifold voxelization resolution during preprocessing."
+
+  resolution:
+    type: integer
+    default: 1400
+    min: 500
+    max: 5000
+    step: 100
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Sampling resolution used to measure concavity error during cuts."
+
+  mcts_nodes:
+    type: integer
+    default: 14
+    min: 8
+    max: 40
+    step: 2
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Number of candidate cutting planes evaluated per MCTS iteration."
+
+  mcts_iterations:
+    type: integer
+    default: 90
+    min: 40
+    max: 300
+    step: 10
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Monte Carlo tree search iterations per cut level."
+
+  mcts_max_depth:
+    type: integer
+    default: 2
+    min: 1
+    max: 4
+    step: 1
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Maximum MCTS lookahead search depth."
+
+  pca:
+    type: boolean
+    default: false
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Enable PCA principal-axis alignment prior to cutting."
+
+  merge:
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Merge adjacent convex hulls that stay below the concavity threshold."
+
+  max_convex_hull:
+    type: integer
+    default: 48
+    min: -1
+    max: 128
+    step: 1
+    widget: number
+    owner: model
+    visibility: visible
+    description: "Maximum convex hulls after merging (-1 for unlimited; active when merge is enabled)."
+
+  decimate:
+    type: boolean
+    default: true
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Limit per-hull vertex count to reduce downstream collision triangle complexity."
+
+  max_ch_vertex:
+    type: integer
+    default: 256
+    min: 16
+    max: 1024
+    step: 16
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Maximum vertices per convex hull when decimate is enabled."
+
+  extrude:
+    type: boolean
+    default: false
+    widget: toggle
+    owner: model
+    visibility: visible
+    description: "Extrude adjacent convex hulls slightly to close hairline seams (increases overlap)."
+
+  extrude_margin:
+    type: number
+    default: 0.01
+    min: 0.001
+    max: 0.1
+    step: 0.005
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Extrusion expansion margin in normalized units when extrude is enabled."
+
+  seed:
+    type: integer
+    default: 42
+    min: 0
+    max: 2147483647
+    step: 1
+    widget: number
+    owner: model
+    visibility: visible
+    description: "Deterministic sampling seed for reproducible CoACD decomposition."
+
+  component_scope:
+    type: string
+    default: "per_node"
+    options: ["per_node", "whole_asset"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Fit per transformed scene node or across the combined asset."
+
+  primitive_type:
+    type: string
+    default: "box"
+    options: ["box", "sphere", "capsule"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Geometric primitive fitted for Primitive Proxy mode."
+
+  fit_orientation:
+    type: string
+    default: "oriented"
+    options: ["oriented", "axis_aligned"]
+    widget: select
+    owner: model
+    visibility: visible
+    description: "Fit orientation for Box and Capsule proxies."
+
+  margin:
+    type: number
+    default: 0.0
+    min: 0.0
+    max: 0.1
+    step: 0.005
+    widget: slider
+    owner: model
+    visibility: visible
+    description: "Uniform padding margin added around fitted collision shapes (source units)."

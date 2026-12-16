@@ -29,10 +29,12 @@ import {
   Trash2,
 } from '@hugeicons/core-free-icons';
 import { QualityBadge } from '../Panels/GeneratePanel';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export const RightAssetsPanel: React.FC = () => {
   const {
     assets,
+    isAssetsLoading,
     currentAsset,
     setCurrentAsset,
     assetFilter,
@@ -288,7 +290,7 @@ export const RightAssetsPanel: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
         <MeshUploadStatus state={meshUploadState} onDismiss={resetMeshUpload} />
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5" aria-busy={isAssetsLoading}>
           {/* Upload 3D Model Dropzone Tile (first square in 2-col grid, matching Tripo) */}
           <div
             id="btn-upload-3d-model-card"
@@ -323,7 +325,21 @@ export const RightAssetsPanel: React.FC = () => {
             </span>
           </div>
 
-          {filteredAssets.length === 0 ? (
+          {isAssetsLoading ? (
+            <>
+              <span className="sr-only" role="status">Loading assets</span>
+              {Array.from({ length: 6 }, (_, index) => (
+                <div key={`asset-skeleton-${index}`} className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] p-2.5 space-y-2.5">
+                  <Skeleton className="aspect-square w-full rounded-lg bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
+                  <Skeleton className="h-2.5 w-3/4 bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
+                  <div className="flex justify-between">
+                    <Skeleton className="h-2 w-1/3 bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
+                    <Skeleton className="h-2 w-1/4 bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
+                  </div>
+                </div>
+              ))}
+            </>
+          ) : filteredAssets.length === 0 ? (
             <div className="aspect-square rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
               <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-5 h-5 mb-1.5 opacity-60" />
               <div className="text-[11px] font-semibold text-[hsl(var(--foreground))]">No meshes yet</div>

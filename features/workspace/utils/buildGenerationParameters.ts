@@ -174,7 +174,7 @@ export function buildGenerationParameters(
   // Texture generation is independent of mesh decimation/retopology postprocessing.
   // When enablePostprocess is false, decimation and LODs are bypassed,
   // but texture generation options remain active if texture is enabled.
-  const textureEnabled = Boolean(
+  const textureEnabled = modelCapabilities.supports_texture !== false && Boolean(
     settings.texture_enabled ??
     settings.textureEnabled ??
     (settings.generateTexture !== false)
@@ -309,7 +309,7 @@ export function buildGenerationParameters(
     lod_preset: lodEnabled ? lodPreset : undefined,
     lod_count: lodEnabled ? lodCount : undefined,
     model_parameters: modelParameters,
-    physics_enabled: enablePostprocess && Boolean(settings.generateCollision),
+    physics_enabled: false,
     physics_config: undefined,
     topology_mode: enablePostprocess ? topologyMode : 'triangle',
     quad_topology: enablePostprocess && topologyMode === 'quad',

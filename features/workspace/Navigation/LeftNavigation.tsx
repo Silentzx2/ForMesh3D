@@ -1,22 +1,27 @@
 'use client';
 
 import React from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { useWorkspaceTool, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { FolderOpen } from 'lucide-react';
+import { MOTION_FAST } from '@/lib/motion';
 import {
-  GitFork,
-  Settings2,
   StudioAnimate,
+  StudioBake,
   StudioBone,
+  StudioCollision,
   StudioCube,
-  Sparkles,
+  StudioFolder,
+  StudioLOD,
+  StudioNodes,
   StudioPaintbrush,
+  StudioRefine,
   StudioRetopo,
   StudioSegment,
   StudioTerminal,
   StudioUV,
+  type ToolIconWeight,
 } from '@/components/icons/hugeicons-components';
 
 interface LeftNavigationProps {
@@ -26,83 +31,163 @@ interface LeftNavigationProps {
 }
 
 interface ToolConfig {
-  id: ToolType;
+  id: string;
   label: string;
   tooltip: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  icon: React.ComponentType<{ className?: string; weight?: ToolIconWeight }>;
+  kind: 'tool' | 'main';
+  mainTarget?: 'workflows' | 'assets' | 'logs';
+  /** Nested tools shown in the rail flyout (or inline in the mobile drawer). */
+  children?: ToolConfig[];
 }
+
+const TOOL_ITEMS: ToolConfig[] = [
+  {
+    id: 'model',
+    label: 'Model',
+    tooltip: 'Create / Generate 3D Model',
+    icon: StudioCube,
+    kind: 'tool',
+    children: [
+      { id: 'refine', label: 'Refine', tooltip: 'Image-conditioned Geometry Refinement (Hi3D)', icon: StudioRefine, kind: 'tool' },
+    ],
+  },
+  { id: 'segment', label: 'Segment', tooltip: 'Mesh Part Segmentation', icon: StudioSegment, kind: 'tool' },
+  { id: 'remesh', label: 'Retopo', tooltip: 'Quad Retopology & Remeshing', icon: StudioRetopo, kind: 'tool' },
+  { id: 'uv', label: 'Smart UV', tooltip: 'Automatic UV Unwrapping', icon: StudioUV, kind: 'tool' },
+  {
+    id: 'texture',
+    label: 'Texture',
+    tooltip: '3D Texture Generator',
+    icon: StudioPaintbrush,
+    kind: 'tool',
+    children: [
+      { id: 'bake', label: 'PBR Bake', tooltip: 'High-to-Low Texture Baking & ORM Packing (Cycles)', icon: StudioBake, kind: 'tool' },
+    ],
+  },
+  {
+    id: 'rigging',
+    label: 'Rig',
+    tooltip: 'Character Rigging (SkinTokens)',
+    icon: StudioBone,
+    kind: 'tool',
+    children: [
+      { id: 'animation', label: 'Animate', tooltip: '3D Character Animation', icon: StudioAnimate, kind: 'tool' },
+    ],
+  },
+  { id: 'lod', label: 'LOD', tooltip: 'Static Mesh LOD Generation (LOD1–LOD3)', icon: StudioLOD, kind: 'tool' },
+  { id: 'collision', label: 'Collision', tooltip: 'Collision Geometry Generator (CoACD / Hull / Proxy)', icon: StudioCollision, kind: 'tool' },
+  { id: 'nodes', label: 'Nodes', tooltip: 'Node Workflow Editor', icon: StudioNodes, kind: 'main', mainTarget: 'workflows' },
+  { id: 'assets', label: 'Assets', tooltip: 'Outputs & Asset History', icon: StudioFolder, kind: 'main', mainTarget: 'assets' },
+  { id: 'logs', label: 'Logs', tooltip: 'View live backend logs', icon: StudioTerminal, kind: 'main', mainTarget: 'logs' },
+];
 
 const RAIL_ICON_MOTION =
   'transition-[transform,color,filter] duration-300 ease-out group-hover:-rotate-[28deg] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100';
+
+interface RailItemButtonProps {
+  item: ToolConfig;
+  active: boolean;
+  executing?: boolean;
+  isFirst?: boolean;
+  expanded?: boolean;
+  onClick: () => void;
+}
+
+const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
+  ({ item, active, executing, isFirst, expanded, onClick }, ref) => {
+    const IconComp = item.icon;
+
+    return (
+      <button
+        ref={ref}
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      aria-expanded={expanded}
+      className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        active
+          ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${isFirst ? 'border-b' : 'border-y'} border-black`
+          : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.04]'
+      }`}
+    >
+      <div className="relative mb-1">
+        <IconComp
+          weight="fill"
+          className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
+            active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-400 group-hover:text-zinc-200'
+          }`}
+        />
+        {executing && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary))] animate-pulse"
+          />
+        )}
+      </div>
+
+      <span
+        className={`text-[10.5px] leading-tight tracking-tight text-center ${
+          active ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'
+        }`}
+      >
+        {item.label}
+      </span>
+
+      {item.children && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 8 5"
+          className={`mt-0.5 w-[8px] h-[5px] fill-current transition-transform duration-200 ${
+            expanded ? 'rotate-180' : ''
+          } ${expanded ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-200'}`}
+        >
+          <path d="M0 0h8L4 5z" />
+        </svg>
+      )}
+    </button>
+    );
+  }
+);
+RailItemButton.displayName = 'RailItemButton';
 
 export const LeftNavigation: React.FC<LeftNavigationProps> = ({
   isMobileDrawer = false,
   onToolSelect,
   firstToolButtonRef,
 }) => {
-  const { activeTool, mainNav, navigateToTool, navigateToMain, setIsSettingsOpen, setIsLeftPanelOpen } = useWorkspaceTool();
+  const { activeTool, mainNav, navigateToTool, navigateToMain, setIsLeftPanelOpen } = useWorkspaceTool();
   const { runningTools } = useWorkspaceExecution();
+  const prefersReducedMotion = useReducedMotion();
+  // Parent whose children the user collapsed manually; reset on any other navigation.
+  const [collapsedParentId, setCollapsedParentId] = React.useState<string | null>(null);
 
-  const tools: ToolConfig[] = [
-    {
-      id: 'model',
-      label: 'Model',
-      tooltip: 'Create / Generate 3D Model',
-      icon: StudioCube,
-    },
-    {
-      id: 'texture',
-      label: 'Texture',
-      tooltip: '3D Texture Generator',
-      icon: StudioPaintbrush,
-    },
-    {
-      id: 'remesh',
-      label: 'Retopo',
-      tooltip: 'Quad Retopology & Remeshing',
-      icon: StudioRetopo,
-    },
-    {
-      id: 'uv',
-      label: 'Smart UV',
-      tooltip: 'Automatic UV Unwrapping',
-      icon: StudioUV,
-    },
-    {
-      id: 'segment',
-      label: 'Segment',
-      tooltip: 'Mesh Part Segmentation',
-      icon: StudioSegment,
-    },
-    {
-      id: 'rigging',
-      label: 'Rig',
-      tooltip: 'Character Rigging (SkinTokens)',
-      icon: StudioBone,
-    },
-    {
-      id: 'animation',
-      label: 'Animate',
-      tooltip: '3D Character Animation',
-      icon: StudioAnimate,
-    },
-    {
-      id: 'refine',
-      label: 'Refine',
-      tooltip: 'Image-conditioned Geometry Refinement (Hi3D)',
-      icon: Sparkles,
-    },
-  ];
+  const isToolActive = (id: string) => mainNav === 'workspace' && activeTool === id;
 
-  const handleSelect = (toolId: ToolType) => {
-    navigateToTool(toolId);
+  const handleSelect = (item: ToolConfig) => {
+    // Clicking an already-expanded active parent collapses its children instead of re-navigating.
+    if (item.children && isToolActive(item.id) && collapsedParentId !== item.id) {
+      setCollapsedParentId(item.id);
+      onToolSelect?.();
+      return;
+    }
+
+    setCollapsedParentId(null);
+
+    if (item.kind === 'tool') {
+      navigateToTool(item.id as ToolType);
+    } else {
+      navigateToMain(item.mainTarget!);
+    }
+
     setIsLeftPanelOpen(true);
     onToolSelect?.();
   };
 
-  const isCurrentActive = (tool: ToolConfig) => {
-    if (mainNav !== 'workspace') return false;
-    return activeTool === tool.id;
+  const isCurrentActive = (item: ToolConfig) => {
+    if (item.kind !== 'tool') return mainNav === item.mainTarget;
+    if (isToolActive(item.id)) return true;
+    return item.children?.some(child => isToolActive(child.id)) ?? false;
   };
 
   return (
@@ -113,149 +198,71 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
         isMobileDrawer ? 'w-full py-2 px-3' : 'w-full'
       }`}
     >
-      {/* Primary Tool Stack */}
+      {/* Single unified nav stack */}
       <div className="flex-1 w-full flex flex-col items-center overflow-y-auto overflow-x-hidden scrollbar-none">
-        {tools.map((t, idx) => {
+        {TOOL_ITEMS.map((t, idx) => {
           const active = isCurrentActive(t);
-          const executing = runningTools.includes(t.id);
-          const IconComp = t.icon;
+          const executing = t.kind === 'tool' && runningTools.includes(t.id as ToolType);
+          // Nested tools stay visible while the parent or a child is active, unless the user toggled them closed.
+          // A child reached from the palette/route always reveals its own row, even if the parent was collapsed earlier.
+          const expanded =
+            !!t.children &&
+            active &&
+            (collapsedParentId !== t.id || t.children.some(child => isToolActive(child.id)));
+          const expandTransition = prefersReducedMotion ? { duration: 0 } : MOTION_FAST;
+
+          const button = (
+            <RailItemButton
+              item={t}
+              active={active}
+              executing={executing}
+              isFirst={idx === 0}
+              expanded={t.children ? expanded : undefined}
+              onClick={() => handleSelect(t)}
+              ref={idx === 0 ? firstToolButtonRef : undefined}
+            />
+          );
 
           return (
-            <SimpleTooltip key={t.id} label={t.tooltip} side="right">
-              <button
-                ref={idx === 0 ? firstToolButtonRef : undefined}
-                type="button"
-                onClick={() => handleSelect(t.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active
-                    ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${idx === 0 ? 'border-b' : 'border-y'} border-black`
-                    : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.04]'
-                }`}
-              >
-                <div className="relative mb-0.5">
-                  <IconComp
-                    strokeWidth={active ? 2.25 : 1.75}
-                    className={`w-[18px] h-[18px] ${RAIL_ICON_MOTION} ${
-                      active
-                        ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                        : 'text-zinc-400 group-hover:text-zinc-100'
-                    }`}
-                  />
-                  {executing && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary))] animate-pulse"
-                    />
-                  )}
-                </div>
+            <React.Fragment key={t.id}>
+              <SimpleTooltip label={t.tooltip} side="right">
+                {button}
+              </SimpleTooltip>
 
-                <span
-                  className={`text-[9.5px] leading-tight tracking-tight text-center ${
-                    active ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'
-                  }`}
-                >
-                  {t.label}
-                </span>
-              </button>
-            </SimpleTooltip>
+              <AnimatePresence initial={false}>
+                {expanded && t.children && (
+                  <motion.div
+                    key={`${t.id}-children`}
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={expandTransition}
+                    className="w-full flex flex-col items-center overflow-hidden"
+                  >
+                    {t.children.map((child, childIdx) => (
+                      <motion.div
+                        key={child.id}
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { ...MOTION_FAST, delay: childIdx * 0.03 }}
+                        className="w-full flex justify-center"
+                      >
+                        <SimpleTooltip label={child.tooltip} side="right">
+                          <RailItemButton
+                            item={child}
+                            active={isToolActive(child.id)}
+                            executing={runningTools.includes(child.id as ToolType)}
+                            onClick={() => handleSelect(child)}
+                          />
+                        </SimpleTooltip>
+                      </motion.div>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </React.Fragment>
           );
         })}
-      </div>
-
-      {/* Workspace destinations and settings */}
-      <div className="w-full mt-auto flex flex-col items-center gap-1 px-0.5 pb-0.5 pt-1 border-t border-white/[0.08]">
-        <SimpleTooltip label="Node Workflow Editor" side="right">
-          <button
-            type="button"
-            onClick={() => {
-              navigateToMain('workflows');
-              onToolSelect?.();
-            }}
-            aria-current={mainNav === 'workflows' ? 'page' : undefined}
-            className={`relative group w-full py-1.5 flex flex-col items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              mainNav === 'workflows'
-                ? 'text-primary bg-white/[0.08]'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
-            }`}
-          >
-            {mainNav === 'workflows' && (
-              <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
-            )}
-            <GitFork
-              strokeWidth={1.75}
-              className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${
-                mainNav === 'workflows'
-                  ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                  : 'text-zinc-400 group-hover:text-zinc-100'
-              }`}
-            />
-            <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'workflows' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
-              Nodes
-            </span>
-          </button>
-        </SimpleTooltip>
-        <SimpleTooltip label="Outputs & Asset History" side="right">
-          <button
-            type="button"
-            onClick={() => {
-              navigateToMain('assets');
-              onToolSelect?.();
-            }}
-            aria-current={mainNav === 'assets' ? 'page' : undefined}
-            className={`relative group w-full py-1.5 flex flex-col items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              mainNav === 'assets'
-                ? 'text-primary bg-white/[0.08]'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
-            }`}
-          >
-            {mainNav === 'assets' && (
-              <span aria-hidden="true" className="absolute left-0.5 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
-            )}
-            <FolderOpen
-              strokeWidth={1.75}
-              className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${
-                mainNav === 'assets'
-                  ? 'text-primary drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]'
-                  : 'text-zinc-400 group-hover:text-zinc-100'
-              }`}
-            />
-            <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'assets' ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'}`}>
-              Assets
-            </span>
-          </button>
-        </SimpleTooltip>
-        <SimpleTooltip label="View live backend logs" side="right">
-          <button
-            type="button"
-            onClick={() => {
-              navigateToMain('logs');
-              onToolSelect?.();
-            }}
-            aria-current={mainNav === 'logs' ? 'page' : undefined}
-            className={`relative group w-full py-2.5 flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              mainNav === 'logs'
-                ? 'text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] border-y border-black'
-                : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.02]'
-            }`}
-          >
-            <StudioTerminal className={`w-[18px] h-[18px] mb-0.5 ${RAIL_ICON_MOTION} ${mainNav === 'logs' ? 'text-[hsl(var(--primary))] drop-shadow-[0_0_10px_rgba(249,207,0,0.35)]' : 'text-[hsl(var(--foreground))]/80 group-hover:text-[hsl(var(--foreground))]'}`} />
-            <span className={`text-[9.5px] leading-tight text-center ${mainNav === 'logs' ? 'text-[hsl(var(--primary))] font-semibold' : 'text-[hsl(var(--foreground))]/80 group-hover:text-[hsl(var(--foreground))] font-medium'}`}>
-              Logs
-            </span>
-          </button>
-        </SimpleTooltip>
-        <SimpleTooltip label="Studio Settings" side="right">
-          <button
-            type="button"
-            onClick={() => setIsSettingsOpen(true)}
-            aria-label="Open Studio Settings"
-            className="group w-full py-2.5 flex flex-col items-center justify-center text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.02] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Settings2 strokeWidth={1.75} className={`w-[18px] h-[18px] mb-0.5 text-zinc-400 group-hover:text-zinc-100 ${RAIL_ICON_MOTION}`} />
-            <span className="text-[9.5px] leading-tight text-zinc-400 font-medium">Settings</span>
-          </button>
-        </SimpleTooltip>
       </div>
     </nav>
   );

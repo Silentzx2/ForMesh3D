@@ -1373,7 +1373,15 @@ async def image_to_3d(
                 "rig_type": rig_type,
                 "export_formats": export_formats,
                 "slicer_handoff": slicer_handoff,
-                "low_vram": mesh_request.low_vram if mesh_request.low_vram is not None else param_low_vram,
+                **(
+                    {
+                        "low_vram": mesh_request.low_vram
+                        if mesh_request.low_vram is not None
+                        else param_low_vram
+                    }
+                    if (mesh_request.low_vram is not None or param_low_vram is not None)
+                    else {}
+                ),
                 **params,
                 **({"seed": request_seed} if request_seed is not None else {}),
             },
@@ -1563,6 +1571,24 @@ async def _schedule_image_mesh_painting(
             _clean_paint_parameters(mesh_request.model_parameters),
             scheduler,
         )
+        schema_params = (getattr(scheduler, "model_configs", {}) or {}).get(model_preference, {}).get("parameters")
+        if schema_params is None:
+            from core.config import get_settings
+            cfg = get_settings().get_model_config("image_mesh_painting", model_preference)
+            schema_params = getattr(cfg, "parameters", None) if cfg is not None else {}
+        schema_params = schema_params or {}
+
+        extra_paint_inputs: Dict[str, Any] = {}
+        if "resolution" not in schema_params:
+            extra_paint_inputs["resolution"] = (
+                768 if "paint_v21" in model_preference
+                and mesh_request.texture_resolution >= 8192
+                else 512 if "paint_v21" in model_preference
+                else mesh_request.texture_resolution
+            )
+        if mesh_request.seed is not None:
+            extra_paint_inputs["seed"] = mesh_request.seed
+
         job_request = JobRequest(
             feature="image_mesh_painting",
             inputs={
@@ -1574,12 +1600,7 @@ async def _schedule_image_mesh_painting(
                 "texture_resolution": mesh_request.texture_resolution,
                 "topology_mode": "quad" if mesh_request.quad_topology or mesh_request.topology_mode == "quad" else mesh_request.topology_mode,
                 "quad_topology": bool(mesh_request.quad_topology or mesh_request.topology_mode == "quad"),
-                "resolution": (
-                    768 if "paint_v21" in model_preference
-                    and mesh_request.texture_resolution >= 8192
-                    else 512 if "paint_v21" in model_preference
-                    else mesh_request.texture_resolution
-                ),
+                **extra_paint_inputs,
                 **({"prompt": mesh_request.text_prompt.strip()} if mesh_request.text_prompt and "paint_v21" not in model_preference else {}),
                 "enable_postprocess": False,
                 "postprocess_mode": mesh_request.postprocess_mode or "manual_mesh_tool",

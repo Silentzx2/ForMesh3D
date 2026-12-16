@@ -2,10 +2,27 @@ import React from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import type { ComponentProps } from 'react';
 import {
-  AiPaintbrushIcon, AiVideo01Icon, AlertCircleIcon, Bone01Icon, BoneIcon, BoxIcon,
-  Cancel01Icon, ChevronDownIcon, ChevronRightIcon, ComputerTerminal01Icon, CpuIcon, CubeIcon, CursorMagicSelection02Icon, Delete02Icon,
+  Bone as PhosphorBone,
+  CornersOut as PhosphorCornersOut,
+  CubeFocus as PhosphorCubeFocus,
+  Cube as PhosphorCube,
+  FolderOpen as PhosphorFolderOpen,
+  GridFour as PhosphorGridFour,
+  GridNine as PhosphorGridNine,
+  Oven as PhosphorOven,
+  PaintBrush as PhosphorPaintBrush,
+  ShareNetwork as PhosphorShareNetwork,
+  PersonSimpleRun as PhosphorPersonSimpleRun,
+  Shapes as PhosphorShapes,
+  Sparkle as PhosphorSparkle,
+  Stack as PhosphorStack,
+  Terminal as PhosphorTerminal,
+} from '@phosphor-icons/react';
+import {
+  AlertCircleIcon, BoneIcon, BoxIcon,
+  Cancel01Icon, ChevronDownIcon, ChevronRightIcon, CpuIcon, Delete02Icon,
   DicesIcon, DownloadIcon, Edit02Icon, EyeIcon, EyeOffIcon, FilmIcon,
-  FootprintsIcon, FolderArchiveIcon, GitForkIcon, Grid3X3Icon, GridViewIcon, Hexagon01Icon, LayersIcon,
+  FootprintsIcon, FolderArchiveIcon, GitForkIcon, Grid3X3Icon, LayersIcon,
   Image01Icon, LightbulbIcon, LoaderCircleIcon, MagicWand01Icon, PaletteIcon, PauseIcon,
   PlayIcon, RefreshCwIcon, RepeatIcon, RotateCcwIcon, RotateCwIcon,
   ScissorsIcon, Settings01Icon, ShieldCheckIcon, SlidersHorizontalIcon,
@@ -19,6 +36,20 @@ function component(icon: HugeIconData, name: string): React.FC<IconProps> {
   const Icon: React.FC<IconProps> = props => (
     <HugeiconsIcon icon={icon} {...props} />
   );
+  Icon.displayName = name;
+  return Icon;
+}
+
+type PhosphorIcon = typeof PhosphorCube;
+type PhosphorProps = Partial<Omit<ComponentProps<PhosphorIcon>, 'ref'>>;
+export type ToolIconWeight = NonNullable<PhosphorProps['weight']>;
+
+/** Tool-identity icons: one family (Phosphor), filled by default for a solid silhouette. */
+function toolIcon(icon: PhosphorIcon, name: string): React.FC<PhosphorProps> {
+  const Icon: React.FC<PhosphorProps> = ({ weight = 'fill', ...props }) => {
+    const Component = icon;
+    return <Component weight={weight} {...props} />;
+  };
   Icon.displayName = name;
   return Icon;
 }
@@ -63,11 +94,17 @@ export const Wand2 = component(MagicWand01Icon, 'Wand2');
 export const Zap = component(ZapIcon, 'Zap');
 
 // Studio Left-Rail & Panel Header Icons
-export const StudioCube = component(CubeIcon, 'StudioCube');
-export const StudioPaintbrush = component(AiPaintbrushIcon, 'StudioPaintbrush');
-export const StudioRetopo = component(Hexagon01Icon, 'StudioRetopo');
-export const StudioUV = component(GridViewIcon, 'StudioUV');
-export const StudioSegment = component(CursorMagicSelection02Icon, 'StudioSegment');
-export const StudioBone = component(Bone01Icon, 'StudioBone');
-export const StudioAnimate = component(AiVideo01Icon, 'StudioAnimate');
-export const StudioTerminal = component(ComputerTerminal01Icon, 'StudioTerminal');
+export const StudioCube = toolIcon(PhosphorCube, 'StudioCube');
+export const StudioPaintbrush = toolIcon(PhosphorPaintBrush, 'StudioPaintbrush');
+export const StudioRetopo = toolIcon(PhosphorGridNine, 'StudioRetopo');
+export const StudioUV = toolIcon(PhosphorCornersOut, 'StudioUV');
+export const StudioSegment = toolIcon(PhosphorShapes, 'StudioSegment');
+export const StudioBone = toolIcon(PhosphorBone, 'StudioBone');
+export const StudioAnimate = toolIcon(PhosphorPersonSimpleRun, 'StudioAnimate');
+export const StudioTerminal = toolIcon(PhosphorTerminal, 'StudioTerminal');
+export const StudioFolder = toolIcon(PhosphorFolderOpen, 'StudioFolder');
+export const StudioRefine = toolIcon(PhosphorSparkle, 'StudioRefine');
+export const StudioBake = toolIcon(PhosphorOven, 'StudioBake');
+export const StudioLOD = toolIcon(PhosphorStack, 'StudioLOD');
+export const StudioCollision = toolIcon(PhosphorCubeFocus, 'StudioCollision');
+export const StudioNodes = toolIcon(PhosphorShareNetwork, 'StudioNodes');

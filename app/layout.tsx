@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
-const inter = Inter({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-inter',
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-ui',
   display: 'swap',
 });
 
@@ -49,7 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`dark scroll-smooth ${inter.variable} ${jetbrainsMono.variable}`} data-scroll-behavior="smooth">
+    <html lang="en" suppressHydrationWarning className={`dark scroll-smooth ${jakarta.variable} ${jetbrainsMono.variable}`} data-scroll-behavior="smooth">
       <body
         className={`font-sans antialiased bg-background text-foreground relative overflow-x-hidden`}
       >

@@ -22,7 +22,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 import psutil
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, Body
@@ -578,6 +578,9 @@ def _resolve_manifest_path(model_path: Optional[str]) -> Optional[Path]:
 
 def _is_model_weights_available(model_config: Any) -> bool:
     """Check manifest files or a minimally complete local model directory."""
+    caps = getattr(model_config, "capabilities", {}) or {}
+    if caps.get("cpu_only") is True and caps.get("weights_required") is False:
+        return True
     path = _resolve_manifest_path(getattr(model_config, "model_path", None))
     if path is None:
         return False
@@ -665,6 +668,9 @@ async def list_models(
             display_desc = getattr(cfg, "description", None) or getattr(cfg, "ui_note", None) or ""
             vram_req = getattr(cfg, "vram_requirement", None) or 0
             vram_badge = getattr(cfg, "ui_badge", None) or (f"{round(vram_req / 1024)}GB VRAM" if vram_req else "CPU Only")
+            caps = getattr(cfg, "capabilities", {}) if cfg else {}
+            is_cpu_only = bool(isinstance(caps, dict) and caps.get("cpu_only") is True)
+            runtime_ready = weights_ok and (cuda_available or is_cpu_only)
             model_details[mid] = {
                 "id": mid,
                 "feature": feat,
@@ -681,14 +687,14 @@ async def list_models(
                 "default_for_feature": getattr(cfg, "default_for_feature", False) if cfg else False,
                 "status": (
                     "weights_missing" if not weights_ok
-                    else "gpu_unavailable" if not cuda_available
+                    else "gpu_unavailable" if not (cuda_available or is_cpu_only)
                     else "ready"
                 ),
                 "weights_available": weights_ok,
                 "weights_downloadable": downloadable,
                 "readiness_reason": (
-                    "ready" if weights_ok and cuda_available
-                    else "GPU/CUDA unavailable" if weights_ok and not cuda_available
+                    "ready" if runtime_ready
+                    else "GPU/CUDA unavailable" if weights_ok and not (cuda_available or is_cpu_only)
                     else "local checkpoint missing; download or install model weights"
                 ),
                 "cuda_available": cuda_available,
@@ -1951,6 +1957,16 @@ async def get_workspace_operation_status(operation_id: str, _: bool = Depends(ve
             "asset_id": asset_id,
             "relative_mesh_path": result.get("relative_mesh_path"),
             "model_url": model_url,
+            "levels": result.get("levels"),
+            "source": result.get("source"),
+            "config": result.get("config"),
+            "method": result.get("method"),
+            "quality": result.get("quality"),
+            "metrics": result.get("metrics"),
+            "parts": result.get("parts"),
+            "backend": result.get("backend"),
+            "qa_status": result.get("qa_status"),
+            "warnings": result.get("warnings"),
         },
         "error": error,
         "model_url": model_url,
@@ -2098,6 +2114,9 @@ def get_source_operation_outputs(
         "rigging": {"rigging", "rig", "auto_rig"},
         "segment": {"segmentation", "mesh_segmentation", "segment"},
         "texture": {"texture", "texture_painting", "mesh_painting", "pbr", "image_mesh_painting", "text_mesh_painting"},
+        "lod": {"lod", "mesh_lod"},
+        "collision": {"collision", "mesh_collision"},
+        "bake": {"bake", "mesh_bake"},
     }
     operation_types = category_types.get(category.strip().lower())
     if operation_types is None:
@@ -3168,6 +3187,9 @@ def download_workspace_archive(
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",
+        "lod": "lod",
+        "collision": "collision",
+        "bake": "bake",
     }
     valid_categories = set(category_dirs) | {"thumbnails", "metadata"}
     invalid = include_set - valid_categories
@@ -3191,7 +3213,7 @@ def download_workspace_archive(
             relative_name = relative.as_posix()
             posix_name = PurePosixPath(relative_name)
             if posix_name.is_absolute() or not posix_name.parts or any(
-                part in {"", ".", ".."} for part in posix_name.parts
+                part in {"", ".", ".."} or part.startswith(".") for part in posix_name.parts
             ):
                 return
             file_stat = resolved.stat()
@@ -3357,6 +3379,121 @@ def download_workspace_archive(
     except Exception as exc:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Error creating archive: {exc}") from exc
+
+
+class EngineExportPackageRequest(BaseModel):
+    source_asset_id: str = Field(..., min_length=1, max_length=128)
+    engine_profile: str = Field("unreal_5")
+    container_format: str = Field("auto")
+    include_lods: bool = Field(True)
+    include_collision: bool = Field(True)
+    include_baked_maps: bool = Field(True)
+    pivot_mode: str = Field("keep")
+    target_height_m: Optional[float] = Field(None)
+    texture_resolution: str = Field("original")
+    pack_orm: bool = Field(True)
+    normal_convention: str = Field("auto")
+    asset_name: Optional[str] = Field(None, max_length=64)
+
+    @field_validator("source_asset_id")
+    @classmethod
+    def _validate_src_id(cls, value: str) -> str:
+        clean = str(value or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", clean):
+            raise ValueError("Invalid source_asset_id")
+        return clean
+
+
+@router.get("/export/profiles", summary="Get supported game engine export profiles and conventions")
+async def get_engine_export_profiles(_: bool = Depends(verify_api_key)):
+    from services.engine_export_service import get_export_profiles_metadata
+
+    return get_export_profiles_metadata()
+
+
+@router.get(
+    "/workspaces/{workspace_id}/export-inventory",
+    summary="Inspect persisted visual, baked, LOD, and collision availability for a workspace asset",
+)
+async def get_workspace_export_inventory(
+    workspace_id: str,
+    source_asset_id: str = Query(..., min_length=1, max_length=128),
+    _: bool = Depends(verify_api_key),
+):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", workspace_id) or not re.fullmatch(
+        r"[a-zA-Z0-9_-]{1,128}", source_asset_id
+    ):
+        raise HTTPException(status_code=422, detail="Invalid identifier")
+
+    from core.scheduler.database_manager import DatabaseManager
+    from services.engine_export_service import EngineExportError, discover_workspace_export_inventory
+
+    with closing(DatabaseManager()) as db:
+        try:
+            inv = discover_workspace_export_inventory(db, workspace_id, source_asset_id)
+        except EngineExportError as exc:
+            status = 404 if "NOT_FOUND" in exc.error_code or "MISSING" in exc.error_code else 422
+            raise HTTPException(status_code=status, detail=str(exc))
+
+    has_baked = bool(inv["baked_glb"])
+    return {
+        "workspace_id": workspace_id,
+        "source_asset_id": source_asset_id,
+        "source_filename": inv["source_asset"].original_filename or inv["source_path"].name,
+        "has_baked": has_baked,
+        "baked_filename": inv["baked_glb"].name if has_baked else None,
+        "baked_maps": sorted(inv["baked_maps"].keys()),
+        "lod_count": len(inv["lods"]),
+        "lod_labels": [l["label"] for l in inv["lods"]],
+        "has_collision": bool(inv["collision_glb"]),
+        "collision_part_count": len(inv["collision_parts"]),
+    }
+
+
+@router.post(
+    "/workspaces/{workspace_id}/export-package",
+    summary="Build and stream an engine-ready .zip package (UE5, Unity, Godot 4, Generic glTF)",
+)
+def export_workspace_engine_package(
+    workspace_id: str,
+    request: EngineExportPackageRequest,
+    _: bool = Depends(verify_api_key),
+):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", workspace_id):
+        raise HTTPException(status_code=422, detail="Invalid workspace_id")
+
+    from core.scheduler.database_manager import DatabaseManager
+    from services.engine_export_service import EngineExportError, build_engine_export_package
+
+    with closing(DatabaseManager()) as db:
+        try:
+            zip_path, cleanup_dir, zip_filename = build_engine_export_package(
+                db,
+                workspace_id=workspace_id,
+                source_asset_id=request.source_asset_id,
+                engine_profile=request.engine_profile,
+                container_format=request.container_format,
+                include_lods=request.include_lods,
+                include_collision=request.include_collision,
+                include_baked_maps=request.include_baked_maps,
+                pivot_mode=request.pivot_mode,
+                target_height_m=request.target_height_m,
+                texture_resolution=request.texture_resolution,
+                pack_orm=request.pack_orm,
+                normal_convention=request.normal_convention,
+                asset_name=request.asset_name,
+            )
+        except EngineExportError as exc:
+            status = 404 if "NOT_FOUND" in exc.error_code or "MISSING" in exc.error_code else 422
+            raise HTTPException(status_code=status, detail=str(exc))
+
+    return FileResponse(
+        path=str(zip_path),
+        filename=zip_filename,
+        media_type="application/zip",
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(shutil.rmtree, str(cleanup_dir), ignore_errors=True),
+    )
 
 
 @router.get("/jobs/{job_id}/thumbnail", summary="Download job thumbnail")
@@ -4173,6 +4310,7 @@ async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
         "texture": {"bytes": 0, "count": 0},
         "rigging": {"bytes": 0, "count": 0},
         "lod": {"bytes": 0, "count": 0},
+        "collision": {"bytes": 0, "count": 0},
         "temp": {"bytes": 0, "count": 0},
     }
 
@@ -4193,6 +4331,10 @@ async def get_storage_breakdown(_: bool = Depends(verify_api_key)):
                     cat = "temp"
                 elif "rigging" in rel or "skintokens" in rel or "unirig" in rel or "rigged" in fname or "skeleton" in fname:
                     cat = "rigging"
+                elif "/collision/" in f"/{rel}":
+                    cat = "collision"
+                elif "/bake/" in f"/{rel}":
+                    cat = "texture"
                 elif "lod" in rel or any(f"lod{i}" in fname for i in range(4)):
                     cat = "lod"
                 elif "texture" in rel or ext in (".png", ".jpg", ".jpeg", ".webp", ".tga", ".exr", ".hdr"):

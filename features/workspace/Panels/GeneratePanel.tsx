@@ -462,10 +462,12 @@ export const GeneratePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header: Left-aligned Generate + isolated Refine switcher */}
-      <div className="flex items-center justify-between p-3 pb-2 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <StudioCube className="w-4 h-4 text-[hsl(var(--primary))]" />
-          <h2 className="text-xs font-medium text-[hsl(var(--foreground))]">Generate</h2>
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
+            <StudioCube className="w-4 h-4" />
+          </div>
+          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">Generate</h2>
         </div>
         <SimpleTooltip label="Open Geometry Refine (/workspace/refine)">
           <button
@@ -514,7 +516,7 @@ export const GeneratePanel: React.FC = () => {
           onDrop={handleUnifiedDrop}
         >
           {/* Top 2-Pill Mode Selector Bar: Image & 3D Mesh (sliding white pill) */}
-          <div className="relative h-8 p-0.5 rounded-[25px] bg-black/30 flex items-center">
+          <div className="relative h-8 p-0.5 rounded-[10px] bg-black/30 flex items-center">
             <div
               aria-hidden="true"
               className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
@@ -585,7 +587,7 @@ export const GeneratePanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="pointer-events-auto h-7 px-3 rounded-full bg-[hsl(var(--surface-2))]/90 hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-foreground text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-[transform,background-color] active:scale-95"
+                    className="pointer-events-auto h-7 px-3 rounded-full bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-[hsl(var(--border))] text-foreground text-[10px] font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-[transform,background-color] active:scale-95"
                   >
                     <SimpleTooltip label="Replace Image">
                       <Edit2 className="w-3 h-3 text-white" />
@@ -1151,7 +1153,7 @@ export const GeneratePanel: React.FC = () => {
               type="button"
               disabled={!generationSettings.image && !imagePreview}
               onClick={handleGenerate}
-              className={`w-full h-10 rounded-[25px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
+              className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
                   ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                   : 'studio-cta-primary active:scale-[0.98]'

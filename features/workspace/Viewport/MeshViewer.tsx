@@ -281,8 +281,48 @@ const disposeObject3D = (obj: THREE.Object3D) => {
           child.material?.dispose?.();
         }
       }
+    } else if (child instanceof THREE.LineSegments || child instanceof THREE.Line) {
+      child.geometry?.dispose();
+      if (Array.isArray(child.material)) {
+        child.material.forEach((m) => m?.dispose?.());
+      } else {
+        child.material?.dispose?.();
+      }
     }
   });
+};
+
+const COLLISION_HULL_PALETTE = [
+  0x38bdf8, // sky cyan
+  0x34d399, // emerald mint
+  0xfbbf24, // amber gold
+  0xf472b6, // rose magenta
+  0xa78bfa, // violet
+  0x22d3ee, // bright teal
+  0xfb923c, // warm orange
+  0xa3e635, // lime
+];
+
+const applyCollisionNormalization = (
+  object: THREE.Object3D,
+  norm: { center: THREE.Vector3; sizeY: number; scale: number } | null
+) => {
+  object.position.set(0, 0, 0);
+  object.scale.setScalar(1);
+  if (norm) {
+    object.position.sub(norm.center.clone().multiplyScalar(norm.scale));
+    object.position.y += (norm.sizeY * norm.scale) / 2;
+    object.scale.setScalar(norm.scale);
+    return;
+  }
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const scale = maxDim > 0 ? 2.0 / maxDim : 1.0;
+  object.position.sub(center.clone().multiplyScalar(scale));
+  object.position.y += (size.y * scale) / 2;
+  object.scale.setScalar(scale);
 };
 
 export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
@@ -312,7 +352,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const emptyStateCopy = (() => {
     switch (activeTool) {
       case 'texture':
-      case 'pbr':
         return { title: 'Ready to Texture a Model?', description: 'Load a model or image to prepare its materials.' };
       case 'remesh':
         return { title: 'Ready to Optimize Topology?', description: 'Load a mesh to refine its topology and polygon density.' };
@@ -388,9 +427,24 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const controlsRef = useRef<OrbitControls | null>(null);
   const rigTransformRef = useRef<TransformControls | null>(null);
   const rigGroupRef = useRef<THREE.Group | null>(null);
+  const bakedPreviewUrl = useViewerStore((state) => state.bakedPreviewUrl);
+  const bakedPreviewVisible = useViewerStore((state) => state.bakedPreviewVisible);
+  const bakedMapPreviewKey = useViewerStore((state) => state.bakedMapPreviewKey);
+  const bakedMapPreviewUrl = useViewerStore((state) => state.bakedMapPreviewUrl);
+  const bakedChannelMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const bakedChannelTexRef = useRef<THREE.Texture | null>(null);
+  const collisionGroupRef = useRef<THREE.Group | null>(null);
+  const visualNormalizationRef = useRef<{ center: THREE.Vector3; sizeY: number; scale: number } | null>(null);
+  const [visualModelRevision, setVisualModelRevision] = useState(0);
+  const loadedCollisionUrlRef = useRef<string | null>(null);
   const hologramMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
   const isExploded = useViewerStore((state) => state.isExploded);
   const cameraProjection = useViewerStore((state) => state.cameraProjection);
+  const collisionOverlayUrl = useViewerStore((state) => state.collisionOverlayUrl);
+  const collisionOverlaySourceAssetId = useViewerStore((state) => state.collisionOverlaySourceAssetId);
+  const collisionOverlayVisible = useViewerStore((state) => state.collisionOverlayVisible);
+  const collisionOverlayWireframe = useViewerStore((state) => state.collisionOverlayWireframe);
+  const collisionOverlayOpacity = useViewerStore((state) => state.collisionOverlayOpacity);
   const environmentAutoRotateRef = useRef(environmentSettings.autoRotate);
   const invalidateRenderRef = useRef<() => void>(() => {});
   const fitCameraToModelRef = useRef<(object: THREE.Object3D) => void>(() => {});
@@ -615,6 +669,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     modelGroupRef.current = modelGroup;
     scene.add(modelGroup);
 
+    // Non-destructive collision hull overlay root (always independent of visual mesh)
+    const collisionGroup = new THREE.Group();
+    collisionGroup.name = '__collisionOverlayGroup';
+    collisionGroup.visible = false;
+    collisionGroupRef.current = collisionGroup;
+    scene.add(collisionGroup);
+
     // Render on demand. OrbitControls emits "change" while damping settles;
     // imported model animations and the optional turntable keep their own RAF alive.
     let animId: number | null = null;
@@ -747,6 +808,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         rigGroupRef.current.position.copy(modelGroupRef.current.position);
         rigGroupRef.current.quaternion.copy(modelGroupRef.current.quaternion);
         rigGroupRef.current.scale.copy(modelGroupRef.current.scale);
+      }
+      if (collisionGroupRef.current?.visible && modelGroupRef.current) {
+        collisionGroupRef.current.position.copy(modelGroupRef.current.position);
+        collisionGroupRef.current.quaternion.copy(modelGroupRef.current.quaternion);
+        collisionGroupRef.current.scale.copy(modelGroupRef.current.scale);
       }
 
       // ── Orientation state machine: smooth quaternion interpolation ──
@@ -992,6 +1058,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       rendererRef.current = null;
       controlsRef.current = null;
       modelGroupRef.current = null;
+      collisionGroupRef.current = null;
+      loadedCollisionUrlRef.current = null;
     };
   }, [webglInitKey]);
 
@@ -1336,6 +1404,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       overlayChild.visible = false;
     }
 
+    // Baked channel map diagnostic preview overrides shading while preserving wireframe & original material
+    if (bakedChannelMatRef.current) {
+      mesh.material = bakedChannelMatRef.current;
+      return;
+    }
+
     // Wireframe shading mode: dark solid base occludes internal faces so only external wireframe shows
     if (mode === 'wireframe') {
       if (!mesh.userData.__wireBaseMaterial) {
@@ -1658,6 +1732,68 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     });
     invalidateRenderRef.current();
   }, [showWireframe, wireframeMode, effectiveShadingMode, applyShadingToMesh]);
+
+  // Apply or clear single baked texture map (Normal / AO / Curvature / ORM / Base Color) onto loaded 3D mesh
+  useEffect(() => {
+    let cancelled = false;
+    const disposeBakedChannel = () => {
+      bakedChannelMatRef.current?.dispose();
+      bakedChannelMatRef.current = null;
+      bakedChannelTexRef.current?.dispose();
+      bakedChannelTexRef.current = null;
+    };
+    const reapplyAll = () => {
+      modelGroupRef.current?.traverse((child) => {
+        if (child instanceof THREE.Mesh && !child.userData?.__isWireframeOverlay) {
+          applyShadingToMesh(child, effectiveShadingMode, Boolean(showWireframe));
+        }
+      });
+      invalidateRenderRef.current();
+    };
+
+    if (!bakedMapPreviewUrl) {
+      disposeBakedChannel();
+      reapplyAll();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      bakedMapPreviewUrl,
+      (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        disposeBakedChannel();
+        tex.flipY = false;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace =
+          bakedMapPreviewKey === 'base_color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tex.needsUpdate = true;
+        bakedChannelTexRef.current = tex;
+        bakedChannelMatRef.current = new THREE.MeshBasicMaterial({
+          map: tex,
+          toneMapped: false,
+        });
+        reapplyAll();
+      },
+      undefined,
+      () => {
+        if (cancelled) return;
+        disposeBakedChannel();
+        reapplyAll();
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      disposeBakedChannel();
+    };
+  }, [bakedMapPreviewUrl, bakedMapPreviewKey, effectiveShadingMode, showWireframe, applyShadingToMesh]);
 
   // 3. Reset Camera / Fit to screen helper
   const fitCameraToModel = useCallback((object: THREE.Object3D) => {
@@ -2428,12 +2564,13 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     currentAsset?.artifacts?.collision;
   const isMeshAsset = currentAsset && currentAsset.category !== 'texture' &&
     currentAsset.format !== 'IMAGE' && currentAsset.format !== 'FILE';
-  const modelUrl =
+  const baseModelUrl =
     currentAsset?.source?.viewUrl ||
     currentAsset?.source?.localUrl ||
     (isMeshAsset ? artifactUrl || assetFileUrl : null) ||
     (currentAsset ? null : loadedModelUrl) ||
     null;
+  const modelUrl = bakedPreviewVisible && bakedPreviewUrl ? bakedPreviewUrl : baseModelUrl;
 
   useEffect(() => {
     invalidateRenderRef.current();
@@ -2455,6 +2592,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           disposeObject3D(child);
         }
       }
+      visualNormalizationRef.current = null;
       useViewerStore.getState().setActiveModelObject(null);
       useViewerStore.getState().setModelStats(null);
       useRigStore.getState().clearRig();
@@ -2474,6 +2612,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       group.remove(child);
       disposeObject3D(child);
     }
+    visualNormalizationRef.current = null;
     useViewerStore.getState().setActiveModelObject(null);
     useViewerStore.getState().setModelStats(null);
     useRigStore.getState().clearRig();
@@ -2535,6 +2674,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
       const scale = maxDim > 0 ? 2.0 / maxDim : 1.0;
+      visualNormalizationRef.current = { center: center.clone(), sizeY: size.y, scale };
 
       object.position.sub(center.clone().multiplyScalar(scale));
       // Sit on ground
@@ -2617,6 +2757,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       }
 
       fitCameraToModel(object);
+      setVisualModelRevision((rev) => rev + 1);
       invalidateRenderRef.current();
       setLoadState({ status: 'loaded', hasModel: true, error: null });
     };
@@ -2845,6 +2986,175 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       hoverMaterials.forEach((m) => m.dispose());
     };
   }, [hoveredPartId]);
+
+  // 6b. Non-destructive Collision Overlay loader & transform alignment
+  useEffect(() => {
+    const colGroup = collisionGroupRef.current;
+    if (!colGroup) return;
+
+    const clearOverlayGroup = () => {
+      while (colGroup.children.length > 0) {
+        const child = colGroup.children[0];
+        colGroup.remove(child);
+        disposeObject3D(child);
+      }
+      loadedCollisionUrlRef.current = null;
+      colGroup.visible = false;
+      invalidateRenderRef.current();
+    };
+
+    if (!collisionOverlayUrl || !collisionOverlayVisible) {
+      colGroup.visible = false;
+      if (!collisionOverlayUrl) {
+        clearOverlayGroup();
+      } else {
+        invalidateRenderRef.current();
+      }
+      return;
+    }
+
+    const currentSourceId =
+      currentAsset?.operation_type === 'collision' || currentAsset?.operation_type === 'lod'
+        ? currentAsset?.source_asset_id || currentAsset?.sourceAssetId || currentAsset?.asset_id || currentAsset?.id
+        : currentAsset?.asset_id || currentAsset?.id;
+    if (
+      collisionOverlaySourceAssetId &&
+      currentSourceId &&
+      collisionOverlaySourceAssetId !== currentSourceId
+    ) {
+      clearOverlayGroup();
+      useViewerStore.getState().setCollisionOverlayStatus('hidden', null);
+      return;
+    }
+
+    // Re-align existing overlay root cleanly when visual model normalization updates
+    if (loadedCollisionUrlRef.current === collisionOverlayUrl && colGroup.children.length > 0) {
+      applyCollisionNormalization(colGroup.children[0], visualNormalizationRef.current);
+      colGroup.visible = true;
+      useViewerStore.getState().setCollisionOverlayStatus('visible', null);
+      invalidateRenderRef.current();
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    useViewerStore.getState().setCollisionOverlayStatus('loading', null);
+
+    void loadGLBWithProgress(collisionOverlayUrl, undefined, controller.signal)
+      .then((buffer) => {
+        if (cancelled || controller.signal.aborted || !collisionGroupRef.current) return;
+        const basePath =
+          collisionOverlayUrl.startsWith('blob:') || collisionOverlayUrl.startsWith('data:')
+            ? ''
+            : new URL('.', new URL(collisionOverlayUrl, window.location.href)).href;
+        sharedGLTFLoader.parse(
+          buffer,
+          basePath,
+          (gltf) => {
+            if (cancelled || controller.signal.aborted || !collisionGroupRef.current) {
+              disposeObject3D(gltf.scene);
+              return;
+            }
+            clearOverlayGroup();
+            const overlayRoot = gltf.scene;
+            const viewerState = useViewerStore.getState();
+            let hullIdx = 0;
+            const meshesToDecorate: THREE.Mesh[] = [];
+            overlayRoot.traverse((child) => {
+              if (child instanceof THREE.Mesh) meshesToDecorate.push(child);
+            });
+            for (const mesh of meshesToDecorate) {
+              const colorHex = COLLISION_HULL_PALETTE[hullIdx % COLLISION_HULL_PALETTE.length];
+              hullIdx += 1;
+              const fillMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: viewerState.collisionOverlayOpacity,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1,
+                side: THREE.FrontSide,
+              });
+              fillMat.userData.__isCollisionFill = true;
+              mesh.material = fillMat;
+              mesh.castShadow = false;
+              mesh.receiveShadow = false;
+
+              if (mesh.geometry) {
+                const edgesGeom = new THREE.EdgesGeometry(mesh.geometry, 1);
+                const edgesMat = new THREE.LineBasicMaterial({
+                  color: colorHex,
+                  transparent: true,
+                  opacity: Math.min(0.95, viewerState.collisionOverlayOpacity + 0.5),
+                  depthWrite: false,
+                });
+                edgesMat.userData.__isCollisionEdge = true;
+                const edgesLine = new THREE.LineSegments(edgesGeom, edgesMat);
+                edgesLine.name = `${mesh.name || 'hull'}_edges`;
+                edgesLine.visible = viewerState.collisionOverlayWireframe;
+                edgesLine.userData.__isCollisionEdgeLine = true;
+                mesh.add(edgesLine);
+              }
+            }
+
+            applyCollisionNormalization(overlayRoot, visualNormalizationRef.current);
+            colGroup.add(overlayRoot);
+            if (modelGroupRef.current) {
+              colGroup.position.copy(modelGroupRef.current.position);
+              colGroup.quaternion.copy(modelGroupRef.current.quaternion);
+              colGroup.scale.copy(modelGroupRef.current.scale);
+            }
+            colGroup.visible = viewerState.collisionOverlayVisible;
+            loadedCollisionUrlRef.current = collisionOverlayUrl;
+            viewerState.setCollisionOverlayStatus('visible', null);
+            invalidateRenderRef.current();
+          },
+          (err) => {
+            if (cancelled) return;
+            const msg = err instanceof Error ? err.message : 'Invalid collision overlay GLB';
+            clearOverlayGroup();
+            useViewerStore.getState().setCollisionOverlayStatus('error', msg);
+          }
+        );
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted) return;
+        const msg = err instanceof Error ? err.message : 'Failed to load collision overlay';
+        clearOverlayGroup();
+        useViewerStore.getState().setCollisionOverlayStatus('error', msg);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    collisionOverlayUrl,
+    collisionOverlaySourceAssetId,
+    collisionOverlayVisible,
+    visualModelRevision,
+    webglInitKey,
+    currentAsset,
+  ]);
+
+  // Instant visual sync for collision overlay wireframe & opacity without refetching GLB
+  useEffect(() => {
+    const colGroup = collisionGroupRef.current;
+    if (!colGroup) return;
+    colGroup.visible = Boolean(collisionOverlayVisible && colGroup.children.length > 0);
+    colGroup.traverse((child) => {
+      if (child.userData?.__isCollisionEdgeLine) {
+        child.visible = collisionOverlayWireframe;
+        if (child instanceof THREE.LineSegments && child.material instanceof THREE.LineBasicMaterial) {
+          child.material.opacity = Math.min(0.95, collisionOverlayOpacity + 0.5);
+        }
+      } else if (child instanceof THREE.Mesh && !Array.isArray(child.material) && child.material?.userData?.__isCollisionFill) {
+        child.material.opacity = collisionOverlayOpacity;
+      }
+    });
+    invalidateRenderRef.current();
+  }, [collisionOverlayVisible, collisionOverlayWireframe, collisionOverlayOpacity]);
 
   // 7. Single animation clock & external clip binding subscription
   useEffect(() => {

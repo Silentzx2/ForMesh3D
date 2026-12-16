@@ -42,6 +42,12 @@ export const DERIVED_OPERATION_TYPES = new Set([
   'orientation',
   'edit',
   'refine',
+  'lod',
+  'mesh_lod',
+  'collision',
+  'mesh_collision',
+  'bake',
+  'mesh_bake',
   'tool',
 ]);
 
@@ -52,6 +58,12 @@ export const DERIVED_JOB_PREFIXES = [
   'mesh_retopology_',
   'refine_',
   'mesh_refinement_',
+  'lod_',
+  'mesh_lod_',
+  'collision_',
+  'mesh_collision_',
+  'bake_',
+  'mesh_bake_',
   'uv_',
   'unwrap_',
   'segment_',
@@ -62,7 +74,7 @@ export const DERIVED_JOB_PREFIXES = [
   'motion_generation_',
 ];
 
-const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation)(?:[\\/]|$)/i;
+const DERIVED_PATH_RE = /(?:^|[\\/])(?:texture|retopology|refine|segmentation|uv|rigging|animation|lod|collision|bake)(?:[\\/]|$)/i;
 
 export function isDerivedAssetPath(path?: unknown): boolean {
   return typeof path === 'string' && DERIVED_PATH_RE.test(path);
@@ -146,8 +158,6 @@ export interface WorkspaceToolContextValue {
   setIsRightPanelOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (open: boolean) => void;
-  isSettingsOpen: boolean;
-  setIsSettingsOpen: (open: boolean) => void;
   isExportModalOpen: boolean;
   setIsExportModalOpen: (open: boolean) => void;
   navigateToTool: (tool: ToolType) => void;
@@ -279,6 +289,51 @@ export interface WorkspaceGenerationActionsContextValue {
     modelParameters?: Record<string, any>;
     customSettings?: Record<string, any>;
   }) => Promise<void>;
+  runLODGeneration: (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    lodPreset: string;
+    lodCount: number;
+    levelRatios?: number[];
+    maxError?: number;
+    preserveBoundary?: boolean;
+    protectSharpFeatures?: boolean;
+    preserveUvSeams?: boolean;
+    parentOperationId?: string;
+  }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
+  runCollisionGeneration: (options: {
+    workspaceId: string;
+    sourceAssetId: string;
+    method: 'convex_decomposition' | 'convex_hull' | 'primitive_proxy';
+    quality?: string | null;
+    parameters?: Record<string, unknown>;
+    parentOperationId?: string;
+  }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
+  runBakeGeneration: (options: {
+    workspaceId: string;
+    highAssetId: string;
+    lowAssetId: string;
+    quality: string;
+    resolution: number;
+    normalConvention: 'opengl' | 'directx';
+    bitDepthNormal: 8 | 16;
+    cageExtrusion: number;
+    maxRayDistance: number;
+    aoSamples: number;
+    normalSamples: number;
+    aoDistance: number;
+    curvatureContrast: number;
+    marginPx: number;
+    maps: {
+      normal: boolean;
+      ao: boolean;
+      curvature: boolean;
+      base_color: boolean;
+      orm_pack: boolean;
+    };
+    parentOperationId?: string;
+    regenerate?: boolean;
+  }) => Promise<{ jobId: string; operationId: string; reused?: boolean } | null>;
   processBatchQueue: () => Promise<void>;
   cancelBatchProcessing: () => Promise<void>;
   retryFailedBatchItems: () => Promise<void>;

@@ -847,6 +847,8 @@ class WorkspaceStorageManager:
         "uv": "uv",
         "rigging": "rigging",
         "animation": "animation",
+        "lod": "lod",
+        "collision": "collision",
     }
 
     def __init__(self, storage_root: Optional[Union[str, Path]] = None):
@@ -1015,6 +1017,205 @@ class WorkspaceStorageManager:
                         Path(partial_path).unlink(missing_ok=True)
                     except OSError as cleanup_exc:
                         logger.warning("Could not remove partial publication %s: %s", partial_path, cleanup_exc)
+            raise
+
+    def publish_lod_levels(
+        self,
+        workspace_id: str,
+        staged_levels: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Atomically publish validated LOD1..LODN artifacts into <workspace_id>/lod/."""
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(workspace_id)
+        dest_dir = (ws_dir / "lod").resolve()
+        if not dest_dir.is_relative_to(ws_dir):
+            raise ValueError("LOD output directory is outside its workspace")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        version = 1
+        while True:
+            prefix = f"{workspace_id}_lod_v{version:03d}_lod"
+            conflict = any(dest_dir.glob(f"{prefix}*"))
+            if not conflict:
+                break
+            version += 1
+
+        staged_pairs: List[tuple[Path, Path, Dict[str, Any]]] = []
+        created_paths: List[Path] = []
+        try:
+            for item in staged_levels:
+                level_num = int(item["level"])
+                src_path = Path(item["path"])
+                if src_path.is_symlink() or not src_path.is_file():
+                    raise FileNotFoundError(f"Staged LOD{level_num} file is missing or unsafe")
+                resolved_src = src_path.resolve(strict=True)
+                ext = resolved_src.suffix.lower()
+                if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", ext):
+                    raise ValueError(f"Invalid LOD{level_num} extension")
+
+                final_path = dest_dir / f"{workspace_id}_lod_v{version:03d}_lod{level_num}{ext}"
+                staging_path = dest_dir / f".staging_lod{level_num}_{uuid.uuid4().hex}"
+                created_paths.extend([staging_path, final_path])
+                if resolved_src.is_relative_to(ws_dir):
+                    os.replace(resolved_src, staging_path)
+                else:
+                    shutil.copy2(resolved_src, staging_path)
+                staged_pairs.append((staging_path, final_path, item))
+
+            published: List[Dict[str, Any]] = []
+            for staging_path, final_path, item in staged_pairs:
+                staging_path.replace(final_path)
+                published.append({
+                    **item,
+                    "mesh_path": final_path,
+                    "relative_mesh_path": final_path.relative_to(ws_dir).as_posix(),
+                })
+            return published
+        except Exception:
+            for partial in created_paths:
+                try:
+                    partial.unlink(missing_ok=True)
+                except OSError as cleanup_exc:
+                    logger.warning("Could not remove partial LOD publication %s: %s", partial, cleanup_exc)
+            raise
+
+    def publish_collision_artifact(
+        self,
+        workspace_id: str,
+        staged_glb_path: Union[str, Path],
+        staged_meta_path: Union[str, Path],
+        staged_qa_path: Union[str, Path],
+        staging_dir: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Atomically publish validated collision.glb, collision.json, and qa.json into collision/vNNN/."""
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(workspace_id)
+        col_root = (ws_dir / "collision").resolve()
+        if not col_root.is_relative_to(ws_dir):
+            raise ValueError("Collision output directory is outside its workspace")
+        col_root.mkdir(parents=True, exist_ok=True)
+
+        glb_src = Path(staged_glb_path).resolve(strict=True)
+        meta_src = Path(staged_meta_path).resolve(strict=True)
+        qa_src = Path(staged_qa_path).resolve(strict=True)
+        for src in (glb_src, meta_src, qa_src):
+            if src.is_symlink() or not src.is_file():
+                raise FileNotFoundError(f"Staged collision file is missing or unsafe: {src.name}")
+
+        version = 1
+        while True:
+            version_tag = f"v{version:03d}"
+            final_dir = col_root / version_tag
+            if not final_dir.exists() and not final_dir.is_symlink():
+                break
+            version += 1
+
+        staging_bundle = col_root / f".publish_{uuid.uuid4().hex}"
+        try:
+            staging_bundle.mkdir()
+            shutil.copy2(glb_src, staging_bundle / "collision.glb")
+            shutil.copy2(meta_src, staging_bundle / "collision.json")
+            shutil.copy2(qa_src, staging_bundle / "qa.json")
+            os.replace(staging_bundle, final_dir)
+
+            if staging_dir:
+                st_path = Path(staging_dir).resolve()
+                if st_path.is_dir() and st_path.is_relative_to(col_root) and st_path.name.startswith(".staging_"):
+                    shutil.rmtree(st_path, ignore_errors=True)
+
+            final_glb = (final_dir / "collision.glb").resolve(strict=True)
+            final_meta = (final_dir / "collision.json").resolve(strict=True)
+            final_qa = (final_dir / "qa.json").resolve(strict=True)
+            return {
+                "version": version,
+                "version_tag": version_tag,
+                "artifact_dir": final_dir,
+                "glb_path": final_glb,
+                "meta_path": final_meta,
+                "qa_path": final_qa,
+                "relative_glb_path": final_glb.relative_to(ws_dir).as_posix(),
+                "relative_meta_path": final_meta.relative_to(ws_dir).as_posix(),
+                "relative_qa_path": final_qa.relative_to(ws_dir).as_posix(),
+                "filename": f"{workspace_id}_collision_{version_tag}.glb",
+            }
+        except Exception:
+            shutil.rmtree(staging_bundle, ignore_errors=True)
+            shutil.rmtree(final_dir, ignore_errors=True)
+            raise
+
+    def publish_bake_artifact(
+        self,
+        workspace_id: str,
+        staging_dir: Union[str, Path],
+    ) -> Dict[str, Any]:
+        """Atomically promote a verified staged bake directory (baked.glb + PNG maps + JSONs) to bake/vNNN/."""
+        self.assert_safe_id(workspace_id)
+        ws_dir = self.get_workspace_dir(workspace_id)
+        bake_root = (ws_dir / "bake").resolve()
+        if not bake_root.is_relative_to(ws_dir):
+            raise ValueError("Bake output directory is outside its workspace")
+        bake_root.mkdir(parents=True, exist_ok=True)
+
+        st_dir = Path(staging_dir).resolve(strict=True)
+        if st_dir.is_symlink() or not st_dir.is_dir() or not st_dir.is_relative_to(bake_root):
+            raise ValueError("Invalid bake staging directory")
+
+        glb_src = (st_dir / "baked.glb").resolve(strict=True)
+        meta_src = (st_dir / "bake.json").resolve(strict=True)
+        qa_src = (st_dir / "qa.json").resolve(strict=True)
+        for req in (glb_src, meta_src, qa_src):
+            if req.is_symlink() or not req.is_file():
+                raise FileNotFoundError(f"Staged bake artifact missing: {req.name}")
+
+        version = 1
+        while True:
+            version_tag = f"v{version:03d}"
+            final_dir = bake_root / version_tag
+            if not final_dir.exists() and not final_dir.is_symlink():
+                break
+            version += 1
+
+        staging_bundle = bake_root / f".publish_{uuid.uuid4().hex}"
+        try:
+            staging_bundle.mkdir()
+            for entry in st_dir.iterdir():
+                if entry.is_symlink() or not entry.is_file():
+                    continue
+                if entry.name.startswith("_"):
+                    continue
+                shutil.copy2(entry, staging_bundle / entry.name)
+            os.replace(staging_bundle, final_dir)
+
+            if st_dir.name.startswith(".staging_"):
+                shutil.rmtree(st_dir, ignore_errors=True)
+
+            final_glb = (final_dir / "baked.glb").resolve(strict=True)
+            final_meta = (final_dir / "bake.json").resolve(strict=True)
+            final_qa = (final_dir / "qa.json").resolve(strict=True)
+            thumb_cand = final_dir / "bake_thumb.png"
+            final_thumb = thumb_cand.resolve() if thumb_cand.is_file() else None
+            map_files = {}
+            for key in ("normal", "ao", "curvature", "orm", "base_color"):
+                cand = final_dir / f"{key}.png"
+                if cand.is_file():
+                    map_files[key] = cand.relative_to(ws_dir).as_posix()
+
+            return {
+                "version": version,
+                "version_tag": version_tag,
+                "artifact_dir": final_dir,
+                "glb_path": final_glb,
+                "meta_path": final_meta,
+                "qa_path": final_qa,
+                "thumb_path": final_thumb,
+                "relative_glb_path": final_glb.relative_to(ws_dir).as_posix(),
+                "relative_thumb_path": final_thumb.relative_to(ws_dir).as_posix() if final_thumb else None,
+                "maps_relative": map_files,
+                "filename": f"{workspace_id}_baked_{version_tag}.glb",
+            }
+        except Exception:
+            shutil.rmtree(staging_bundle, ignore_errors=True)
+            shutil.rmtree(final_dir, ignore_errors=True)
             raise
 
     def publish_animation_asset(

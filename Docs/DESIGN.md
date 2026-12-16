@@ -8,7 +8,7 @@ ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextu
 
 The design uses the dark surfaces and shared CSS variables defined in `app/globals.css`. Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
 
-Use the existing icon packages and shared Radix-based primitives. Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
+Use the existing icon packages and shared Radix-based primitives (`StudioSelect` via `@radix-ui/react-select` - never raw HTML `<select>` in panels/flyouts/modals). Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
 
 ## 3. Workspace hierarchy
 
@@ -16,13 +16,26 @@ Use the existing icon packages and shared Radix-based primitives. Do not add dec
 |---|---|
 | Application shell and routing | `app/` and `features/workspace/WorkspaceShell.tsx` |
 | Header and navigation | `components/` and `features/workspace/` |
-| Generate, texture, remesh, UV, segmentation, rigging, animation | `features/workspace/Panels/` |
+| Generate, texture, remesh, UV, LOD, collision, bake, segmentation, rigging, animation | `features/workspace/Panels/` |
+| Specialist tools | `features/workspace/Panels/` (`LODPanel.tsx`, `CollisionPanel.tsx`, `BakePanel.tsx`, etc.) | Contextual right/left-dock tool controls, advanced flyouts, and source-scoped QA summaries. |
 | Node Workflow Editor | `features/workspace/Workflows/` |
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
 | Shared workspace state | `features/workspace/store/` |
 
 Keep the desktop workspace layout intact. Small-screen behavior reuses the same panels and controls in responsive overlays, not a separate mobile application.
+
+The left tool rail keeps one flat list; a parent tool reveals its child tools inline directly below it whenever the parent or a child is active (Model → Refine, Texture → PBR Bake, Rig → Animate), and clicking that active parent again toggles the children closed. Children use the same rail item styling, never a side flyout or a separate tree glyph, and every tool must also stay reachable from the command palette so nothing depends on hover.
+
+## 3.1 Typography, icons, and panel rhythm
+
+- **Type**: `Plus Jakarta Sans` is the workspace UI face (`--font-ui`, loaded in `app/layout.tsx`), with `JetBrains Mono` reserved for ids, seeds, and technical badges. Do not reintroduce a second UI sans (for example Inter) or mix typefaces within one panel.
+- **Tool icons**: one family only - Phosphor, imported through the single facade `components/icons/hugeicons-components.tsx` (`Studio*` exports). Rail icons are `weight="fill"` at 20px; active uses `--primary` with a soft glow, inactive uses `zinc-400` (hover `zinc-200`). Do not mix a second icon family or per-file stroke weights in the rail.
+- **Panel headers**: every tool panel header uses `py-3 px-3.5` with a bottom hairline, a 24px rounded icon chip (`bg-primary/15`), a 13px semibold title with `tracking-[-0.01em]`, and an optional mono capability badge on the right. Tool bodies use `p-3.5`. Keep this one rhythm instead of per-panel padding.
+- **Rail geometry**: the rail is 60px wide so a 20px icon plus an 11px-or-smaller label fits without clipping; rail rows are `py-3`. Changing either value requires re-checking the longest labels (`Collision`, `Smart UV`, `PBR Bake`, `Animate`).
+- **Mesh intake**: mesh-driven tools start with the shared `ActiveMeshBar` (active mesh, Switch/Assets, Upload, drag-and-drop, upload progress). Tools that exist only to consume a mesh (LOD, Collision) pass `dropZoneWhenEmpty` so the empty state is a full dashed drop target ("Drop a mesh or click to upload") instead of a thin row plus a duplicate text-only card.
+- **Surfaces, not glass**: panels, docks, the top header, HUD pills, and tooltips use solid surface tokens (`surface-0`–`surface-3`). Do not use translucent + `backdrop-blur` "glassmorphism" on UI chrome. `backdrop-blur-sm` is reserved for modal/drawer scrims (`ui/dialog`, `ui/alert-dialog`, `ui/drawer`, delete/orientation modals, mobile overlay scrims) where blur communicates depth behind a blocking layer.
+- **Top header**: `surface-3` (one step above the panels) with a hairline border and inset top highlight, so the bar reads as its own raised layer instead of merging with the panel or the page background.
 
 ## 4. Model and parameter controls
 
@@ -42,9 +55,9 @@ Keep canonical asset URLs separate from viewer-only state. Derived previews must
 
 ## 6. Tool Results and export
 
-Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, and Texture. Selecting a result explicitly loads its retained asset into the viewer.
+Tool Results are scoped to the selected source mesh and load output categories on demand. The supported categories are Retopology, Refinement, Rigging, Segmentation, Texture, LOD, Collision, and Bake. Selecting a derived mesh loads its retained asset into the viewer; selecting a Collision output toggles its non-destructive Three.js viewport overlay (`collisionGroupRef`), and selecting a Bake output toggles non-destructive baked material preview (`bakedPreviewUrl`), without altering source meshes or `activeMeshAssetId`. For LOD generation (`LODPanel.tsx` + `LODAdvancedFlyout.tsx`), `LOD0` remains immutable, `LOD1`–`LOD3` inspect without overwriting the active base asset, and mesh/engine package export stays solely in the Mesh Viewer bottom-dock Export modal (`Individual`, `Game Engine`, and `Archive` tabs).
 
-The Mesh Viewer bottom dock is the mesh export entrypoint. Its modal separates single-mesh export from selected-category workspace archive export. Animation clip and animated-GLB exports remain in the Animation workflow. Do not add duplicate download buttons to specialist panels.
+The Mesh Viewer bottom dock is the mesh export entrypoint. Its modal exposes Individual Mesh, Game Engine Pack, and selected-category Workspace Archive modes. Animation clip and animated-GLB exports remain in the Animation workflow. Do not add duplicate download buttons to specialist panels.
 
 ## 7. Rig Mode and animation
 
@@ -63,8 +76,8 @@ Keep queue and run state backend-owned. The UI may retain draft state for recove
 Main tool routes:
 
 - `/workspace/generate`
-- `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr`
-- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/segmentation`
+- `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr` (legacy alias → bake)
+- `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
 - `/workspace/workflows`
 - `/workspace/assets`, `/workspace/jobs`, `/workspace/logs`
@@ -74,6 +87,7 @@ Workspace deep links carry workspace identity. The bare `/workspace` entry redir
 ## 10. Responsive, accessibility, and performance rules
 
 - Preserve visible keyboard focus, accessible names, and explicit loading, disabled, success, and error states.
+- Use content-shaped skeletons for genuine initial data or lazy-module waits only; keep cached content visible during background refreshes and retain purpose-built upload and operation progress.
 - Do not rely on hover-only actions.
 - Bound flyouts and dialogs to the viewport and provide a visible close action for full-screen overlays.
 - Keep the bottom dock and active tool controls reachable on small screens.
