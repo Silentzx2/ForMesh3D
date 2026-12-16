@@ -3607,7 +3607,7 @@ class MultiprocessModelScheduler:
                 await self.job_queue.complete_job(job_id, final_result)
                 logger.info(f"[JOB COMPLETE] job_id={job_id} status=success")
             else:
-                err_msg = final_result.get("error", "Unknown error")
+                err_msg = final_result.get("error") or result.get("error") or "Unknown error"
                 await self.job_queue.fail_job(job_id, err_msg)
                 logger.error(f"[JOB FAILED] job_id={job_id} error={err_msg}")
                 _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")

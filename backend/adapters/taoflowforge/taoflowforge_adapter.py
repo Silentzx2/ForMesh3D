@@ -84,6 +84,25 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             return "on"
         return "off" if strategy in {"single_gpu", "multi_gpu"} else "on"
 
+    def _apply_requested_offload(self, inputs: Dict[str, Any]) -> Optional[str]:
+        """Honor an explicit offload request before upstream stages load."""
+        mode = inputs.get("offload")
+        if mode is None:
+            return None
+        mode = str(mode)
+        if mode not in {"auto", "on", "off"}:
+            return f"offload must be one of auto/on/off, got {mode!r}"
+        if mode == "auto":
+            return None
+        pipeline = self._pipeline
+        if mode == "off" and self._resolve_offload() == "on":
+            logger.warning("offload=off requested despite a low-VRAM scheduler plan")
+        # Upstream applies the new mode on the next iter_run (stages load lazily).
+        pipeline.offload = mode
+        pipeline._offload_enabled = mode == "on"
+        self._offload = mode
+        return None
+
     def _resolve_weights(self) -> tuple[Path, Optional[Path], Optional[Path]]:
         weights_path = (
             Path(self.model_path).resolve()
@@ -187,6 +206,16 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
             )
         except (TypeError, ValueError) as error:
             return False, f"Invalid TaoFlowForge stage parameters: {error}"
+        for name, value in (
+            ("stage0.occupancy_threshold", stage0.occupancy_threshold),
+            ("stage1.occupancy_threshold", stage1.occupancy_threshold),
+            ("stage2.edge_threshold", stage2.edge_threshold),
+        ):
+            if not 0.0 < value < 1.0:
+                return False, f"{name} must lie strictly between 0 and 1, got {value}"
+        offload_error = self._apply_requested_offload(inputs)
+        if offload_error:
+            return False, offload_error
         self._pipeline.stage0_config = stage0
         self._pipeline.stage1_config = stage1
         self._pipeline.stage2_config = stage2
@@ -278,8 +307,8 @@ class TaoFlowForgeImageToRawMeshAdapter(BaseModel):
                 "actual_vertex_count": stats["vertex_count"],
                 "generation_info": {
                     "seed": seed,
-                    "offload": self._offload,
-                    "low_vram": self._offload == "on",
+                    "offload": self._pipeline.offload,
+                    "low_vram": bool(self._pipeline._offload_enabled),
                     "fill_holes": fill_holes,
                     "image_size": _IMAGE_SIZE,
                     "stage_steps": {
