@@ -2,6 +2,18 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## v2.0.2 - 2026-12-16
+
+### Design system: color migration to neutral + primary yellow
+
+- Removed all purple/indigo/violet/cyan/neon styling from UI components. Brand is now black + neutral greys + one yellow (`--primary: 50 100% 49%`).
+- `--accent` reassigned to neutral surface (`--surface-3`, `0 0% 18%`) for hover states only; `--selection` now uses `--primary`.
+- Deleted `NeonButton`, `GlowButton`, `shimmer-button` (unused neon components).
+- Migrated `StatusDot` and `ProgressBar` to semantic tokens: primary (active), green (success), destructive (error), muted (idle).
+- Replaced hardcoded yellows (`#f9cf00`, `#fad933`, `#FFD866`, `#F5C542`, `#E0A800`) and purple/cyan hex (`#5c54ed`, `#503be3`, `#8b5cf6`, `#6366f1`, `#a855f7`, `#06b6d4`, `#083344`, `#c084fc`, `#f472b6`) with token references.
+- Removed `--neon-*` CSS variables and neon glow shadows from `app/globals.css` and `tailwind.config.ts`.
+- Functional 3D visualization colors preserved: shading modes (cyberpunk/Neon Dual-Tone), segmentation part colors, axis gizmo, UV/normal/weight visualization, material data.
+
 ## v2.0.1 - 2026-12-16
 
 ### Game-ready mesh production

@@ -10,6 +10,16 @@ The design uses the dark surfaces and shared CSS variables defined in `app/globa
 
 Use the existing icon packages and shared Radix-based primitives (`StudioSelect` via `@radix-ui/react-select` - never raw HTML `<select>` in panels/flyouts/modals). Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
 
+### 2.1 Color rules (mandatory)
+
+- **No purple/indigo/violet/cyan/neon** in UI components. Brand = black + neutral greys + one yellow (`--primary: 50 100% 49%`).
+- **Tokens only**: Use `--primary`, `--surface-*`, `--muted-foreground`, `--destructive`, `--status-online` for all UI colors. No hardcoded hex or palette classes.
+- **--accent** is a neutral hover surface (`--surface-3`, `0 0% 18%`), not a brand color. Use `--primary` for brand highlights (CTAs, active states, selected items).
+- **Selection** uses `--primary` / `--primary-foreground`.
+- **StatusDot**: `--status-online` (active), green (success), `--destructive` (error), `--muted-foreground` (idle).
+- **ProgressBar**: `--primary` (active/loading), `--status-online` (success), `--destructive` (error), `--muted-foreground` (idle).
+- **Functional 3D visualization colors excluded**: shading modes (cyberpunk/Neon Dual-Tone), segmentation part colors, axis gizmo, UV/normal/weight visualization, material data. These remain unchanged.
+
 ## 3. Workspace hierarchy
 
 | Surface | Owner |

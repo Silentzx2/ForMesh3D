@@ -479,7 +479,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     >
       {webglError && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-black/80 text-white text-center">
-          <HugeiconsIcon icon={SparklesIcon} size={24} className="text-[#F9CF00] mb-2" />
+          <HugeiconsIcon icon={SparklesIcon} size={24} className="text-[hsl(var(--primary))] mb-2" />
           <h3 className="text-sm font-semibold mb-1">WebGL not available</h3>
           <p className="text-[10px] text-zinc-300 max-w-[180px]">
             The 3D preview could not initialize because WebGL context creation failed.

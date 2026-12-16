@@ -310,11 +310,11 @@ export const RightAssetsPanel: React.FC = () => {
             aria-disabled={uploadActive}
             className={`aspect-square group relative rounded-xl border border-dashed p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer ${
               isDragOver
-                ? 'border-[#5c54ed] bg-[#503be3]/15 shadow-[0_0_12px_rgba(80,59,227,0.3)]'
-                : 'border-white/20 bg-black/40 hover:border-[#5c54ed]/60 hover:bg-white/[0.05]'
+                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/15 shadow-[0_0_12px_hsl(var(--primary)/0.3)]'
+                : 'border-white/20 bg-black/40 hover:border-[hsl(var(--primary))]/60 hover:bg-white/[0.05]'
             }`}
           >
-            <div className="p-1.5 rounded-full bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+            <div className="p-1.5 rounded-full bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
               <HugeiconsIcon icon={ArrowUp01Icon} size={15} />
             </div>
             <span className="text-[10.5px] font-medium text-[hsl(var(--foreground))] leading-tight">
@@ -369,7 +369,7 @@ export const RightAssetsPanel: React.FC = () => {
                 onClick={() => setCurrentAsset(asset)}
                 className={`group relative rounded-xl cursor-grab active:cursor-grabbing transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex flex-col overflow-visible ${
                   isSelected
-                    ? 'ring-2 ring-[#8c7cff] bg-[#503be3]/20 shadow-[0_0_12px_rgba(140,124,255,0.35)]'
+                    ? 'ring-2 ring-[hsl(var(--primary))] bg-[hsl(var(--primary))]/20 shadow-[0_0_12px_hsl(var(--primary)/0.35)]'
                     : 'border border-white/[0.1] bg-[hsl(var(--surface-2))] hover:border-white/25 hover:bg-[hsl(var(--surface-3))]'
                 }`}
               >

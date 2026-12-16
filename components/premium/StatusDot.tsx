@@ -17,9 +17,9 @@ interface StatusDotProps {
 
 const STATUS_CONFIG: Record<StatusState, { color: string; glow: string; labelColor: string }> = {
   online: {
-    color: 'hsl(var(--neon-green))',
-    glow: '0 0 6px hsl(var(--neon-green)/0.6), 0 0 14px hsl(var(--neon-green)/0.25)',
-    labelColor: 'text-[hsl(var(--neon-green))]',
+    color: 'hsl(var(--status-online))',
+    glow: '0 0 6px hsl(var(--status-online)/0.6), 0 0 14px hsl(var(--status-online)/0.25)',
+    labelColor: 'text-[hsl(var(--status-online))]',
   },
   offline: {
     color: 'hsl(var(--destructive))',
@@ -27,9 +27,9 @@ const STATUS_CONFIG: Record<StatusState, { color: string; glow: string; labelCol
     labelColor: 'text-[hsl(var(--destructive))]',
   },
   warning: {
-    color: 'hsl(var(--neon-amber))',
-    glow: '0 0 4px hsl(var(--neon-amber)/0.4), 0 0 10px hsl(var(--neon-amber)/0.15)',
-    labelColor: 'text-[hsl(var(--neon-amber))]',
+    color: 'hsl(var(--primary))',
+    glow: '0 0 4px hsl(var(--primary)/0.4), 0 0 10px hsl(var(--primary)/0.15)',
+    labelColor: 'text-[hsl(var(--primary))]',
   },
   error: {
     color: 'hsl(var(--destructive))',
@@ -37,9 +37,9 @@ const STATUS_CONFIG: Record<StatusState, { color: string; glow: string; labelCol
     labelColor: 'text-[hsl(var(--destructive))]',
   },
   loading: {
-    color: 'hsl(var(--neon-blue))',
-    glow: '0 0 4px hsl(var(--neon-blue)/0.4), 0 0 10px hsl(var(--neon-blue)/0.15)',
-    labelColor: 'text-[hsl(var(--neon-blue))]',
+    color: 'hsl(var(--primary))',
+    glow: '0 0 4px hsl(var(--primary)/0.4), 0 0 10px hsl(var(--primary)/0.15)',
+    labelColor: 'text-[hsl(var(--primary))]',
   },
   idle: {
     color: 'hsl(var(--muted-foreground))',

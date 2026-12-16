@@ -264,9 +264,9 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
         <div className="p-4 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--border))] flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Success Rate</span>
-            <div className="text-xl font-black text-[hsl(var(--neon-green))] mt-0.5">{successRate}%</div>
+            <div className="text-xl font-black text-[hsl(var(--status-online))] mt-0.5">{successRate}%</div>
           </div>
-          <div className="w-9 h-9 rounded-xl bg-[hsl(var(--neon-green)/0.1)] border border-[hsl(var(--neon-green)/0.2)] flex items-center justify-center text-[hsl(var(--neon-green))]">
+          <div className="w-9 h-9 rounded-xl bg-[hsl(var(--status-online)/0.1)] border border-[hsl(var(--status-online)/0.2)] flex items-center justify-center text-[hsl(var(--status-online))]">
             <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} className="w-[18px] h-[18px]" />
           </div>
         </div>

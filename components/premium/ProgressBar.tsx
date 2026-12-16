@@ -17,13 +17,15 @@ interface ProgressBarProps {
   showLabel?: boolean;
 }
 
+const ACTIVE = { from: 'hsl(var(--primary))', to: 'hsl(var(--primary))', glow: 'hsl(var(--primary) / 0.45)' };
+
 const COLORS: Record<ProgressColor, { from: string; to: string; glow: string }> = {
-  purple: { from: 'hsl(var(--neon-cyan))', to: 'hsl(var(--neon-orange))', glow: 'hsl(var(--primary) / 0.45)' },
-  blue: { from: 'hsl(var(--blue-500))', to: 'hsl(var(--blue-500))', glow: 'hsl(var(--blue-500) / 0.3)' },
-  cyan: { from: 'hsl(var(--neon-cyan))', to: 'hsl(var(--primary))', glow: 'hsl(var(--primary) / 0.45)' },
-  green: { from: 'hsl(var(--neon-green))', to: 'hsl(var(--neon-green))', glow: 'hsl(var(--neon-green) / 0.3)' },
-  pink: { from: 'hsl(var(--primary))', to: 'hsl(var(--neon-cyan))', glow: 'hsl(var(--primary) / 0.45)' },
-  amber: { from: 'hsl(var(--neon-cyan))', to: 'hsl(var(--neon-orange))', glow: 'hsl(var(--primary) / 0.45)' },
+  purple: ACTIVE,
+  blue: ACTIVE,
+  cyan: ACTIVE,
+  green: { from: 'hsl(var(--status-online))', to: 'hsl(var(--status-online))', glow: 'hsl(var(--status-online) / 0.3)' },
+  pink: ACTIVE,
+  amber: ACTIVE,
 };
 
 function getGlowStyle(color: ProgressColor): string {

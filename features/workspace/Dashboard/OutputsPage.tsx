@@ -400,7 +400,7 @@ export const OutputsPage: React.FC = () => {
                   <div style={{ width: `${storageData.categories.texture?.percent || 0}%` }} className="bg-amber-500 h-full" />
                 </SimpleTooltip>
                 <SimpleTooltip label={`Rigging: ${storageData.categories.rigging?.percent || 0}%`}>
-                  <div style={{ width: `${storageData.categories.rigging?.percent || 0}%` }} className="bg-cyan-500 h-full" />
+                  <div style={{ width: `${storageData.categories.rigging?.percent || 0}%` }} className="bg-muted-foreground h-full" />
                 </SimpleTooltip>
                 <SimpleTooltip label={`Temp: ${storageData.categories.temp?.percent || 0}%`}>
                   <div style={{ width: `${storageData.categories.temp?.percent || 0}%` }} className="bg-zinc-500 h-full" />
@@ -412,7 +412,7 @@ export const OutputsPage: React.FC = () => {
                 {[
                   { id: 'mesh', label: 'Mesh', color: 'bg-blue-500', data: storageData.categories.mesh },
                   { id: 'texture', label: 'PBR Textures', color: 'bg-amber-500', data: storageData.categories.texture },
-                  { id: 'rigging', label: 'Rigging / Skeletons', color: 'bg-cyan-500', data: storageData.categories.rigging },
+                  { id: 'rigging', label: 'Rigging / Skeletons', color: 'bg-muted-foreground', data: storageData.categories.rigging },
                   { id: 'temp', label: 'Temp / Scratch', color: 'bg-zinc-500', data: storageData.categories.temp },
                 ].map(cat => (
                   <div key={cat.id} className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] flex flex-col justify-between">

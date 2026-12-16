@@ -79,7 +79,7 @@ export const DynamicAnimationInspector: React.FC = () => {
         return { label: 'Playing', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
       case 'paused':
       case 'ready':
-        return { label: 'Ready', cls: 'bg-[hsl(var(--accent))]/15 text-[hsl(var(--accent))] border-[hsl(var(--accent))]/30' };
+        return { label: 'Ready', cls: 'bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] border-[hsl(var(--primary))]/30' };
       case 'loading_clip':
       case 'validating_clip':
       case 'binding_clip':
@@ -199,7 +199,7 @@ export const DynamicAnimationInspector: React.FC = () => {
               aria-pressed={isLooping}
               className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                 isLooping
-                  ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
+                  ? 'bg-[hsl(var(--primary))]/20 border-[hsl(var(--primary))]/50 text-[hsl(var(--primary))]'
                   : 'bg-[hsl(var(--surface-1))] border-white/[0.08] text-zinc-400 hover:text-white'
               }`}
             >
@@ -218,7 +218,7 @@ export const DynamicAnimationInspector: React.FC = () => {
                 onClick={() => setPlaybackSpeed(spd)}
                 disabled={isExporting}
                 className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
-                  playbackSpeed === spd ? 'bg-[hsl(var(--accent))] text-white' : 'text-zinc-400 hover:text-white'
+                  playbackSpeed === spd ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 {spd}x

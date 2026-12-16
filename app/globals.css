@@ -18,10 +18,10 @@
   --secondary-foreground: 0 0% 94.9%;
   --muted: 0 0% 13.5%;
   --muted-foreground: 0 0% 60%;
-  --accent: 248 75% 56%;
-  --accent-foreground: 0 0% 100%;
-  --selection: 248 75% 56%;
-  --selection-foreground: 0 0% 100%;
+  --accent: 0 0% 18%;
+  --accent-foreground: 0 0% 94.9%;
+  --selection: 50 100% 49%;
+  --selection-foreground: 0 0% 0%;
   --destructive: 0 100% 62%;
   --destructive-foreground: 0 0% 100%;
   --border: 0 0% 19%;
@@ -43,19 +43,7 @@
   --studio-white-5: 0 0% 100% / 0.05;
   --studio-white-8: 0 0% 100% / 0.08;
   --studio-white-10: 0 0% 100% / 0.1;
-  --neon-purple: 48 100% 50%;
-  --neon-amber: 48 100% 50%;
-  --neon-blue: 45 100% 70%;
-  --neon-cyan: 45 100% 70%;
-  --neon-pink: 44 89% 61%;
-  --neon-green: 142 71% 45%;
-  --neon-orange: 38 92% 50%;
   --green-500: 142 71% 45%;
-  --blue-500: 210 90% 55%;
-  --purple-500: 44 89% 61%;
-  --amber-500: 44 89% 61%;
-  --cyan-500: 45 100% 70%;
-  --orange-500: 38 92% 50%;
   --red-500: 0 72% 56%;
   --chart-1: 44 89% 61%;
   --chart-2: 45 100% 70%;
@@ -102,9 +90,6 @@
   --color-studio-gray-200: hsl(var(--studio-gray-200));
   --color-studio-gray-300: hsl(var(--studio-gray-300));
   --color-studio-yellow-1: hsl(var(--studio-yellow-1));
-  --color-studio-yellow-2: #F5C542;
-  --color-accent-dark: #E0A800;
-  --color-accent-light: #FFD866;
   --color-studio-white-5: hsl(var(--studio-white-5));
   --color-studio-white-8: hsl(var(--studio-white-8));
   --color-studio-white-10: hsl(var(--studio-white-10));
@@ -138,10 +123,10 @@
   --surface-4: 0 0% 22%;
   --primary: 50 100% 49%;
   --primary-foreground: 0 0% 0%;
-  --accent: 248 75% 56%;
-  --accent-foreground: 0 0% 100%;
-  --selection: 248 75% 56%;
-  --selection-foreground: 0 0% 100%;
+  --accent: 0 0% 18%;
+  --accent-foreground: 0 0% 94.9%;
+  --selection: 50 100% 49%;
+  --selection-foreground: 0 0% 0%;
 }
 
 #persistent-top-header {
@@ -611,15 +596,8 @@ html.dark {
   --primary: 50 100% 49%;
   --primary-foreground: 0 0% 0%;
   --ring: 50 100% 49%;
-  --accent: 248 75% 56%;
-  --accent-foreground: 0 0% 100%;
-
-  --neon-purple: 44 89% 61%;
-  --neon-amber: 44 89% 61%;
-  --neon-blue: 45 100% 70%;
-  --neon-cyan: 45 100% 70%;
-  --neon-pink: 44 89% 61%;
-  --neon-green: 142 71% 45%;
+  --accent: 0 0% 18%;
+  --accent-foreground: 0 0% 94.9%;
 
   --studio-gray-1: 0 0% 3.1%;
   --studio-gray-2: 0 0% 7.5%;
@@ -668,13 +646,6 @@ html.light {
   --ring: 44 89% 61%;
   --accent: 44 89% 61%;
   --accent-foreground: 0 0% 7%;
-
-  --neon-purple: 44 89% 61%;
-  --neon-amber: 44 89% 61%;
-  --neon-blue: 45 100% 70%;
-  --neon-cyan: 45 100% 70%;
-  --neon-pink: 44 89% 61%;
-  --neon-green: 142 71% 45%;
 
   --chart-1: 44 89% 61%;
   --chart-2: 45 100% 70%;
@@ -729,8 +700,8 @@ button, input, textarea, select { border-radius: var(--border-radius, 0.75rem); 
 .bg-mesh-gradient {
   background-color: hsl(var(--background));
   background-image:
-    radial-gradient(at 15% 15%, hsl(var(--primary) / calc(0.04 * var(--neon-glow-intensity, 0.5))) 0px, transparent 50%),
-    radial-gradient(at 85% 85%, hsl(var(--primary) / calc(0.02 * var(--neon-glow-intensity, 0.5))) 0px, transparent 50%);
+    radial-gradient(at 15% 15%, hsl(var(--primary) / 0.04) 0px, transparent 50%),
+    radial-gradient(at 85% 85%, hsl(var(--primary) / 0.02) 0px, transparent 50%);
 }
 [data-ambient-glow="false"] .bg-mesh-gradient,
 html:not([data-ambient-glow]) .bg-mesh-gradient {
@@ -766,7 +737,7 @@ html:not([data-ambient-glow]) .bg-mesh-gradient {
   transition: box-shadow calc(0.3s * var(--animation-speed, 1)) ease;
 }
 [data-card-hover="true"] .card-hover:hover {
-  box-shadow: 0 0 calc(20px * var(--neon-glow-intensity, 0.5)) hsl(var(--primary) / 0.2);
+  box-shadow: 0 0 10px hsl(var(--primary) / 0.2);
 }
 
 /* ── Upload Pulse (gated by data-anim-upload-pulse) ── */
@@ -865,16 +836,16 @@ html.reduced-animations *::after {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background-color: #f9cf00;
-  color: #000000;
-  box-shadow: 0 0 24px 0 rgba(255, 228, 95, 0.3);
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: 0 0 24px 0 hsl(var(--primary) / 0.3);
   transition: background-color 0.3s ease-out, box-shadow 0.3s ease-out, transform 0.15s ease-out;
 }
 
 .studio-cta-primary:hover:not(:disabled),
 .studio-cta-primary:focus-visible:not(:disabled) {
-  background-color: #fad933;
-  box-shadow: 0 0 28px 0 rgba(255, 228, 95, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background-color: hsl(var(--primary) / 0.9);
+  box-shadow: 0 0 28px 0 hsl(var(--primary) / 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .studio-cta-primary:disabled {

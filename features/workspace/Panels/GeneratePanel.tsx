@@ -30,7 +30,7 @@ import { toast } from 'sonner';
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
-import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
+import { JobProgressBar, JobProgressStage } from '../components';
 import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -503,12 +503,12 @@ export const GeneratePanel: React.FC = () => {
           className="hidden"
         />
 
-        {/* Upload Card (exact Tripo purple-1 border + purple-20 fill + black-30 pill track) */}
+        {/* Upload Card (primary border + primary-tint fill + black-30 pill track) */}
         <div
           className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[#5c54ed] ring-1 ring-[#8c7cff]/40 bg-[#503be3]/25 shadow-[0_0_16px_rgba(92,84,237,0.35)]'
-              : 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/20 shadow-[0_0_10px_0_rgba(80,59,227,0.22)]'
+              ? 'border-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]/40 bg-[hsl(var(--primary))]/25 shadow-[0_0_16px_hsl(var(--primary)/0.35)]'
+              : 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/20 shadow-[0_0_10px_0_hsl(var(--primary)/0.22)]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -614,7 +614,7 @@ export const GeneratePanel: React.FC = () => {
                 }}
                 className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-between cursor-pointer ${
                   isDragOver
-                    ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
                     : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
                 }`}
               >
@@ -622,7 +622,7 @@ export const GeneratePanel: React.FC = () => {
                 <div className="w-full flex justify-end">
                   <SimpleTooltip label="Image prompt tips">
                     <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors">
-                      <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                      <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                     </span>
                   </SimpleTooltip>
                 </div>
@@ -665,7 +665,7 @@ export const GeneratePanel: React.FC = () => {
               }}
               className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
                 isDragOver
-                  ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
                   : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
               }`}
             >
@@ -673,10 +673,10 @@ export const GeneratePanel: React.FC = () => {
                 className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
                   isDragOver
                     ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
-                    : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-[0_4px_14px_hsl(var(--accent)/0.3)] group-hover:scale-105'
+                    : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
                 }`}
               >
-                <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" strokeWidth={2} />
+                <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" strokeWidth={2} />
               </div>
               <span className="text-xs font-bold text-white tracking-wide">
                 {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload 3D Mesh'}
@@ -818,7 +818,7 @@ export const GeneratePanel: React.FC = () => {
               <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
               <SimpleTooltip label="Generate PBR texture map on output mesh">
                 <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                 </span>
               </SimpleTooltip>
             </div>
@@ -840,8 +840,8 @@ export const GeneratePanel: React.FC = () => {
                       textureEnabled: next,
                     }));
                   }}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
-                    enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
+                    enableTexture ? 'bg-[hsl(var(--primary))]' : 'bg-[hsl(var(--surface-4))]'
                   } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                 >
                   <div
@@ -868,8 +868,8 @@ export const GeneratePanel: React.FC = () => {
                     textureEnabled: next,
                   }));
                 }}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
-                  enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
+                  enableTexture ? 'bg-[hsl(var(--primary))]' : 'bg-[hsl(var(--surface-4))]'
                 } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
                 <div
@@ -887,7 +887,7 @@ export const GeneratePanel: React.FC = () => {
                 <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
                 <SimpleTooltip label="Texture map resolution based on model pipeline">
                   <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                   </span>
                 </SimpleTooltip>
               </div>
@@ -1057,7 +1057,7 @@ export const GeneratePanel: React.FC = () => {
                     NATIVE_EXACT_TARGET: 'text-emerald-400',
                     NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',
                     NATIVE_MAX_LIMIT: 'text-amber-400',
-                    NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--accent))]',
+                    NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--primary))]',
                     UNSUPPORTED: 'text-rose-400',
                     UNVERIFIED: 'text-zinc-400',
                   };

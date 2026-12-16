@@ -298,7 +298,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
             value={explodeAmount}
             onChange={(e) => setExplodeAmount(Number(e.target.value))}
             aria-label="Explode Parts"
-            className="w-full h-1.5 accent-[#F9CF00] cursor-pointer"
+            className="w-full h-1.5 accent-[hsl(var(--primary))] cursor-pointer"
           />
         </div>
       )}

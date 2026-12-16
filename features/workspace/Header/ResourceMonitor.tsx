@@ -253,7 +253,7 @@ export const ResourceMonitor: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={GpuIcon} size={16} className="w-3.5 h-3.5 text-cyan-400" />
+                    <HugeiconsIcon icon={GpuIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     <span className="font-semibold text-zinc-200 text-xs">VRAM (GPU Memory)</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(vramPercentToShow)}`}>
@@ -270,7 +270,7 @@ export const ResourceMonitor: React.FC = () => {
                         <div key={gpu.id} className="space-y-1.5 pt-2 border-t border-white/[0.06] first:pt-0 first:border-t-0">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
-                              <HugeiconsIcon icon={GpuIcon} size={13} className="w-3 h-3 text-cyan-300" />
+                              <HugeiconsIcon icon={GpuIcon} size={13} className="w-3 h-3 text-[hsl(var(--primary))]" />
                               <span className="font-medium text-zinc-200 text-xs">GPU {gpu.id}: {gpu.name}</span>
                             </div>
                             <span className={`font-mono text-[10px] font-bold ${status.text}`}>

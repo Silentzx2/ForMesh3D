@@ -423,7 +423,7 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
               type="button"
               disabled={!hasRenderableMesh || bones.length === 0}
               onClick={requestBind}
-              className="h-7 px-3 rounded-lg bg-accent text-[11px] font-semibold text-accent-foreground hover:bg-[#5c54ed] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              className="h-7 px-3 rounded-lg bg-primary text-[11px] font-semibold text-primary-foreground hover:bg-[hsl(var(--primary))]/90 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
             >
               {hasBoundSkin ? 'Re-bind' : 'Bind'}
             </button>

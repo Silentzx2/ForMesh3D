@@ -336,7 +336,7 @@ export const AnimationPlayerBar: React.FC = () => {
         aria-pressed={isLooping}
         className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
           isLooping
-            ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
+            ? 'bg-[hsl(var(--primary))]/20 border-[hsl(var(--primary))]/50 text-[hsl(var(--primary))]'
             : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-400 hover:text-white'
         }`}
       >
@@ -354,7 +354,7 @@ export const AnimationPlayerBar: React.FC = () => {
         aria-pressed={!hasRootMotion}
         className={`h-7 px-2 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
           !hasRootMotion
-            ? 'bg-[hsl(var(--accent))]/20 border-[hsl(var(--accent))]/50 text-[hsl(var(--accent))]'
+            ? 'bg-[hsl(var(--primary))]/20 border-[hsl(var(--primary))]/50 text-[hsl(var(--primary))]'
             : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-400 hover:text-white'
         }`}
       >
@@ -411,7 +411,7 @@ export const AnimationPlayerBar: React.FC = () => {
             aria-label={`Playback speed ${spd}x`}
             className={`h-6 px-1.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
               playbackSpeed === spd
-                ? 'bg-[hsl(var(--accent))] text-white'
+                ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >

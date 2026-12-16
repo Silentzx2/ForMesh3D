@@ -461,8 +461,8 @@ export const CollisionPanel: React.FC = () => {
       {/* Header strip */}
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-[hsl(var(--border))]">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-md bg-[#f9cf00]/15 border border-[#f9cf00]/35 flex items-center justify-center flex-shrink-0">
-            <Shield className="w-3.5 h-3.5 text-[#f9cf00]" />
+          <div className="w-6 h-6 rounded-md bg-[hsl(var(--primary))]/15 border border-[hsl(var(--primary))]/35 flex items-center justify-center flex-shrink-0">
+            <Shield className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
           </div>
           <div className="min-w-0">
             <h2 className="text-xs font-semibold tracking-wide text-[hsl(var(--foreground))] truncate">
@@ -610,7 +610,7 @@ export const CollisionPanel: React.FC = () => {
                         >
                           <Select.ItemText>{m.label}</Select.ItemText>
                           <Select.ItemIndicator>
-                            <Check className="w-3 h-3 text-[#f9cf00]" />
+                            <Check className="w-3 h-3 text-[hsl(var(--primary))]" />
                           </Select.ItemIndicator>
                         </Select.Item>
                       ))}
@@ -725,7 +725,7 @@ export const CollisionPanel: React.FC = () => {
           {isThisCollisionTaskRunning && activeTask ? (
             <div className="rounded-xl border border-[#f9cf00]/35 bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
               <div className="space-y-0.5 text-[10px]">
-                <div className="font-semibold text-[#f9cf00] uppercase tracking-wider">
+                <div className="font-semibold text-[hsl(var(--primary))] uppercase tracking-wider">
                   {activeTask.status === 'queued' ? 'Queued' : 'Generating Collision'}
                 </div>
                 {activeTask.backendJobId && (
@@ -917,7 +917,7 @@ export const CollisionPanel: React.FC = () => {
                           onClick={() => setCollisionOverlayOpacity(op)}
                           className={`px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer ${
                             Math.abs(collisionOverlayOpacity - op) < 0.05
-                              ? 'bg-[#f9cf00]/20 text-[#f9cf00] border border-[#f9cf00]/40'
+                              ? 'bg-[#f9cf00]/20 text-[hsl(var(--primary))] border border-[#f9cf00]/40'
                               : 'bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-3))]'
                           }`}
                         >

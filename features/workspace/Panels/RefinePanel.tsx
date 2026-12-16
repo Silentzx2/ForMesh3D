@@ -309,8 +309,8 @@ export const RefinePanel: React.FC = () => {
         <div
           className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[#5c54ed] ring-1 ring-[#8c7cff]/40 bg-[#503be3]/25 shadow-[0_0_16px_rgba(92,84,237,0.35)]'
-              : 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/20 shadow-[0_0_10px_0_rgba(80,59,227,0.22)]'
+              ? 'border-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]/40 bg-[hsl(var(--primary))]/25 shadow-[0_0_16px_hsl(var(--primary)/0.35)]'
+              : 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/20 shadow-[0_0_10px_0_hsl(var(--primary)/0.22)]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -360,7 +360,7 @@ export const RefinePanel: React.FC = () => {
               }}
               className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-center cursor-pointer ${
                 isDragOver
-                  ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
                   : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
               }`}
             >
@@ -401,7 +401,7 @@ export const RefinePanel: React.FC = () => {
             }}
             className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
               isDragOver
-                ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
+                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
                 : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
             }`}
           >
@@ -409,7 +409,7 @@ export const RefinePanel: React.FC = () => {
               className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
                 isDragOver
                   ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
-                  : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-[0_4px_14px_hsl(var(--accent)/0.3)] group-hover:scale-105'
+                  : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
               }`}
             >
               <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" strokeWidth={2} />

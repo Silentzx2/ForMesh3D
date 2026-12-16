@@ -519,7 +519,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               }}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 active:scale-95 cursor-pointer ${
                 isSettingsOpen
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_rgba(249,207,0,0.35)]'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_hsl(var(--primary)/0.35)]'
                   : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
               aria-label="Viewport Settings"
@@ -555,7 +555,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               onClick={() => setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off')}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 active:scale-95 cursor-pointer ${
                 wireframeMode !== 'off'
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_rgba(249,207,0,0.35)]'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_hsl(var(--primary)/0.35)]'
                   : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
               aria-label="Toggle External Wireframe"
@@ -603,7 +603,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       onClick={() => setCameraProjection(proj.id)}
                       className={`py-1 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                         cameraProjection === proj.id
-                          ? 'bg-accent text-accent-foreground'
+                          ? 'bg-primary text-primary-foreground'
                           : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
                       }`}
                     >
@@ -626,7 +626,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       onClick={() => handleSnapCamera(p)}
                       className={`py-1 px-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                         activePreset === p
-                          ? 'bg-accent text-accent-foreground'
+                          ? 'bg-primary text-primary-foreground'
                           : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
                       }`}
                     >
@@ -677,7 +677,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                           }}
                           className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between transition-colors cursor-pointer ${
                             active
-                              ? 'bg-accent text-accent-foreground font-semibold'
+                              ? 'bg-primary text-primary-foreground font-semibold'
                               : 'text-zinc-300 hover:bg-[hsl(var(--surface-3))] hover:text-white'
                           }`}
                         >
@@ -801,7 +801,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   aria-pressed={showGrid !== false}
                   className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                     showGrid !== false
-                      ? 'bg-accent text-accent-foreground'
+                      ? 'bg-primary text-primary-foreground'
                       : 'bg-[hsl(var(--surface-2))] text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))]'
                   }`}
                 >
@@ -813,7 +813,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   aria-pressed={isTurntable}
                   className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                     isTurntable
-                      ? 'bg-accent text-accent-foreground'
+                      ? 'bg-primary text-primary-foreground'
                       : 'bg-[hsl(var(--surface-2))] text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))]'
                   }`}
                 >
@@ -838,7 +838,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               aria-expanded={isHelpOpen}
               className={`w-9 h-9 rounded-full border border-white/[0.18] shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
                 isHelpOpen
-                  ? 'bg-accent text-accent-foreground'
+                  ? 'bg-primary text-primary-foreground'
                   : 'bg-[hsl(var(--surface-2))] text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
             >
@@ -924,7 +924,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'textured'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'textured'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -940,7 +940,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'clay'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'clay'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -956,7 +956,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'normals' || shadingMode === 'matcap-normal'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'normals' || shadingMode === 'matcap-normal'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -972,7 +972,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'wireframe'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'wireframe'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -990,7 +990,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'matcap-gold'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'matcap-gold'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -1006,7 +1006,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'uv-checker'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
               shadingMode === 'uv-checker'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
@@ -1050,7 +1050,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={isExploded}
             className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               isExploded
-                ? 'bg-accent text-accent-foreground font-semibold'
+                ? 'bg-primary text-primary-foreground font-semibold'
                 : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
             }`}
           >
@@ -1102,7 +1102,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               aria-controls="viewport-operation-outputs"
               className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow,opacity] duration-200 active:scale-95 cursor-pointer ${
                 isOutputsOpen
-                  ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(249,207,0,0.28)]'
+                  ? 'bg-primary text-primary-foreground shadow-[0_0_10px_hsl(var(--primary)/0.28)]'
                   : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
               } disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:transform-none`}
             >
@@ -1132,7 +1132,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
           onClick={() => setIsExportModalOpen(true)}
           disabled={!hasRenderableMesh}
           aria-label="Export model"
-          className="h-7 shrink-0 whitespace-nowrap px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] hover:bg-[#5c54ed] hover:shadow-[0_0_12px_rgba(80,59,227,0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
+          className="h-7 shrink-0 whitespace-nowrap px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] hover:bg-[hsl(var(--primary))]/90 hover:shadow-[0_0_12px_hsl(var(--primary)/0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Export</span>

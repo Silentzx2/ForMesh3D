@@ -3,7 +3,7 @@
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 
-type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'neon';
+type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand';
 type BadgeSize = 'sm' | 'md';
 
 interface BadgeProps {
@@ -63,7 +63,7 @@ const VARIANT_STYLES: Record<BadgeVariant, { text: string; bg: string; border: s
     glow: 'none',
     dotColor: 'bg-sky-400',
   },
-  neon: {
+  brand: {
     text: 'text-primary',
     bg: 'bg-primary/10',
     border: 'border-primary/25',
