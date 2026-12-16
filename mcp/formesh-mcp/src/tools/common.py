@@ -95,6 +95,50 @@ def safe_run(value: Any) -> dict[str, Any]:
     return result
 
 
+def strip_internal_paths(value: Any) -> Any:
+    """Recursively remove backend filesystem path fields from tool output."""
+    if isinstance(value, dict):
+        return {
+            key: strip_internal_paths(item)
+            for key, item in value.items()
+            if key not in {"path", "relative_path"} and not str(key).endswith("_path")
+        }
+    if isinstance(value, list):
+        return [strip_internal_paths(item) for item in value]
+    return value
+
+
+def safe_nested_error(value: Any) -> Any:
+    """Keep only a redacted error message/code from an operation error payload."""
+    if isinstance(value, str):
+        return safe_error(value)
+    if not isinstance(value, dict):
+        return None
+    result: dict[str, Any] = {}
+    code = value.get("error_code") or value.get("code")
+    if isinstance(code, str) and code.strip():
+        result["error_code"] = code.strip()[:80]
+    for key in ("message", "detail", "error"):
+        cleaned = safe_error(value.get(key))
+        if cleaned:
+            result["message"] = cleaned
+            break
+    return result or None
+
+
+def direct_job_response(
+    result: Any,
+    fields: tuple[str, ...],
+    *,
+    next_step: str = "Poll get_job_status(job_id) or get_operation_status(operation_id); do not treat submission as completion.",
+) -> dict[str, Any]:
+    if not isinstance(result, dict) or not isinstance(result.get("job_id"), str) or not result["job_id"]:
+        raise ToolError("ForMesh3D returned an invalid job response")
+    output = pick_fields(result, fields)
+    output["next_step"] = next_step
+    return output
+
+
 def safe_attempts(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []

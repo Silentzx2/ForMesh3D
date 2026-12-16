@@ -37,7 +37,7 @@ Use HTTPS through a trusted reverse proxy for public access. Do not expose the r
 
 ## Tool inventory
 
-The current allowlist contains 30 tools. The exact names and argument schemas are defined by the registered tool functions and returned by the live MCP `tools/list` response.
+The current allowlist contains 47 tools. The exact names and argument schemas are defined by the registered tool functions and returned by the live MCP `tools/list` response.
 
 | Group | Capabilities |
 |---|---|
@@ -49,8 +49,12 @@ The current allowlist contains 30 tools. The exact names and argument schemas ar
 | Assets | Upload, inspect metadata, retrieve thumbnails, obtain a download route, and delete uploaded files. |
 | Composite mesh operations | Seven asynchronous mesh workflows that validate and enqueue existing workflow nodes. |
 | Motion | Prompt-conditioned motion submission through the scheduler. |
+| LOD | Profile and capability discovery, persisted operation history, and direct scheduler submission. |
+| Collision | Profile and capability discovery, persisted operation history, and direct scheduler submission. |
+| Texture bake | Profiles, candidates, capability, history, direct submission, and a streaming PNG map route. |
+| Game engine export | Profiles, inventory, and an authenticated `.zip` package streaming route. |
 
-Server instructions define model readiness, canonical IDs, parallel read-only calls, sequential dependent mutations, workflow idempotency, and the distinction between Workspace, File, Asset, Job, Operation, and Workflow Run IDs.
+Server instructions define model readiness, canonical IDs, parallel read-only calls, sequential dependent mutations, workflow idempotency, and the distinction between Workspace, File, Asset, Job, Operation, and Workflow Run IDs. LOD, collision, bake, and motion submissions return a scheduler Job ID and Operation ID; poll `get_job_status` and `get_operation_status`, not `get_workflow_run`.
 
 ## Asset transfer contract
 
@@ -72,6 +76,13 @@ The MCP server implements this route as a custom proxy. It requires the personal
 
 The optional `destination_path` is echoed for the local bridge, which saves the file on the client machine. A compatible local bridge can save the file to disk; transfer chunking is client-side behavior. The MCP tool returns the original file; it does not expose a format-conversion argument.
 
+Two additional authenticated streaming routes keep generated binary artifacts out of MCP JSON:
+
+- `GET /api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}` streams one baked PNG map (`normal`, `ao`, `curvature`, `orm`, `base_color`, or `thumb`). `get_baked_map_route` returns this relative path.
+- `GET /api/v1/system/workspaces/{workspace_id}/export-package?...` builds and streams an engine-ready `.zip` package by calling the backend POST export route. `export_engine_package` returns this relative path with validated query options.
+
+Both routes require the personal Bearer token, validate IDs and options, and are available with an `/mcp` prefix through the FastAPI-mounted app. They stream bytes from FastAPI without exposing backend credentials or filesystem paths.
+
 ### Thumbnails and deletion
 
 `get_asset_thumbnail(file_id)` returns Base64 data capped at 5 MiB. This is the only file-content tool that returns file bytes inside MCP JSON.
@@ -86,7 +97,8 @@ The optional `destination_path` is echoed for the local bridge, which saves the 
 - Read-only discovery calls can run in parallel.
 - Keep dependent mutations sequential: upload, create or resolve workspace, submit, poll, resolve output, then download.
 - Composite mesh tools return a Workflow Run ID immediately. Poll the workflow and resolve the output asset through the workspace API.
-- Motion submission returns a scheduler Job ID and optional Operation ID. These identifiers are not interchangeable.
+- Motion, LOD, collision, and texture bake submissions return a scheduler Job ID and Operation ID. These identifiers are not interchangeable; poll the matching status tools.
+- Discover LOD, collision, bake, and engine export settings and readiness through their profile/capability/inventory tools before submitting direct jobs or requesting export routes.
 - A queued response is not completion. After an ambiguous mutation timeout, inspect backend state before retrying.
 - The scheduler owns remote VRAM admission, GPU placement, offload, and multi-GPU decisions. Client-local VRAM is never passed to a tool.
 
@@ -131,6 +143,13 @@ The optional `destination_path` is echoed for the local bridge, which saves the 
 2. Submit the motion request with a workspace and prompt.
 3. Poll the scheduler Job ID and optional Operation ID using the corresponding status tools.
 4. Resolve and download the saved animation asset through the workspace APIs.
+
+### LOD, collision, texture bake, and game engine export
+
+1. Read the feature profiles and capability/candidate inventory for the canonical workspace and asset IDs.
+2. Submit `generate_lods`, `generate_collision`, or `bake_textures`; poll the returned Job ID and Operation ID, then inspect persisted history.
+3. Retrieve one baked map through `get_baked_map_route` and fetch that authenticated relative route.
+4. Inspect `get_engine_export_inventory`, then use `export_engine_package` and fetch its authenticated relative route to stream the `.zip` package.
 
 ## Security notes
 
