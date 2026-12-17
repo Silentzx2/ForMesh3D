@@ -395,7 +395,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                           <Select.Content
                             position="popper"
                             sideOffset={4}
-                            className="z-[120] min-w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+                            className="z-[120] min-w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
                           >
                             <Select.Viewport>
                               {options.map((opt) => (

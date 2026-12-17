@@ -412,7 +412,7 @@ export const RefinePanel: React.FC = () => {
                   : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
               }`}
             >
-              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--glow-brand-strong)] transition-colors" strokeWidth={2} />
+              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--primary)/0.5] transition-colors" strokeWidth={2} />
             </div>
             <span className="text-xs font-bold text-white tracking-wide">
               {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload Coarse Mesh'}

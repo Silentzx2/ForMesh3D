@@ -63,7 +63,7 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
         <Select.Content
           position="popper"
           sideOffset={4}
-          className="z-[130] min-w-[var(--radix-select-trigger-width)] max-w-[320px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+          className="z-[130] min-w-[200px] max-w-[320px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
         >
           <Select.Viewport className="max-h-60 overflow-y-auto">
             {options.map((opt) => (

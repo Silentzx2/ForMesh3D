@@ -1438,7 +1438,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else if (mode === 'matcap-gold') {
       if (!mesh.userData.__goldMaterial) {
         mesh.userData.__goldMaterial = new THREE.MeshStandardMaterial({
-          color: resolveCssColor('var(--three-matcap-gold)'),
+          color: resolveCssColor('var(--primary)'),
           roughness: 0.25,
           metalness: 0.85,
         });
@@ -3298,7 +3298,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
                 <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
               </svg>
               <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
-                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--glow-upload)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
+                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--status-success)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
               </svg>
               <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />

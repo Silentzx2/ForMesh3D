@@ -489,7 +489,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
           </p>
         </div>
       )}
-      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,var(--preview-vignette)_0%,transparent_80%)]" />
+      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,var(--overlay-black-70)_0%,transparent_80%)]" />
       <div className="absolute top-1.5 left-2 text-[8px] font-mono text-zinc-500 pointer-events-none flex items-center gap-1 z-20">
         <HugeiconsIcon icon={ThreeDRotateIcon} size={10} className="text-[hsl(var(--primary))]" />
         <span>Orbit · Select in 3D</span>

@@ -426,7 +426,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
                     side="bottom"
                     align="start"
                     sideOffset={4}
-                    className="z-[100] w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
+                    className="z-[100] w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
                   >
                     <Select.Viewport className="max-h-60 overflow-y-auto p-1">
                       {kind.options.map((option, index) => (

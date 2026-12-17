@@ -599,7 +599,7 @@ export const CollisionPanel: React.FC = () => {
                   <Select.Content
                     position="popper"
                     sideOffset={4}
-                    className="z-[120] min-w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+                    className="z-[120] min-w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
                   >
                     <Select.Viewport>
                       {methods.map((m) => (
@@ -646,7 +646,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleQualityPresetClick(preset.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight ${
                           active
-                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
+                            ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -679,7 +679,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleParameterChange('primitive_type', shape.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight gap-1 ${
                           active
-                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
+                            ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -756,7 +756,7 @@ export const CollisionPanel: React.FC = () => {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className="w-full h-9 rounded-xl bg-primary text-black hover:bg-[var(--primary-hover)] font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
+              className="w-full h-9 rounded-xl bg-primary text-black hover:bg-primary/90 font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
             >
               <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
               <span>

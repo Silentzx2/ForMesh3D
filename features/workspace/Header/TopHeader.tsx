@@ -199,8 +199,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 systemStats.status === 'online'
-                  ? 'bg-[var(--status-success-bright)] shadow-[0_0_8px_var(--glow-success)] animate-pulse'
-                  : 'bg-[var(--status-danger)] shadow-[0_0_6px_var(--glow-danger)]'
+                  ? 'bg-[var(--status-success-bright)] shadow-[0_0_8px_var(--status-success)] animate-pulse'
+                  : 'bg-[var(--status-danger)] shadow-[0_0_6px_var(--status-danger)]'
               }`}
             />
             <span

@@ -1031,11 +1031,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'hologram'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'hologram'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_var(--glow-hologram)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_var(--three-hologram-base)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-cyan-dark)] via-[var(--swatch-cyan)] to-[var(--swatch-cyan-light)] border border-cyan-300/60 shadow-[inset_0_0_6px_var(--glow-hologram-inset)]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-cyan-dark)] via-[var(--swatch-cyan)] to-[var(--swatch-cyan-light)] border border-cyan-300/60 shadow-[inset_0_0_6px_var(--three-hologram-scan)]" />
           </button>
         </SimpleTooltip>
 

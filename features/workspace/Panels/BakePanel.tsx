@@ -522,7 +522,7 @@ export const BakePanel: React.FC = () => {
                       onClick={() => setResolution(opt.value)}
                       className={`h-7 text-[11px] font-mono tabular-nums ${
                         active
-                          ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
+                          ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                           : 'bg-[hsl(var(--surface-3))] border-white/[0.08]'
                       }`}
                     >
@@ -547,7 +547,7 @@ export const BakePanel: React.FC = () => {
                         onClick={() => applyPreset(q.id)}
                         className={`h-7 text-[11px] font-medium ${
                           active
-                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
+                            ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                             : 'bg-[hsl(var(--surface-3))] border-white/[0.08]'
                         }`}
                       >
@@ -693,7 +693,7 @@ export const BakePanel: React.FC = () => {
                   }}
                   className={`w-full h-7 text-[11px] gap-1.5 ${
                     isPreviewActiveForBake || bakedMapPreviewKey
-                      ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
+                      ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                       : 'bg-[hsl(var(--surface-2))] border-white/[0.1]'
                   }`}
                 >

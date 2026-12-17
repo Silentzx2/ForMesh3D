@@ -153,8 +153,8 @@ export const DynamicUVInspector: React.FC = () => {
     if (!uvData || !uvData.hasUV) return;
 
     // Draw Real Mesh UV Triangles
-    ctx.strokeStyle = resolveCssColor('var(--glow-brand-75)');
-    ctx.fillStyle = resolveCssColor('var(--glow-brand-04)');
+    ctx.strokeStyle = resolveCssColor('var(--primary)/0.75');
+    ctx.fillStyle = resolveCssColor('var(--primary)/0.04');
     ctx.lineWidth = 0.5;
 
     uvData.meshes.forEach(({ uv, pos, index }) => {

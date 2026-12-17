@@ -641,7 +641,7 @@ export const LODPanel: React.FC = () => {
                     side="bottom"
                     align="start"
                     sideOffset={4}
-                    className="z-50 min-w-[var(--radix-select-trigger-width)] max-h-64 overflow-y-auto rounded-xl border border-white/[0.12] bg-[hsl(var(--surface-3))] p-1 shadow-2xl text-[hsl(var(--foreground))]"
+                    className="z-50 min-w-[200px] max-h-64 overflow-y-auto rounded-xl border border-white/[0.12] bg-[hsl(var(--surface-3))] p-1 shadow-2xl text-[hsl(var(--foreground))]"
                   >
                     <Select.Viewport>
                       {profiles.map((prof) => (

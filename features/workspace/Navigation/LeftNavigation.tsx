@@ -115,7 +115,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
         <IconComp
           weight="fill"
           className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
-            active ? 'text-primary drop-shadow-[0_0_8px_var(--glow-brand-soft)]' : 'text-zinc-400 group-hover:text-zinc-200'
+            active ? 'text-primary drop-shadow-[0_0_8px_var(--primary)/0.2]' : 'text-zinc-400 group-hover:text-zinc-200'
           }`}
         />
         {executing && (

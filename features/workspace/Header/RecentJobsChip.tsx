@@ -126,7 +126,7 @@ export function RecentJobsChip() {
           Jobs
         </span>
         {running > 0 && (
-          <span className="h-2 w-2 rounded-full bg-primary shadow-[0_0_6px_var(--glow-brand-chip)] animate-pulse" />
+          <span className="h-2 w-2 rounded-full bg-primary shadow-[0_0_6px_var(--primary)/0.8] animate-pulse" />
         )}
         <HugeiconsIcon
           icon={ChevronDown}

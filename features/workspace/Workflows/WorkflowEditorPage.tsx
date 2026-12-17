@@ -2141,7 +2141,7 @@ const START_Y = 120;
                           side="bottom"
                           align="start"
                           sideOffset={4}
-                          className="z-[100] w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
+                          className="z-[100] w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] shadow-xl"
                         >
                           <Select.Viewport className="max-h-60 overflow-y-auto p-1">
                             {selectedSpec.models.map((m) => (
@@ -2309,7 +2309,7 @@ const START_Y = 120;
                           </PopoverTrigger>
                           <PopoverContent
                             align="start"
-                            className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0 border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]"
+                            className="w-[200px] max-w-[calc(100vw-2rem)] p-0 border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]"
                           >
                             <Command shouldFilter={false} className="bg-transparent text-[hsl(var(--foreground))]">
                               <CommandInput
@@ -2455,7 +2455,7 @@ const START_Y = 120;
                           <span
                             className={
                               isConnected
-                                ? 'text-[hsl(var(--green-500))]'
+                                ? 'text-[hsl(var(--status-success))]'
                                 : port.required
                                   ? 'text-[hsl(var(--destructive))]'
                                   : 'text-[hsl(var(--muted-foreground))]'
