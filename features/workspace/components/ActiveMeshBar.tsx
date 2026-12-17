@@ -57,6 +57,8 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
 }) => {
   const { currentAsset } = useWorkspaceAssets();
   const { setActiveRightTab, setIsRightPanelOpen, openRefineWithActiveMesh } = useWorkspaceTool();
+  // Uploads live in Generate, Assets and the Texture reference-image dropzone only.
+  const allowUpload = false;
   const internalUpload = useMeshAssetUpload();
 
   const uploadState = externalUploadState ?? internalUpload.state;
@@ -74,7 +76,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
 
   const validMesh = isValidMeshAsset(currentAsset) ? currentAsset : null;
   const faceCount = validMesh ? (validMesh.triangles || validMesh.faces || 0) : 0;
-  const isDropZoneEmpty = dropZoneWhenEmpty && !validMesh && !isUploading;
+  const isDropZoneEmpty = dropZoneWhenEmpty && allowUpload && !validMesh && !isUploading;
 
   const handleOpenAssets = () => {
     setActiveRightTab('assets');
@@ -103,6 +105,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
     e.preventDefault();
     e.stopPropagation();
     setIsDragOver(false);
+    if (!allowUpload) return;
     const file = e.dataTransfer.files?.[0];
     if (file && !isUploading) {
       await processMeshFile(file);
@@ -113,7 +116,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
     <div
       onDragOver={(e) => {
         e.preventDefault();
-        if (!isUploading) setIsDragOver(true);
+        if (allowUpload && !isUploading) setIsDragOver(true);
       }}
       onDragLeave={(e) => {
         e.preventDefault();
@@ -241,16 +244,18 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
                 Switch
               </button>
             </SimpleTooltip>
-            <SimpleTooltip label="Upload a new 3D mesh">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <HugeiconsIcon icon={UploadIcon} size={12} />
-                <span>Upload</span>
-              </button>
-            </SimpleTooltip>
+            {allowUpload && (
+              <SimpleTooltip label="Upload a new 3D mesh">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <HugeiconsIcon icon={UploadIcon} size={12} />
+                  <span>Upload</span>
+                </button>
+              </SimpleTooltip>
+            )}
           </div>
         </div>
       ) : isDropZoneEmpty ? (
@@ -303,14 +308,16 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <HugeiconsIcon icon={FolderOpenIcon} size={12} />
               <span>Assets</span>
             </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <HugeiconsIcon icon={UploadIcon} size={12} />
-              <span>Upload</span>
-            </button>
+            {allowUpload && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <HugeiconsIcon icon={UploadIcon} size={12} />
+                <span>Upload</span>
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -398,7 +398,7 @@ export const TexturePanel: React.FC = () => {
                   fileInputRef.current?.click();
                 }
               }}
-              className={`w-full h-[96px] rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-[filter,background-color,border-color] bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+              className={`w-full h-[96px] rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-[filter,background-color,border-color] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] ${
                 isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
               }`}
             >
@@ -481,7 +481,7 @@ export const TexturePanel: React.FC = () => {
               aria-expanded={isModelDropdownOpen}
               aria-label="Select AI Model"
               onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-colors cursor-pointer"
+              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Cpu className="w-3.5 h-3.5 text-[hsl(var(--primary))] flex-shrink-0" />
@@ -548,7 +548,7 @@ export const TexturePanel: React.FC = () => {
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 px-2 rounded-xl bg-[hsl(var(--surface-2))] border border-border">
+            <div className="flex items-center gap-1.5 px-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus-within:border-[hsl(var(--primary))]/60 transition-colors">
               <input
                 type="number"
                 aria-label="Seed"

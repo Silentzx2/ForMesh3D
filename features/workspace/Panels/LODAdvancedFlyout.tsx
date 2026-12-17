@@ -241,7 +241,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                         aria-describedby={fieldError ? errId : undefined}
                         onChange={(e) => handleRatioInputChange(idx, e.target.value)}
                         onBlur={() => handleRatioInputBlur(idx)}
-                        className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-2))] ${
+                        className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)] ${
                           fieldError ? 'border-destructive focus-visible:ring-destructive' : ''
                         }`}
                       />
@@ -311,7 +311,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                 aria-describedby={maxErrorValidation ? 'lod-max-error-msg' : undefined}
                 onChange={(e) => handleMaxErrorInputChange(e.target.value)}
                 onBlur={handleMaxErrorBlur}
-                className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-2))] ${
+                className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)] ${
                   maxErrorValidation ? 'border-destructive focus-visible:ring-destructive' : ''
                 }`}
               />
@@ -447,7 +447,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
             size="sm"
             disabled={controlsDisabled}
             onClick={onResetToPreset}
-            className="w-full h-8 text-xs font-medium gap-1.5 border-border bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))]"
+            className="w-full h-8 text-xs font-medium gap-1.5 border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset to preset</span>

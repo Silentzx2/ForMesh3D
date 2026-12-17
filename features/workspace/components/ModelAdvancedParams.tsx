@@ -415,7 +415,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
               >
                 <Select.Trigger
                   aria-label={label}
-                  className="w-full h-7 rounded-lg px-2 text-xs inline-flex items-center justify-between gap-2 bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                  className="w-full h-7 rounded-lg px-2 text-xs inline-flex items-center justify-between gap-2 bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
                 >
                   <Select.Value placeholder="Select an option" />
                   <Select.Icon><ChevronDown className="h-3.5 w-3.5" /></Select.Icon>
@@ -454,7 +454,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
               <input type="text" value={String(displayVal)}
                 onChange={(e) => doChange(path, e.target.value)}
                 onBlur={() => getQueue().flushPath(path)}
-                className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
+                className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
             </label>
           );
         }
@@ -488,7 +488,7 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
                 getQueue().flushPath(path);
                 clearDraft(path);
               }}
-              className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
+              className="w-full h-7 rounded-lg px-2 text-xs font-mono bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]" />
           </label>
         );
       })}

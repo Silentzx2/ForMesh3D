@@ -299,7 +299,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               aria-label="Select bone"
               onClick={() => setBoneDropdownOpen((prev) => !prev)}
               disabled={rigControlsDisabled}
-              className="w-full h-7 px-2 rounded-md border border-border bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between gap-1 text-[10px] text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full h-7 px-2 rounded-md border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 flex items-center justify-between gap-1 text-[10px] text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span className="truncate">{selectedBone.name}</span>
               <ChevronDown

@@ -539,8 +539,8 @@ export const GeneratePanel: React.FC = () => {
         <div
           className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[hsl(var(--brand-yellow))] ring-1 ring-[hsl(var(--brand-yellow))]/40 bg-[hsl(var(--brand-yellow))]/15'
-              : 'border-[hsl(var(--brand-yellow))]/50 bg-[hsl(var(--brand-yellow))]/[0.06]'
+              ? 'border-blue-400 ring-1 ring-blue-400/40 bg-blue-400/15'
+              : 'border-blue-500/50 bg-blue-500/[0.06]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -936,7 +936,7 @@ export const GeneratePanel: React.FC = () => {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus-within:border-[hsl(var(--primary))]/60 transition-colors">
           <div className="relative flex-1 flex items-center min-w-0">
             <Dices className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-2 mr-1 flex-shrink-0" />
             <input
@@ -987,10 +987,10 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-border flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-[var(--overlay-white-14)] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
                 <ThumbsUp className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
               </div>
               <div className="min-w-0 flex flex-col">

@@ -44,7 +44,7 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
         id={id}
         aria-label={ariaLabel}
         className={cn(
-          'w-full h-8 px-2.5 rounded-lg border border-border bg-[hsl(var(--surface-3))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] transition-colors',
+          'w-full h-8 px-2.5 rounded-lg border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] transition-colors',
           triggerClassName,
         )}
       >

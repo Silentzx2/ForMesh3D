@@ -628,7 +628,7 @@ export const LODPanel: React.FC = () => {
               >
                 <Select.Trigger
                   aria-label="LOD profile"
-                  className="w-full h-9 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-3))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Select.Value placeholder="Select LOD profile" />
                   <Select.Icon>
@@ -696,7 +696,7 @@ export const LODPanel: React.FC = () => {
                       className={`h-8 text-xs font-mono font-semibold tabular-nums ${
                         selected
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] hover:bg-[hsl(var(--foreground))]/90 shadow-none hover:translate-y-0'
-                          : 'bg-[hsl(var(--surface-2))] border-border text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
+                          : 'bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45'
                       }`}
                     >
                       {count} {count === 1 ? 'level' : 'levels'}
@@ -842,7 +842,7 @@ export const LODPanel: React.FC = () => {
                 className={`relative w-full h-auto whitespace-normal justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left overflow-hidden ${
                   !isDerivedLodViewing && directAssetId === latestOperation.source_asset_id
                     ? 'border-[hsl(var(--primary))]/60 bg-[hsl(var(--surface-3))]'
-                    : 'border-border bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
+                    : 'border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45'
                 }`}
               >
                 <span
@@ -881,7 +881,7 @@ export const LODPanel: React.FC = () => {
                     className={`relative w-full h-auto whitespace-normal flex-col items-stretch gap-0.5 px-2.5 py-1.5 rounded-lg border text-left overflow-hidden ${
                       isSelectedInViewer
                         ? 'border-[hsl(var(--primary))]/70 bg-[hsl(var(--surface-3))]'
-                        : 'border-border bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
+                        : 'border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45'
                     }`}
                   >
                     <span

@@ -118,10 +118,10 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
   const cardBg = 'bg-[hsl(var(--surface-1))]';
   const cardBorder = 'border border-[hsl(var(--border))]';
 
-  // Dropzone states - outer yellow border, dark internal surface
-  const dropzoneIdle = 'border border-dashed border-[hsl(var(--brand-yellow))]/60 bg-[hsl(var(--surface-0))]/95';
-  const dropzoneHover = 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-0))]';
-  const dropzoneActive = 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-0))] shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]';
+  // Dropzone states - blue border + permanent soft blue glow, gray internal surface
+  const dropzoneIdle = 'border border-dashed border-blue-500/50 bg-[hsl(var(--surface-1))] shadow-[0_0_14px_2px] shadow-blue-500/15';
+  const dropzoneHover = 'border-blue-500 bg-[hsl(var(--surface-2))] shadow-[0_0_18px_3px] shadow-blue-500/25';
+  const dropzoneActive = 'border-blue-400 bg-[hsl(var(--surface-2))] shadow-[0_0_22px_5px] shadow-blue-400/30';
   const dropzoneDisabled = 'opacity-50 cursor-not-allowed';
 
   // Icon chip
@@ -136,7 +136,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
   const mutedText = 'text-[hsl(var(--muted-foreground))]';
 
   // Focus ring
-  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--brand-yellow))] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(var(--surface-1))]';
+  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(var(--surface-1))]';
 
   return (
     <div className={`${cardBg} ${cardBorder} rounded-xl ${className}`}>
@@ -167,6 +167,12 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
           isDragOver ? dropzoneActive : isActive ? dropzoneHover : dropzoneIdle
         } ${disabled || busy ? dropzoneDisabled : 'cursor-pointer'} ${focusRing}`}
       >
+        {/* Permanent blurred blue border outline */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-xl border border-blue-500/40 blur-[2px]"
+        />
+
         {/* Top-right tip (e.g., lightbulb) */}
         {tip && (
           <div className="absolute top-2 right-2 z-10 pointer-events-none">

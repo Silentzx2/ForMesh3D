@@ -384,7 +384,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                       >
                         <Select.Trigger
                           aria-label={field.label}
-                          className="w-full h-8 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-xs text-[hsl(var(--foreground))] flex items-center justify-between gap-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))]"
+                          className="w-full h-8 px-2.5 rounded-lg border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] text-xs text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] cursor-pointer"
                         >
                           <Select.Value />
                           <Select.Icon>

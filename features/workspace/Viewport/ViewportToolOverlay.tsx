@@ -708,7 +708,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   aria-expanded={isSurroundingOpen}
                   aria-label="Surrounding preset"
                   onClick={() => setIsSurroundingOpen((prev) => !prev)}
-                  className="w-full h-9 px-3 rounded-xl border border-border bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-border text-[11px] text-[hsl(var(--foreground))] shadow-sm cursor-pointer outline-none transition-colors flex items-center justify-between"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 text-[11px] text-[hsl(var(--foreground))] shadow-sm cursor-pointer outline-none transition-colors flex items-center justify-between"
                 >
                   <span className="font-medium">
                     {SURROUNDING_PRESETS.find((p) => p.id === lightingTone)?.label ?? 'Studio Softbox'}

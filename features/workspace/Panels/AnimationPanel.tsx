@@ -670,7 +670,7 @@ export const AnimationPanel: React.FC = () => {
             onChange={(e) => setMotionPrompt(e.target.value)}
             placeholder="Describe a motion... e.g. &quot;Make the character walk forward&quot;"
             aria-label="Motion prompt"
-            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-0))] border border-border focus:border-[hsl(var(--primary))] focus:outline-none text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] resize-none"
+            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus:border-[hsl(var(--primary))] focus:outline-none text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] resize-none"
           />
 
           {/* Duration (0.5s - 30.0s) */}
@@ -707,7 +707,7 @@ export const AnimationPanel: React.FC = () => {
               id="motion-checkpoint-select"
               value={checkpoint}
               onChange={(e) => setCheckpoint(e.target.value)}
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-border text-xs text-[hsl(var(--foreground))] focus:outline-none focus:border-[hsl(var(--primary))]"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-[var(--overlay-white-14)] text-xs text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 focus:outline-none focus:border-[hsl(var(--primary))] cursor-pointer"
             >
               <option value="ARDY-Core-RP-20FPS-Horizon40">Core 20 FPS (Default)</option>
               <option value="ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60">SOMA KimodoRep 30 FPS</option>
@@ -734,7 +734,7 @@ export const AnimationPanel: React.FC = () => {
                   if (!Number.isNaN(parsed) && parsed >= 0) setSeed(parsed);
                 }
               }}
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-border text-xs font-mono text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 text-xs font-mono text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button
               type="button"
@@ -895,7 +895,7 @@ export const AnimationPanel: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search clips..."
               aria-label="Search motion clips"
-              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-2))] border border-border text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none"
+              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none"
             />
           </div>
 

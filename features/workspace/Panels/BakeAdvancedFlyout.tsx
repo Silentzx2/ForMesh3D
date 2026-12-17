@@ -295,7 +295,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
               ariaLabel="Normal space convention"
               value={values.normalConvention}
               disabled={disabled || !maps.normal}
-              triggerClassName="h-7 text-[11px] bg-[hsl(var(--surface-3))]"
+              triggerClassName="h-7 text-[11px]"
               onValueChange={(v) => onChange('normalConvention', v as 'opengl' | 'directx')}
               options={[
                 { value: 'opengl', label: 'OpenGL (+Y)' },
@@ -311,7 +311,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
               ariaLabel="Normal bit depth"
               value={String(values.bitDepthNormal)}
               disabled={disabled || !maps.normal}
-              triggerClassName="h-7 text-[11px] bg-[hsl(var(--surface-3))]"
+              triggerClassName="h-7 text-[11px]"
               onValueChange={(v) => onChange('bitDepthNormal', v === '16' ? 16 : 8)}
               options={[
                 { value: '8', label: '8-bit PNG' },
@@ -372,7 +372,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
                     }
                     commitField(meta, drafts[meta.key] ?? '', true);
                   }}
-                  className="h-7 px-2 text-[11px] font-mono text-right tabular-nums bg-[hsl(var(--surface-3))] border-border"
+                  className="h-7 px-2 text-[11px] font-mono text-right tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)]"
                 />
                 {err && <div className="text-[9px] text-[hsl(var(--status-danger))]">{err}</div>}
               </div>

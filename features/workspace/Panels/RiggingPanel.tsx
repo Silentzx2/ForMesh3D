@@ -184,7 +184,7 @@ export const RiggingPanel: React.FC = () => {
               aria-expanded={isModelDropdownOpen}
               aria-label="Select AI Model"
               onClick={() => setIsModelDropdownOpen((prev) => !prev)}
-              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-colors cursor-pointer"
+              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Cpu className="w-3.5 h-3.5 text-[hsl(var(--primary))] flex-shrink-0" />

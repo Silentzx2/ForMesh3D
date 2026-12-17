@@ -307,7 +307,7 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`aspect-square group relative rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[filter,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+            className={`aspect-square group relative rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[filter,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer bg-[hsl(var(--surface-0))] hover:bg-[hsl(var(--surface-1))] ${
               isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
             }`}
           >
