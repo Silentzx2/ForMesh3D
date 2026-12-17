@@ -6,11 +6,13 @@ This file records current binding decisions. Detailed shipped history belongs in
 
 `backend/config/models.yaml` is the only model registry. Each model references one isolated parameter file under `backend/config/models/`. The per-model YAML owns validation types, defaults, limits, options, adapter paths, and UI metadata. Runtime model APIs and workflow catalogs project this metadata to clients. Do not add parallel Python or TypeScript registries.
 
-## ADR-MCP-001: One personal MCP token and a typed backend boundary
+## ADR-MCP-001: One Studio endpoint and one personal MCP token
 
-MCP uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are handled by the Studio header card, and the verifier reloads the managed environment file on each request. The MCP token is distinct from the optional backend `P3D_API_KEY`.
+MCP uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are handled by the Studio header Connect control, and the verifier reloads the managed environment file on each request. The MCP token is distinct from the optional backend `P3D_API_KEY`.
 
-The normal startup script launches the separately supervised proxy on port 8765. Both FastAPI entrypoints also mount the MCP app at `/mcp` when enabled. The external upload and download routes require the personal MCP Bearer token. MCP tools call reviewed FastAPI routes and do not own inference, GPU placement, SQLite, or workspace storage. The scheduler remains authoritative for VRAM admission, offload, and multi-GPU placement.
+The only public client endpoint is the Studio `/mcp` route. Next.js proxies protocol requests and authenticated transfer routes to the separately supervised MCP service, which binds to `127.0.0.1:FORMESH_MCP_PORT` (default 8765). That port is internal only and is not published by Docker Compose. Cloudflare Tunnel or another reverse proxy targets the Studio on port 3000 only. The copied `mcp.json` configuration contains the Studio URL and Bearer token; clients restart/reload after configuration changes or token rotation.
+
+Both FastAPI entrypoints may still mount the MCP app on the private backend listener. MCP tools call reviewed FastAPI routes and do not own inference, GPU placement, SQLite, or workspace storage. The scheduler remains authoritative for VRAM admission, offload, and multi-GPU placement.
 
 ## ADR-WS-001: SQLite identity, browser-owned rig state, and permanent deletion
 

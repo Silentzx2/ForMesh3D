@@ -4,6 +4,12 @@ This log records recent shipped changes. Older implementation detail belongs in 
 
 ## v2.0.4 - 2026-12-17
 
+### Single-origin MCP connection
+
+- Proxied the public `/mcp` endpoint and authenticated transfer routes through the Studio Next.js server; the MCP service now binds to loopback and its port is not published.
+- Changed the Studio header entry point to a **Connect** control that generates/rotates the personal token and copies a complete `mcp.json` entry. Client setup now documents only the generic `mcp.json` workflow and agent restart.
+- Updated MCP tool transfer URLs and architecture, API, deployment, and setup documentation to use the Studio `/mcp` origin.
+
 ### Smooth workspace navigation, Agent page/mode, and context meter
 
 - Added the dedicated Agent page/mode at `/workspace/agent`, reachable from the first left-rail item and the top-header Agent shortcut pill. The two-pane layout pairs an `Agent chat` pane (plan checklist, messages, starter prompts, workflow approval card, prompt composer with models/actions/commands) with a `Mesh output stage` pane (generation preview, standalone camera triad, animated download/delete controls). Agent state is browser-local for now, with no backend agent API or persistence.

@@ -322,7 +322,7 @@ def register_mesh_postprocess_tools(server: FastMCP, backend: BackendClient) -> 
             "operation_id": safe_operation_id,
             "map_name": clean_map,
             "download_url": (
-                f"/api/v1/bake/workspace/{safe_workspace_id}/operations/"
+                f"/mcp/api/v1/bake/workspace/{safe_workspace_id}/operations/"
                 f"{safe_operation_id}/map/{clean_map}"
             ),
             "next_step": "GET the relative route with the MCP Bearer token to stream the PNG.",
@@ -414,7 +414,7 @@ def register_mesh_postprocess_tools(server: FastMCP, backend: BackendClient) -> 
             "workspace_id": safe_workspace_id,
             "source_asset_id": safe_asset_id,
             "download_url": (
-                f"/api/v1/system/workspaces/{safe_workspace_id}/export-package?{query}"
+                f"/mcp/api/v1/system/workspaces/{safe_workspace_id}/export-package?{query}"
             ),
             "method": "GET",
             "options": options,

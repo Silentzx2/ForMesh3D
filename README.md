@@ -137,11 +137,11 @@ Some entries are explicitly marked unsupported or unstable in the registry. Trea
 
 ForMesh3D includes a Python 3.10 FastMCP server using Streamable HTTP and a personal Bearer token.
 
-- The standalone MCP proxy uses port `8765`.
-- Both FastAPI entrypoints can mount MCP at `/mcp` when enabled.
+- The public MCP endpoint is the Studio's `/mcp` route; the service listens on an internal loopback port only.
+- FastAPI entrypoints retain a private `/mcp` mount; remote clients use the Studio `/mcp` route only.
 - MCP protocol requests require the personal token.
-- Generate or rotate the token from the Studio header.
-- Use HTTPS through a trusted reverse proxy for remote access.
+- Generate or rotate the personal Bearer token from the Studio header's **Connect** control, copy the generated `mcp.json` block, then restart or reload your AI agent.
+- Point Cloudflare Tunnel or your reverse proxy only at the Studio on port `3000`; `FORMESH_MCP_PORT` is internal and is not a client-facing port.
 
 The allowlisted tools cover health, model and feature discovery, scheduler resources, workspaces, jobs, operations, workflows, asset transfer, asynchronous mesh operations, and motion submission. Mesh operations return a workflow run ID. Motion submission returns a scheduler job ID and optional operation ID.
 
@@ -184,7 +184,7 @@ A physical GPU is not required to install CUDA packages. A compatible host drive
 
 ### Docker and container tools
 
-`docker-compose.yml` builds the all-in-one image. It publishes the Studio on `127.0.0.1:3000` and the MCP TCP proxy on port `8765`. FastAPI port `7842` is not published. Persistent volumes hold workspace data, checkpoints, and cache.
+`docker-compose.yml` builds the all-in-one image and publishes only the Studio on `127.0.0.1:3000`. The MCP listener stays on container loopback and is reached through the Studio's `/mcp` proxy route; FastAPI port `7842` is not published. Persistent volumes hold workspace data, checkpoints, and cache.
 
 ```bash
 docker compose up -d --build

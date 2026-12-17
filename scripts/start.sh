@@ -327,7 +327,7 @@ start_mcp() {
   fi
 
   local mcp_pythonpath="$PROJECT_ROOT/mcp/formesh-mcp/src:$PROJECT_ROOT/backend:$PROJECT_ROOT"
-  info "Launching MCP on its configured public interface; every /mcp request requires a Bearer token."
+  info "Launching MCP on loopback-only internal port ${mcp_port_num}; Studio exposes it through /mcp."
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup env PYTHONPATH="$mcp_pythonpath" PYTHONUNBUFFERED=1 \
       "$FORMESH_PYTHON_BIN" -m server >> "$LOG_DIR/mcp.log" 2>&1 &
@@ -351,7 +351,7 @@ start_mcp() {
   done
   if [[ "$healthy" == "true" ]]; then
     MCP_STARTED=true
-    log "MCP is healthy: $mcp_health_url (Streamable HTTP: /mcp)"
+    log "MCP is healthy on its internal listener; public client endpoint is ${FRONTEND_URL}/mcp"
     return 0
   fi
 
@@ -381,7 +381,7 @@ printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
 if [[ "$MCP_STARTED" == "true" ]]; then
-  printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}http://127.0.0.1:${FORMESH_MCP_PORT:-8765}/mcp${NC} (use HTTPS reverse proxy remotely)\n"
+  printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}%s/mcp${NC} (Studio proxy; internal listener is not published)\n" "$FRONTEND_URL"
 fi
 printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"

@@ -26,6 +26,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
 | Agent | Dedicated `/workspace/agent` page and top-header shortcut. Browser-local chat/plan surface with prompt models, context actions, `/` commands, a workflow tool-approval gate, mesh output stage, camera triad, download/delete controls, and the context meter. No backend agent API exists yet; state is not persisted. |
+| MCP connection | Studio header **Connect** control generates/rotates one personal Bearer token and copies the `mcp.json` configuration for the public Studio `/mcp` endpoint. The client must restart/reload after configuration changes. |
 | Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping using adapter-supported settings. |

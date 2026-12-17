@@ -4,6 +4,8 @@
 
 ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextual panels, source-scoped outputs, and a properties/assets inspector. Reuse the shipped components and tokens. Do not introduce a second workspace shell or a parallel design system.
 
+The top-header **Connect** control opens the MCP connection manager. It generates or rotates the single personal Bearer token, copies a complete `mcp.json` entry for the Studio `/mcp` endpoint, and tells the user to save the client configuration and restart/reload the AI agent. The internal MCP port is never shown in client setup.
+
 ## 2. Visual foundation
 
 The design uses the dark surfaces and shared CSS variables defined in `app/style.css` (with `app/effect.css` and `app/animation.css`). Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.

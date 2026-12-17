@@ -36,9 +36,9 @@ The setup script pins Node.js 24.21.0, npm 11.19.0, and Bun 1.4.2. The frontend 
 | Next.js Studio | `127.0.0.1:3000` in native startup | Browser UI and same-origin API proxy. |
 | FastAPI | `127.0.0.1:7842` in native startup | API, model catalog, upload routes, and job/workflow APIs. |
 | Redis | `127.0.0.1:6379` | Queue and shared coordination in multi-worker mode. |
-| MCP TCP proxy | `0.0.0.0:8765` by default | Separately supervised public MCP transport; personal Bearer token required. |
+| MCP internal listener | `127.0.0.1:8765` by default | Private MCP transport; Next.js exposes the Studio `/mcp` route; personal Bearer token required. |
 
-The Docker Compose file maps the Studio to host loopback on port 3000 and publishes the MCP proxy on port 8765. It does not publish FastAPI port 7842. The container sets `NEXT_HOST=0.0.0.0` so the host mapping can reach Next.js. Host port mappings and reverse proxies decide external reachability.
+The Docker Compose file maps only the Studio to host loopback on port 3000. MCP listens on container loopback port 8765 and is reverse-proxied by Next.js; FastAPI port 7842 is also unpublished. Point Cloudflare Tunnel or another reverse proxy only at the Studio. The container sets `NEXT_HOST=0.0.0.0` so the host mapping can reach Next.js.
 
 ### Runtime modes
 
@@ -147,13 +147,13 @@ The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It va
 
 ## 8. MCP integration
 
-The MCP implementation lives in `mcp/formesh-mcp/src/`. It uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are managed from the Studio header; the verifier reloads the managed environment file on each authentication attempt. The MCP token is separate from the optional backend `P3D_API_KEY`.
+The MCP implementation lives in `mcp/formesh-mcp/src/`. It uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are managed from the Studio header Connect control; the verifier reloads the managed environment file on each authentication attempt. The MCP token is separate from the optional backend `P3D_API_KEY`.
 
-Both FastAPI entrypoints build and mount the MCP app at `/mcp` when `FORMESH_MCP_ENABLED=true`. In addition, `scripts/start.sh` launches a separately supervised MCP process. That process exposes a TCP proxy on `FORMESH_MCP_PORT` (default 8765) while its private FastMCP HTTP listener binds to loopback on an ephemeral port.
+Both FastAPI entrypoints build and mount the MCP app at `/mcp` when `FORMESH_MCP_ENABLED=true`. In addition, `scripts/start.sh` launches a separately supervised MCP process bound to `127.0.0.1:FORMESH_MCP_PORT` (default 8765). Next.js proxies public `/mcp` requests and the `/mcp/*` transfer routes to that internal listener; do not expose the internal port.
 
 The registered tools are an allowlisted interface to existing backend routes. They do not own inference, GPU placement, SQLite, or workspace files. Seven mesh composite tools submit validated asynchronous workflow runs; motion, LOD, collision, and texture bake submissions return a scheduler job ID and operation ID. Profile/capability, persisted history, bake candidate, and engine export inventory tools map to existing discovery routes; baked map and engine package tools return authenticated relative streaming routes rather than binary payloads.
 
-Asset upload tools can read a path visible to the MCP process. On the standalone proxy, the custom Bearer-protected transfer routes are `POST /upload`, `GET /api/v1/file-upload/download/{file_id}`, `GET /api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}`, and `GET /api/v1/system/workspaces/{workspace_id}/export-package`. When the app is reached through FastAPI's `/mcp` mount, those custom routes are prefixed with `/mcp`. All paths use the same token validation. A compatible client bridge can save downloads to disk; chunking is client-side behavior. Thumbnail results remain small Base64 payloads, capped at 5 MiB. Format conversion is not part of the MCP download tool.
+Asset upload tools can read a path visible to the MCP process. Public Studio transfer routes are `POST /mcp/upload`, `GET /mcp/api/v1/file-upload/download/{file_id}`, `GET /mcp/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}`, and `GET /mcp/api/v1/system/workspaces/{workspace_id}/export-package`. Next.js strips the `/mcp` prefix before forwarding to the internal MCP service. All paths use the same token validation. A compatible client bridge can save downloads to disk; chunking is client-side behavior. Thumbnail results remain small Base64 payloads, capped at 5 MiB. Format conversion is not part of the MCP download tool.
 
 Host/Origin wildcard mode is not authentication. The personal Bearer token remains required for every MCP protocol request. Public use requires TLS through a trusted reverse proxy.
 

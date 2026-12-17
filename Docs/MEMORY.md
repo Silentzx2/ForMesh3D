@@ -29,17 +29,17 @@ This file records concise implementation facts that are easy to lose during futu
 - Backend and MCP use Python 3.10; Python dependency manifests live at repo root (`requirements.txt` and `requirements-models.txt`).
 - Frontend baseline: Node.js 24.21.0, npm 11.19.0, Bun 1.4.2.
 - `bash scripts/setup.sh` selects base dependencies; `--cpu` selects CPU PyTorch; `--cuda` selects PyTorch 2.6.0 with CUDA 12.4.
-- `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the standalone MCP proxy when enabled.
-- Native defaults are Studio `127.0.0.1:3000`, FastAPI `127.0.0.1:7842`, Redis `127.0.0.1:6379`, and MCP proxy port `8765`.
-- Docker Compose maps Studio port 3000 to host loopback and publishes MCP port 8765. It does not publish FastAPI port 7842.
+- `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the internal MCP listener when enabled.
+- Native defaults are Studio `127.0.0.1:3000`, FastAPI `127.0.0.1:7842`, Redis `127.0.0.1:6379`, and MCP internal listener `127.0.0.1:8765`.
+- Docker Compose publishes only Studio port 3000; MCP and FastAPI remain internal.
 
 ## MCP
 
 - Source: `mcp/formesh-mcp/src/`. FastMCP Streamable HTTP is protected by one personal Bearer token.
-- Both FastAPI entrypoints mount `/mcp` when enabled. Normal startup also launches a separate TCP proxy on port 8765 with a private loopback HTTP listener.
+- Both FastAPI entrypoints mount `/mcp` on the private backend listener. Normal startup launches the separate MCP service on loopback port 8765; Next.js proxies the public Studio `/mcp` route to it.
 - The MCP token is not `P3D_API_KEY`. The backend client uses the optional backend key separately.
-- `upload(file_path)` reads a path visible to the MCP process. The custom `/upload` route accepts Bearer-authenticated multipart data.
-- `download_asset(file_id)` returns a relative MCP proxy path. The custom download route requires the MCP Bearer token and streams bytes from FastAPI.
+- `upload(file_path)` reads a path visible to the MCP process. Remote clients use the Bearer-authenticated Studio route `/mcp/upload` for multipart uploads.
+- `download_asset(file_id)` returns the Studio-proxied route `/mcp/api/v1/file-upload/download/{file_id}`. The route requires the MCP Bearer token and streams bytes from FastAPI.
 - Small thumbnails are Base64 and capped at 5 MiB. Large asset payloads stay out of MCP JSON.
 - Seven mesh composite tools submit validated workflow runs asynchronously. Motion returns a scheduler Job ID and optional Operation ID.
 

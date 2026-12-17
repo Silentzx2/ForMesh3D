@@ -7,29 +7,29 @@ ForMesh3D provides a typed FastMCP server over Streamable HTTP. It exposes an al
 - Source: `mcp/formesh-mcp/src/`.
 - Runtime: Python 3.10 with FastMCP 3.4.13.
 - Transport: Streamable HTTP.
-- Personal TCP proxy: `FORMESH_MCP_HOST` and `FORMESH_MCP_PORT`, defaulting to `0.0.0.0:8765`.
-- Private FastMCP HTTP listener: loopback on an ephemeral port behind the TCP proxy.
-- FastAPI entrypoints: both `main_singleworker.py` and `main_multiworker.py` mount the MCP app at `/mcp` when enabled.
-- Normal startup: `scripts/start.sh` launches the separately supervised proxy process. Stop it alone with `bash scripts/stop_mcp.sh`.
+- Internal MCP listener binds to `127.0.0.1`; `FORMESH_MCP_PORT` sets its internal port (default `8765`).
+- Private FastMCP HTTP listener: loopback on an ephemeral port behind the internal TCP listener.
+- Public client endpoint: the Studio's `/mcp` route. Next.js proxies MCP protocol and transfer requests to the internal listener.
+- FastAPI entrypoints also mount the MCP app at `/mcp` on the private backend listener; this is not the client-facing configuration.
+- Normal startup: `scripts/start.sh` launches the internal listener. Stop it alone with `bash scripts/stop_mcp.sh`.
 
-The FastAPI-mounted entrypoint is available on the backend listener. The separately supervised proxy provides the public TCP listener used by remote clients. Docker Compose publishes port 8765 and keeps backend port 7842 unpublished.
+Cloudflare Tunnel or another reverse proxy should target only the Studio on port 3000. Docker Compose publishes the Studio port only; the MCP listener and FastAPI port 7842 remain internal.
 
 ## Authentication and configuration
 
-The server uses one personal Bearer token stored as `FORMESH_MCP_TOKEN` in the root environment file. Generate or rotate it from the Studio header's MCP card. The verifier reloads the managed environment file on each request, so token rotation takes effect without an MCP restart.
+The server uses one personal Bearer token stored as `FORMESH_MCP_TOKEN` in the root environment file. Generate or rotate it from the Studio header's **Connect** control. The verifier reloads the managed environment file on each request, so token rotation takes effect without an MCP restart.
 
-`FORMESH_MCP_ENABLED` defaults to `true`. When disabled, the MCP app is not mounted and the standalone proxy is not started. An empty or invalid token keeps the protocol endpoint locked. Authentication failures on the protocol endpoint are returned as 404.
+`FORMESH_MCP_ENABLED` defaults to `true`. When disabled, the MCP app is not mounted and the internal listener is not started. An empty or invalid token keeps the protocol endpoint locked. Authentication failures on the protocol endpoint are returned as 404.
 
 The personal MCP token is distinct from the optional backend `P3D_API_KEY`. The MCP backend client uses that backend credential when configured. Host and Origin allowlists accept exact values or the single wildcard `*`. Wildcard transport mode does not disable Bearer authentication.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FORMESH_MCP_ENABLED` | `true` | Enable the MCP integration and standalone service. |
+| `FORMESH_MCP_ENABLED` | `true` | Enable the MCP integration and internal listener. |
 | `FORMESH_MCP_TOKEN` | Empty | Personal Bearer token. |
 | `FORMESH_MCP_BACKEND_URL` | `http://127.0.0.1:7842` | FastAPI origin used by the MCP backend client. |
-| `FORMESH_MCP_HOST` | `0.0.0.0` | Standalone TCP proxy bind host. |
-| `FORMESH_MCP_PORT` | `8765` | Standalone TCP proxy port. |
-| `FORMESH_MCP_ALLOWED_HOSTS` | `*` | Host policy for the private FastMCP app. |
+| `FORMESH_MCP_PORT` | `8765` | Internal listener port used by the Studio reverse proxy. |
+| `FORMESH_MCP_ALLOWED_HOSTS` | `*` | Host policy for the private FastMCP app; loopback proxy host is added automatically in strict mode. |
 | `FORMESH_MCP_ALLOWED_ORIGINS` | `*` | CORS origin policy. |
 | `P3D_API_KEY` | Empty | Optional backend API credential, separate from the MCP token. |
 
@@ -62,7 +62,7 @@ Server instructions define model readiness, canonical IDs, parallel read-only ca
 
 `upload(file_path, workspace_id?)` reads a path visible to the MCP server process and calls the regular FastAPI image or mesh upload route. It supports image files up to 50 MiB and mesh files up to 200 MiB.
 
-Remote clients that need to send a file from their own machine can use the custom `POST /upload` route on the standalone proxy, or `/mcp/upload` through the FastAPI-mounted app. The route requires the personal Bearer token, accepts a multipart `file` field and optional `workspace_id`, detects the file type from its extension, and forwards it to FastAPI. It applies the same 50 MiB image and 200 MiB mesh limits.
+Remote clients that need to send a file from their own machine can use the authenticated `POST /mcp/upload` route through the Studio proxy. The Studio route handler forwards it internally to the MCP service's root-level `/upload` route. The route requires the personal Bearer token, accepts a multipart `file` field and optional `workspace_id`, detects the file type from its extension, and forwards it to FastAPI. It applies the same 50 MiB image and 200 MiB mesh limits.
 
 The MCP upload tool does not use the direct-upload ticket route. The standard FastAPI browser upload flow can use its own short-lived, single-use ticket endpoints.
 
@@ -70,18 +70,18 @@ The MCP upload tool does not use the direct-upload ticket route. The standard Fa
 
 `download_asset(file_id, destination_path?)` checks asset metadata and returns a relative route:
 
-`/api/v1/file-upload/download/{file_id}`
+Internal handler: `/api/v1/file-upload/download/{file_id}`
 
-The MCP server implements this route as a custom proxy. It requires the personal Bearer token, validates the file ID, and streams the bytes from FastAPI. The MCP backend client sends the optional backend API credential separately. On the standalone port 8765, the route is root-level. Through the FastAPI-mounted MCP app, prefix it with `/mcp`.
+The MCP server implements this route as a custom proxy. It requires the personal Bearer token, validates the file ID, and streams the bytes from FastAPI. The MCP backend client sends the optional backend API credential separately. The public route is `/mcp/api/v1/file-upload/download/{file_id}`; Next.js strips the `/mcp` prefix before forwarding it to the internal MCP service.
 
 The optional `destination_path` is echoed for the local bridge, which saves the file on the client machine. A compatible local bridge can save the file to disk; transfer chunking is client-side behavior. The MCP tool returns the original file; it does not expose a format-conversion argument.
 
 Two additional authenticated streaming routes keep generated binary artifacts out of MCP JSON:
 
-- `GET /api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}` streams one baked PNG map (`normal`, `ao`, `curvature`, `orm`, `base_color`, or `thumb`). `get_baked_map_route` returns this relative path.
-- `GET /api/v1/system/workspaces/{workspace_id}/export-package?...` builds and streams an engine-ready `.zip` package by calling the backend POST export route. `export_engine_package` returns this relative path with validated query options.
+- `GET /mcp/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}` streams one baked PNG map (`normal`, `ao`, `curvature`, `orm`, `base_color`, or `thumb`). `get_baked_map_route` returns this public Studio route.
+- `GET /mcp/api/v1/system/workspaces/{workspace_id}/export-package?...` builds and streams an engine-ready `.zip` package by calling the backend POST export route. `export_engine_package` returns this public Studio route with validated query options.
 
-Both routes require the personal Bearer token, validate IDs and options, and are available with an `/mcp` prefix through the FastAPI-mounted app. They stream bytes from FastAPI without exposing backend credentials or filesystem paths.
+Both routes require the personal Bearer token, validate IDs and options, and are exposed publicly under `/mcp/api/v1/...` through the Studio proxy. They stream bytes from FastAPI without exposing backend credentials or filesystem paths.
 
 ### Thumbnails and deletion
 
@@ -104,8 +104,8 @@ Both routes require the personal Bearer token, validate IDs and options, and are
 
 ## Health and lifecycle
 
-- Standalone process health: `GET /health`.
-- MCP protocol endpoint: `/mcp`.
+- Internal process health: `GET /health` on the loopback listener.
+- Public MCP protocol endpoint: Studio `/mcp`; internal listener: loopback `127.0.0.1:8765` by default.
 - Start all services: `bash scripts/start.sh`.
 - Stop all services: `bash scripts/stop.sh`.
 - Stop only the standalone MCP process: `bash scripts/stop_mcp.sh`.
@@ -113,8 +113,8 @@ Both routes require the personal Bearer token, validate IDs and options, and are
 
 ## Known limitations
 
-- The server's `upload(file_path)` tool can access only paths available to the MCP server process. Use the authenticated multipart `/upload` route or a local bridge for client-side files.
-- The tool download result is a relative MCP proxy path, not a signed URL. A client must send the Bearer token to the MCP download proxy.
+- The server's `upload(file_path)` tool can access only paths available to the MCP server process. Use the authenticated Studio multipart route `/mcp/upload` or a local bridge for client-side files.
+- The tool download result is a relative Studio route under `/mcp/api/v1/`, not a signed URL. A client must send the Bearer token with the request.
 - Thumbnails are Base64 and limited to 5 MiB. Large mesh files must use the download route.
 - Model readiness is host-specific. A model registered as enabled may still lack checkpoints or compatible GPU/runtime dependencies.
 - Workflow composite calls are asynchronous. They do not wait for inference to finish.

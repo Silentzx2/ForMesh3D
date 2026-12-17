@@ -20,7 +20,6 @@ export const MCPConnectionManager: React.FC = () => {
   const [configured, setConfigured] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [configCopyStatus, setConfigCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const actionLock = useRef(false);
   const dialogOpenRef = useRef(false);
@@ -30,7 +29,6 @@ export const MCPConnectionManager: React.FC = () => {
     setPhase('loading');
     setMessage(null);
     setToken(null);
-    setCopyStatus('idle');
     setConfigCopyStatus('idle');
     try {
       const response = await fetch('/api/mcp/token', {
@@ -57,7 +55,6 @@ export const MCPConnectionManager: React.FC = () => {
     if (!nextOpen) {
       // Never retain a plaintext token after the dialog is dismissed.
       setToken(null);
-      setCopyStatus('idle');
       setConfigCopyStatus('idle');
       setMessage(null);
       setPhase('idle');
@@ -73,7 +70,6 @@ export const MCPConnectionManager: React.FC = () => {
     setPhase('mutating');
     setMessage(null);
     setToken(null);
-    setCopyStatus('idle');
     setConfigCopyStatus('idle');
     try {
       const response = await fetch('/api/mcp/token', {
@@ -110,40 +106,25 @@ export const MCPConnectionManager: React.FC = () => {
     }
   };
 
-  const handleCopyToken = async () => {
-    if (!token) return;
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopyStatus('copied');
-    } catch {
-      setCopyStatus('error');
-    }
-  };
-
   const mcpUrl = typeof window !== 'undefined' ? `${window.location.origin}/mcp` : 'https://YOUR_DOMAIN/mcp';
   const maskToken = (value: string) => `${value.slice(0, 4)}${'*'.repeat(Math.min(16, Math.max(0, value.length - 4)))}`;
-  const displayConfig = JSON.stringify(
+  const makeClientConfig = (value: string) => JSON.stringify(
     {
-      url: mcpUrl,
-      headers: {
-        Authorization: `Bearer ${token ? maskToken(token) : '<your-generated-token>'}`,
+      mcpServers: {
+        formesh3d: {
+          url: mcpUrl,
+          headers: { Authorization: `Bearer ${value}` },
+        },
       },
     },
     null,
     2,
   );
-  const copyConfig = JSON.stringify(
-    {
-      url: mcpUrl,
-      headers: {
-        Authorization: `Bearer ${token ?? '<your-generated-token>'}`,
-      },
-    },
-    null,
-    2,
-  );
+  const displayConfig = makeClientConfig(token ? maskToken(token) : '<generate-token-first>');
+  const copyConfig = token ? makeClientConfig(token) : null;
 
   const handleCopyConfig = async () => {
+    if (!copyConfig) return;
     try {
       await navigator.clipboard.writeText(copyConfig);
       setConfigCopyStatus('copied');
@@ -162,17 +143,17 @@ export const MCPConnectionManager: React.FC = () => {
         variant="outline"
         size="sm"
         className="h-6 px-2.5 rounded-full border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:text-white"
-        aria-label="Open MCP connection manager"
+        aria-label="Open AI agent connection settings"
         aria-haspopup="dialog"
         onClick={() => handleOpenChange(true)}
       >
-        MCP
+        Connect
       </Button>
       <DialogContent className="w-[min(94vw,620px)] max-h-[85dvh] overflow-y-auto border-border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))]">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold text-white">MCP Connection</DialogTitle>
+          <DialogTitle className="text-base font-bold text-white">Connect AI Agent</DialogTitle>
           <DialogDescription className="text-xs text-[hsl(var(--muted-foreground))]">
-            Manage the single Bearer token used by MCP-compatible clients.
+            Generate a connection token and copy the MCP.json configuration for your AI agent.
           </DialogDescription>
         </DialogHeader>
 
@@ -208,25 +189,17 @@ export const MCPConnectionManager: React.FC = () => {
 
             {token && (
               <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-[hsl(var(--status-success))]/[0.05] p-3">
-                <p className="font-semibold text-[hsl(var(--status-success))]">Your new token — copy it now</p>
+                <p className="font-semibold text-[hsl(var(--status-success))]">Token generated — copy the MCP.json block now</p>
                 <p className="text-[hsl(var(--muted-foreground))]">For security, this value is shown only until you close this card. It cannot be retrieved later.</p>
                 <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-[hsl(var(--status-success))]">{maskToken(token)}</code>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" onClick={handleCopyToken}>
-                    <ActionSwapBlurText value={copyStatus === 'copied' ? 'copied' : 'copy'}>
-                      {copyStatus === 'copied' ? 'Copied' : 'Copy token'}
-                    </ActionSwapBlurText>
-                  </Button>
-                  {copyStatus === 'copied' && <span role="status" className="text-[hsl(var(--status-success))]">Copied</span>}
-                  {copyStatus === 'error' && <span role="status" className="text-[hsl(var(--status-warning))]">Clipboard unavailable. Copy the token manually before closing.</span>}
-                </div>
+                <p>Copy the MCP.json configuration below before closing this dialog. The token is shown only once.</p>
               </div>
             )}
           </section>
 
           <section className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold text-white">MCP client configuration</h3>
+              <h3 className="font-semibold text-white">MCP.json configuration</h3>
               <div className="flex items-center gap-2">
                 {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-[hsl(var(--status-success))]">Copied</span>}
                 {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-[hsl(var(--status-warning))]">Copy failed</span>}
@@ -235,24 +208,25 @@ export const MCPConnectionManager: React.FC = () => {
                   size="sm"
                   variant="outline"
                   className="h-6 px-2 text-[10px]"
+                  disabled={!token || busy}
                   onClick={handleCopyConfig}
                 >
                   <ActionSwapBlurText value={configCopyStatus === 'copied' ? 'copied' : 'copy'}>
-                    {configCopyStatus === 'copied' ? 'Copied' : 'Copy'}
+                    {configCopyStatus === 'copied' ? 'Copied' : 'Copy MCP.json'}
                   </ActionSwapBlurText>
                 </Button>
               </div>
             </div>
-            <p>Use your server's HTTPS URL and send the generated token as a Bearer authorization header.</p>
+            <p>Paste this block into your AI client's <code>mcp.json</code>. Save the file, then restart or reload the AI agent.</p>
             <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-black/40 p-3 text-[11px] leading-relaxed text-[hsl(var(--status-success))]">{displayConfig}</pre>
-            <p className="text-[hsl(var(--muted-foreground))]">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
-            <p className="text-[hsl(var(--status-warning))]">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
+            <p className="text-[hsl(var(--muted-foreground))]">The client connects to this Studio domain at <code>/mcp</code>. The internal MCP port is never part of the client configuration.</p>
+            <p className="text-[hsl(var(--status-warning))]">This is one personal server token, not separate user accounts. Anyone who can access the Studio UI can generate or rotate it; keep the UI private.</p>
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="font-semibold text-white">Runtime</h3>
-            <p>The token is stored in the project root <code>.env</code>. Rotation takes effect on the next MCP request; the previous token is rejected immediately.</p>
-            <pre className="rounded-lg border border-border bg-black/40 p-3 text-[11px] text-[hsl(var(--status-success))]">bash scripts/start.sh</pre>
+            <h3 className="font-semibold text-white">Finish setup</h3>
+            <p>Paste the copied configuration into <code>mcp.json</code>, save it, and restart or reload your AI agent. You can also ask a trusted local AI agent to update that file and restart itself.</p>
+            <p>To replace a token later, choose <strong>Rotate Token</strong>, copy the new MCP.json block, update the client file, and restart the agent. The previous token is rejected immediately.</p>
           </section>
         </div>
 

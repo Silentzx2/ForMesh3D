@@ -18,8 +18,6 @@ services:
     shm_size: "8gb"
     ports:
       - "127.0.0.1:3000:3000"
-      # Public MCP TCP proxy; the FastMCP HTTP listener remains loopback-only.
-      - "8765:8765"
     volumes:
       - formesh3d_storage:/app/backend/storage
       - formesh3d_pretrained:/app/backend/pretrained
@@ -38,7 +36,7 @@ services:
       - FORMESH_MCP_ENABLED=${FORMESH_MCP_ENABLED:-true}
       - FORMESH_MCP_TOKEN=${FORMESH_MCP_TOKEN:-}
       - FORMESH_MCP_BACKEND_URL=${FORMESH_MCP_BACKEND_URL:-http://127.0.0.1:7842}
-      - FORMESH_MCP_HOST=${FORMESH_MCP_HOST:-0.0.0.0}
+      # Internal loopback port; public clients use the Studio's /mcp route.
       - FORMESH_MCP_PORT=${FORMESH_MCP_PORT:-8765}
       - FORMESH_MCP_ALLOWED_HOSTS=${FORMESH_MCP_ALLOWED_HOSTS:-*}
       - FORMESH_MCP_ALLOWED_ORIGINS=${FORMESH_MCP_ALLOWED_ORIGINS:-*}

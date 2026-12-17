@@ -77,7 +77,7 @@ def build_server(config: MCPConfig) -> FastMCP:
             "never repeat an identical poll or replay an ambiguous mutation before checking state.\n\n"
             "First-attempt arguments: use these exact names so the first call succeeds. Asset "
             "tools take file_id, never asset_id: get_asset_metadata(file_id), "
-            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the existing relative backend download route for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(file_path, workspace_id?) "
+            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the Studio-proxied relative route /mcp/api/v1/file-upload/download/{file_id} for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(file_path, workspace_id?) "
             "reads the local file_path, auto-detects image vs mesh from the extension, and calls /api/v1/file-upload/image or /api/v1/file-upload/mesh directly. "
             "get_job_status(job_id) and get_operation_status(operation_id). list_models(feature?), "
             "get_model_parameters(model_id), create_workspace(workspace_id, name?), "
@@ -118,9 +118,10 @@ def build_server(config: MCPConfig) -> FastMCP:
             "check_bake_capability, and get_engine_export_profiles/get_engine_export_inventory "
             "instead of guessing presets or parameters. list_lod_operations, "
             "list_collision_operations, and list_bake_operations read persisted history. "
-            "get_baked_map_route and export_engine_package return authenticated relative "
-            "streaming routes for PNG maps and engine .zip packages; transfer bytes are never "
-            "returned in MCP JSON.\n\n"
+            "get_baked_map_route and export_engine_package return authenticated relative Studio "
+            "routes under /mcp/api/v1/ for PNG maps and engine .zip packages; transfer bytes are "
+            "never returned in MCP JSON. Remote clients can upload local files through the "
+            "authenticated POST /mcp/upload route.\n\n"
             "Identity and retry rules: keep Workspace IDs, File IDs, Asset IDs, Workflow Run IDs, "
             "Job IDs, and Operation IDs distinct. A queued or transport-success response is not "
             "completion. Workflow retries must reuse the same idempotency key; after an ambiguous "
@@ -434,7 +435,7 @@ async def _serve_proxy(app: Any, config: MCPConfig) -> None:
             backlog=2048,
         )
         logger.info(
-            "ForMesh3D MCP proxy listening on %s:%s; HTTP listener is loopback-only",
+            "ForMesh3D MCP listener bound internally on %s:%s; Studio proxies the public /mcp route",
             config.host,
             config.port,
         )
