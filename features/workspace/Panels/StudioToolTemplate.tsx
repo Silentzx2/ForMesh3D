@@ -124,7 +124,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
         onClick={() => !isUploading && fileInputRef.current?.click()}
         className={`p-4 rounded-2xl border transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer flex items-center justify-center gap-3 relative overflow-hidden shadow-sm ${
           isDragOver
-            ? 'border-[hsl(var(--primary))] bg-[#1e2038] ring-2 ring-[hsl(var(--primary))]/40 scale-[1.01]'
+            ? 'border-[hsl(var(--primary))] bg-[var(--template-selected-bg)] ring-2 ring-[hsl(var(--primary))]/40 scale-[1.01]'
             : 'bg-[hsl(var(--surface-2))] border-[hsl(var(--border))] hover:border-[hsl(var(--primary))]/40'
         }`}
       >
@@ -150,7 +150,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
         </div>
       </div>
 
-      {/* 3. Instruction Callout with #F9CF00 Highlights matching Reference */}
+      {/* 3. Instruction Callout with primary Highlights matching Reference */}
       <div className="text-center px-2 py-1">
         <p className="text-xs text-zinc-300 leading-relaxed">
           <span className="text-[hsl(var(--primary))] font-bold">Select</span> a model from Assets on the right or{' '}

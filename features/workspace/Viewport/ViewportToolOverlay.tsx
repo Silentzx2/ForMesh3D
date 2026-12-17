@@ -470,7 +470,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Top-Right Borderless Telemetry HUD + Interactive XYZ Triad */}
       <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-3.5 z-20">
         {hasRenderableMesh && modelStats && (
-          <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[11px] leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+          <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[11px] leading-tight drop-shadow-[0_1px_2px_var(--overlay-black-85)]">
             <span className="text-zinc-400 text-right">Topology</span>
             <span className="font-mono text-zinc-100 tabular-nums">Triangle</span>
             <span className="text-zinc-400 text-right">Faces</span>
@@ -899,7 +899,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
         <div className="relative w-full xl:w-auto xl:max-w-none max-w-full">
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[10px] bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[10px] bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-[0_4px_20px_var(--overlay-black-45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
           <button
@@ -928,7 +928,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#3b82f6] via-[#a855f7] to-[#f59e0b]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--color-blue-500)] via-[var(--swatch-purple)] to-[var(--status-warning)]" />
           </button>
         </SimpleTooltip>
 
@@ -944,7 +944,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#64748b] via-[#94a3b8] to-[#cbd5e1]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-slate-dark)] via-[var(--swatch-slate)] to-[var(--swatch-slate-light)]" />
           </button>
         </SimpleTooltip>
 
@@ -960,7 +960,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#6366f1] via-[#06b6d4] to-[#f43f5e]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-indigo)] via-[var(--swatch-cyan)] to-[var(--metric-critical)]" />
           </button>
         </SimpleTooltip>
 
@@ -976,8 +976,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-[hsl(var(--background))] border border-[#10b981] flex items-center justify-center">
-              <span className="text-[10px] text-[#10b981] font-mono leading-none">#</span>
+            <div className="w-full h-full rounded-full bg-[hsl(var(--background))] border border-[var(--status-success)] flex items-center justify-center">
+              <span className="text-[10px] text-[var(--status-success)] font-mono leading-none">#</span>
             </div>
           </button>
         </SimpleTooltip>
@@ -994,7 +994,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#b45309] via-[#f59e0b] to-[#fef08a]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-gold-dark)] via-[var(--status-warning)] to-[var(--swatch-gold-light)]" />
           </button>
         </SimpleTooltip>
 
@@ -1014,8 +1014,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               className="w-full h-full rounded-full border border-white/20"
               style={{
                 backgroundImage: `conic-gradient(
-                  #22252a 0.25turn, #e2e6ed 0.25turn 0.5turn,
-                  #22252a 0.5turn 0.75turn, #e2e6ed 0.75turn
+                  var(--checker-dark) 0.25turn, var(--checker-light) 0.25turn 0.5turn,
+                  var(--checker-dark) 0.5turn 0.75turn, var(--checker-light) 0.75turn
                 )`,
                 backgroundSize: '8px 8px',
               }}
@@ -1031,11 +1031,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'hologram'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'hologram'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_var(--glow-hologram)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#083344] via-[#06b6d4] to-[#a5f3fc] border border-cyan-300/60 shadow-[inset_0_0_6px_rgba(165,243,252,0.75)]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-cyan-dark)] via-[var(--swatch-cyan)] to-[var(--swatch-cyan-light)] border border-cyan-300/60 shadow-[inset_0_0_6px_var(--glow-hologram-inset)]" />
           </button>
         </SimpleTooltip>
 

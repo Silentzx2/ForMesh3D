@@ -40,6 +40,7 @@ import { normalizeModelAsset } from '../types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import { mintWorkspaceId } from '../lib/workspaceRouteContract';
+import { resolveCssColor } from '@/lib/utils';
 import { mergeSchemaDefaults, ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
 import { WorkflowNodeActionsContext, WorkflowNodeCard, ConnectionValidationState } from './WorkflowNodeCard';
 import {
@@ -1447,15 +1448,15 @@ const START_Y = 120;
 
   const miniMapNodeColor = useCallback((node: WorkflowFlowNode) => {
     const d = node.data;
-    if (d?.hasError || d?.status === 'failed') return '#ef4444';
-    if (d?.status === 'running' || d?.status === 'uploading') return '#facc15';
-    if (d?.status === 'completed') return '#34d399';
+    if (d?.hasError || d?.status === 'failed') return resolveCssColor('var(--status-error)');
+    if (d?.status === 'running' || d?.status === 'uploading') return resolveCssColor('var(--workflow-status-running)');
+    if (d?.status === 'completed') return resolveCssColor('var(--status-success-light)');
     const isMedia = d?.nodeType === 'image_input' || d?.nodeType === 'mesh_input';
     const isBound = Boolean(d?.inputBindings?.asset_id || d?.inputBindings?.file_id);
     const isEmptyPrompt =
       d?.nodeType === 'text_input' && !String(d?.parameters?.prompt || '').trim();
-    if ((isMedia && !isBound) || isEmptyPrompt) return '#f59e0b';
-    return node.selected ? '#fde047' : 'hsl(var(--surface-3))';
+    if ((isMedia && !isBound) || isEmptyPrompt) return resolveCssColor('var(--status-warning)');
+    return node.selected ? resolveCssColor('var(--workflow-status-selected)') : resolveCssColor('hsl(var(--surface-3))');
   }, []);
 
   const isRunActive = activeRun?.status === 'queued' || activeRun?.status === 'running';
@@ -1874,7 +1875,7 @@ const START_Y = 120;
                 zoomable
                 nodeBorderRadius={6}
                 nodeColor={miniMapNodeColor}
-                maskColor="rgba(0, 0, 0, 0.55)"
+                maskColor="var(--overlay-black-55)"
               />
             </ReactFlow>
           </div>
@@ -2269,8 +2270,8 @@ const START_Y = 120;
                     </div>
 
                     {selectedNode.data.previewUrl && (
-                      <div className="rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[#0b0b0e]">
-                        <div className="h-32 w-full flex items-center justify-center bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:12px_12px] p-2">
+                      <div className="rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[var(--panel-preview-bg)]">
+                        <div className="h-32 w-full flex items-center justify-center bg-[radial-gradient(var(--overlay-white-07)_1px,transparent_1px)] [background-size:12px_12px] p-2">
                           <img
                             src={selectedNode.data.previewUrl}
                             alt={selectedNode.data.inputLabel || selectedNode.data.label}

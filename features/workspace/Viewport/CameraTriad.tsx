@@ -21,12 +21,12 @@ interface AxisPole {
 }
 
 const AXIS_POLES: readonly AxisPole[] = [
-  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: '#ff3653', isPositive: true },
-  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: '#ff3653', isPositive: false },
-  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: '#8adb00', isPositive: true },
-  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: '#8adb00', isPositive: false },
-  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: '#2c8fff', isPositive: true },
-  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: '#2c8fff', isPositive: false },
+  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: 'var(--axis-x)', isPositive: true },
+  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: 'var(--axis-x)', isPositive: false },
+  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: 'var(--axis-y)', isPositive: true },
+  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: 'var(--axis-y)', isPositive: false },
+  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: 'var(--axis-z)', isPositive: true },
+  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: 'var(--axis-z)', isPositive: false },
 ];
 
 const SIZE = 72;
@@ -191,13 +191,13 @@ export const CameraTriad: React.FC = () => {
               y1={CENTER}
               x2={init.x}
               y2={init.y}
-              stroke={meshOrientationAxis === pole.axis ? '#ffffff' : pole.color}
+              style={{ stroke: meshOrientationAxis === pole.axis ? 'var(--axis-active)' : pole.color }}
               strokeWidth={meshOrientationAxis === pole.axis ? 3 : 2}
               strokeLinecap="round"
             />
           );
         })}
-        <circle cx={CENTER} cy={CENTER} r={2} fill="#e4e4e7" />
+        <circle cx={CENTER} cy={CENTER} r={2} style={{ fill: 'var(--axis-center)' }} />
       </svg>
 
       {AXIS_POLES.map((pole) => {
@@ -216,7 +216,7 @@ export const CameraTriad: React.FC = () => {
             }}
             aria-label={pole.ariaLabel}
             style={{
-              backgroundColor: isActive ? '#ffffff' : pole.color,
+              backgroundColor: isActive ? 'var(--axis-active)' : pole.color,
               width: pole.isPositive ? 17 : 10,
               height: pole.isPositive ? 17 : 10,
               left: init.x,
@@ -226,9 +226,9 @@ export const CameraTriad: React.FC = () => {
             }}
             className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-[box-shadow,filter] duration-150 hover:brightness-110 hover:ring-2 hover:ring-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isActive
-                ? 'text-[#222222] shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
+                ? 'text-[var(--axis-label-fg)] shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
                 : pole.isPositive
-                ? 'text-[9px] font-black leading-none text-[#222222] shadow-sm'
+                ? 'text-[9px] font-black leading-none text-[var(--axis-label-fg)] shadow-sm'
                 : 'border border-black/35'
             }`}
           >

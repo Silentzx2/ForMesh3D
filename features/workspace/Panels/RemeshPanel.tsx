@@ -231,7 +231,7 @@ export const RemeshPanel: React.FC = () => {
               onChange={(e) => updatePolycount(parseInt(e.target.value, 10), false)}
               onPointerUp={() => updatePolycount(localPolycount, true)}
               style={{
-                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercentage}%, rgba(255, 255, 255, 0.1) ${sliderPercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercentage}%, var(--overlay-white-10) ${sliderPercentage}%, var(--overlay-white-10) 100%)`,
               }}
               className="w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none accent-[hsl(var(--primary))]"
             />

@@ -6,7 +6,7 @@ ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextu
 
 ## 2. Visual foundation
 
-The design uses the dark surfaces and shared CSS variables defined in `app/globals.css`. Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
+The design uses the dark surfaces and shared CSS variables defined in `app/style.css` (with `app/effect.css` and `app/animation.css`). Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
 
 Use the existing icon packages and shared Radix-based primitives (`StudioSelect` via `@radix-ui/react-select` - never raw HTML `<select>` in panels/flyouts/modals). Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
 

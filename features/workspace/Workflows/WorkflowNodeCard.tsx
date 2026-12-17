@@ -117,13 +117,13 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
       : STATUS_META[effectiveStatus];
 
   const borderClass = isDragOver
-    ? 'border-[hsl(var(--primary))] shadow-[0_0_0_2px_hsl(var(--primary)/0.35),0_12px_28px_rgba(0,0,0,0.6)]'
+    ? 'border-[hsl(var(--primary))] shadow-[0_0_0_2px_hsl(var(--primary)/0.35),0_12px_28px_var(--overlay-black-60)]'
     : effectiveStatus === 'invalid' || effectiveStatus === 'failed'
       ? 'border-[hsl(var(--destructive))] shadow-[0_0_0_1px_hsl(var(--destructive)/0.5)]'
       : effectiveStatus === 'running' || effectiveStatus === 'uploading'
         ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45)]'
         : selected
-          ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_rgba(0,0,0,0.55)]'
+          ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_var(--overlay-black-55)]'
           : effectiveStatus === 'unavailable'
             ? 'border-orange-500/60'
             : effectiveStatus === 'completed'
@@ -140,7 +140,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
   return (
     <div
       style={{ contain: 'layout style' }}
-      className={`min-w-[244px] max-w-[280px] rounded-xl border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors ${borderClass}`}
+      className={`min-w-[244px] max-w-[280px] rounded-xl border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[0_8px_24px_var(--overlay-black-45)] transition-colors ${borderClass}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] rounded-t-xl">
@@ -222,9 +222,9 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         {isOutputMesh && (
           <div className="nodrag nopan space-y-1.5">
             {data.outputAssetId ? (
-              <div className="rounded-lg overflow-hidden border border-emerald-500/35 bg-[#0b0b0e]">
+              <div className="rounded-lg overflow-hidden border border-emerald-500/35 bg-[var(--panel-preview-bg)]">
                 {showPreview && (
-                  <div className="h-24 w-full flex items-center justify-center bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:12px_12px] p-1">
+                  <div className="h-24 w-full flex items-center justify-center bg-[radial-gradient(var(--overlay-white-07)_1px,transparent_1px)] [background-size:12px_12px] p-1">
                     <img
                       src={data.previewUrl}
                       alt={data.label}
@@ -310,8 +310,8 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
             )}
 
             {showPreview ? (
-              <div className="group/media relative rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[#0b0b0e]">
-                <div className="relative h-28 w-full flex items-center justify-center bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:12px_12px] p-1.5">
+              <div className="group/media relative rounded-lg overflow-hidden border border-[hsl(var(--border))] bg-[var(--panel-preview-bg)]">
+                <div className="relative h-28 w-full flex items-center justify-center bg-[radial-gradient(var(--overlay-white-07)_1px,transparent_1px)] [background-size:12px_12px] p-1.5">
                   <img
                     src={data.previewUrl}
                     alt={data.inputLabel || data.label}

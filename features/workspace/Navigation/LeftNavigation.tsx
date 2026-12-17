@@ -107,7 +107,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
       aria-expanded={expanded}
       className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         active
-          ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${isFirst ? 'border-b' : 'border-y'} border-black`
+          ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_var(--overlay-white-06)] ${isFirst ? 'border-b' : 'border-y'} border-black`
           : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.04]'
       }`}
     >
@@ -115,7 +115,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
         <IconComp
           weight="fill"
           className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
-            active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-400 group-hover:text-zinc-200'
+            active ? 'text-primary drop-shadow-[0_0_8px_var(--glow-brand-soft)]' : 'text-zinc-400 group-hover:text-zinc-200'
           }`}
         />
         {executing && (

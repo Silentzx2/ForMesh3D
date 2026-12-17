@@ -935,7 +935,7 @@ export const GeneratePanel: React.FC = () => {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)]">
           <div className="relative flex-1 flex items-center min-w-0">
             <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
             <input
@@ -986,7 +986,7 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">

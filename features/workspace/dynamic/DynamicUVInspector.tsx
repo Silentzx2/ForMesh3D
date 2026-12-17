@@ -12,6 +12,7 @@ import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
 import { toast } from 'sonner';
 import { buildUVSeamGeometry, clearUVSeamGeometryCache } from './uvSeams';
+import { resolveCssColor } from '@/lib/utils';
 
 export const DynamicUVInspector: React.FC = () => {
   const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
@@ -124,7 +125,7 @@ export const DynamicUVInspector: React.FC = () => {
     const h = canvas.height;
 
     // Dark background
-    ctx.fillStyle = '#0a0b12';
+    ctx.fillStyle = resolveCssColor('var(--uv-canvas-bg)');
     ctx.fillRect(0, 0, w, h);
 
     // Checker pattern
@@ -132,14 +133,14 @@ export const DynamicUVInspector: React.FC = () => {
     for (let x = 0; x < w; x += tileSize) {
       for (let y = 0; y < h; y += tileSize) {
         if ((x / tileSize + y / tileSize) % 2 === 0) {
-          ctx.fillStyle = '#10121d';
+          ctx.fillStyle = resolveCssColor('var(--uv-canvas-tile)');
           ctx.fillRect(x, y, tileSize, tileSize);
         }
       }
     }
 
     // Grid coordinate lines (0.25, 0.5, 0.75)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = resolveCssColor('var(--overlay-white-08)');
     ctx.lineWidth = 1;
     for (let s = 1; s < 4; s++) {
       const pos = (w / 4) * s;
@@ -152,8 +153,8 @@ export const DynamicUVInspector: React.FC = () => {
     if (!uvData || !uvData.hasUV) return;
 
     // Draw Real Mesh UV Triangles
-    ctx.strokeStyle = 'rgba(249, 207, 0, 0.75)';
-    ctx.fillStyle = 'rgba(249, 207, 0, 0.04)';
+    ctx.strokeStyle = resolveCssColor('var(--glow-brand-75)');
+    ctx.fillStyle = resolveCssColor('var(--glow-brand-04)');
     ctx.lineWidth = 0.5;
 
     uvData.meshes.forEach(({ uv, pos, index }) => {
@@ -245,7 +246,7 @@ export const DynamicUVInspector: React.FC = () => {
             if (!seamGeo) return;
             const line = new THREE.LineSegments(
               seamGeo,
-              new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 })
+              new THREE.LineBasicMaterial({ color: resolveCssColor('var(--status-error)'), linewidth: 2 })
             );
             line.userData.__isSeamLine = true;
             node.add(line);

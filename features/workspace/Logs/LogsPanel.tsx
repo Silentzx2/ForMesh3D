@@ -324,39 +324,39 @@ export function LogsPanel() {
 
   const statusColor =
     status === "STREAMING"
-      ? "#4CAF50"
+      ? "var(--log-status-live)"
       : status === "ERROR"
-        ? "#F44336"
+        ? "var(--log-status-error)"
         : status === "PAUSED"
-          ? "#888888"
-          : "#FFC107";
+          ? "var(--log-status-idle)"
+          : "var(--log-status-pending)";
 
   return (
     <div className="relative h-full w-full min-h-[500px]">
       <div
         className="flex flex-col absolute inset-0"
         style={{
-          backgroundColor: "#1e1e1e",
-          color: "#cccccc",
+          backgroundColor: "var(--log-bg)",
+          color: "var(--log-fg)",
           fontFamily: 'Consolas, "Courier New", monospace',
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 md:px-4 py-2 border-b border-[#2d2d2d] text-xs flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 md:px-4 py-2 border-b border-[var(--log-border)] text-xs flex-shrink-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 flex-1">
             <span style={{ color: statusColor }} className="font-bold whitespace-nowrap">
               ● {status === "STREAMING" ? "LIVE (250ms)" : status}
             </span>
-            <span className="text-[#555555] truncate max-w-[9rem] sm:max-w-none">logs/{fileName}</span>
-            <span className="hidden sm:inline text-[#888888] whitespace-nowrap">
+            <span className="text-[var(--log-muted)] truncate max-w-[9rem] sm:max-w-none">logs/{fileName}</span>
+            <span className="hidden sm:inline text-[var(--log-status-idle)] whitespace-nowrap">
               tail {LOG_VIEW_INITIAL_TAIL} lines · buffer {LOG_VIEW_MAX_LINES} lines
             </span>
             {status === "ERROR" && (
-              <span className="text-[#F44336] text-[11px] min-w-0 break-words">
+              <span className="text-[var(--log-status-error)] text-[11px] min-w-0 break-words">
                 — backend offline or stream interrupted; reconnecting
               </span>
             )}
           </div>
-          <div className="flex items-center gap-4 text-[#888888] flex-shrink-0">
+          <div className="flex items-center gap-4 text-[var(--log-status-idle)] flex-shrink-0">
             <button
               onClick={handleRefresh}
               className="hover:text-white transition-colors"
@@ -373,7 +373,7 @@ export function LogsPanel() {
             </button>
             <button
               onClick={handleClear}
-              className="hover:text-[#F44336] transition-colors"
+              className="hover:text-[var(--log-status-error)] transition-colors"
             >
               Clear
             </button>
@@ -387,7 +387,7 @@ export function LogsPanel() {
           style={{ overflowAnchor: "none" }}
         >
           {!hasReceivedContent && (
-            <div className="text-[#555555] mt-2">
+            <div className="text-[var(--log-muted)] mt-2">
               {status === "CONNECTING" && "⏳ Connecting to master.log..."}
               {status === "STREAMING" &&
                 `⏳ Fetching recent lines from ${fileName}…`}
@@ -396,7 +396,7 @@ export function LogsPanel() {
             </div>
           )}
           {hasReceivedContent && outputLineCountRef.current === 0 && (
-            <div className="text-[#666666] mt-2 italic">
+            <div className="text-[var(--log-faint)] mt-2 italic">
               ● {fileName} is attached and live (currently 0 lines). Service output will appear here in real time.
             </div>
           )}
@@ -416,7 +416,7 @@ export function LogsPanel() {
                 if (terminal) terminal.scrollTop = terminal.scrollHeight;
               }}
               className="px-3 py-1 rounded-full text-[11px] font-bold"
-              style={{ backgroundColor: "#569cd6", color: "#1e1e1e" }}
+              style={{ backgroundColor: "var(--log-action)", color: "var(--log-bg)" }}
             >
               ↓ Jump to latest
             </button>

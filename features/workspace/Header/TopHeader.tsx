@@ -60,7 +60,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-white/[0.14] md:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]"
+      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-white/[0.14] md:shadow-[0_1px_0_var(--overlay-white-04)_inset]"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
@@ -199,8 +199,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 systemStats.status === 'online'
-                  ? 'bg-[#3fdd78] shadow-[0_0_8px_rgba(63,221,120,0.75)] animate-pulse'
-                  : 'bg-[#ff3e3e] shadow-[0_0_6px_rgba(255,62,62,0.65)]'
+                  ? 'bg-[var(--status-success-bright)] shadow-[0_0_8px_var(--glow-success)] animate-pulse'
+                  : 'bg-[var(--status-danger)] shadow-[0_0_6px_var(--glow-danger)]'
               }`}
             />
             <span

@@ -185,7 +185,7 @@ export const SegmentationPanel: React.FC = () => {
             value={numParts}
             onChange={(e) => setNumParts(parseInt(e.target.value, 10))}
             style={{
-              background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${partsPercentage}%, rgba(255, 255, 255, 0.1) ${partsPercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+              background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${partsPercentage}%, var(--overlay-white-10) ${partsPercentage}%, var(--overlay-white-10) 100%)`,
             }}
             className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
           />
@@ -241,7 +241,7 @@ export const SegmentationPanel: React.FC = () => {
                   value={minFaceThreshold}
                   onChange={(e) => setMinFaceThreshold(parseInt(e.target.value, 10))}
                   style={{
-                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${minFacePercentage}%, rgba(255, 255, 255, 0.1) ${minFacePercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${minFacePercentage}%, var(--overlay-white-10) ${minFacePercentage}%, var(--overlay-white-10) 100%)`,
                   }}
                   className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
                 />

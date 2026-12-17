@@ -26,6 +26,7 @@ import { useAnimationStore } from '@/stores/useAnimationStore';
 import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/useRigStore';
 import { buildBoneSegments, computeSkinWeightsAsync } from '../rig/skinWeights';
 import { getApiClient } from '@/services/apiClient';
+import { resolveCssColor } from '@/lib/utils';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
@@ -138,17 +139,17 @@ export interface EnvironmentPreset {
   };
 }
 
-export const LIGHT_TONES: Record<LightTone, { label: string; key: number; fill: number; rim: number }> = {
-  studio: { label: 'Studio Softbox', key: 0xffffff, fill: 0xd4d4d4, rim: 0xfff1d4 },
-  sunset: { label: 'Golden Sunset', key: 0xffcf87, fill: 0x7aa2f7, rim: 0xff9e64 },
-  arctic: { label: 'Arctic Rim', key: 0xe8f6ff, fill: 0x9ad8ff, rim: 0x38bdf8 },
-  noir: { label: 'Rim Noir', key: 0xf8fafc, fill: 0x94a3b8, rim: 0xffffff },
-  cyberpunk: { label: 'Neon Dual-Tone', key: 0x67e8f9, fill: 0xc084fc, rim: 0xf472b6 },
-  overcast: { label: 'Daylight Overcast', key: 0xf8fafc, fill: 0xdbeafe, rim: 0xe2e8f0 },
+export const LIGHT_TONES: Record<LightTone, { label: string; key: string; fill: string; rim: string }> = {
+  studio: { label: 'Studio Softbox', key: 'var(--light-studio-key)', fill: 'var(--light-studio-fill)', rim: 'var(--light-studio-rim)' },
+  sunset: { label: 'Golden Sunset', key: 'var(--light-sunset-key)', fill: 'var(--light-sunset-fill)', rim: 'var(--light-sunset-rim)' },
+  arctic: { label: 'Arctic Rim', key: 'var(--light-arctic-key)', fill: 'var(--light-arctic-fill)', rim: 'var(--light-arctic-rim)' },
+  noir: { label: 'Rim Noir', key: 'var(--light-noir-key)', fill: 'var(--light-noir-fill)', rim: 'var(--light-noir-rim)' },
+  cyberpunk: { label: 'Neon Dual-Tone', key: 'var(--light-cyberpunk-key)', fill: 'var(--light-cyberpunk-fill)', rim: 'var(--light-cyberpunk-rim)' },
+  overcast: { label: 'Daylight Overcast', key: 'var(--light-overcast-key)', fill: 'var(--light-overcast-fill)', rim: 'var(--light-overcast-rim)' },
 };
 
 const DEFAULT_VIEWPORT_BACKGROUND =
-  'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)';
+  'var(--viewport-bg-default)';
 
 export const BACKGROUND_OPTIONS = [
   {
@@ -157,9 +158,9 @@ export const BACKGROUND_OPTIONS = [
     value: DEFAULT_VIEWPORT_BACKGROUND,
     preview: DEFAULT_VIEWPORT_BACKGROUND,
   },
-  { id: 'studio-dark', label: 'Studio Dark', value: '#111111', preview: 'radial-gradient(circle, #191919 0%, #080808 100%)' },
-  { id: 'dark-gray', label: 'Dark Charcoal', value: '#141414', preview: '#141414' },
-  { id: 'slate', label: 'Pure Black', value: '#000000', preview: '#000000' },
+  { id: 'studio-dark', label: 'Studio Dark', value: 'var(--viewport-bg-studio)', preview: 'var(--viewport-bg-studio-preview)' },
+  { id: 'dark-gray', label: 'Dark Charcoal', value: 'var(--viewport-bg-charcoal)', preview: 'var(--viewport-bg-charcoal)' },
+  { id: 'slate', label: 'Pure Black', value: 'var(--viewport-bg-black)', preview: 'var(--viewport-bg-black)' },
 ];
 
 export const ENVIRONMENT_PRESETS: EnvironmentPreset[] = [
@@ -199,20 +200,20 @@ function getUVCheckerTexture(): THREE.CanvasTexture {
       for (let i = 0; i < squares; i++) {
         for (let j = 0; j < squares; j++) {
           const isDark = (i + j) % 2 === 1;
-          ctx.fillStyle = isDark ? '#1a1c22' : '#e2e6ed';
+          ctx.fillStyle = resolveCssColor(isDark ? 'var(--uv-tile-dark)' : 'var(--checker-light)');
           ctx.fillRect(i * step, j * step, step, step);
 
           // Grid coordinates indicator: accent corner dot for orientation
           if (i === 0 && j === 0) {
-            ctx.fillStyle = '#ef4444'; // Red origin marker (0,0)
+            ctx.fillStyle = resolveCssColor('var(--status-error)'); // Red origin marker (0,0)
             ctx.fillRect(i * step, j * step, step * 0.35, step * 0.35);
           } else if ((i + j) % 4 === 0) {
-            ctx.fillStyle = isDark ? '#3b82f6' : '#60a5fa'; // Blue coordinate accent
+            ctx.fillStyle = resolveCssColor(isDark ? 'var(--color-blue-500)' : 'var(--color-blue-400)'); // Blue coordinate accent
             ctx.fillRect(i * step + step * 0.35, j * step + step * 0.35, step * 0.3, step * 0.3);
           }
 
           // Subtle inner tile borders
-          ctx.strokeStyle = isDark ? '#2b2f38' : '#cbd2de';
+          ctx.strokeStyle = resolveCssColor(isDark ? 'var(--uv-tile-border-dark)' : 'var(--uv-tile-border-light)');
           ctx.lineWidth = 1;
           ctx.strokeRect(i * step, j * step, step, step);
         }
@@ -293,14 +294,14 @@ const disposeObject3D = (obj: THREE.Object3D) => {
 };
 
 const COLLISION_HULL_PALETTE = [
-  0x38bdf8, // sky cyan
-  0x34d399, // emerald mint
-  0xfbbf24, // amber gold
-  0xf472b6, // rose magenta
-  0xa78bfa, // violet
-  0x22d3ee, // bright teal
-  0xfb923c, // warm orange
-  0xa3e635, // lime
+  'var(--three-hull-1)', // sky cyan
+  'var(--three-hull-2)', // emerald mint
+  'var(--three-hull-3)', // amber gold
+  'var(--three-hull-4)', // rose magenta
+  'var(--three-hull-5)', // violet
+  'var(--three-hull-6)', // bright teal
+  'var(--three-hull-7)', // warm orange
+  'var(--three-hull-8)', // lime
 ];
 
 const applyCollisionNormalization = (
@@ -471,11 +472,11 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const lightingTargetRef = useRef<{
     ambientIntensity: number;
     keyLightIntensity: number;
-    keyLightColor: number;
+    keyLightColor: string;
     fillLightIntensity: number;
-    fillLightColor: number;
+    fillLightColor: string;
     rimLightIntensity: number;
-    rimLightColor: number;
+    rimLightColor: string;
     exposure: number;
   } | null>(null);
   const lightingProgressRef = useRef(0);
@@ -625,31 +626,31 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const storeLightingMode = useViewerStore.getState().lightingMode;
     const preset = LIGHTING_PRESETS[storeLightingMode] ?? LIGHTING_PRESETS.studio;
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, preset.ambientIntensity);
+    const ambientLight = new THREE.AmbientLight(resolveCssColor('var(--three-white)'), preset.ambientIntensity);
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x262626, 0.1);
+    const hemiLight = new THREE.HemisphereLight(resolveCssColor('var(--three-white)'), resolveCssColor('var(--three-hemisphere-ground)'), 0.1);
     hemiLight.position.set(0, 10, 0);
     hemiLight.matrixAutoUpdate = false;
     hemiLight.updateMatrix();
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(preset.keyLightColor, preset.keyLightIntensity);
+    const keyLight = new THREE.DirectionalLight(resolveCssColor(preset.keyLightColor), preset.keyLightIntensity);
     keyLight.position.set(4, 7, 5);
     keyLight.matrixAutoUpdate = false;
     keyLight.updateMatrix();
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(preset.fillLightColor, preset.fillLightIntensity);
+    const fillLight = new THREE.DirectionalLight(resolveCssColor(preset.fillLightColor), preset.fillLightIntensity);
     fillLight.position.set(-5, 2.5, 2);
     fillLight.matrixAutoUpdate = false;
     fillLight.updateMatrix();
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(preset.rimLightColor, preset.rimLightIntensity);
+    const rimLight = new THREE.DirectionalLight(resolveCssColor(preset.rimLightColor), preset.rimLightIntensity);
     rimLight.position.set(0, 4.5, -5.5);
     rimLight.matrixAutoUpdate = false;
     rimLight.updateMatrix();
@@ -657,7 +658,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     scene.add(rimLight);
 
     // Ground Grid - Soft Studio Grid with Clean Axes
-    const grid = new THREE.GridHelper(10, 20, 0x8c9099, 0x383b43);
+    const grid = new THREE.GridHelper(10, 20, resolveCssColor('var(--three-grid-major)'), resolveCssColor('var(--three-grid-minor)'));
     grid.position.y = -0.001;
     grid.matrixAutoUpdate = false;
     grid.updateMatrix();
@@ -855,21 +856,21 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           keyLightRef.current.intensity =
             keyLightRef.current.intensity +
             (target.keyLightIntensity - keyLightRef.current.intensity) * progress;
-          keyLightRef.current.color.setHex(target.keyLightColor);
+          keyLightRef.current.color.set(resolveCssColor(target.keyLightColor));
         }
         // Fill light
         if (fillLightRef.current) {
           fillLightRef.current.intensity =
             fillLightRef.current.intensity +
             (target.fillLightIntensity - fillLightRef.current.intensity) * progress;
-          fillLightRef.current.color.setHex(target.fillLightColor);
+          fillLightRef.current.color.set(resolveCssColor(target.fillLightColor));
         }
         // Rim light
         if (rimLightRef.current) {
           rimLightRef.current.intensity =
             rimLightRef.current.intensity +
             (target.rimLightIntensity - rimLightRef.current.intensity) * progress;
-          rimLightRef.current.color.setHex(target.rimLightColor);
+          rimLightRef.current.color.set(resolveCssColor(target.rimLightColor));
         }
         // Exposure
         if (rendererRef.current) {
@@ -1151,9 +1152,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       const tone = e.detail?.tone;
       if (tone && LIGHT_TONES[tone]) {
         const t = LIGHT_TONES[tone];
-        if (keyLightRef.current) keyLightRef.current.color.setHex(t.key);
-        if (fillLightRef.current) fillLightRef.current.color.setHex(t.fill);
-        if (rimLightRef.current) rimLightRef.current.color.setHex(t.rim);
+        if (keyLightRef.current) keyLightRef.current.color.set(resolveCssColor(t.key));
+        if (fillLightRef.current) fillLightRef.current.color.set(resolveCssColor(t.fill));
+        if (rimLightRef.current) rimLightRef.current.color.set(resolveCssColor(t.rim));
         invalidateRenderRef.current();
       }
     };
@@ -1367,7 +1368,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     let overlayChild = mesh.children.find((c) => c.userData?.__isWireframeOverlay) as THREE.Object3D | undefined;
     if (showExternalWireframe) {
       const quadEdges = mesh.userData?.__quadEdgesGeometry as THREE.BufferGeometry | undefined;
-      const overlayColor = mode === 'wireframe' ? 0x00ffcc : 0x0f172a;
+      const overlayColor = resolveCssColor(mode === 'wireframe' ? 'var(--three-overlay-wireframe)' : 'var(--three-overlay-solid)');
       const overlayOpacity = mode === 'wireframe' ? 0.85 : 0.45;
       if (!overlayChild) {
         if (quadEdges) {
@@ -1396,7 +1397,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         (overlayChild instanceof THREE.Mesh && overlayChild.material instanceof THREE.MeshBasicMaterial) ||
         (overlayChild instanceof THREE.LineSegments && overlayChild.material instanceof THREE.LineBasicMaterial)
       ) {
-        overlayChild.material.color.setHex(overlayColor);
+        overlayChild.material.color.set(overlayColor);
         overlayChild.material.opacity = overlayOpacity;
       }
       overlayChild.visible = true;
@@ -1414,7 +1415,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     if (mode === 'wireframe') {
       if (!mesh.userData.__wireBaseMaterial) {
         mesh.userData.__wireBaseMaterial = new THREE.MeshStandardMaterial({
-          color: 0x18181b,
+          color: resolveCssColor('var(--three-wire-base)'),
           roughness: 0.9,
           metalness: 0.05,
         });
@@ -1428,7 +1429,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else if (mode === 'clay') {
       if (!mesh.userData.__clayMaterial) {
         mesh.userData.__clayMaterial = new THREE.MeshStandardMaterial({
-          color: 0xb0b3b8,
+          color: resolveCssColor('var(--three-clay)'),
           roughness: 0.85,
           metalness: 0.05,
         });
@@ -1437,7 +1438,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else if (mode === 'matcap-gold') {
       if (!mesh.userData.__goldMaterial) {
         mesh.userData.__goldMaterial = new THREE.MeshStandardMaterial({
-          color: 0xffd700,
+          color: resolveCssColor('var(--three-matcap-gold)'),
           roughness: 0.25,
           metalness: 0.85,
         });
@@ -1446,7 +1447,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else if (mode === 'matcap-chrome') {
       if (!mesh.userData.__chromeMaterial) {
         mesh.userData.__chromeMaterial = new THREE.MeshStandardMaterial({
-          color: 0xffffff,
+          color: resolveCssColor('var(--three-white)'),
           roughness: 0.05,
         });
       }
@@ -1470,8 +1471,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             uStrength: { value: hologramState.hologramStrength },
             uOpacity: { value: hologramState.hologramOpacity },
             uColor: { value: new THREE.Color(hologramState.hologramColor) },
-            uBaseColor: { value: new THREE.Color(0x9cb8c4) },
-            uScanlineColor: { value: new THREE.Color(0xbdf8ff) },
+            uBaseColor: { value: new THREE.Color(resolveCssColor('var(--three-hologram-base)')) },
+            uScanlineColor: { value: new THREE.Color(resolveCssColor('var(--three-hologram-scan)')) },
           },
           vertexShader: /* glsl */ `
             varying vec3 vNormal;
@@ -1923,8 +1924,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     const tmpQuat = new THREE.Quaternion();
     const tmpMat = new THREE.Matrix4();
     const tmpColor = new THREE.Color();
-    const selectedColor = new THREE.Color(0xf9cf00);
-    const defaultJointColor = new THREE.Color(0xe4e4e7);
+    const selectedColor = new THREE.Color(resolveCssColor('hsl(var(--primary))'));
+    const defaultJointColor = new THREE.Color(resolveCssColor('var(--three-joint-default)'));
     const modelBox = new THREE.Box3();
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
@@ -2340,7 +2341,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           );
           lineGeometry.setDrawRange(0, 0);
           const lineMaterial = new THREE.LineBasicMaterial({
-            color: 0x9ca3af,
+            color: resolveCssColor('var(--three-material-9ca3af)'),
             depthTest: false,
             transparent: true,
             opacity: 0.85,
@@ -2869,7 +2870,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           (geom) => {
             if (isCancelled || abortController.signal.aborted) return;
             geom.computeVertexNormals();
-            const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
+            const mat = new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-material-c8cdd5)'), roughness: 0.6 });
             const mesh = new THREE.Mesh(geom, mat);
             handleObjectLoaded(mesh);
           },
@@ -2885,7 +2886,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           (geom) => {
             if (isCancelled || abortController.signal.aborted) return;
             geom.computeVertexNormals();
-            const mat = new THREE.MeshStandardMaterial({ color: 0xc8cdd5, roughness: 0.6 });
+            const mat = new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-material-c8cdd5)'), roughness: 0.6 });
             const mesh = new THREE.Mesh(geom, mat);
             handleObjectLoaded(mesh);
           },
@@ -2962,8 +2963,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             child.userData.__hoverOriginalMaterial = child.material;
           }
           const hoverMat = new THREE.MeshStandardMaterial({
-            color: 0xf9cf00,
-            emissive: 0xf9cf00,
+            color: resolveCssColor('hsl(var(--primary))'),
+            emissive: resolveCssColor('hsl(var(--primary))'),
             emissiveIntensity: 0.5,
             roughness: 0.2,
             metalness: 0.1,
@@ -3064,7 +3065,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
               if (child instanceof THREE.Mesh) meshesToDecorate.push(child);
             });
             for (const mesh of meshesToDecorate) {
-              const colorHex = COLLISION_HULL_PALETTE[hullIdx % COLLISION_HULL_PALETTE.length];
+              const colorHex = resolveCssColor(COLLISION_HULL_PALETTE[hullIdx % COLLISION_HULL_PALETTE.length]);
               hullIdx += 1;
               const fillMat = new THREE.MeshBasicMaterial({
                 color: colorHex,
@@ -3245,14 +3246,14 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center z-10">
           <div className="flex flex-col items-center text-center px-4 max-w-sm select-none">
             {/* ForMesh3D Studio Gold Brand Mark */}
-            <div className="w-14 h-14 rounded-2xl bg-[hsl(var(--surface-1))] border border-primary/40 flex items-center justify-center shadow-[0_4px_24px_rgba(0,0,0,0.4)] mb-4 ring-1 ring-white/10">
+            <div className="w-14 h-14 rounded-2xl bg-[hsl(var(--surface-1))] border border-primary/40 flex items-center justify-center shadow-[0_4px_24px_var(--overlay-black-40)] mb-4 ring-1 ring-white/10">
               <HugeiconsIcon icon={SparklesIcon} size={28} className="text-primary" />
             </div>
 
-            <h2 className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)] mb-1.5">
+            <h2 className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_var(--overlay-black-60)] mb-1.5">
               {emptyStateCopy.title}
             </h2>
-            <p className="text-xs text-zinc-300 font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)]">
+            <p className="text-xs text-zinc-300 font-medium drop-shadow-[0_1px_4px_var(--overlay-black-50)]">
               {emptyStateCopy.description}
             </p>
           </div>
@@ -3261,10 +3262,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {viewportStatus === 'loading' && (
         <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_12px_40px_rgba(0,0,0,0.65)]">
+          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_12px_40px_var(--overlay-black-65)]">
             <div className="relative w-12 h-12 flex items-center justify-center">
               <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
-                <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" />
+                <circle cx="24" cy="24" r="20" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="2.5" />
                 <circle cx="24" cy="24" r="20" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="34 92" />
               </svg>
               <svg viewBox="0 0 24 24" className="w-5 h-5 absolute text-primary" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -3289,15 +3290,15 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           aria-live="polite"
           className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
         >
-          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/90 shadow-[0_20px_60px_rgba(0,0,0,0.7)] max-w-xs w-full">
+          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/90 shadow-[0_20px_60px_var(--overlay-black-70)] max-w-xs w-full">
             <div className="relative w-20 h-20 flex items-center justify-center">
               <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.25),transparent_70%)]" />
               <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
-                <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1.5" strokeDasharray="4 6" />
+                <circle cx="40" cy="40" r="36" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="1.5" strokeDasharray="4 6" />
                 <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
               </svg>
               <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
-                <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(56,189,248,0.45)" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
+                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--glow-upload)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
               </svg>
               <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />
@@ -3326,10 +3327,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_10px_32px_rgba(0,0,0,0.65)]"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_10px_32px_var(--overlay-black-65)]"
         >
           <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
+            <circle cx="12" cy="12" r="9" fill="none" style={{ stroke: 'var(--overlay-white-14)' }} strokeWidth="2.5" />
             <circle cx="12" cy="12" r="9" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="18 39" />
           </svg>
           <div className="flex flex-col gap-1 min-w-[180px]">
@@ -3363,9 +3364,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             type="button"
             onClick={handleRetryLoad}
             aria-label="Retry loading model"
-            className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F8FAFC] text-[#080808] text-[10px] font-semibold cursor-pointer transition-colors duration-200 hover:bg-[#F8FAFC]/90 focus-visible:ring-2 focus-visible:ring-[#000]"
+            className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--overlay-btn-bg)] text-[var(--overlay-btn-fg)] text-[10px] font-semibold cursor-pointer transition-colors duration-200 hover:bg-[var(--overlay-btn-bg)]/90 focus-visible:ring-2 focus-visible:ring-[var(--viewport-bg-black)]"
           >
-            <HugeiconsIcon icon={RefreshCw} size={14} className="text-[#080808]" />
+            <HugeiconsIcon icon={RefreshCw} size={14} className="text-[var(--overlay-btn-fg)]" />
             <span>Retry</span>
           </button>
         </div>

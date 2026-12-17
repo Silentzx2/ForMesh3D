@@ -31,10 +31,10 @@ export const JobProgressStage: React.FC<JobProgressStageProps> = React.memo(func
   className = '',
 }) {
   const config: Record<ProgressStageStatus, { icon: IconSvgElement | null; color: string; animate: boolean }> = {
-    empty: { icon: null, color: '#6B7280', animate: false },
+    empty: { icon: null, color: 'var(--status-idle)', animate: false },
     loading: { icon: LoaderCircleIcon, color: 'hsl(var(--primary))', animate: true },
-    completed: { icon: CheckIcon, color: '#10B981', animate: false },
-    error: { icon: AlertCircleIcon, color: '#EF4444', animate: false },
+    completed: { icon: CheckIcon, color: 'var(--status-success)', animate: false },
+    error: { icon: AlertCircleIcon, color: 'var(--status-error)', animate: false },
   };
 
   const cfg = config[status];

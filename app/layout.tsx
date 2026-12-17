@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
-import "./globals.css";
+import "./style.css";
+import "./effect.css";
+import "./animation.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],

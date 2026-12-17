@@ -378,7 +378,7 @@ export const RightAssetsPanel: React.FC = () => {
                   className="relative w-full aspect-square overflow-hidden rounded-xl"
                   style={{
                     background:
-                      'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
+                      'var(--viewport-bg-default)',
                   }}
                 >
                   {asset.thumbnail && !failedThumbnails.has(`${asset.id}:${asset.thumbnail}`) ? (

@@ -412,7 +412,7 @@ export const RefinePanel: React.FC = () => {
                   : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
               }`}
             >
-              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" strokeWidth={2} />
+              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--glow-brand-strong)] transition-colors" strokeWidth={2} />
             </div>
             <span className="text-xs font-bold text-white tracking-wide">
               {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload Coarse Mesh'}
@@ -485,7 +485,7 @@ export const RefinePanel: React.FC = () => {
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)]">
               <div className="relative flex-1 flex items-center min-w-0">
                 <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
                 <input
@@ -530,7 +530,7 @@ export const RefinePanel: React.FC = () => {
                 aria-label="Refinement model"
                 value={selectedModel}
                 onChange={(e) => handleModelSelect(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 text-left transition-colors duration-200 cursor-pointer"
+                className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 text-left transition-colors duration-200 cursor-pointer"
               >
                 {refineModels.length === 0 ? (
                   <option disabled>

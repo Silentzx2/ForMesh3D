@@ -588,7 +588,7 @@ export const CollisionPanel: React.FC = () => {
               >
                 <Select.Trigger
                   aria-label="Collider Method"
-                  className="w-full h-8 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-[#f9cf00]/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))]"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-primary/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))]"
                 >
                   <Select.Value placeholder="Select method" />
                   <Select.Icon>
@@ -646,7 +646,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleQualityPresetClick(preset.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight ${
                           active
-                            ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -679,7 +679,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleParameterChange('primitive_type', shape.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight gap-1 ${
                           active
-                            ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -723,7 +723,7 @@ export const CollisionPanel: React.FC = () => {
 
           {/* Primary Action & Active Job Progress */}
           {isThisCollisionTaskRunning && activeTask ? (
-            <div className="rounded-xl border border-[#f9cf00]/35 bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
+            <div className="rounded-xl border border-primary/35 bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
               <div className="space-y-0.5 text-[10px]">
                 <div className="font-semibold text-[hsl(var(--primary))] uppercase tracking-wider">
                   {activeTask.status === 'queued' ? 'Queued' : 'Generating Collision'}
@@ -756,7 +756,7 @@ export const CollisionPanel: React.FC = () => {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className="w-full h-9 rounded-xl bg-[#f9cf00] text-black hover:bg-[#fad933] font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
+              className="w-full h-9 rounded-xl bg-primary text-black hover:bg-[var(--primary-hover)] font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
             >
               <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
               <span>
@@ -897,7 +897,7 @@ export const CollisionPanel: React.FC = () => {
                       onClick={() => setCollisionOverlayWireframe(!collisionOverlayWireframe)}
                       className={`h-7 px-2 text-[11px] font-mono flex-shrink-0 ${
                         collisionOverlayWireframe && isOverlayShowingForThisAsset
-                          ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border-[#f9cf00]/45'
+                          ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border-primary/45'
                           : ''
                       }`}
                     >
@@ -917,7 +917,7 @@ export const CollisionPanel: React.FC = () => {
                           onClick={() => setCollisionOverlayOpacity(op)}
                           className={`px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer ${
                             Math.abs(collisionOverlayOpacity - op) < 0.05
-                              ? 'bg-[#f9cf00]/20 text-[hsl(var(--primary))] border border-[#f9cf00]/40'
+                              ? 'bg-primary/20 text-[hsl(var(--primary))] border border-primary/40'
                               : 'bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-3))]'
                           }`}
                         >

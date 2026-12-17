@@ -17,8 +17,8 @@ export const JobProgressBar: React.FC<JobProgressBarProps> = React.memo(function
   const isIndeterminate = status === 'queued' || (status === 'loading' && !isDeterminate);
   const barColor = status === 'loading' ? 'bg-gradient-to-r from-white via-[hsl(var(--primary))]/70 to-[hsl(var(--primary))] studio-progress-shimmer shadow-[0_0_10px_hsl(var(--primary)/0.4)]'
     : status === 'queued' ? 'bg-zinc-400'
-    : status === 'completed' ? 'bg-[#3fdd78]'
-    : status === 'error' ? 'bg-[#ff3e3e]'
+    : status === 'completed' ? 'bg-[var(--status-success-bright)]'
+    : status === 'error' ? 'bg-[var(--status-danger)]'
     : 'bg-gradient-to-r from-white via-[hsl(var(--primary))]/70 to-[hsl(var(--primary))]';
   const rightLabel = status === 'queued'
     ? (typeof queuePosition === 'number' ? `Queue ${queuePosition}${typeof totalPending === 'number' ? ` / ${totalPending}` : ''}` : 'Queued')

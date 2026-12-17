@@ -1,3 +1,4 @@
+import { resolveCssColor } from '@/lib/utils';
 import * as THREE from 'three';
 import type { MeshOrientationAxis } from './viewportEvents';
 
@@ -121,11 +122,11 @@ export interface LightingPreset {
   mode: LightingMode;
   ambientIntensity: number;
   keyLightIntensity: number;
-  keyLightColor: number;
+  keyLightColor: string;
   fillLightIntensity: number;
-  fillLightColor: number;
+  fillLightColor: string;
   rimLightIntensity: number;
-  rimLightColor: number;
+  rimLightColor: string;
   exposure: number;
   toneMapping: number; // THREE.ToneMapping value
 }
@@ -138,11 +139,11 @@ export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   mode: 'studio',
   ambientIntensity: 0.03,
   keyLightIntensity: 0.7,
-  keyLightColor: 0xffffff,
+  keyLightColor: 'var(--light-studio-key)',
   fillLightIntensity: 0.25,
-  fillLightColor: 0xe8e8e8,
+  fillLightColor: 'var(--light-orientation-studio-fill)',
   rimLightIntensity: 0.8,
-  rimLightColor: 0xffffff,
+  rimLightColor: 'var(--three-white)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,
 };
@@ -154,11 +155,11 @@ export const LIGHTING_PRESET_SUNSET: LightingPreset = {
   mode: 'sunset',
   ambientIntensity: 0.03,
   keyLightIntensity: 0.75,
-  keyLightColor: 0xffcf87,
+  keyLightColor: 'var(--light-sunset-key)',
   fillLightIntensity: 0.25,
-  fillLightColor: 0x7aa2f7,
+  fillLightColor: 'var(--light-sunset-fill)',
   rimLightIntensity: 0.85,
-  rimLightColor: 0xff9e64,
+  rimLightColor: 'var(--light-sunset-rim)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,
 };
@@ -170,11 +171,11 @@ export const LIGHTING_PRESET_ARCTIC: LightingPreset = {
   mode: 'arctic',
   ambientIntensity: 0.03,
   keyLightIntensity: 0.7,
-  keyLightColor: 0xe8f6ff,
+  keyLightColor: 'var(--light-arctic-key)',
   fillLightIntensity: 0.25,
-  fillLightColor: 0x9ad8ff,
+  fillLightColor: 'var(--light-arctic-fill)',
   rimLightIntensity: 0.8,
-  rimLightColor: 0x38bdf8,
+  rimLightColor: 'var(--light-arctic-rim)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,
 };
@@ -186,11 +187,11 @@ export const LIGHTING_PRESET_NOIR: LightingPreset = {
   mode: 'noir',
   ambientIntensity: 0.02,
   keyLightIntensity: 0.75,
-  keyLightColor: 0xf8fafc,
+  keyLightColor: 'var(--light-noir-key)',
   fillLightIntensity: 0.12,
-  fillLightColor: 0x94a3b8,
+  fillLightColor: 'var(--light-noir-fill)',
   rimLightIntensity: 0.9,
-  rimLightColor: 0xffffff,
+  rimLightColor: 'var(--light-noir-rim)',
   exposure: 0.95,
   toneMapping: THREE.NeutralToneMapping,
 };
@@ -202,11 +203,11 @@ export const LIGHTING_PRESET_CYBERPUNK: LightingPreset = {
   mode: 'cyberpunk',
   ambientIntensity: 0.025,
   keyLightIntensity: 0.6,
-  keyLightColor: 0x67e8f9,
+  keyLightColor: 'var(--light-cyberpunk-key)',
   fillLightIntensity: 0.25,
-  fillLightColor: 0xc084fc,
+  fillLightColor: 'var(--light-cyberpunk-fill)',
   rimLightIntensity: 0.75,
-  rimLightColor: 0xf472b6,
+  rimLightColor: 'var(--light-cyberpunk-rim)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,
 };
@@ -218,11 +219,11 @@ export const LIGHTING_PRESET_OVERCAST: LightingPreset = {
   mode: 'overcast',
   ambientIntensity: 0.05,
   keyLightIntensity: 0.6,
-  keyLightColor: 0xf8fafc,
+  keyLightColor: 'var(--light-overcast-key)',
   fillLightIntensity: 0.3,
-  fillLightColor: 0xdbeafe,
+  fillLightColor: 'var(--light-overcast-fill)',
   rimLightIntensity: 0.45,
-  rimLightColor: 0xe2e8f0,
+  rimLightColor: 'var(--light-overcast-rim)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,
 };

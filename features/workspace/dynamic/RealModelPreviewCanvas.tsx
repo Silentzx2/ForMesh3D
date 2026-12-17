@@ -8,6 +8,7 @@ import { useViewerStore } from '@/stores/useViewerStore';
 import { BoneJoint, findBoneInHierarchy, applyBoneRotationDeg } from './rigBones';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ThreeDRotateIcon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { resolveCssColor } from '@/lib/utils';
 
 export interface RealModelPreviewCanvasProps {
   mode: 'rigging' | 'segmentation' | 'uv' | 'animation';
@@ -107,8 +108,8 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     controls.enablePan = false;
     controlsRef.current = controls;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.2));
-    const dl = new THREE.DirectionalLight(0xffffff, 1.5);
+    scene.add(new THREE.AmbientLight(resolveCssColor('var(--three-white)'), 1.2));
+    const dl = new THREE.DirectionalLight(resolveCssColor('var(--three-white)'), 1.5);
     dl.position.set(3, 4, 3);
     scene.add(dl);
 
@@ -182,7 +183,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
     // Build model representation (SkeletonUtils.clone preserves SkinnedMesh bone bindings)
     const root = activeModel ? SkeletonUtils.clone(activeModel) : new THREE.Mesh(
       new THREE.CylinderGeometry(0.3, 0.25, 0.9, 16),
-      new THREE.MeshStandardMaterial({ color: 0x2e3248, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-preview-base)'), roughness: 0.4 })
     );
 
     let meshIdx = 0;
@@ -239,7 +240,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
         const skel = new THREE.SkeletonHelper(root);
         skel.name = '__preview_skeleton_helper';
         (skel.material as THREE.LineBasicMaterial).depthTest = !xrayBones;
-        (skel.material as THREE.LineBasicMaterial).color = new THREE.Color(0xf9cf00);
+        (skel.material as THREE.LineBasicMaterial).color = new THREE.Color(resolveCssColor('hsl(var(--primary))'));
         skel.renderOrder = xrayBones ? 999 : 0;
         group.add(skel);
       }
@@ -324,7 +325,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
       const wire = new THREE.LineSegments(
         edgeGeo,
         new THREE.LineBasicMaterial({
-          color: mode === 'uv' ? 0xef4444 : 0xffffff,
+          color: resolveCssColor(mode === 'uv' ? 'var(--status-error)' : 'var(--three-white)'),
           opacity: 0.6,
           transparent: true,
         })
@@ -350,22 +351,22 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
             const isSelected = selectedId === `p${meshIdx + 1}`;
             node.visible = part.visible;
             if (node.material instanceof THREE.MeshStandardMaterial) {
-              node.material.color.set(colorizeViewport ? part.color : '#475569');
-              node.material.emissive.set(isSelected ? 0x1d4ed8 : 0x000000);
+              node.material.color.set(resolveCssColor(colorizeViewport ? part.color : 'var(--preview-fallback)'));
+              node.material.emissive.set(resolveCssColor(isSelected ? 'var(--three-preview-selected)' : 'var(--three-black)'));
               node.material.emissiveIntensity = isSelected ? 0.3 : 0;
               node.material.roughness = 0.35;
               node.material.needsUpdate = true;
             } else {
               node.material = new THREE.MeshStandardMaterial({
-                color: colorizeViewport ? new THREE.Color(part.color) : 0x475569,
-                emissive: isSelected ? 0x1d4ed8 : 0x000000,
+                color: colorizeViewport ? new THREE.Color(resolveCssColor(part.color)) : new THREE.Color(resolveCssColor('var(--preview-fallback)')),
+                emissive: resolveCssColor(isSelected ? 'var(--three-preview-selected)' : 'var(--three-black)'),
                 emissiveIntensity: isSelected ? 0.3 : 0,
                 roughness: 0.35,
               });
             }
           }
         } else if (mode === 'uv' && viewportChecker) {
-          node.material = new THREE.MeshBasicMaterial({ wireframe: true, color: 0xf9cf00 });
+          node.material = new THREE.MeshBasicMaterial({ wireframe: true, color: resolveCssColor('hsl(var(--primary))') });
         }
 
         // Toggle wire boundary visibility without recreating geometry
@@ -488,7 +489,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
           </p>
         </div>
       )}
-      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,rgba(35,30,60,0.5)_0%,transparent_80%)]" />
+      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,var(--preview-vignette)_0%,transparent_80%)]" />
       <div className="absolute top-1.5 left-2 text-[8px] font-mono text-zinc-500 pointer-events-none flex items-center gap-1 z-20">
         <HugeiconsIcon icon={ThreeDRotateIcon} size={10} className="text-[hsl(var(--primary))]" />
         <span>Orbit · Select in 3D</span>

@@ -522,7 +522,7 @@ export const BakePanel: React.FC = () => {
                       onClick={() => setResolution(opt.value)}
                       className={`h-7 text-[11px] font-mono tabular-nums ${
                         active
-                          ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                          ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
                           : 'bg-[hsl(var(--surface-3))] border-white/[0.08]'
                       }`}
                     >
@@ -547,7 +547,7 @@ export const BakePanel: React.FC = () => {
                         onClick={() => applyPreset(q.id)}
                         className={`h-7 text-[11px] font-medium ${
                           active
-                            ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                            ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
                             : 'bg-[hsl(var(--surface-3))] border-white/[0.08]'
                         }`}
                       >
@@ -631,7 +631,7 @@ export const BakePanel: React.FC = () => {
                             }}
                             className={`rounded border p-0.5 text-center transition-colors cursor-pointer ${
                               active
-                                ? 'border-[#f9cf00] bg-[#f9cf00]/15 ring-1 ring-[#f9cf00]/60'
+                                ? 'border-primary bg-primary/15 ring-1 ring-primary/60'
                                 : 'border-white/[0.08] bg-[hsl(var(--surface-2))] hover:border-white/25'
                             }`}
                           >
@@ -645,7 +645,7 @@ export const BakePanel: React.FC = () => {
                             </div>
                             <div
                               className={`mt-0.5 text-[8px] font-mono uppercase truncate ${
-                                active ? 'text-[#f9cf00] font-semibold' : 'text-[hsl(var(--muted-foreground))]'
+                                active ? 'text-primary font-semibold' : 'text-[hsl(var(--muted-foreground))]'
                               }`}
                             >
                               {mapTitle}
@@ -693,7 +693,7 @@ export const BakePanel: React.FC = () => {
                   }}
                   className={`w-full h-7 text-[11px] gap-1.5 ${
                     isPreviewActiveForBake || bakedMapPreviewKey
-                      ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                      ? 'bg-primary text-black hover:bg-[var(--primary-hover)] border-primary'
                       : 'bg-[hsl(var(--surface-2))] border-white/[0.1]'
                   }`}
                 >

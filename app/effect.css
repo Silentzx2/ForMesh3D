@@ -1,0 +1,90 @@
+/* Visual effects: hover glows, CTA sheen, progress shimmer, top veil. */
+
+@layer components {
+  .glow-border {
+    border: 1px solid hsl(var(--border));
+    transition: border-color 200ms ease-out, box-shadow 200ms ease-out;
+  }
+  .glow-border:hover {
+    border-color: hsl(var(--border) / 0.8);
+    box-shadow: 0 1px 3px hsl(var(--shadow-color) / 0.1);
+  }
+  .skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: hsl(var(--surface-2));
+  }
+  .skeleton-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.06), transparent);
+    animation: shimmer 2s ease-in-out infinite;
+  }
+}
+
+/* ── Primary CTA ── */
+.studio-cta-primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: 0 0 24px hsl(var(--primary) / 0.3);
+  transition: background-color 300ms ease-out, box-shadow 300ms ease-out, transform 150ms ease-out, scale 150ms ease-out;
+}
+
+.studio-cta-primary:hover:not(:disabled),
+.studio-cta-primary:focus-visible:not(:disabled) {
+  background-color: hsl(var(--primary) / 0.9);
+  box-shadow: 0 0 28px hsl(var(--primary) / 0.48), inset 0 1px 0 hsl(var(--highlight-color) / 0.4);
+}
+
+.studio-cta-primary:disabled {
+  box-shadow: none;
+}
+
+.studio-cta-primary:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 45%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(115deg, transparent 25%, hsl(var(--highlight-color) / 0.14) 42%, hsl(var(--highlight-color) / 0.48) 50%, hsl(var(--highlight-color) / 0.14) 58%, transparent 75%);
+  transform: translateX(-140%) skewX(-18deg);
+  transition: transform 600ms ease, opacity 200ms ease;
+}
+
+.studio-cta-primary:not(:disabled):hover::after {
+  opacity: 1;
+  transform: translateX(360%) skewX(-18deg);
+}
+
+.studio-progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.studio-progress-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 25%, hsl(var(--highlight-color) / 0.2) 45%, hsl(var(--highlight-color) / 0.55) 50%, hsl(var(--highlight-color) / 0.2) 55%, transparent 75%);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: progress-shine 2.2s ease-in-out infinite;
+}
+
+.studio-top-white-veil {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 160px;
+  pointer-events: none;
+  z-index: 30;
+  background: radial-gradient(ellipse 85% 100% at 50% 0%, hsl(var(--highlight-color) / 0.1), hsl(var(--highlight-color) / 0.04) 45%, transparent 100%);
+}

@@ -77,25 +77,25 @@ export const ResourceMonitor: React.FC = () => {
       text: 'text-rose-400',
       bg: 'bg-rose-500',
       border: 'border-rose-500/30',
-      fill: '#f43f5e'
+      fill: 'var(--metric-critical)'
     };
     if (percent >= 70) return {
       text: 'text-orange-400',
       bg: 'bg-orange-400',
       border: 'border-orange-400/30',
-      fill: '#fb923c'
+      fill: 'var(--metric-high)'
     };
     if (percent >= 45) return {
       text: 'text-amber-400',
       bg: 'bg-amber-400',
       border: 'border-amber-400/30',
-      fill: '#fbbf24'
+      fill: 'var(--metric-medium)'
     };
     return {
       text: 'text-emerald-400',
       bg: 'bg-emerald-500',
       border: 'border-emerald-500/30',
-      fill: '#10b981'
+      fill: 'var(--status-success)'
     };
   };
 

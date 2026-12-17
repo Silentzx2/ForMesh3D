@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { resolveCssColor } from '@/lib/utils';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -74,7 +75,7 @@ async function loadMeshFromFile(file: File): Promise<THREE.Object3D> {
       const geo = await loader.loadAsync(url);
       return new THREE.Mesh(
         geo,
-        new THREE.MeshStandardMaterial({ color: 0xb0b5be, roughness: 0.55, metalness: 0.1 })
+        new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-material-light)'), roughness: 0.55, metalness: 0.1 })
       );
     }
     if (ext === 'ply') {
@@ -84,7 +85,7 @@ async function loadMeshFromFile(file: File): Promise<THREE.Object3D> {
       return new THREE.Mesh(
         geo,
         new THREE.MeshStandardMaterial({
-          color: 0xb0b5be,
+          color: resolveCssColor('var(--three-material-light)'),
           roughness: 0.55,
           metalness: 0.1,
           vertexColors: Boolean(geo.attributes.color),
@@ -150,15 +151,15 @@ export function MeshOrientationModal() {
     container.appendChild(renderer.domElement);
 
     // Lighting
-    const ambient = new THREE.AmbientLight(0xffffff, 0.75);
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    const ambient = new THREE.AmbientLight(resolveCssColor('var(--three-white)'), 0.75);
+    const key = new THREE.DirectionalLight(resolveCssColor('var(--three-white)'), 1.4);
     key.position.set(3, 5, 4);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+    const fill = new THREE.DirectionalLight(resolveCssColor('var(--three-white)'), 0.6);
     fill.position.set(-4, 2, -2);
     scene.add(ambient, key, fill);
 
     // Grid floor
-    const grid = new THREE.GridHelper(6, 18, 0x4b5563, 0x2d323b);
+    const grid = new THREE.GridHelper(6, 18, resolveCssColor('var(--three-grid-orientation-major)'), resolveCssColor('var(--three-grid-orientation-minor)'));
     scene.add(grid);
 
     // OrbitControls
@@ -456,7 +457,7 @@ export function MeshOrientationModal() {
             className="relative flex-1 min-h-0"
             style={{
               background:
-                'radial-gradient(ellipse 70% 68% at 50% 48%, #484a4f 0%, #383a3e 28%, #27282b 55%, #1a1b1e 80%, #131416 100%)',
+                'var(--viewport-bg-orientation)',
             }}
           >
             <div ref={viewportRef} className="w-full h-full" />

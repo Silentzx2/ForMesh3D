@@ -692,7 +692,7 @@ export const AnimationPanel: React.FC = () => {
               value={duration}
               onChange={(e) => setDuration(parseFloat(e.target.value))}
               style={{
-                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${durationPct}%, rgba(255, 255, 255, 0.08) ${durationPct}%, rgba(255, 255, 255, 0.08) 100%)`,
+                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${durationPct}%, var(--overlay-white-08) ${durationPct}%, var(--overlay-white-08) 100%)`,
               }}
               className="w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[hsl(var(--primary))]"
             />

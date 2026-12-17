@@ -24,14 +24,14 @@ interface SegmentPart {
 }
 
 const PART_PALETTE = [
-  '#3B82F6', // Blue (Head)
-  '#10B981', // Green (Torso)
-  '#F59E0B', // Amber (Left Arm)
-  '#EF4444', // Red (Right Arm)
-  '#8B5CF6', // Purple (Left Leg)
-  '#EC4899', // Pink (Right Leg)
-  '#06B6D4', // Cyan (Weapon/Prop)
-  '#F97316', // Orange (Backpack/Gear)
+  'var(--seg-part-1)', // Blue (Head)
+  'var(--seg-part-2)', // Green (Torso)
+  'var(--seg-part-3)', // Amber (Left Arm)
+  'var(--seg-part-4)', // Red (Right Arm)
+  'var(--seg-part-5)', // Purple (Left Leg)
+  'var(--seg-part-6)', // Pink (Right Leg)
+  'var(--seg-part-7)', // Cyan (Weapon/Prop)
+  'var(--seg-part-8)', // Orange (Backpack/Gear)
 ];
 
 
@@ -272,7 +272,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
               key={p.id}
               style={{
                 width: `${p.trianglePercent}%`,
-                backgroundColor: p.visible ? p.color : 'rgba(255,255,255,0.1)',
+                backgroundColor: p.visible ? p.color : 'var(--overlay-white-10)',
               }}
               className={`h-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-150 ${selectedPartId === p.id ? 'ring-1 ring-white' : ''}`}
             />

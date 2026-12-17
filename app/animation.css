@@ -1,0 +1,84 @@
+/* Motion: keyframes, entrance helpers, reduced-motion overrides. */
+
+/* ── Motion ── */
+@keyframes shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes progress-shine {
+  from { transform: translateX(-140%) skewX(-18deg); }
+  to { transform: translateX(260%) skewX(-18deg); }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(20px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+/* Used by inline styles in error.tsx, not-found.tsx and ProgressBar.tsx */
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(0); }
+  100% { transform: translateX(300%); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 5px hsl(var(--primary) / 0.2), 0 0 15px hsl(var(--primary) / 0.05); }
+  50% { box-shadow: 0 0 12px hsl(var(--primary) / 0.35), 0 0 30px hsl(var(--primary) / 0.1); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+
+@keyframes scan {
+  0% { top: -10%; opacity: 0; }
+  10%, 90% { opacity: 1; }
+  100% { top: 110%; opacity: 0; }
+}
+
+@keyframes error-scanline {
+  0% { top: -10%; opacity: 0; }
+  10%, 90% { opacity: 1; }
+  100% { top: 110%; opacity: 0; }
+}
+
+@keyframes error-pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.6; box-shadow: 0 0 0 0 hsl(var(--destructive) / 0.4); }
+  80%, 100% { transform: scale(1.6); opacity: 0; box-shadow: 0 0 0 30px hsl(var(--destructive) / 0); }
+}
+
+@keyframes icon-glitch {
+  0%, 100% { transform: translate(0); filter: none; }
+  20% { transform: translate(-2px, 2px); filter: drop-shadow(-2px 0 hsl(var(--primary))) drop-shadow(2px 0 hsl(var(--destructive))); }
+  40% { transform: translate(-2px, -2px); filter: drop-shadow(2px 0 hsl(var(--primary))) drop-shadow(-2px 0 hsl(var(--destructive))); }
+  60% { transform: translate(2px, 2px); }
+  80% { transform: translate(2px, -2px); }
+}
+
+@keyframes error-flicker {
+  0%, 19.999%, 22%, 62.999%, 64%, 64.999%, 70%, 100% { opacity: 1; }
+  20%, 21.999%, 63%, 63.999%, 65%, 69.999% { opacity: 0.4; }
+}
+
+.animate-fade-up {
+  opacity: 0;
+  animation: fade-up 800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-fade-up.delay-100 { animation-delay: 100ms; }
+.animate-fade-up.delay-200 { animation-delay: 200ms; }
+.animate-fade-up.delay-300 { animation-delay: 300ms; }
+.animate-fade-up.delay-400 { animation-delay: 400ms; }
+.animate-fade-up.delay-500 { animation-delay: 500ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

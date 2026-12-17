@@ -126,8 +126,8 @@ export const UVPanel: React.FC = () => {
               className="w-4 h-4 rounded border border-white/20"
               style={{
                 backgroundImage: `conic-gradient(
-                  #22252a 0.25turn, #e2e6ed 0.25turn 0.5turn,
-                  #22252a 0.5turn 0.75turn, #e2e6ed 0.75turn
+                  var(--checker-dark) 0.25turn, var(--checker-light) 0.25turn 0.5turn,
+                  var(--checker-dark) 0.5turn 0.75turn, var(--checker-light) 0.75turn
                 )`,
                 backgroundSize: '4px 4px',
               }}
@@ -166,7 +166,7 @@ export const UVPanel: React.FC = () => {
                   value={distortionThreshold}
                   onChange={(e) => setDistortionThreshold(parseFloat(e.target.value))}
                   style={{
-                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${distortionPercentage}%, rgba(255, 255, 255, 0.1) ${distortionPercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${distortionPercentage}%, var(--overlay-white-10) ${distortionPercentage}%, var(--overlay-white-10) 100%)`,
                   }}
                   className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
                 />
