@@ -171,7 +171,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
         {tip && (
           <div className="absolute top-2 right-2 z-10 pointer-events-none">
             <SimpleTooltip label="Tip">
-              <span className="pointer-events-auto p-0.5 text-zinc-400 hover:text-[hsl(var(--primary))] transition-colors">
+              <span className="pointer-events-auto p-0.5 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors">
                 {tip}
               </span>
             </SimpleTooltip>
@@ -210,7 +210,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
 
         {/* Progress indicator */}
         {busy && progress !== undefined && (
-          <div className="mt-3 w-full h-1.5 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+          <div className="mt-3 w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full bg-[hsl(var(--primary))] transition-[width] duration-200 rounded-full" style={{ width: `${progress}%` }} />
           </div>
         )}

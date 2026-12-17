@@ -304,16 +304,16 @@ export const TexturePanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header and in-panel Texture / PBR Bake routing */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioPaintbrush className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">
             Texture
           </h2>
         </div>
-        <div className="flex items-center gap-0.5 rounded-full bg-[hsl(var(--surface-0))] border border-white/[0.08] p-0.5 flex-shrink-0">
+        <div className="flex items-center gap-0.5 rounded-full bg-[hsl(var(--surface-0))] border border-border p-0.5 flex-shrink-0">
           <button
             type="button"
             onClick={() => navigateToTool('texture')}
@@ -325,7 +325,7 @@ export const TexturePanel: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateToTool('bake')}
-            className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]"
+            className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]"
           >
             PBR
           </button>
@@ -345,7 +345,7 @@ export const TexturePanel: React.FC = () => {
 
         {/* Compact Reference Image Input */}
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-zinc-300 block">
+          <span className="text-xs font-medium text-[hsl(var(--muted-foreground))] block">
             Reference Image
           </span>
           <input
@@ -357,7 +357,7 @@ export const TexturePanel: React.FC = () => {
           />
 
           {activeImage ? (
-            <div className="relative w-full h-[120px] rounded-xl overflow-hidden bg-black/40 border border-white/[0.08] flex items-center justify-center">
+            <div className="relative w-full h-[120px] rounded-xl overflow-hidden bg-black/40 border border-border flex items-center justify-center">
               <img
                 src={activeImage}
                 alt="Reference concept"
@@ -367,14 +367,14 @@ export const TexturePanel: React.FC = () => {
                 type="button"
                 onClick={handleRemoveImage}
                 aria-label="Remove reference image"
-                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center border border-white/10 cursor-pointer"
+                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[hsl(var(--surface-3))] hover:bg-black text-white flex items-center justify-center border border-border cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="absolute bottom-1.5 right-1.5 h-6 px-2.5 rounded-full bg-black/75 hover:bg-black border border-white/10 text-white text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                className="absolute bottom-1.5 right-1.5 h-6 px-2.5 rounded-full bg-[hsl(var(--surface-3))] hover:bg-black border border-border text-white text-[11px] font-medium flex items-center gap-1 cursor-pointer"
               >
                 <Edit2 className="w-3 h-3" />
                 <span>Replace</span>
@@ -401,14 +401,14 @@ export const TexturePanel: React.FC = () => {
               className={`w-full h-[96px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
                 isDragOver
                   ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))]'
-                  : 'border-white/[0.12] hover:border-white/25 bg-black/20'
+                  : 'border-border hover:border-border bg-[hsl(var(--surface-2))]'
               }`}
             >
-              <ImageIcon className="w-5 h-5 text-zinc-300" />
-              <span className="text-xs font-medium text-zinc-200">
+              <ImageIcon className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
+              <span className="text-xs font-medium text-[hsl(var(--foreground))]">
                 {isDragOver ? 'Drop Image Here' : 'Upload Reference Image'}
               </span>
-              <span className="text-[11px] font-mono text-zinc-400">PNG, JPG, WEBP</span>
+              <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">PNG, JPG, WEBP</span>
             </div>
           )}
         </div>
@@ -416,13 +416,13 @@ export const TexturePanel: React.FC = () => {
         {/* Atlas Resolution */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-300">Resolution</span>
-            <span className="text-[11px] font-mono text-zinc-400">
+            <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">Resolution</span>
+            <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">
               {textureQuality === '512' ? '512' : textureQuality === '1K' ? '1024' : textureQuality === '2K' ? '2048' : '4096'}
             </span>
           </div>
           <div
-            className={`grid gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08] ${
+            className={`grid gap-1 p-1 rounded-xl bg-black/30 border border-border ${
               supportedResolutions.length >= 4
                 ? 'grid-cols-4'
                 : supportedResolutions.length === 3
@@ -438,7 +438,7 @@ export const TexturePanel: React.FC = () => {
                 className={`h-7.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   textureQuality === res
                     ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                    : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                 }`}
               >
                 {res}
@@ -449,7 +449,7 @@ export const TexturePanel: React.FC = () => {
 
         {/* Material Style */}
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-zinc-300 block">Material Style</span>
+          <span className="text-xs font-medium text-[hsl(var(--muted-foreground))] block">Material Style</span>
           <div className="grid grid-cols-2 gap-1.5">
             {[
               { id: 'realistic', label: 'Realistic PBR' },
@@ -464,7 +464,7 @@ export const TexturePanel: React.FC = () => {
                 className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   materialStyle === st.id
                     ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
-                    : 'bg-black/30 border border-white/[0.08] text-zinc-400 hover:text-white'
+                    : 'bg-black/30 border border-border text-[hsl(var(--muted-foreground))] hover:text-white'
                 }`}
               >
                 {st.label}
@@ -474,27 +474,27 @@ export const TexturePanel: React.FC = () => {
         </div>
 
         {/* AI Model & Seed */}
-        <div className="space-y-2 pt-2 border-t border-white/[0.08]" ref={modelDropdownRef}>
+        <div className="space-y-2 pt-2 border-t border-border" ref={modelDropdownRef}>
           <div className="space-y-1 relative">
-            <label className="text-xs font-medium text-zinc-300 block">AI Model</label>
+            <label className="text-xs font-medium text-[hsl(var(--muted-foreground))] block">AI Model</label>
             <button
               type="button"
               aria-haspopup="listbox"
               aria-expanded={isModelDropdownOpen}
               aria-label="Select AI Model"
               onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-colors cursor-pointer"
+              className="w-full h-8 px-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border hover:bg-[hsl(var(--surface-3))] flex items-center justify-between text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Cpu className="w-3.5 h-3.5 text-[hsl(var(--primary))] flex-shrink-0" />
-                <span className="text-xs font-medium text-zinc-100 truncate">
+                <span className="text-xs font-medium text-[hsl(var(--foreground))] truncate">
                   {textureModels.length === 0
                     ? (modelsLoading ? 'Checking weights...' : 'No weights installed')
                     : (textureModels.find((m) => m.id === selectedModel)?.label || textureModels[0]?.label || 'Select Model')}
                 </span>
               </div>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-zinc-400 flex-shrink-0 transition-transform ${
+                className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] flex-shrink-0 transition-transform ${
                   isModelDropdownOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -504,10 +504,10 @@ export const TexturePanel: React.FC = () => {
               <div
                 role="listbox"
                 aria-label="Available AI models"
-                className="absolute top-full mt-1 left-0 right-0 rounded-xl bg-[hsl(var(--surface-2))] border border-white/10 shadow-2xl p-1 z-40 space-y-0.5 max-h-52 overflow-y-auto"
+                className="absolute top-full mt-1 left-0 right-0 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-2xl p-1 z-40 space-y-0.5 max-h-52 overflow-y-auto"
               >
                 {textureModels.length === 0 ? (
-                  <div className="px-3 py-2 text-center text-zinc-400 text-xs">
+                  <div className="px-3 py-2 text-center text-[hsl(var(--muted-foreground))] text-xs">
                     {modelsLoading ? 'Checking model weights...' : 'No models with downloaded weights found.'}
                   </div>
                 ) : (
@@ -521,7 +521,7 @@ export const TexturePanel: React.FC = () => {
                       className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-between ${
                         selectedModel === m.id
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
-                          : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                          : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                       }`}
                     >
                       <span className="truncate pr-2">{m.label}</span>
@@ -536,7 +536,7 @@ export const TexturePanel: React.FC = () => {
           {/* Seed */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-zinc-300">Seed</span>
+              <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">Seed</span>
               {seed !== '' && (
                 <button
                   type="button"
@@ -544,13 +544,13 @@ export const TexturePanel: React.FC = () => {
                     setSeed('');
                     setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
                   }}
-                  className="text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                  className="text-[11px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] cursor-pointer"
                 >
                   Reset
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 px-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08]">
+            <div className="flex items-center gap-1.5 px-2 rounded-xl bg-[hsl(var(--surface-2))] border border-border">
               <input
                 type="number"
                 aria-label="Seed"
@@ -563,7 +563,7 @@ export const TexturePanel: React.FC = () => {
                     setGenerationSettings((prev) => ({ ...prev, seed: val === '' ? undefined : val }));
                   }
                 }}
-                className="w-full bg-transparent text-xs text-white placeholder:text-zinc-500 focus:outline-none font-mono py-1.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full bg-transparent text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none font-mono py-1.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
               <button
                 type="button"
@@ -573,7 +573,7 @@ export const TexturePanel: React.FC = () => {
                   setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
                   toast.info(`New seed: ${newSeed}`);
                 }}
-                className="flex-shrink-0 px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                className="flex-shrink-0 px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCw className="w-3 h-3" />
                 <span>New</span>
@@ -590,9 +590,9 @@ export const TexturePanel: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <Sun className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                      <span className="text-xs text-zinc-200 font-medium">Remove Lighting</span>
+                      <span className="text-xs text-[hsl(var(--foreground))] font-medium">Remove Lighting</span>
                     </div>
-                    <p className="text-[11px] text-zinc-400">Flat albedo without baked shadows</p>
+                    <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Flat albedo without baked shadows</p>
                   </div>
                   <button
                     type="button"
@@ -614,13 +614,13 @@ export const TexturePanel: React.FC = () => {
 
               {supportsPbr ? (
                 <>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                     <div>
                       <div className="flex items-center gap-1.5">
                         <Layers className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                        <span className="text-xs text-zinc-200 font-medium">Bake PBR Maps</span>
+                        <span className="text-xs text-[hsl(var(--foreground))] font-medium">Bake PBR Maps</span>
                       </div>
-                      <p className="text-[11px] text-zinc-400">Normal, Roughness, Metallic &amp; AO</p>
+                      <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Normal, Roughness, Metallic &amp; AO</p>
                     </div>
                     <button
                       type="button"
@@ -654,7 +654,7 @@ export const TexturePanel: React.FC = () => {
                           className={`h-7 px-2 rounded-lg text-[11px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
                             ch.state
                               ? 'bg-[hsl(var(--primary))]/25 text-[hsl(var(--foreground))] border border-[hsl(var(--primary))]/60'
-                              : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                              : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                           }`}
                         >
                           <span>{ch.label}</span>
@@ -665,16 +665,16 @@ export const TexturePanel: React.FC = () => {
                   )}
                 </>
               ) : (
-                <p className="text-[11px] text-zinc-400 rounded-lg bg-black/25 border border-white/[0.08] px-2.5 py-2">
+                <p className="text-[11px] text-[hsl(var(--muted-foreground))] rounded-lg bg-black/25 border border-border px-2.5 py-2">
                   This model produces a base-color texture atlas only.
                 </p>
               )}
 
               {/* Gutter Dilation */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
+              <div className="space-y-1 pt-2 border-t border-border">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-300">Gutter Dilation</span>
-                  <span className="text-[11px] font-mono text-zinc-400">{gutterDilation}px</span>
+                  <span className="text-[hsl(var(--muted-foreground))]">Gutter Dilation</span>
+                  <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">{gutterDilation}px</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1">
                   {[2, 4, 8].map((px) => (
@@ -685,7 +685,7 @@ export const TexturePanel: React.FC = () => {
                       className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                         gutterDilation === px
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                          : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                       }`}
                     >
                       {px}px
@@ -695,8 +695,8 @@ export const TexturePanel: React.FC = () => {
               </div>
 
               {/* UV Engine */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
-                <span className="text-xs text-zinc-300 block">UV Engine</span>
+              <div className="space-y-1 pt-2 border-t border-border">
+                <span className="text-xs text-[hsl(var(--muted-foreground))] block">UV Engine</span>
                 <div className="grid grid-cols-2 gap-1">
                   {[
                     { id: 'auto', label: 'Smart Auto' },
@@ -709,7 +709,7 @@ export const TexturePanel: React.FC = () => {
                       className={`h-7 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         uvBackend === eng.id
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                          : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                       }`}
                     >
                       {eng.label}
@@ -734,9 +734,9 @@ export const TexturePanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-border bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
-          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
+          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 min-w-0 pr-2">
                 <div className="w-3.5 h-3.5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -759,7 +759,7 @@ export const TexturePanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>
@@ -776,7 +776,7 @@ export const TexturePanel: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5 text-black" />
               <span>Generate Textures</span>
             </button>
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))] px-1 font-mono">
               <span>Atlas: {textureQuality}</span>
               <span>{materialStyle}</span>
             </div>

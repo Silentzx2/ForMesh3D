@@ -44,7 +44,7 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
         id={id}
         aria-label={ariaLabel}
         className={cn(
-          'w-full h-8 px-2.5 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-3))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] transition-colors',
+          'w-full h-8 px-2.5 rounded-lg border border-border bg-[hsl(var(--surface-3))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] transition-colors',
           triggerClassName,
         )}
       >
@@ -63,7 +63,7 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
         <Select.Content
           position="popper"
           sideOffset={4}
-          className="z-[130] min-w-[var(--radix-select-trigger-width)] max-w-[320px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+          className="z-[130] min-w-[200px] max-w-[320px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
         >
           <Select.Viewport className="max-h-60 overflow-y-auto">
             {options.map((opt) => (

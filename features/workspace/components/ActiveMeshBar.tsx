@@ -126,8 +126,8 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
         isDragOver
           ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-0))]'
           : isDropZoneEmpty
-            ? 'border-dashed border-white/[0.14] bg-[hsl(var(--surface-1))] hover:border-white/[0.24] hover:bg-[hsl(var(--surface-2))] cursor-pointer'
-            : 'border-white/[0.08] bg-[hsl(var(--surface-1))]'
+            ? 'border-dashed border-border bg-[hsl(var(--surface-1))] hover:border-border hover:bg-[hsl(var(--surface-2))] cursor-pointer'
+            : 'border-border bg-[hsl(var(--surface-1))]'
       } ${className}`}
     >
       <input
@@ -154,7 +154,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={cancelUpload}
-                className="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 hover:text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
+                className="px-2 py-0.5 rounded-md bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
                 aria-label="Cancel mesh upload"
               >
                 <HugeiconsIcon icon={Cancel} size={11} />
@@ -170,7 +170,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             aria-valuemax={100}
             aria-valuenow={uploadState.percent ?? undefined}
             aria-valuetext={uploadState.percent === null ? (uploadState.status === 'verifying' ? 'Verifying mesh' : 'Uploading mesh') : `${uploadState.percent}%`}
-            className="w-full h-1 rounded-full bg-white/10 overflow-hidden"
+            className="w-full h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden"
           >
             <div
               className={`h-full bg-[hsl(var(--primary))] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200 rounded-full ${uploadState.percent === null ? 'animate-pulse' : ''}`}
@@ -178,7 +178,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-zinc-400 font-mono">
+          <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))] font-mono">
             <span>
               {uploadState.totalBytes
                 ? `${(uploadState.loadedBytes / 1048576).toFixed(1)} / ${(uploadState.totalBytes / 1048576).toFixed(1)} MB`
@@ -194,20 +194,20 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <img
                 src={validMesh.thumbnail}
                 alt={validMesh.name}
-                className="w-8 h-8 rounded-lg object-cover bg-black/40 border border-white/[0.08] flex-shrink-0"
+                className="w-8 h-8 rounded-lg object-cover bg-black/40 border border-border flex-shrink-0"
               />
             ) : (
-              <div className="w-8 h-8 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.1] flex items-center justify-center text-[hsl(var(--primary))] flex-shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[hsl(var(--surface-3))] border border-border flex items-center justify-center text-[hsl(var(--primary))] flex-shrink-0">
                 <Box className="w-4 h-4" />
               </div>
             )}
             <div className="min-w-0">
               <SimpleTooltip label={validMesh.name}>
-                <p className="text-xs font-semibold text-zinc-100 truncate">
+                <p className="text-xs font-semibold text-[hsl(var(--foreground))] truncate">
                   {validMesh.name}
                 </p>
               </SimpleTooltip>
-              <div className="flex items-center gap-1 text-[10px] font-mono text-zinc-400 whitespace-nowrap truncate">
+              <div className="flex items-center gap-1 text-[10px] font-mono text-[hsl(var(--muted-foreground))] whitespace-nowrap truncate">
                 <span>{validMesh.format || 'GLB'}</span>
                 {faceCount > 0 && (
                   <>
@@ -236,7 +236,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={handleOpenAssets}
-                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
               >
                 Switch
               </button>
@@ -245,7 +245,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <HugeiconsIcon icon={UploadIcon} size={12} />
                 <span>Upload</span>
@@ -259,23 +259,23 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
               isDragOver
                 ? 'bg-[hsl(var(--primary))] border-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
-                : 'bg-[hsl(var(--surface-3))] border-white/[0.1] text-[hsl(var(--primary))]'
+                : 'bg-[hsl(var(--surface-3))] border-border text-[hsl(var(--primary))]'
             }`}
           >
             <Box className="w-4 h-4" />
           </div>
           <div className="space-y-0.5">
-            <p className="text-xs font-semibold text-zinc-100">
+            <p className="text-xs font-semibold text-[hsl(var(--foreground))]">
               {isDragOver ? 'Drop 3D Mesh Here' : 'Drop a mesh or click to upload'}
             </p>
-            <p className="text-[10px] font-mono text-zinc-400">GLB, GLTF, OBJ, FBX, STL, PLY</p>
-            <p className="text-[9px] font-mono text-zinc-500">Up to 150 MB</p>
+            <p className="text-[10px] font-mono text-[hsl(var(--muted-foreground))]">GLB, GLTF, OBJ, FBX, STL, PLY</p>
+            <p className="text-[9px] font-mono text-[hsl(var(--muted-foreground))]">Up to 150 MB</p>
           </div>
           <div className="flex items-center gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={handleOpenAssets}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={FolderOpenIcon} size={12} />
               <span>Assets</span>
@@ -293,16 +293,16 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       ) : (
         <div className="p-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-            <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.1] flex items-center justify-center text-zinc-300 flex-shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-border flex items-center justify-center text-[hsl(var(--muted-foreground))] flex-shrink-0">
               <Box className="w-3.5 h-3.5" />
             </div>
-            <span className="text-[11px] text-zinc-400 whitespace-nowrap">No mesh</span>
+            <span className="text-[11px] text-[hsl(var(--muted-foreground))] whitespace-nowrap">No mesh</span>
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
               type="button"
               onClick={handleOpenAssets}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-white/[0.12] text-zinc-100 hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={FolderOpenIcon} size={12} />
               <span>Assets</span>
@@ -322,13 +322,13 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       {uploadState.status === 'error' && uploadState.error && (
         <div
           role="alert"
-          className="px-2.5 py-1.5 border-t border-rose-500/20 bg-rose-500/10 text-[11px] text-rose-300 flex items-center justify-between gap-2 rounded-b-xl"
+          className="px-2.5 py-1.5 border-t border-[hsl(var(--status-danger))]/20 bg-[hsl(var(--status-danger))]/10 text-[11px] text-[hsl(var(--status-danger))] flex items-center justify-between gap-2 rounded-b-xl"
         >
           <span className="truncate">{uploadState.error}</span>
           <button
             type="button"
             onClick={resetUpload}
-            className="text-rose-200 hover:text-white flex-shrink-0 cursor-pointer"
+            className="text-[hsl(var(--status-danger))] hover:text-white flex-shrink-0 cursor-pointer"
             aria-label="Dismiss upload error"
           >
             ✕

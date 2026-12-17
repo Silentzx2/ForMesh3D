@@ -2,6 +2,15 @@
 
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
+## v2.0.4 - 2026-12-17
+
+### Smooth workspace navigation, Agent page/mode, and context meter
+
+- Added the dedicated Agent page/mode at `/workspace/agent`, reachable from the first left-rail item and the top-header Agent shortcut pill. The two-pane layout pairs an `Agent chat` pane (plan checklist, messages, starter prompts, workflow approval card, prompt composer with models/actions/commands) with a `Mesh output stage` pane (generation preview, standalone camera triad, animated download/delete controls). Agent state is browser-local for now, with no backend agent API or persistence.
+- Kept the shared Three.js viewport mounted and paused off-screen across workspace views so switching between Generate, Agent, Assets, Logs, Workflows, and tools no longer tears down and rebuilds WebGL; the active tool panel, right inspector, and Agent chat stay alive when hidden.
+- Removed the exit-wait animation from full-page view switches and warmed route/panel chunks after first paint for near-instant transitions.
+- Added the beUI Agent context meter (`components/agents/context-meter.tsx`) to the Agent header with a live token breakdown (system prompt, conversation, agent plan), warning/danger states, and a Compact action that trims older conversation context.
+
 ## v2.0.3 - 2026-12-16
 
 ### Generate panel: reusable UploadDropzone component

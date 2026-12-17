@@ -25,3 +25,9 @@ Workspace and derived-asset deletion is permanent. Delete operations serialize w
 Texture baking is a scheduler-backed workspace operation. It reads persisted high-poly and UV-mapped low-poly assets from the same workspace, validates their ownership and geometry, and publishes versioned bake artifacts without mutating either source asset. Blender Cycles performs the bake; the service binds the generated maps to a GLB and validates the result before publication.
 
 Game Engine Pack is owned by the Mesh Viewer Export modal. The packager works on temporary copies and applies the same pivot and scale transform to the visual mesh, retained LODs, and collision geometry. Canonical workspace assets remain unchanged. Supported profiles are Unreal Engine 5, Unity, Godot 4, and Generic glTF.
+
+## ADR-AGENT-001: Agent page/mode is browser-local; shell keeps views mounted
+
+`/workspace/agent` is a first-class workspace view (first rail item plus header shortcut) rendered by `features/workspace/Agent/AgentPanel.tsx` from shared `components/agents/` primitives. Its chat, plan, workflow approval, mesh output stage, context meter, and simulated download/delete currently live only in browser state; there is no backend agent API or SQLite persistence. Any future backend execution must go through canonical workspace/file/job APIs rather than client-side storage paths.
+
+To keep view switching smooth, `WorkspaceShell.tsx` keeps one `MeshViewer` mounted and pauses it while a full-page view covers the stage; the active tool panel, right inspector, and Agent view remain mounted and hidden rather than unmounting. Agent chat state is preserved across view switches only because of this keep-alive; it still resets on reload.

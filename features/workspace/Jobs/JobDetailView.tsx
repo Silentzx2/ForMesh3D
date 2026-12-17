@@ -13,13 +13,14 @@ import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { getJobPresentation } from '../lib/jobPresentation';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ActionSwapBlurIcon } from '@/components/motion/action-swap-blur';
 
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ActivityIcon, AlertCircle, Box, CameraIcon, CheckIcon, CheckmarkCircle02Icon, Copy, LayersIcon, RefreshCw, SparklesIcon, StopCircleIcon, Trash2 } from '@hugeicons/core-free-icons';
 const MeshViewer = dynamic(() => import('../Viewport/MeshViewer').then(mod => mod.MeshViewer), {
   ssr: false,
-  loading: () => <div className="w-full h-full bg-[hsl(var(--surface-0))] animate-pulse flex items-center justify-center text-xs text-zinc-500">Loading 3D Output...</div>
+  loading: () => <div className="w-full h-full bg-[hsl(var(--surface-0))] animate-pulse flex items-center justify-center text-xs text-[hsl(var(--muted-foreground))]">Loading 3D Output...</div>
 });
 
 interface JobDetailViewProps {
@@ -302,7 +303,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
   return (
     <div id="job-detail-view" className="flex flex-col h-full w-full bg-[hsl(var(--surface-0))] text-white overflow-hidden select-none">
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 md:px-5 md:py-3 border-b border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 md:px-5 md:py-3 border-b border-border bg-[hsl(var(--surface-1))] flex-shrink-0">
         <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
           <div className="w-8 h-8 shrink-0 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
             <HugeiconsIcon icon={Box} size={16} className="w-4 h-4" />
@@ -313,13 +314,13 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               {onBack && (
                 <button
                   onClick={onBack}
-                  className="text-[11px] sm:text-xs text-zinc-400 hover:text-white px-2 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-white/[0.08] cursor-pointer whitespace-nowrap"
+                  className="text-[11px] sm:text-xs text-[hsl(var(--muted-foreground))] hover:text-white px-2 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-border cursor-pointer whitespace-nowrap"
                 >
                   ← Back to Workspace
                 </button>
               )}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-zinc-400">Real-time GPU queue, model execution telemetry & outputs</p>
+            <p className="text-[10px] sm:text-[11px] text-[hsl(var(--muted-foreground))]">Real-time GPU queue, model execution telemetry & outputs</p>
           </div>
         </div>
 
@@ -328,7 +329,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
             type="button"
             onClick={fetchJobs}
             aria-label="Refresh jobs"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] hover:border-white/[0.16] text-xs text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[hsl(var(--surface-2))] border border-border hover:border-border text-xs text-[hsl(var(--muted-foreground))] hover:text-white transition-colors cursor-pointer"
           >
             <HugeiconsIcon icon={RefreshCw} size={16} className="w-3.5 h-3.5" />
             <span>Refresh</span>
@@ -339,8 +340,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
       {/* Main Content Layout: Left Queue Sidebar + Right Job Details */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
         {/* Left Jobs List Sidebar */}
-        <div className="w-full md:w-80 max-h-[42%] md:max-h-none border-b md:border-b-0 md:border-r border-white/[0.08] bg-[hsl(var(--surface-1))]/50 flex flex-col flex-shrink-0">
-          <div className="p-3 border-b border-white/[0.06] space-y-2">
+        <div className="w-full md:w-80 max-h-[42%] md:max-h-none border-b md:border-b-0 md:border-r border-border bg-[hsl(var(--surface-1))]/50 flex flex-col flex-shrink-0">
+          <div className="p-3 border-b border-border space-y-2">
             {/* Filter pills */}
             <div className="flex items-center gap-1">
               {(['all', 'running', 'completed', 'failed'] as const).map((f) => (
@@ -350,7 +351,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   className={`flex-1 py-1 rounded text-[10px] font-bold capitalize transition-colors cursor-pointer ${
                     listFilter === f
                       ? 'bg-primary text-black font-extrabold'
-                      : 'text-zinc-400 hover:text-white bg-[hsl(var(--surface-0))]'
+                      : 'text-[hsl(var(--muted-foreground))] hover:text-white bg-[hsl(var(--surface-0))]'
                   }`}
                 >
                   {f}
@@ -364,19 +365,19 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
             {isJobsListLoading ? (
               <div role="status" aria-label="Loading jobs" className="p-3 space-y-3">
                 {Array.from({ length: 5 }, (_, index) => (
-                  <div key={`job-skeleton-${index}`} className="space-y-2 border-b border-white/[0.04] pb-3">
+                  <div key={`job-skeleton-${index}`} className="space-y-2 border-b border-border pb-3">
                     <div className="flex items-center justify-between gap-3">
-                      <Skeleton className="h-3 w-28 bg-white/[0.08] motion-reduce:animate-none" />
-                      <Skeleton className="h-3 w-14 rounded bg-white/[0.08] motion-reduce:animate-none" />
+                      <Skeleton className="h-3 w-28 bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
+                      <Skeleton className="h-3 w-14 rounded bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
                     </div>
-                    <Skeleton className="h-2.5 w-2/3 bg-white/[0.08] motion-reduce:animate-none" />
-                    <Skeleton className="h-2 w-1/2 bg-white/[0.08] motion-reduce:animate-none" />
+                    <Skeleton className="h-2.5 w-2/3 bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
+                    <Skeleton className="h-2 w-1/2 bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
                   </div>
                 ))}
               </div>
             ) : filteredJobs.length === 0 ? (
-              <div className="p-6 text-center text-xs text-zinc-500 space-y-1">
-                <HugeiconsIcon icon={Box} size={16} className="w-6 h-6 text-zinc-600 mx-auto mb-2 opacity-50" />
+              <div className="p-6 text-center text-xs text-[hsl(var(--muted-foreground))] space-y-1">
+                <HugeiconsIcon icon={Box} size={16} className="w-6 h-6 text-[hsl(var(--muted-foreground))] mx-auto mb-2 opacity-50" />
                 <p>No jobs found</p>
                 <p className="text-[10px]">Generate a 3D model to see jobs here</p>
               </div>
@@ -391,7 +392,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     key={j.id}
                     onClick={() => setSelectedJobId(j.id)}
                     className={`cv-row w-full text-left p-3 transition-colors cursor-pointer flex flex-col gap-1 ${
-                      isSel ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-white/[0.03]'
+                      isSel ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-[hsl(var(--surface-1))]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -401,21 +402,21 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                       <span
                         className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
                           isDone
-                            ? 'bg-emerald-500/20 text-emerald-300'
+                            ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]'
                             : isRun
                             ? 'bg-primary/20 text-primary animate-pulse'
                             : isErr
-                            ? 'bg-rose-500/20 text-rose-300'
-                            : 'bg-zinc-800 text-zinc-400'
+                            ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]'
+                            : 'bg-zinc-800 text-[hsl(var(--muted-foreground))]'
                         }`}
                       >
                         {j.status}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-300 truncate">
+                    <div className="text-[11px] text-[hsl(var(--muted-foreground))] truncate">
                       {j.feature || '3D Model Generation'}
                     </div>
-                    <div className="text-[10px] text-zinc-500 flex items-center justify-between">
+                    <div className="text-[10px] text-[hsl(var(--muted-foreground))] flex items-center justify-between">
                       <span className="truncate">{j.model_preference || 'Standard'}</span>
                       {j.created_at && (
                         <span>{new Date(j.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -431,7 +432,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
         {/* Right Job Details View */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
           {!selectedJob ? (
-            <div className="flex flex-col items-center justify-center h-full text-zinc-500 space-y-2">
+            <div className="flex flex-col items-center justify-center h-full text-[hsl(var(--muted-foreground))] space-y-2">
               {loading ? (
                 <>
                   <div className="skeleton-shimmer w-16 h-16 rounded-full mx-auto mb-2" />
@@ -440,7 +441,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                 </>
               ) : (
                 <>
-                  <HugeiconsIcon icon={Box} size={16} className="w-10 h-10 stroke-[1.5] text-zinc-600" />
+                  <HugeiconsIcon icon={Box} size={16} className="w-10 h-10 stroke-[1.5] text-[hsl(var(--muted-foreground))]" />
                   <p className="text-xs">Select a job from the list to view its real parameters and output</p>
                 </>
               )}
@@ -448,7 +449,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
           ) : (
             <div className="max-w-5xl mx-auto space-y-5">
               {/* Header Card */}
-              <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs sm:text-sm font-bold font-mono text-white break-all">Job ID: {selectedJob.id}</span>
@@ -456,20 +457,22 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                           type="button"
                           onClick={handleCopyId}
                           aria-label="Copy job ID to clipboard"
-                          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                          className="p-1 rounded text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                         >
-                          {copiedId ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-emerald-400" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
+                          <ActionSwapBlurIcon value={copiedId ? 'copied' : 'copy'}>
+                            {copiedId ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
+                          </ActionSwapBlurIcon>
                         </button>
                         <button
                           type="button"
                           onClick={() => window.dispatchEvent(new CustomEvent('takeViewportSnapshot'))}
                           aria-label="Take viewport snapshot of job"
-                          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                          className="p-1 rounded text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                         >
                           <HugeiconsIcon icon={CameraIcon} size={16} className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                  <div className="text-xs text-zinc-400">
+                  <div className="text-xs text-[hsl(var(--muted-foreground))]">
                     Operation: <span className="text-white font-medium">{selectedJob.feature || '3D Mesh Synthesis'}</span> • Engine: <span className="text-primary font-medium">{selectedJob.model_preference || 'Auto'}</span>
                   </div>
                 </div>
@@ -478,23 +481,23 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                       jobStatus === 'completed'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
                         : jobStatus === 'running'
                         ? 'bg-primary/20 text-primary border border-primary/30 animate-pulse'
-                        : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        : 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))]/30'
                     }`}
                   >
-                    <span className={`w-2 h-2 rounded-full ${jobStatus === 'completed' ? 'bg-emerald-400' : jobStatus === 'running' ? 'bg-primary' : 'bg-rose-400'}`} />
+                    <span className={`w-2 h-2 rounded-full ${jobStatus === 'completed' ? 'bg-[hsl(var(--status-success))]' : jobStatus === 'running' ? 'bg-primary' : 'bg-rose-400'}`} />
                     {selectedJob.status}
                   </span>
                   {selectedJob.productionStatus && selectedJob.productionStatus !== 'processing' && (
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                         selectedJob.productionStatus === 'ready'
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
                           : selectedJob.productionStatus === 'degraded'
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                          : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                          ? 'bg-[hsl(var(--status-warning))]/20 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30'
+                          : 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))]/30'
                       }`}
                     >
                       <HugeiconsIcon
@@ -514,7 +517,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     type="button"
                     onClick={handleCloneAndEdit}
                     aria-label="Clone & edit parameters"
-                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-primary/20 text-zinc-400 hover:text-primary border border-white/[0.06] transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-primary/20 text-[hsl(var(--muted-foreground))] hover:text-primary border border-border transition-colors cursor-pointer"
                   >
                     <HugeiconsIcon icon={Copy} size={16} className="w-4 h-4" />
                   </button>
@@ -523,7 +526,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     type="button"
                     onClick={handleCancelOrDeleteJob}
                     aria-label={jobStatus === 'running' ? 'Cancel Job' : 'Delete Job'}
-                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border border-white/[0.06] transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-danger))] border border-border transition-colors cursor-pointer"
                   >
                     {jobStatus === 'running' ? <HugeiconsIcon icon={StopCircleIcon} size={16} className="w-4 h-4" /> : <HugeiconsIcon icon={Trash2} size={16} className="w-4 h-4" />}
                   </button>
@@ -532,15 +535,15 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
 
               {/* Progress & Error Diagnostics */}
               {jobStatus === 'running' && (
-                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 space-y-3">
+                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-border p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-300 font-medium flex items-center gap-1.5">
+                    <span className="text-[hsl(var(--muted-foreground))] font-medium flex items-center gap-1.5">
                       <HugeiconsIcon icon={SparklesIcon} size={16} className="w-4 h-4 text-primary animate-pulse" />
                       <span>{selectedJob.stage || 'GPU Synthesis active...'}</span>
                     </span>
                     <span className="font-mono font-bold text-primary">{Math.round(selectedJob.progress || 0)}%</span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/[0.06]">
+                  <div className="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-border">
                     <div
                       className="h-full bg-gradient-to-r from-amber-400 via-primary to-emerald-400 transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 rounded-full"
                       style={{ width: `${Math.max(0, Math.min(100, selectedJob.progress || 0))}%` }}
@@ -550,12 +553,12 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               )}
 
               {jobStatus === 'failed' && selectedJob.productionStatus !== 'failed' && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-rose-300 font-bold text-xs">
+                <div className="rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-[hsl(var(--status-danger))] font-bold text-xs">
                     <HugeiconsIcon icon={AlertCircle} size={16} className="w-4 h-4" />
                     <span>Generation Error Diagnostics</span>
                   </div>
-                  <p className="text-xs text-rose-200 font-mono bg-black/40 p-2.5 rounded-lg border border-rose-500/20 whitespace-pre-wrap">
+                  <p className="text-xs text-[hsl(var(--status-danger))] font-mono bg-black/40 p-2.5 rounded-lg border border-[hsl(var(--status-danger))]/20 whitespace-pre-wrap">
                     {selectedJob.error || 'The worker encountered an unhandled exception during synthesis.'}
                   </p>
                 </div>
@@ -566,18 +569,18 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               {jobStatus === 'completed' && jobPresentation && (
                 <div className={`rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 ${
                   jobPresentation.productionStatus === 'ready'
-                    ? 'bg-emerald-500/10 border border-emerald-500/30'
+                    ? 'bg-[hsl(var(--status-success))]/10 border border-[hsl(var(--status-success))]/30'
                     : jobPresentation.productionStatus === 'failed'
-                      ? 'bg-rose-500/10 border border-rose-500/30'
-                      : 'bg-amber-500/10 border border-amber-500/30'
+                      ? 'bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30'
+                      : 'bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30'
                 }`}>
                   <div className="space-y-1 text-left w-full sm:w-auto">
                     <div className={`text-xs font-bold flex items-center gap-1.5 ${
                       jobPresentation.productionStatus === 'ready'
-                        ? 'text-emerald-300'
+                        ? 'text-[hsl(var(--status-success))]'
                         : jobPresentation.productionStatus === 'failed'
-                          ? 'text-rose-300'
-                          : 'text-amber-200'
+                          ? 'text-[hsl(var(--status-danger))]'
+                          : 'text-[hsl(var(--status-warning))]'
                     }`}>
                       <HugeiconsIcon
                         icon={jobPresentation.productionStatus === 'ready' ? CheckmarkCircle02Icon : AlertCircle}
@@ -586,7 +589,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                       />
                       <span>{jobPresentation.title}</span>
                     </div>
-                    <p className="text-[11px] text-zinc-300">
+                    <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
                       {jobPresentation.productionStatus === 'failed'
                         ? 'Inference completed, but production processing failed. Retry processing or inspect the job diagnostics.'
                         : jobPresentation.productionStatus === 'ready'
@@ -614,19 +617,19 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               )}
 
               {jobPresentation?.canRetryPostprocess && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="min-w-0 w-full sm:w-auto">
-                    <div className="text-xs font-bold text-amber-200">
+                    <div className="text-xs font-bold text-[hsl(var(--status-warning))]">
                       {jobPresentation.productionStatus === 'failed' ? 'Production processing failed' : 'Production retry available'}
                     </div>
-                    <div className="text-[10px] text-amber-100/70 mt-0.5">The original inference output is preserved, so production processing can be retried without rerunning AI inference.</div>
+                    <div className="text-[10px] text-[hsl(var(--status-warning))]/70 mt-0.5">The original inference output is preserved, so production processing can be retried without rerunning AI inference.</div>
                   </div>
                   <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <button type="button" onClick={() => void handleRetryPostprocess()} disabled={retryingPostprocess} className="w-full sm:w-auto inline-flex justify-center items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-black disabled:opacity-50 cursor-pointer">
                       <HugeiconsIcon icon={RefreshCw} size={16} className={retryingPostprocess ? 'animate-spin' : ''} />
                       {retryingPostprocess ? 'Retrying…' : 'Retry Production Processing'}
                     </button>
-                    <button type="button" onClick={handleCloneAndEdit} className="w-full sm:w-auto inline-flex justify-center items-center gap-1.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-white/[0.08] border border-white/[0.1] px-3 py-2 text-[10px] font-bold text-white transition-colors cursor-pointer">
+                    <button type="button" onClick={handleCloneAndEdit} className="w-full sm:w-auto inline-flex justify-center items-center gap-1.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-2))] border border-border px-3 py-2 text-[10px] font-bold text-white transition-colors cursor-pointer">
                       <HugeiconsIcon icon={Copy} size={14} className="w-3.5 h-3.5 text-primary" />
                       <span>Clone &amp; Edit</span>
                     </button>
@@ -638,7 +641,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               {/* Two Column GridIcon: Parameters & Telemetry */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Parameters Card */}
-                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 space-y-3">
+                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-border p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs font-bold text-white">
                     <div className="flex items-center gap-2">
                       <HugeiconsIcon icon={LayersIcon} size={16} className="w-4 h-4 text-primary" />
@@ -653,17 +656,17 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   </div>
 
                   {isRawJsonOpen ? (
-                    <pre className="p-3 rounded-lg bg-[hsl(var(--surface-0))] text-[10px] font-mono text-emerald-400 overflow-x-auto border border-white/[0.04] max-h-56">
+                    <pre className="p-3 rounded-lg bg-[hsl(var(--surface-0))] text-[10px] font-mono text-[hsl(var(--status-success))] overflow-x-auto border border-border max-h-56">
                       {JSON.stringify(selectedJob.parameters || selectedJob.inputs || {}, null, 2)}
                     </pre>
                   ) : (
                     <div className="space-y-1.5 text-[11px] divide-y divide-white/[0.04]">
-                      <div className="flex justify-between py-1"><span className="text-zinc-400">Created At</span><span className="font-mono text-white">{selectedJob.created_at ? new Date(selectedJob.created_at).toLocaleString() : 'N/A'}</span></div>
-                      <div className="flex justify-between py-1"><span className="text-zinc-400">Completed At</span><span className="font-mono text-white">{selectedJob.completed_at ? new Date(selectedJob.completed_at).toLocaleString() : 'In Progress'}</span></div>
+                      <div className="flex justify-between py-1"><span className="text-[hsl(var(--muted-foreground))]">Created At</span><span className="font-mono text-white">{selectedJob.created_at ? new Date(selectedJob.created_at).toLocaleString() : 'N/A'}</span></div>
+                      <div className="flex justify-between py-1"><span className="text-[hsl(var(--muted-foreground))]">Completed At</span><span className="font-mono text-white">{selectedJob.completed_at ? new Date(selectedJob.completed_at).toLocaleString() : 'In Progress'}</span></div>
                       
                       {selectedJob.parameters && typeof selectedJob.parameters === 'object' && Object.entries(selectedJob.parameters).slice(0, 6).map(([k, v]) => (
                         <div key={k} className="flex justify-between py-1">
-                          <span className="text-zinc-400 truncate max-w-[140px]">{k}</span>
+                          <span className="text-[hsl(var(--muted-foreground))] truncate max-w-[140px]">{k}</span>
                           <span className="font-mono text-white truncate max-w-[180px]">{String(v)}</span>
                         </div>
                       ))}
@@ -672,15 +675,15 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                 </div>
 
                 {/* Input Asset & Telemetry */}
-                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 space-y-3">
+                <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-border p-4 space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
                     <HugeiconsIcon icon={ActivityIcon} size={16} className="w-4 h-4 text-primary" />
                     <span>Input Asset & Pipeline Details</span>
                   </div>
 
-                  <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.04]">
-                    <div className="relative w-12 h-12 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.06] flex items-center justify-center overflow-hidden flex-shrink-0">
-                      <HugeiconsIcon icon={Box} size={16} className="w-5 h-5 text-zinc-500" />
+                  <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[hsl(var(--surface-0))] border border-border">
+                    <div className="relative w-12 h-12 rounded-lg bg-[hsl(var(--surface-2))] border border-border flex items-center justify-center overflow-hidden flex-shrink-0">
+                      <HugeiconsIcon icon={Box} size={16} className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
                       <img
                         src={`/api/v1/system/jobs/${selectedJob.id}/input`}
                         alt="Input"
@@ -692,16 +695,16 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     </div>
                     <div className="min-w-0 flex-1 text-xs">
                       <div className="font-bold text-white truncate">Input Reference</div>
-                      <div className="text-[10px] text-zinc-400 font-mono mt-0.5">
-                        Status: <span className="text-emerald-400">{selectedJob.status}</span>
+                      <div className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono mt-0.5">
+                        Status: <span className="text-[hsl(var(--status-success))]">{selectedJob.status}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-white/[0.04] space-y-1.5 text-[11px]">
-                    <div className="flex justify-between"><span className="text-zinc-400">Queue Mode</span><span className="font-mono text-white">Multi-Worker Async</span></div>
-                    <div className="flex justify-between"><span className="text-zinc-400">Engine Protocol</span><span className="font-mono text-white">{selectedJob.feature || 'Mesh Generation'}</span></div>
-                    <div className="flex justify-between"><span className="text-zinc-400">Target Pipeline</span><span className="font-mono text-white">{selectedJob.model_preference || 'Standard'}</span></div>
+                  <div className="pt-2 border-t border-border space-y-1.5 text-[11px]">
+                    <div className="flex justify-between"><span className="text-[hsl(var(--muted-foreground))]">Queue Mode</span><span className="font-mono text-white">Multi-Worker Async</span></div>
+                    <div className="flex justify-between"><span className="text-[hsl(var(--muted-foreground))]">Engine Protocol</span><span className="font-mono text-white">{selectedJob.feature || 'Mesh Generation'}</span></div>
+                    <div className="flex justify-between"><span className="text-[hsl(var(--muted-foreground))]">Target Pipeline</span><span className="font-mono text-white">{selectedJob.model_preference || 'Standard'}</span></div>
                   </div>
                 </div>
               </div>

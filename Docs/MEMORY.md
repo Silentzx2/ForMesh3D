@@ -43,6 +43,11 @@ This file records concise implementation facts that are easy to lose during futu
 - Small thumbnails are Base64 and capped at 5 MiB. Large asset payloads stay out of MCP JSON.
 - Seven mesh composite tools submit validated workflow runs asynchronously. Motion returns a scheduler Job ID and optional Operation ID.
 
+## Workspace shell and Agent UI
+
+- `features/workspace/WorkspaceShell.tsx` keeps the viewport mounted (`MeshViewer paused`) and preserves tool/right/Agent panels across workspace views.
+- `components/agents/context-meter.tsx` is the adapted beUI context meter used in `features/workspace/Agent/AgentPanel.tsx`.
+
 ## Workspace identity and deletion
 
 - SQLite is authoritative for workspaces, assets, jobs, operations, and workflow runs.
@@ -57,6 +62,15 @@ This file records concise implementation facts that are easy to lose during futu
 - The viewer derives Three.js bones/skeletons from rig state; canonical workspace files are not changed by editor state alone.
 - Skin weights use a Web Worker above the configured vertex threshold.
 - The bundled animation asset is `public/animations/UAL1_Standard.glb` (CC0).
+
+## Agent page and mode
+
+- `/workspace/agent` is a known workspace view route (`features/workspace/lib/workspaceRouteContract.ts`), listed first in `TOOL_ITEMS` (`features/workspace/Navigation/LeftNavigation.tsx`) and reachable from `features/workspace/Header/AgentHeaderButton.tsx` via `navigateToMain('agent')`.
+- `features/workspace/WorkspaceShell.tsx` lazily mounts `AgentPanel` on first visit and keeps it mounted (hidden, not unmounted) afterward, while pausing the shared `MeshViewer`.
+- `AgentPanel.tsx` is a browser-local interactive preview: chat, starter prompts, collapsible plan, workflow `ToolApproval`, `PromptInput` models/actions/commands, loading shimmer/progress, and reset live in React state only; no backend agent API, SQLite persistence, or model execution is wired.
+- The mesh output stage uses `components/agents/image-generation.tsx`, shows the standalone `CameraTriad` when complete, and its animated `DownloadButton`/`DeleteButton` (`components/motion/`) currently run simulated timers/toasts rather than backend downloads or workspace deletion.
+- `components/agents/context-meter.tsx` adapts the beUI context meter using a 32k estimated token limit and 4-chars-per-token heuristic; it is display-only estimation and Compact trims local message state.
+- `components/agents/*` primitives (message, scroller, prompt input, todo list, tool approval, agent activity, image generation) are shared with other Agent UI.
 
 ## Documentation ownership
 

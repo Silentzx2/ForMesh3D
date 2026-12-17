@@ -149,16 +149,16 @@ export const RemeshPanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioRetopo className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em]">
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em]">
             Retopology
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border border-border">
           Quads &amp; Tris
         </span>
       </div>
@@ -175,17 +175,17 @@ export const RemeshPanel: React.FC = () => {
 
         {/* Topology Type */}
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-zinc-300 block">
+          <span className="text-xs font-medium text-[hsl(var(--muted-foreground))] block">
             Topology Type
           </span>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-border">
             <button
               type="button"
               onClick={() => setPolyType('quad')}
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 polyType === 'quad'
                   ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Pure Quads
@@ -196,7 +196,7 @@ export const RemeshPanel: React.FC = () => {
               className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 polyType === 'tri'
                   ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                  : 'text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-2))]'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
               }`}
             >
               Triangles
@@ -205,9 +205,9 @@ export const RemeshPanel: React.FC = () => {
         </div>
 
         {/* Target Face Budget */}
-        <div className="space-y-2.5 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+        <div className="space-y-2.5 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-300">
+            <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">
               Target Face Budget
             </span>
             <div className="flex items-center gap-1.5 font-mono">
@@ -235,7 +235,7 @@ export const RemeshPanel: React.FC = () => {
               }}
               className="w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none accent-[hsl(var(--primary))]"
             />
-            <div className="flex justify-between text-[11px] font-mono text-zinc-400">
+            <div className="flex justify-between text-[11px] font-mono text-[hsl(var(--muted-foreground))]">
               <span>5K</span>
               <span>50K</span>
               <span>100K</span>
@@ -257,7 +257,7 @@ export const RemeshPanel: React.FC = () => {
                 className={`h-7 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                   localPolycount === p.val
                     ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                    : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                 }`}
               >
                 {p.label}
@@ -273,9 +273,9 @@ export const RemeshPanel: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="text-xs text-zinc-200 font-medium">Preserve Sharp Edges</span>
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Preserve Sharp Edges</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">Maintains creases on hard surfaces</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Maintains creases on hard surfaces</p>
                 </div>
                 <button
                   type="button"
@@ -297,8 +297,8 @@ export const RemeshPanel: React.FC = () => {
               {preserveEdges && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-300">Feature Angle</span>
-                    <span className="font-mono text-[11px] text-zinc-400">{featureAngle}°</span>
+                    <span className="text-[hsl(var(--muted-foreground))]">Feature Angle</span>
+                    <span className="font-mono text-[11px] text-[hsl(var(--muted-foreground))]">{featureAngle}°</span>
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {[30, 45, 60].map((deg) => (
@@ -309,7 +309,7 @@ export const RemeshPanel: React.FC = () => {
                         className={`h-7 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                           featureAngle === deg
                             ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                            : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                            : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white'
                         }`}
                       >
                         {deg}°
@@ -320,13 +320,13 @@ export const RemeshPanel: React.FC = () => {
               )}
 
               {/* Adaptive Density */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="text-xs text-zinc-200 font-medium">Adaptive Density</span>
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Adaptive Density</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">More faces on curves, fewer on flats</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">More faces on curves, fewer on flats</p>
                 </div>
                 <button
                   type="button"
@@ -346,13 +346,13 @@ export const RemeshPanel: React.FC = () => {
               </div>
 
               {/* Watertight Healing */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-xs text-zinc-200 font-medium">Watertight Healing</span>
+                    <Layers className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Watertight Healing</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">Guarantees manifold closed mesh</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Guarantees manifold closed mesh</p>
                 </div>
                 <button
                   type="button"
@@ -372,8 +372,8 @@ export const RemeshPanel: React.FC = () => {
               </div>
 
               {/* Export Format */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
-                <span className="text-xs text-zinc-300 font-medium block">Export Format</span>
+              <div className="space-y-1 pt-2 border-t border-border">
+                <span className="text-xs text-[hsl(var(--muted-foreground))] font-medium block">Export Format</span>
                 <div className="grid grid-cols-2 gap-1">
                   {(['obj', 'fbx'] as const).map((fmt) => (
                     <button
@@ -383,7 +383,7 @@ export const RemeshPanel: React.FC = () => {
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                          : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                          : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white'
                       }`}
                     >
                       {fmt}
@@ -408,9 +408,9 @@ export const RemeshPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-border bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
-          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
+          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 min-w-0 pr-2">
                 <div className="w-3.5 h-3.5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -433,7 +433,7 @@ export const RemeshPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>
@@ -450,7 +450,7 @@ export const RemeshPanel: React.FC = () => {
               <RefreshCw className="w-3.5 h-3.5 text-black" />
               <span>Run Neural Retopology</span>
             </button>
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))] px-1 font-mono">
               <span>Target: {localPolycount.toLocaleString()} {polyType === 'quad' ? 'Quads' : 'Tris'}</span>
               <span>{outputFormat.toUpperCase()}</span>
             </div>

@@ -19,6 +19,7 @@
 | Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
 | Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
 | Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
+| Agent UI | `features/workspace/Agent/AgentPanel.tsx`, `components/agents/`, `components/motion/` | Browser-local Agent page/mode: chat, plan, workflow approval, mesh output stage, camera triad, context meter, and simulated download/delete. No backend agent API or persistence endpoint exists yet. |
 
 ## 2. Installation and runtime
 
@@ -139,6 +140,8 @@ Terminal execution states do not transition back to processing. A retry creates 
 Workspace state is divided into focused contexts in `features/workspace/store/workspaceSlices.ts`, provided by `WorkspaceContext.tsx`. The seven slices cover viewport, tool, assets, system, execution, generation settings, and generation actions. The legacy `useWorkspace()` selector remains for compatibility.
 
 The viewport is browser-side Three.js. It loads canonical mesh assets and does not persist a viewer-only compressed preview as the canonical output. Draco decoder assets are served locally from `public/draco/`. Rig Mode owns browser-side bones, roles, binding, and retargeting; its state is separate from workspace file persistence.
+
+`WorkspaceShell.tsx` keeps one `MeshViewer` mounted across workspace routes and passes `paused` while another full-page view covers the stage; pausing cancels pending render frames and hiding uses `inert`/`visibility` rather than unmounting WebGL resources. The active tool panel, right inspector, and Agent view are kept mounted when hidden; dynamic route/panel chunks are preloaded after first paint.
 
 The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It validates DAGs before submission, persists saved definitions, revisions, and runs in SQLite, and dispatches nodes sequentially through the existing scheduler. The UI supports draft recovery, adaptive polling, connection validation, layout, cancellation, and run inspection.
 

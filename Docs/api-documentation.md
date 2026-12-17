@@ -124,6 +124,7 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - An endpoint without a current frontend caller is not automatically dead: scripts and external clients may rely on it.
 - Use verified IDs and backend download/thumbnail routes. Do not construct storage paths from client input.
 - The generated OpenAPI schema is the final authority for exact contracts.
+- The Agent page/mode (`/workspace/agent`) is currently UI-only: there is no `/agent` route group or backend agent API. Chat, plan, mesh output stage, context meter, and download/delete actions are browser-local preview state and simulate download/delete with timers/toasts; do not describe them as persisted workspace operations or wire them to storage paths.
 
 
 ## MCP endpoint

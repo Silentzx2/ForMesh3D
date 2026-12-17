@@ -50,6 +50,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
+| **Agent mode** | Dedicated `/workspace/agent` page opened from the first rail item or the header **Agent** shortcut, with chat/plan, prompt commands, workflow approval, context meter, and mesh output stage. Currently a browser-local interactive preview without backend agent execution. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -65,6 +66,18 @@
 | **Export** | Export GLB, OBJ, STL, PLY, and FBX files, package Game Engine bundles (Unreal 5, Unity, Godot 4, Generic glTF), or download selected categories as a TAR.GZ archive. |
 | **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
 | **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
+
+## Agent page and mode
+
+Open Agent from the first item in the left tool rail or the **Agent** shortcut in the top header (`/workspace/agent`).
+
+- **Chat pane:** conversation with starter prompts, an agent plan checklist, loading shimmer/progress, stop and reset (`New`), and a `PromptInput` composer with agent models, context actions, and `/` commands.
+- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions before the output stage runs.
+- **Context meter:** header pill shows estimated context use against a 32k-token budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** trims older messages.
+- **Mesh output stage:** right pane previews the meshing lifecycle, shows the standalone camera orientation triad when complete, and exposes animated download/delete controls.
+- **Responsive behavior:** below `md` only the chat pane is shown full width.
+
+The Agent surface is currently a client-side interactive preview: chat, plan, output preview, download/delete, and context counts are local state and are not persisted to SQLite or executed through backend model/job APIs. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
 
 ## Node Workflow Editor
 

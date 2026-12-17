@@ -27,6 +27,7 @@ import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/
 import { buildBoneSegments, computeSkinWeightsAsync } from '../rig/skinWeights';
 import { getApiClient } from '@/services/apiClient';
 import { resolveCssColor } from '@/lib/utils';
+import { AgentProgress } from '@/components/agents/loading-states/agent-progress';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
@@ -185,6 +186,8 @@ export const ENVIRONMENT_PRESETS: EnvironmentPreset[] = [
 
 interface MeshViewerProps {
   className?: string;
+  /** Pause rendering while another workspace view covers the 3D stage. */
+  paused?: boolean;
 }
 
 let sharedUVCheckerTexture: THREE.CanvasTexture | null = null;
@@ -326,7 +329,9 @@ const applyCollisionNormalization = (
   object.scale.setScalar(scale);
 };
 
-export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
+export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused = false }) => {
+  const pausedRef = useRef(paused);
+  const pauseAnimRef = useRef<() => void>(() => {});
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -448,6 +453,15 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
   const collisionOverlayOpacity = useViewerStore((state) => state.collisionOverlayOpacity);
   const environmentAutoRotateRef = useRef(environmentSettings.autoRotate);
   const invalidateRenderRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      pauseAnimRef.current();
+    } else {
+      invalidateRenderRef.current();
+    }
+  }, [paused]);
   const fitCameraToModelRef = useRef<(object: THREE.Object3D) => void>(() => {});
   const isTurntableRef = useRef(isTurntable);
   isTurntableRef.current = isTurntable;
@@ -701,7 +715,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
     const renderFrame = (timestamp: number) => {
       animId = null;
-      if (isDisposed) return;
+      if (isDisposed || pausedRef.current) return;
 
       // Only pace DPR across continuous animated frames; idle/event-driven gaps must not count as slow frames.
       if (!wasKeepAnimating || previousFrameTimestamp === null) {
@@ -911,10 +925,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       if (keepAnimating) scheduleRender();
     };
     const scheduleRender = () => {
-      if (isDisposed || animId !== null || document.hidden) return;
+      if (isDisposed || pausedRef.current || animId !== null || document.hidden) return;
       animId = requestAnimationFrame(renderFrame);
     };
     invalidateRenderRef.current = scheduleRender;
+    pauseAnimRef.current = () => {
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+    };
     controls.addEventListener('change', scheduleRender);
     const handleViewportInvalidation = () => scheduleRender();
     window.addEventListener(VIEWPORT_EVENTS.INVALIDATE_RENDER, handleViewportInvalidation);
@@ -1027,6 +1047,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     // Cleanup on unmount
     return () => {
       isDisposed = true;
+      pauseAnimRef.current = () => {};
       if (animId !== null) cancelAnimationFrame(animId);
       if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       invalidateRenderRef.current = () => {};
@@ -1438,7 +1459,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
     } else if (mode === 'matcap-gold') {
       if (!mesh.userData.__goldMaterial) {
         mesh.userData.__goldMaterial = new THREE.MeshStandardMaterial({
-          color: resolveCssColor('var(--three-matcap-gold)'),
+          color: resolveCssColor('var(--primary)'),
           roughness: 0.25,
           metalness: 0.85,
         });
@@ -3236,7 +3257,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
       {webglError && (
         <div className="absolute top-0 left-0 right-0 z-50 flex flex-col items-center justify-center p-2 bg-black/90 text-white text-center border-b border-primary/40">
           <HugeiconsIcon icon={AlertCircle} size={20} className="text-primary mr-2" />
-          <span className="text-xs text-zinc-200 font-medium">
+          <span className="text-xs text-[hsl(var(--foreground))] font-medium">
             WebGL not available — 3D viewport disabled. {webglError}
           </span>
         </div>
@@ -3253,7 +3274,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
             <h2 className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_var(--overlay-black-60)] mb-1.5">
               {emptyStateCopy.title}
             </h2>
-            <p className="text-xs text-zinc-300 font-medium drop-shadow-[0_1px_4px_var(--overlay-black-50)]">
+            <p className="text-xs text-[hsl(var(--muted-foreground))] font-medium drop-shadow-[0_1px_4px_var(--overlay-black-50)]">
               {emptyStateCopy.description}
             </p>
           </div>
@@ -3262,7 +3283,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
 
       {viewportStatus === 'loading' && (
         <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_12px_40px_var(--overlay-black-65)]">
+          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_12px_40px_var(--overlay-black-65)]">
             <div className="relative w-12 h-12 flex items-center justify-center">
               <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
                 <circle cx="24" cy="24" r="20" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="2.5" />
@@ -3274,8 +3295,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
               </svg>
             </div>
             <div className="flex flex-col items-center gap-1.5">
-              <span className="text-xs font-medium tracking-wide text-zinc-100">Loading 3D model…</span>
-              <div className="w-36 h-1 rounded-full bg-white/10 overflow-hidden">
+              <span className="text-xs font-medium tracking-wide text-[hsl(var(--foreground))]">Loading 3D model…</span>
+              <div className="w-36 h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
                 <div className={`h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-[hsl(var(--primary))] to-transparent ${reducedMotion ? '' : 'animate-pulse'}`} />
               </div>
             </div>
@@ -3290,7 +3311,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           aria-live="polite"
           className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
         >
-          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-white/15 bg-zinc-950/90 shadow-[0_20px_60px_var(--overlay-black-70)] max-w-xs w-full">
+          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-border bg-zinc-950/90 shadow-[0_20px_60px_var(--overlay-black-70)] max-w-xs w-full">
             <div className="relative w-20 h-20 flex items-center justify-center">
               <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.25),transparent_70%)]" />
               <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
@@ -3298,7 +3319,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
                 <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
               </svg>
               <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
-                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--glow-upload)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
+                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--status-success)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
               </svg>
               <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />
@@ -3306,16 +3327,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
               </svg>
             </div>
             <div className="w-full flex flex-col items-center gap-2 text-center">
-              <span className="text-xs font-semibold tracking-wide text-zinc-100">
+              <span className="text-xs font-semibold tracking-wide text-[hsl(var(--foreground))]">
                 {executionStep || (executionStatus === 'queued' ? 'Queued for synthesis…' : 'Synthesizing 3D mesh…')}
               </span>
-              <div className="w-full h-1.5 rounded-full bg-white/10 border border-white/5 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] border border-border overflow-hidden">
                 <div
                   className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
                   style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
                 />
               </div>
-              <span className="text-[11px] text-zinc-300 font-mono tabular-nums">
+              <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
                 {Math.round(executionProgress)}%
               </span>
             </div>
@@ -3327,7 +3348,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-zinc-950/90 shadow-[0_10px_32px_var(--overlay-black-65)]"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_10px_32px_var(--overlay-black-65)]"
         >
           <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
             <circle cx="12" cy="12" r="9" fill="none" style={{ stroke: 'var(--overlay-white-14)' }} strokeWidth="2.5" />
@@ -3335,16 +3356,16 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
           </svg>
           <div className="flex flex-col gap-1 min-w-[180px]">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-medium tracking-wide text-zinc-100 truncate max-w-[160px]">
+              <span className="text-[11px] font-medium tracking-wide text-[hsl(var(--foreground))] truncate max-w-[160px]">
                 {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
                   ? 'Loading 3D mesh…'
                   : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Processing…'))}
               </span>
-              <span className="text-[10px] text-zinc-300 font-mono tabular-nums">
+              <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
                 {Math.round(executionProgress)}%
               </span>
             </div>
-            <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
                 style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
@@ -3354,9 +3375,18 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '' }) => {
         </div>
       )}
 
+      {isActivelyGenerating && (
+        <div className="absolute bottom-4 left-4 md:left-6 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
+          <AgentProgress
+            key={activeTask?.id ?? 'active-gen'}
+            label={executionStep || (executionStatus === 'queued' ? 'Queued' : 'Generating')}
+          />
+        </div>
+      )}
+
       {/* Error Card — retry button */}
       {viewportStatus === 'error' && (
-        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500/30 text-red-200 shadow-xl  text-xs leading-relaxed">
+        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] shadow-xl  text-xs leading-relaxed">
           <div className="flex items-start gap-2">
             <span>{loadError ?? 'Failed to load 3D model'}</span>
           </div>

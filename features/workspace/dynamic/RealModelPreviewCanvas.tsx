@@ -474,7 +474,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
         handlePointer(e, true);
       }}
       onMouseMove={(e) => handlePointer(e, false)}
-      className={`relative w-full aspect-square max-h-[220px] rounded-xl overflow-hidden border border-white/[0.08] bg-[hsl(var(--surface-0))] ${
+      className={`relative w-full aspect-square max-h-[220px] rounded-xl overflow-hidden border border-border bg-[hsl(var(--surface-0))] ${
         hovered ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
       }`}
     >
@@ -482,20 +482,20 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-black/80 text-white text-center">
           <HugeiconsIcon icon={SparklesIcon} size={24} className="text-[hsl(var(--primary))] mb-2" />
           <h3 className="text-sm font-semibold mb-1">WebGL not available</h3>
-          <p className="text-[10px] text-zinc-300 max-w-[180px]">
+          <p className="text-[10px] text-[hsl(var(--muted-foreground))] max-w-[180px]">
             The 3D preview could not initialize because WebGL context creation failed.
             <br />
             {webglError}
           </p>
         </div>
       )}
-      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,var(--preview-vignette)_0%,transparent_80%)]" />
-      <div className="absolute top-1.5 left-2 text-[8px] font-mono text-zinc-500 pointer-events-none flex items-center gap-1 z-20">
+      <div className="absolute inset-0 opacity-40 pointer-events-none [background:radial-gradient(circle_at_50%_50%,var(--overlay-black-70)_0%,transparent_80%)]" />
+      <div className="absolute top-1.5 left-2 text-[8px] font-mono text-[hsl(var(--muted-foreground))] pointer-events-none flex items-center gap-1 z-20">
         <HugeiconsIcon icon={ThreeDRotateIcon} size={10} className="text-[hsl(var(--primary))]" />
         <span>Orbit · Select in 3D</span>
       </div>
       {activeModel && (
-        <div className="absolute bottom-1.5 right-2 text-[8px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-0.5 z-20 pointer-events-none">
+        <div className="absolute bottom-1.5 right-2 text-[8px] font-mono font-bold px-1.5 py-0.2 rounded bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/25 flex items-center gap-0.5 z-20 pointer-events-none">
           <HugeiconsIcon icon={SparklesIcon} size={8} />
           <span>Real Mesh</span>
         </div>

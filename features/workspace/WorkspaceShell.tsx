@@ -25,7 +25,7 @@ const MeshViewer = dynamic(() => import('./Viewport/MeshViewer').then(mod => mod
   ssr: false,
   loading: () => (
     <div role="status" aria-label="Loading 3D viewport" className="w-full h-full flex items-center justify-center bg-[hsl(var(--surface-0))]">
-      <Skeleton aria-hidden="true" className="h-24 w-24 rounded-2xl bg-white/[0.06] motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="h-24 w-24 rounded-2xl bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
     </div>
   )
 });
@@ -36,9 +36,9 @@ import { GeneratePanel } from './Panels/GeneratePanel';
 
 const PanelLoadingFallback = () => (
   <div role="status" aria-label="Loading workspace panel" className="w-full h-full p-4 space-y-4 bg-[hsl(var(--surface-0))]">
-    <Skeleton className="h-7 w-1/2 bg-white/[0.06] motion-reduce:animate-none" />
-    <Skeleton className="h-20 w-full bg-white/[0.06] motion-reduce:animate-none" />
-    <Skeleton className="h-36 w-full bg-white/[0.06] motion-reduce:animate-none" />
+    <Skeleton className="h-7 w-1/2 bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
+    <Skeleton className="h-20 w-full bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
+    <Skeleton className="h-36 w-full bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
   </div>
 );
 
@@ -92,7 +92,7 @@ const ViewportToolOverlay = dynamic(() => import('./Viewport/ViewportToolOverlay
     <div role="status" aria-label="Loading viewport controls" className="pointer-events-none absolute inset-0 z-10">
       <div className="absolute top-4 right-4 flex items-center gap-2">
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={`viewport-control-${index}`} className="h-7 w-9 rounded-full bg-white/[0.06] motion-reduce:animate-none" />
+          <Skeleton key={`viewport-control-${index}`} className="h-7 w-9 rounded-full bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
         ))}
       </div>
     </div>
@@ -110,6 +110,10 @@ const LogsPanel = dynamic(() => import('./Logs/LogsPanel').then(mod => mod.LogsP
   loading: () => <PanelLoadingFallback />,
 });
 const WorkflowEditorPage = dynamic(() => import('./Workflows/WorkflowEditorPage').then(mod => mod.WorkflowEditorPage), {
+  ssr: false,
+  loading: () => <PanelLoadingFallback />,
+});
+const AgentPanel = dynamic(() => import('./Agent/AgentPanel').then(mod => mod.AgentPanel), {
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
@@ -154,6 +158,12 @@ export const WorkspaceShell: React.FC = () => {
 
   // Mobile menu state: left navigation drawer
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  // Keep the Agent view alive after first visit so chat state and heavy panels don't remount.
+  const [agentMounted, setAgentMounted] = useState(false);
+  useEffect(() => {
+    if (mainNav === 'agent') setAgentMounted(true);
+  }, [mainNav]);
+  const isOverlayNav = mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent';
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const firstToolButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -318,6 +328,12 @@ export const WorkspaceShell: React.FC = () => {
       return;
     }
 
+    // Agent chat route
+    if (cleanPath === '/workspace/agent' || cleanPath.startsWith('/workspace/agent/')) {
+      setMainNav('agent');
+      return;
+    }
+
     // Jobs routes: /workspace/jobs or /workspace/jobs/[id]
     if (cleanPath.startsWith('/workspace/jobs')) {
       setMainNav('jobs');
@@ -373,6 +389,43 @@ export const WorkspaceShell: React.FC = () => {
   }, []);
 
 
+
+  // Warm route/panel chunks after first paint so switching views never waits on module loading.
+  useEffect(() => {
+    const loaders: Array<() => Promise<unknown>> = [
+      () => import('./Agent/AgentPanel'),
+      () => import('./Dashboard/OutputsPage'),
+      () => import('./Logs/LogsPanel'),
+      () => import('./Workflows/WorkflowEditorPage'),
+      () => import('./Panels/TexturePanel'),
+      () => import('./Panels/SegmentationPanel'),
+      () => import('./Panels/RemeshPanel'),
+      () => import('./Panels/UVPanel'),
+      () => import('./Panels/RiggingPanel'),
+      () => import('./Panels/AnimationPanel'),
+      () => import('./Panels/RefinePanel'),
+      () => import('./Panels/LODPanel'),
+      () => import('./Panels/CollisionPanel'),
+      () => import('./Panels/BakePanel'),
+      () => import('./Panels/GeneratePanel'),
+      () => import('./Viewport/ViewportToolOverlay'),
+    ];
+    let cancelled = false;
+    let timer = 0;
+    let index = 0;
+    const next = () => {
+      if (cancelled || index >= loaders.length) return;
+      const load = loaders[index++];
+      timer = window.setTimeout(() => {
+        void load().catch(() => {}).finally(next);
+      }, index === 1 ? 250 : 120);
+    };
+    next();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const renderToolPanel = () => {
     switch (activeTool) {
@@ -441,12 +494,12 @@ export const WorkspaceShell: React.FC = () => {
                 aria-label="Studio navigation"
               >
                 <div className="h-full flex flex-col">
-                  <div className="flex items-center justify-between px-3 py-3 bg-[hsl(var(--surface-0))] border-b border-white/[0.08]">
+                  <div className="flex items-center justify-between px-3 py-3 bg-[hsl(var(--surface-0))] border-b border-border">
                     <span className="font-extrabold text-xs tracking-wider text-white uppercase">Tools</span>
                     <button
                       type="button"
                       onClick={() => setIsMobileNavOpen(false)}
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-1))] transition-colors"
+                      className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))] transition-colors"
                       aria-label="Close navigation menu"
                     >
                       <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
@@ -463,28 +516,28 @@ export const WorkspaceShell: React.FC = () => {
 
         {/* Center Workspace & 3D Stage */}
         <div className="flex-1 h-full relative overflow-hidden min-w-0">
-          {/* Center 3D Viewport Stage: Full-bleed seamless canvas behind floating panels */}
-          {mainNav === 'workspace' && (
-            <main
-              id="center-viewport-stage"
-              className="absolute inset-0 z-0 overflow-hidden"
-              style={{
-                background: environmentSettings?.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
-                  ? environmentSettings.backgroundColor
-                  : 'var(--viewport-bg-default)',
-              }}
+          {/* Center 3D Viewport Stage: kept mounted across navigation and paused off-screen so WebGL never tears down/rebuilds on view switches */}
+          <main
+            id="center-viewport-stage"
+            inert={mainNav !== 'workspace'}
+            aria-hidden={mainNav !== 'workspace'}
+            className={`absolute inset-0 z-0 overflow-hidden ${mainNav === 'workspace' ? '' : 'invisible pointer-events-none'}`}
+            style={{
+              background: environmentSettings?.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
+                ? environmentSettings.backgroundColor
+                : 'var(--viewport-bg-default)',
+            }}
+          >
+            <MeshViewer paused={mainNav !== 'workspace'} />
+            <div
+              className={`absolute inset-0 pointer-events-none z-10 ${isLeftPanelOpen ? 'md:left-[315px]' : 'md:left-[66px]'} ${isRightPanelOpen ? 'md:right-[260px]' : 'md:right-0'}`}
             >
-              <MeshViewer />
-              <div
-                className={`absolute inset-0 pointer-events-none z-10 ${isLeftPanelOpen ? 'md:left-[315px]' : 'md:left-[66px]'} ${isRightPanelOpen ? 'md:right-[260px]' : 'md:right-0'}`}
-              >
-                <ViewportToolOverlay isRightPanelOpen={isRightPanelOpen} />
-              </div>
-            </main>
-          )}
+              <ViewportToolOverlay isRightPanelOpen={isRightPanelOpen} />
+            </div>
+          </main>
 
           {/* Opaque dark charcoal backing behind left & right panels expanded vertically to meet header & bottom */}
-          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent') && (
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute left-0 top-0 bottom-0 z-[15] hidden md:block bg-[var(--app-shell-bg)] ${
@@ -508,16 +561,16 @@ export const WorkspaceShell: React.FC = () => {
             />
           )}
 
-          {/* Left Fused Studio Dock: Nav Rail + active panel (tool panel or Assets/Logs/Workflows) in one rounded-[20px] shell */}
-          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
+          {/* Left Fused Studio Dock: Nav Rail + active panel (tool panel or Assets/Logs/Workflows/Agent) in one rounded-[20px] shell */}
+          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent') && (
             <div
               id="left-fused-studio-dock"
               className={`${
-                mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows'
-                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-white/[0.12] md:shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
+                mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent'
+                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-border md:shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
                   : mainNav === 'workspace' && isLeftPanelOpen
-                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-white/[0.12] shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
-                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-white/[0.12] shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
+                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
+                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
               } md:flex-row overflow-hidden bg-[hsl(var(--surface-1))]`}
             >
               <aside
@@ -528,18 +581,18 @@ export const WorkspaceShell: React.FC = () => {
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
 
-              {mainNav === 'workspace' && isLeftPanelOpen && (
+              {isLeftPanelOpen && (
                 <aside
                   id="left-unified-studio-panel"
                   aria-label="Studio tools"
-                  className="w-full md:w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
+                  className={`${mainNav === 'workspace' ? 'flex' : 'hidden'} w-full md:w-[248px] h-full flex-col overflow-hidden bg-[hsl(var(--surface-2))]`}
                 >
                   <div className="flex md:hidden items-center justify-end px-2 pt-1.5 pb-0.5 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() => setIsLeftPanelOpen(false)}
                       aria-label="Close tool panel"
-                      className="p-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
                     </button>
@@ -556,61 +609,48 @@ export const WorkspaceShell: React.FC = () => {
                 </aside>
               )}
 
-              {(mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
+              {(isOverlayNav || agentMounted) && (
                 <aside
                   id="left-fused-overlay-panel"
                   aria-label="Studio page"
-                  className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-0))]"
+                  className={`${isOverlayNav ? 'flex-1 min-w-0 h-full flex flex-col' : 'hidden'} overflow-hidden bg-[hsl(var(--surface-0))]`}
                 >
-                  <AnimatePresence mode="wait" initial={false}>
-                    {mainNav === 'assets' && (
-                      <motion.div
-                        key="assets-overlay"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={MOTION_FAST}
-                        className="h-full w-full overflow-auto flex flex-col"
-                      >
-                        <OutputsPage />
-                      </motion.div>
-                    )}
-                    {mainNav === 'logs' && (
-                      <motion.div
-                        key="logs-overlay"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={MOTION_FAST}
-                        className="h-full w-full overflow-hidden flex flex-col"
-                      >
-                        <LogsPanel />
-                      </motion.div>
-                    )}
-                    {mainNav === 'workflows' && (
-                      <motion.div
-                        key="workflows-overlay"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={MOTION_FAST}
-                        className="h-full w-full overflow-hidden flex flex-col"
-                      >
-                        <WorkflowEditorPage />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {mainNav === 'assets' && (
+                    <div key="assets-overlay" className="h-full w-full overflow-auto flex flex-col">
+                      <OutputsPage />
+                    </div>
+                  )}
+                  {mainNav === 'logs' && (
+                    <div key="logs-overlay" className="h-full w-full overflow-hidden flex flex-col">
+                      <LogsPanel />
+                    </div>
+                  )}
+                  {mainNav === 'workflows' && (
+                    <div key="workflows-overlay" className="h-full w-full overflow-hidden flex flex-col">
+                      <WorkflowEditorPage />
+                    </div>
+                  )}
+                  {(mainNav === 'agent' || agentMounted) && (
+                    <div
+                      key="agent-overlay"
+                      className={`${mainNav === 'agent' ? 'flex' : 'hidden'} h-full w-full flex-col overflow-hidden`}
+                    >
+                      <AgentPanel />
+                    </div>
+                  )}
                 </aside>
               )}
             </div>
           )}
 
           {/* Context-Aware Control & Property Panel (Right, 248px) */}
-          {mainNav === 'workspace' && isRightPanelOpen && (
+          {isRightPanelOpen && (mainNav === 'workspace' || isOverlayNav) && (
             <aside
               id="right-inspector-assets-column"
               aria-label="Inspector and assets"
-              className="absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-white/[0.12] shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)] overflow-hidden bg-[hsl(var(--surface-1))] flex flex-col z-20"
+              className={`${
+                mainNav === 'workspace' ? 'flex' : 'hidden'
+              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)] overflow-hidden bg-[hsl(var(--surface-1))] flex-col z-20`}
             >
               <RightWorkspacePanel />
             </aside>

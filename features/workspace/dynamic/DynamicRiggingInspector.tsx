@@ -233,24 +233,24 @@ export const DynamicRiggingInspector: React.FC = () => {
     <div className="space-y-2 select-none text-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
             Armature Inspector
           </span>
           {isRealRig && (
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-0.5">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/25 flex items-center gap-0.5">
               <Sparkles className="w-2.5 h-2.5" />
               <span>Real Bones</span>
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-white/[0.06]">
+        <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-border">
           {([ { label: 'Front', yaw: 0 }, { label: '3/4', yaw: 35 }, { label: 'Side', yaw: 90 } ] as const).map((view) => (
             <button
               key={view.label}
               type="button"
               onClick={() => setOrbitYaw(view.yaw)}
               className={`h-6 px-2 rounded text-[10px] font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer ${
-                orbitYaw === view.yaw ? 'bg-white text-black shadow-sm' : 'text-zinc-400 hover:text-white'
+                orbitYaw === view.yaw ? 'bg-white text-black shadow-sm' : 'text-[hsl(var(--muted-foreground))] hover:text-white'
               }`}
             >
               {view.label}
@@ -268,23 +268,23 @@ export const DynamicRiggingInspector: React.FC = () => {
       />
 
       {isRealRig && skinnedMeshCount === 0 && (
-        <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
+        <div role="status" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
           Skeleton bones were found, but no skinned mesh is bound to them. Pose edits will not deform the model; use a saved rig artifact or run Auto Rigging.
         </div>
       )}
       {!isRealRig && (
-        <div role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
+        <div role="status" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
           No skeleton is loaded in the viewport. Bone editing and pose presets are disabled.
         </div>
       )}
       {isRealRig && availableBones.length === 0 && (
-        <div role="alert" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200">
+        <div role="alert" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
           A skeleton was detected, but its bone names do not match the supported aliases. Pose controls are unavailable for this rig.
         </div>
       )}
 
       {/* Bone Rotation Sliders */}
-      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
         <div className="flex items-center justify-between gap-2">
           <label id="rigging-bone-select-label" className="flex items-center gap-1.5 min-w-0">
             <Bone className="w-3.5 h-3.5 text-[hsl(var(--primary))] flex-shrink-0" />
@@ -299,18 +299,18 @@ export const DynamicRiggingInspector: React.FC = () => {
               aria-label="Select bone"
               onClick={() => setBoneDropdownOpen((prev) => !prev)}
               disabled={rigControlsDisabled}
-              className="w-full h-7 px-2 rounded-md border border-white/[0.12] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between gap-1 text-[10px] text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full h-7 px-2 rounded-md border border-border bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-between gap-1 text-[10px] text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span className="truncate">{selectedBone.name}</span>
               <ChevronDown
-                className={`w-3 h-3 text-zinc-400 flex-shrink-0 transition-transform ${boneDropdownOpen ? 'rotate-180' : ''}`}
+                className={`w-3 h-3 text-[hsl(var(--muted-foreground))] flex-shrink-0 transition-transform ${boneDropdownOpen ? 'rotate-180' : ''}`}
               />
             </button>
             {boneDropdownOpen && !rigControlsDisabled && (
               <div
                 role="listbox"
                 aria-labelledby="rigging-bone-select-label"
-                className="absolute top-full mt-1 right-0 w-48 rounded-xl bg-[hsl(var(--surface-2))] border border-white/10 shadow-2xl p-1 z-40 space-y-0.5 max-h-52 overflow-y-auto"
+                className="absolute top-full mt-1 right-0 w-48 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-2xl p-1 z-40 space-y-0.5 max-h-52 overflow-y-auto"
               >
                 {availableBones.map((bone) => (
                   <button
@@ -325,7 +325,7 @@ export const DynamicRiggingInspector: React.FC = () => {
                     className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[10px] transition-colors cursor-pointer truncate ${
                       selectedBone.id === bone.id
                         ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] font-semibold'
-                        : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                        : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                     }`}
                   >
                     {bone.name}
@@ -341,7 +341,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               toast.info(`Reset rotation for ${selectedBone.name}`);
             }}
             disabled={rigControlsDisabled}
-            className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+            className="text-[10px] text-[hsl(var(--muted-foreground))] hover:text-white flex items-center gap-1 cursor-pointer font-mono disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <SimpleTooltip label="Reset bone rotation">
               <RotateCw className="w-2.5 h-2.5" />
@@ -352,7 +352,7 @@ export const DynamicRiggingInspector: React.FC = () => {
 
         {([ { label: 'Pitch (X)', axis: 0 as const }, { label: 'Yaw (Y)', axis: 1 as const }, { label: 'Roll (Z)', axis: 2 as const } ]).map(({ label, axis }) => (
           <div key={label} className="space-y-0.5">
-            <div className="flex justify-between text-[10px] font-mono text-zinc-400">
+            <div className="flex justify-between text-[10px] font-mono text-[hsl(var(--muted-foreground))]">
               <span>{label}</span>
               <span className="text-[hsl(var(--primary))] font-semibold">{selectedBone.rot[axis]}°</span>
             </div>
@@ -364,7 +364,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               value={selectedBone.rot[axis]}
               disabled={rigControlsDisabled}
               onChange={(e) => handleRotationChange(axis, parseInt(e.target.value, 10))}
-              className="w-full h-1 rounded-full appearance-none cursor-pointer bg-white/10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[hsl(var(--primary))]"
+              className="w-full h-1 rounded-full appearance-none cursor-pointer bg-[hsl(var(--surface-2))] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[hsl(var(--primary))]"
             />
           </div>
         ))}
@@ -372,7 +372,7 @@ export const DynamicRiggingInspector: React.FC = () => {
 
       {/* Instant Pose Presets */}
       <div className="space-y-1">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block px-0.5">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))] block px-0.5">
           Pose Presets
         </span>
         <div className="grid grid-cols-4 gap-1">
@@ -382,7 +382,7 @@ export const DynamicRiggingInspector: React.FC = () => {
               type="button"
               onClick={() => applyPosePreset(pose.id)}
               disabled={rigControlsDisabled}
-              className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.04] flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="h-7 rounded-lg text-xs font-semibold bg-black/30 hover:bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white border border-border flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{pose.label}</span>
             </button>
@@ -391,9 +391,9 @@ export const DynamicRiggingInspector: React.FC = () => {
       </div>
 
       {/* Switches & Metrics */}
-      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-zinc-200 font-medium">Symmetry Mirroring</span>
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Symmetry Mirroring</span>
           <button
             type="button"
             role="switch"
@@ -405,8 +405,8 @@ export const DynamicRiggingInspector: React.FC = () => {
             <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${symmetrySnap ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
           </button>
         </div>
-        <div className="flex items-center justify-between border-t border-white/[0.04] pt-1.5">
-          <span className="text-[11px] text-zinc-200 font-medium">X-Ray Bones Mode</span>
+        <div className="flex items-center justify-between border-t border-border pt-1.5">
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">X-Ray Bones Mode</span>
           <button
             type="button"
             role="switch"
@@ -421,12 +421,12 @@ export const DynamicRiggingInspector: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">
-        <div className="p-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">Total Bones</span>
+        <div className="p-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">Total Bones</span>
           <span className="font-mono text-[11px] font-semibold text-white">{realBoneCount} Bones</span>
         </div>
-        <div className="p-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">Skinned Meshes</span>
+        <div className="p-1.5 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">Skinned Meshes</span>
           <span className="font-mono text-[11px] font-semibold text-white">{skinnedMeshCount}</span>
         </div>
       </div>

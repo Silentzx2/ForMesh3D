@@ -134,7 +134,7 @@ export const ResourceMonitor: React.FC = () => {
   if (!stats) {
     return (
       <SimpleTooltip label="System Resources" side="bottom">
-        <div className="flex items-center gap-1 h-6 px-2 rounded-full bg-[hsl(var(--surface-0))] border border-white/[0.08] text-zinc-400">
+        <div className="flex items-center gap-1 h-6 px-2 rounded-full bg-[hsl(var(--surface-0))] border border-border text-[hsl(var(--muted-foreground))]">
           <HugeiconsIcon icon={GaugeIcon} size={12} className="w-2.5 h-2.5" />
           <span className="font-mono text-[9px]">Loading...</span>
         </div>
@@ -171,7 +171,7 @@ export const ResourceMonitor: React.FC = () => {
           type="button"
           onClick={() => { const nextOpen = !isExpanded; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'resources' })); setIsExpanded(nextOpen); }}
           className={`group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full bg-[hsl(var(--surface-2))] border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            isExpanded ? 'border-primary/50 bg-[hsl(var(--surface-3))]' : 'border-[hsl(var(--border))] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-3))]'
+            isExpanded ? 'border-primary/50 bg-[hsl(var(--surface-3))]' : 'border-[hsl(var(--border))] hover:border-border hover:bg-[hsl(var(--surface-3))]'
           }`}
           aria-label={`${metricsSummaryText} - ${isExpanded ? 'Collapse resource monitor' : 'Expand resource monitor'}`}
           aria-expanded={isExpanded}
@@ -182,7 +182,7 @@ export const ResourceMonitor: React.FC = () => {
             return (
               <div key={m.id} className="flex items-center gap-0.5">
                 {/* Vertical Pipe Bar */}
-                <div className="relative w-1.5 h-3.5 bg-black/60 rounded-full overflow-hidden flex flex-col justify-end p-[1px] border border-white/10 shadow-inner">
+                <div className="relative w-1.5 h-3.5 bg-black/60 rounded-full overflow-hidden flex flex-col justify-end p-[1px] border border-border shadow-inner">
                   <div
                     className={`w-full rounded-full transition-[height,background-color] duration-500 ${status.bg}`}
                     style={{ height: `${clampedVal}%` }}
@@ -190,7 +190,7 @@ export const ResourceMonitor: React.FC = () => {
                 </div>
                 {/* Metric percentage & label */}
                 <div className="flex flex-col leading-none text-left">
-                  <span className="text-[7px] font-semibold text-zinc-400 uppercase tracking-tighter">
+                  <span className="text-[7px] font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-tighter">
                     {m.label}
                   </span>
                   <span className={`font-mono text-[8px] font-bold ${status.text}`}>
@@ -204,7 +204,7 @@ export const ResourceMonitor: React.FC = () => {
           <HugeiconsIcon
             icon={isExpanded ? ChevronUp : ChevronDown}
             size={12}
-            className={`w-2.5 h-2.5 md:w-3 md:h-3 text-zinc-400 transition-transform ml-0.5 ${isExpanded ? 'rotate-180 text-primary' : 'group-hover:text-zinc-200'}`}
+            className={`w-2.5 h-2.5 md:w-3 md:h-3 text-[hsl(var(--muted-foreground))] transition-transform ml-0.5 ${isExpanded ? 'rotate-180 text-primary' : 'group-hover:text-[hsl(var(--foreground))]'}`}
           />
         </button>
       </SimpleTooltip>
@@ -225,22 +225,22 @@ export const ResourceMonitor: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
-            className="fixed right-2 md:right-4 top-[48px] z-50 w-[280px] bg-[hsl(var(--surface-1))] border border-white/[0.08] rounded-xl shadow-2xl overflow-hidden"
+            className="fixed right-2 md:right-4 top-[48px] z-50 w-[280px] bg-[hsl(var(--surface-1))] border border-border rounded-xl shadow-2xl overflow-hidden"
             role="region"
             aria-label="System resource details"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-3 py-2.5 bg-[hsl(var(--surface-0))] border-b border-white/[0.08]">
+            <div className="flex items-center justify-between px-3 py-2.5 bg-[hsl(var(--surface-0))] border-b border-border">
               <div className="flex items-center gap-2">
                 <HugeiconsIcon icon={SparklesIcon} size={16} className="w-3.5 h-3.5 text-primary" />
                 <span className="font-bold text-xs text-white">System Resources</span>
                 {isLoading && (
-                  <span className="text-[9px] text-zinc-400 animate-pulse">Updating...</span>
+                  <span className="text-[9px] text-[hsl(var(--muted-foreground))] animate-pulse">Updating...</span>
                 )}
               </div>
               <button
                 onClick={() => setIsExpanded(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors"
+                className="p-1 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors"
                 aria-label="Close"
               >
                 <HugeiconsIcon icon={ChevronDown} size={14} className="w-3.5 h-3.5 rotate-180" />
@@ -254,7 +254,7 @@ export const ResourceMonitor: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <HugeiconsIcon icon={GpuIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="font-semibold text-zinc-200 text-xs">VRAM (GPU Memory)</span>
+                    <span className="font-semibold text-[hsl(var(--foreground))] text-xs">VRAM (GPU Memory)</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(vramPercentToShow)}`}>
                     {formatPercent(vramPercentToShow)}
@@ -267,17 +267,17 @@ export const ResourceMonitor: React.FC = () => {
                       const utilPercent = gpu.memory_util * 100;
                       const status = getStatusColor(utilPercent);
                       return (
-                        <div key={gpu.id} className="space-y-1.5 pt-2 border-t border-white/[0.06] first:pt-0 first:border-t-0">
+                        <div key={gpu.id} className="space-y-1.5 pt-2 border-t border-border first:pt-0 first:border-t-0">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
                               <HugeiconsIcon icon={GpuIcon} size={13} className="w-3 h-3 text-[hsl(var(--primary))]" />
-                              <span className="font-medium text-zinc-200 text-xs">GPU {gpu.id}: {gpu.name}</span>
+                              <span className="font-medium text-[hsl(var(--foreground))] text-xs">GPU {gpu.id}: {gpu.name}</span>
                             </div>
                             <span className={`font-mono text-[10px] font-bold ${status.text}`}>
                               {formatPercent(utilPercent)}
                             </span>
                           </div>
-                          <div className="w-full h-2 bg-black/40 border border-white/[0.06] rounded-full overflow-hidden p-[1px]">
+                          <div className="w-full h-2 bg-black/40 border border-border rounded-full overflow-hidden p-[1px]">
                             <motion.div
                               initial={{ width: 0 }}
                               animate={{ width: `${Math.min(utilPercent, 100)}%` }}
@@ -285,7 +285,7 @@ export const ResourceMonitor: React.FC = () => {
                               className={`h-full rounded-full transition-colors duration-300 ${status.bg}`}
                             />
                           </div>
-                          <div className="flex items-center justify-between text-[9px] text-zinc-400">
+                          <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))]">
                             <span>{formatGB(gpu.memory_used_mb / 1024, gpu.memory_total_mb / 1024)}</span>
                             {gpu.temperature !== undefined && (
                               <span>Temp: {gpu.temperature}°C</span>
@@ -295,22 +295,22 @@ export const ResourceMonitor: React.FC = () => {
                       );
                     })}
                     {stats.gpus.length > 1 && (
-                      <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                      <div className="pt-2 border-t border-border space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-zinc-200 text-xs">Total VRAM</span>
-                          <span className={`font-mono text-[10px] font-bold ${aggregateVram?.percent === null ? 'text-zinc-400' : getColor(aggregateVram?.percent ?? 0)}`}>
+                          <span className="font-semibold text-[hsl(var(--foreground))] text-xs">Total VRAM</span>
+                          <span className={`font-mono text-[10px] font-bold ${aggregateVram?.percent === null ? 'text-[hsl(var(--muted-foreground))]' : getColor(aggregateVram?.percent ?? 0)}`}>
                             {aggregateVram?.percent === null ? '—' : formatPercent(aggregateVram?.percent ?? 0)}
                           </span>
                         </div>
-                        <div className="w-full h-2 bg-black/40 border border-white/[0.06] rounded-full overflow-hidden p-[1px]">
+                        <div className="w-full h-2 bg-black/40 border border-border rounded-full overflow-hidden p-[1px]">
                           <motion.div
                             initial={{ width: 0 }}
                             animate={{ width: `${Math.min(aggregateVram?.percent ?? 0, 100)}%` }}
                             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                            className={`h-full rounded-full transition-colors duration-300 ${aggregateVram?.percent === null ? 'bg-zinc-500/40' : getStatusColor(aggregateVram?.percent ?? 0).bg}`}
+                            className={`h-full rounded-full transition-colors duration-300 ${aggregateVram?.percent === null ? 'bg-[hsl(var(--surface-4))]' : getStatusColor(aggregateVram?.percent ?? 0).bg}`}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-[9px] text-zinc-400">
+                        <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))]">
                           <span>{formatGB(aggregateVram?.used, aggregateVram?.total)}</span>
                         </div>
                       </div>
@@ -319,7 +319,7 @@ export const ResourceMonitor: React.FC = () => {
                 ) : (
                   <>
                     {/* Fallback to single GPU display */}
-                    <div className="w-full h-2 bg-black/40 border border-white/[0.06] rounded-full overflow-hidden p-[1px]">
+                    <div className="w-full h-2 bg-black/40 border border-border rounded-full overflow-hidden p-[1px]">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.min(stats.vram_percent, 100)}%` }}
@@ -327,12 +327,12 @@ export const ResourceMonitor: React.FC = () => {
                         className={`h-full rounded-full transition-colors duration-300 ${getStatusColor(stats.vram_percent).bg}`}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[9px] text-zinc-400">
+                    <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))]">
                       <span>{formatGB(stats.vram_used_gb, stats.vram_total_gb)}</span>
                       {stats.gpu_name && <span className="truncate max-w-[140px]">{stats.gpu_name}</span>}
                     </div>
                     {stats.gpu_temp_c && (
-                      <div className="text-[9px] text-zinc-500">
+                      <div className="text-[9px] text-[hsl(var(--muted-foreground))]">
                         GPU Temp: {stats.gpu_temp_c}°C
                       </div>
                     )}
@@ -340,15 +340,15 @@ export const ResourceMonitor: React.FC = () => {
                 )}
 
                 {stats.gpus && stats.gpus.length > 0 && stats.gpus[0].temperature !== undefined && (
-                  <div className="pt-2 border-t border-white/[0.06]">
-                    <div className="flex items-center justify-between text-[9px] text-zinc-400 mb-1">
+                  <div className="pt-2 border-t border-border">
+                    <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))] mb-1">
                       <span>GPU Temperatures</span>
                     </div>
                     <div className="space-y-1">
                       {stats.gpus.map((gpu) => (
                         <div key={gpu.id} className="flex items-center justify-between">
-                          <span className="text-xs text-zinc-300">GPU {gpu.id}: {gpu.name}</span>
-                          <span className="font-mono text-[9px] text-zinc-400">{gpu.temperature}°C</span>
+                          <span className="text-xs text-[hsl(var(--muted-foreground))]">GPU {gpu.id}: {gpu.name}</span>
+                          <span className="font-mono text-[9px] text-[hsl(var(--muted-foreground))]">{gpu.temperature}°C</span>
                         </div>
                       ))}
                     </div>
@@ -357,17 +357,17 @@ export const ResourceMonitor: React.FC = () => {
               </div>
 
               {/* RAM - System Memory */}
-              <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+              <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={RamMemoryIcon} size={16} className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="font-semibold text-zinc-200 text-xs">RAM (System Memory)</span>
+                    <HugeiconsIcon icon={RamMemoryIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+                    <span className="font-semibold text-[hsl(var(--foreground))] text-xs">RAM (System Memory)</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(stats.ram_percent)}`}>
                     {formatPercent(stats.ram_percent)}
                   </span>
                 </div>
-                <div className="w-full h-2 bg-black/40 border border-white/[0.06] rounded-full overflow-hidden p-[1px]">
+                <div className="w-full h-2 bg-black/40 border border-border rounded-full overflow-hidden p-[1px]">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.min(stats.ram_percent, 100)}%` }}
@@ -375,23 +375,23 @@ export const ResourceMonitor: React.FC = () => {
                     className={`h-full rounded-full transition-colors duration-300 ${getStatusColor(stats.ram_percent).bg}`}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[9px] text-zinc-400">
+                <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))]">
                   <span>{formatGB(stats.ram_used_gb, stats.ram_total_gb)}</span>
                 </div>
               </div>
 
               {/* CPU */}
-              <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+              <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={CpuIcon} size={16} className="w-3.5 h-3.5 text-amber-400" />
-                    <span className="font-semibold text-zinc-200 text-xs">CPU Usage</span>
+                    <HugeiconsIcon icon={CpuIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-warning))]" />
+                    <span className="font-semibold text-[hsl(var(--foreground))] text-xs">CPU Usage</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(stats.cpu_percent)}`}>
                     {formatPercent(stats.cpu_percent)}
                   </span>
                 </div>
-                <div className="w-full h-2 bg-black/40 border border-white/[0.06] rounded-full overflow-hidden p-[1px]">
+                <div className="w-full h-2 bg-black/40 border border-border rounded-full overflow-hidden p-[1px]">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.min(stats.cpu_percent, 100)}%` }}
@@ -402,7 +402,7 @@ export const ResourceMonitor: React.FC = () => {
               </div>
 
               {/* Refresh / Last Updated */}
-              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[9px] text-zinc-500">
+              <div className="pt-2 border-t border-border flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))]">
                 <span>Updated: {new Date(stats.timestamp).toLocaleTimeString()}</span>
                 <button
                   onClick={fetchStats}
@@ -415,7 +415,7 @@ export const ResourceMonitor: React.FC = () => {
               </div>
 
               {error && (
-                <div className="p-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[9px]">
+                <div className="p-2 rounded-lg bg-[hsl(var(--status-danger))]/15 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] text-[9px]">
                   Error: {error}
                 </div>
               )}

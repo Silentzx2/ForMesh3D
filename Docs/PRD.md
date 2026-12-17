@@ -1,6 +1,6 @@
 # Product Requirements
 
-> Last reviewed: 2026-12-16
+> Last reviewed: 2026-12-17
 > Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
@@ -25,6 +25,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
+| Agent | Dedicated `/workspace/agent` page and top-header shortcut. Browser-local chat/plan surface with prompt models, context actions, `/` commands, a workflow tool-approval gate, mesh output stage, camera triad, download/delete controls, and the context meter. No backend agent API exists yet; state is not persisted. |
 | Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
 | UV | PartUV UV unwrapping using adapter-supported settings. |
@@ -69,6 +70,7 @@ Unless explicitly implemented and documented, do not assume:
 - Automatic checkpoint download on first use.
 - Guaranteed inference quality from registry enablement alone.
 - Automatic CPU fallback when the scheduler cannot satisfy a GPU resource plan.
+- Backend-owned Agent execution, chat history persistence, or autonomous tool invocation beyond the current browser-local Agent preview.
 
 ## 7. Acceptance principles
 

@@ -466,13 +466,13 @@ export const LODPanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none">
       {/* Compact Header */}
-      <div className="px-3.5 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 flex-shrink-0">
+      <div className="px-3.5 py-3 border-b border-border flex items-center justify-between gap-2 flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/12 border border-[hsl(var(--primary))]/25 flex items-center justify-center flex-shrink-0">
             <Layers className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
           </div>
           <span className="text-[13px] font-semibold tracking-[-0.01em] truncate">LOD</span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-white/[0.06]">
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-border">
             Meshopt
           </span>
         </div>
@@ -504,7 +504,7 @@ export const LODPanel: React.FC = () => {
 
         {/* Source summary card when persisted */}
         {isPersistedSource && capabilityQuery.data && (
-          <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-2 space-y-1">
+          <div className="rounded-xl border border-border bg-[hsl(var(--surface-2))] px-2.5 py-2 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-[hsl(var(--muted-foreground))]">
                 LOD0 Source
@@ -524,7 +524,7 @@ export const LODPanel: React.FC = () => {
               )}
             </div>
             {isDerivedLodViewing && (
-              <div className="pt-0.5 flex items-center justify-between gap-2 border-t border-white/[0.06]">
+              <div className="pt-0.5 flex items-center justify-between gap-2 border-t border-border">
                 <span className="text-[10px] text-[hsl(var(--primary))] font-medium">
                   Inspecting{' '}
                   {latestOperation?.levels.find(
@@ -559,18 +559,18 @@ export const LODPanel: React.FC = () => {
 
         {/* No source / unpersisted / runtime unavailable / unsupported alerts */}
         {!isInitialLoading && hasValidMesh && !isPersistedSource && !isMeshUploading && (
-          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
+          <div role="status" className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-warning))]">
             Save or upload this mesh into a workspace before generating persisted LOD levels.
           </div>
         )}
 
         {!isInitialLoading && profileUnavailable && (
-          <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-rose-200">
-              <XCircle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+          <div role="alert" className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[hsl(var(--status-danger))]">
+              <XCircle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
               <span>LOD capability unavailable</span>
             </div>
-            <p className="text-[11px] text-rose-200/80">
+            <p className="text-[11px] text-[hsl(var(--status-danger))]/80">
               Could not load LOD profiles from the backend worker.
             </p>
             <Button
@@ -586,12 +586,12 @@ export const LODPanel: React.FC = () => {
         )}
 
         {!isInitialLoading && isPersistedSource && capabilityQuery.data && !capabilityQuery.data.supported && (
-          <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-rose-200">
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+          <div role="alert" className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[hsl(var(--status-danger))]">
+              <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
               <span>Unsupported static LOD input</span>
             </div>
-            <p className="text-[11px] leading-snug text-rose-200/90">
+            <p className="text-[11px] leading-snug text-[hsl(var(--status-danger))]/90">
               {capabilityQuery.data.reason || 'This mesh cannot be processed by the static LOD pipeline.'}
             </p>
           </div>
@@ -641,7 +641,7 @@ export const LODPanel: React.FC = () => {
                     side="bottom"
                     align="start"
                     sideOffset={4}
-                    className="z-50 min-w-[var(--radix-select-trigger-width)] max-h-64 overflow-y-auto rounded-xl border border-white/[0.12] bg-[hsl(var(--surface-3))] p-1 shadow-2xl text-[hsl(var(--foreground))]"
+                    className="z-50 min-w-[200px] max-h-64 overflow-y-auto rounded-xl border border-border bg-[hsl(var(--surface-3))] p-1 shadow-2xl text-[hsl(var(--foreground))]"
                   >
                     <Select.Viewport>
                       {profiles.map((prof) => (
@@ -696,7 +696,7 @@ export const LODPanel: React.FC = () => {
                       className={`h-8 text-xs font-mono font-semibold tabular-nums ${
                         selected
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] hover:bg-[hsl(var(--foreground))]/90 shadow-none hover:translate-y-0'
-                          : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
+                          : 'bg-[hsl(var(--surface-2))] border-border text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
                       }`}
                     >
                       {count} {count === 1 ? 'level' : 'levels'}
@@ -707,9 +707,9 @@ export const LODPanel: React.FC = () => {
             </div>
 
             {/* Locked Preservation Strip */}
-            <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-1.5 flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-border bg-[hsl(var(--surface-2))] px-2.5 py-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" aria-hidden="true" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[hsl(var(--status-success))] flex-shrink-0" aria-hidden="true" />
                 <span className="text-[11px] text-[hsl(var(--foreground))] truncate">
                   UVs, materials &amp; transforms locked on
                 </span>
@@ -723,7 +723,7 @@ export const LODPanel: React.FC = () => {
                   variant="ghost"
                   size="icon"
                   aria-label="Mandatory preservation details"
-                  className="h-5 w-5 rounded-full text-emerald-400 flex-shrink-0"
+                  className="h-5 w-5 rounded-full text-[hsl(var(--status-success))] flex-shrink-0"
                 >
                   <Lock className="w-3 h-3" />
                 </Button>
@@ -778,7 +778,7 @@ export const LODPanel: React.FC = () => {
 
         {/* Cross-source / failure / submission feedback */}
         {isTaskForDifferentSource && (
-          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
+          <div role="status" className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-warning))]">
             LOD generation is currently active for another mesh in this workspace.
           </div>
         )}
@@ -790,9 +790,9 @@ export const LODPanel: React.FC = () => {
             (activeTask?.status === 'failed' || activeTask?.status === 'cancelled'))) && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200 flex items-start gap-1.5"
+            className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-danger))] flex items-start gap-1.5"
           >
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0 mt-0.5" />
             <span className="min-w-0 break-words">
               {submitError ||
                 activeTask?.errorMessage ||
@@ -805,18 +805,18 @@ export const LODPanel: React.FC = () => {
 
         {/* Proportional LOD Triangle Budget Ladder (Persisted Results) */}
         {isPersistedSource && latestOperation && latestOperation.levels.length > 0 && (
-          <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
+          <div className="rounded-xl border border-border bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-[hsl(var(--muted-foreground))]">
                 Triangle Budget Ladder
               </span>
               {latestOperation.qa_status === 'warn' || latestOperation.warnings.length > 0 ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30">
                   <AlertTriangle className="w-2.5 h-2.5" />
                   Warnings
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30">
                   <CheckCircle2 className="w-2.5 h-2.5" />
                   Validated
                 </span>
@@ -824,7 +824,7 @@ export const LODPanel: React.FC = () => {
             </div>
 
             {latestOperation.warnings.length > 0 && (
-              <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-200 space-y-0.5">
+              <div className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2 py-1.5 text-[10px] text-[hsl(var(--status-warning))] space-y-0.5">
                 {latestOperation.warnings.map((w, i) => (
                   <p key={i} className="leading-snug">
                     {w}
@@ -842,12 +842,12 @@ export const LODPanel: React.FC = () => {
                 className={`relative w-full h-auto whitespace-normal justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left overflow-hidden ${
                   !isDerivedLodViewing && directAssetId === latestOperation.source_asset_id
                     ? 'border-[hsl(var(--primary))]/60 bg-[hsl(var(--surface-3))]'
-                    : 'border-white/[0.06] bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
+                    : 'border-border bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
                 }`}
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 bg-white/[0.04]"
+                  className="pointer-events-none absolute inset-y-0 left-0 bg-[hsl(var(--surface-2))]"
                   style={{ width: '100%' }}
                 />
                 <span className="relative flex items-center gap-1.5 min-w-0">
@@ -881,7 +881,7 @@ export const LODPanel: React.FC = () => {
                     className={`relative w-full h-auto whitespace-normal flex-col items-stretch gap-0.5 px-2.5 py-1.5 rounded-lg border text-left overflow-hidden ${
                       isSelectedInViewer
                         ? 'border-[hsl(var(--primary))]/70 bg-[hsl(var(--surface-3))]'
-                        : 'border-white/[0.06] bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
+                        : 'border-border bg-[hsl(var(--surface-1))]/60 hover:bg-[hsl(var(--surface-3))]'
                     }`}
                   >
                     <span
@@ -909,10 +909,10 @@ export const LODPanel: React.FC = () => {
                         <span
                           className={
                             lvl.qa_status === 'fail'
-                              ? 'text-rose-400'
+                              ? 'text-[hsl(var(--status-danger))]'
                               : lvl.qa_status === 'warn'
-                              ? 'text-amber-300'
-                              : 'text-emerald-400'
+                              ? 'text-[hsl(var(--status-warning))]'
+                              : 'text-[hsl(var(--status-success))]'
                           }
                         >
                           {lvl.qa_status}
@@ -932,9 +932,9 @@ export const LODPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Active Job Bar */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-border bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {isLodRunning && activeTask ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5 space-y-2">
+          <div className="rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2.5 space-y-2">
             {activeTask.backendJobId && (
               <div className="flex items-center justify-between text-[10px] text-[hsl(var(--muted-foreground))]">
                 <span>Canonical Job</span>

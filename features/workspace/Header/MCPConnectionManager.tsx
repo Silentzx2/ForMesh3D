@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ActionSwapBlurText } from '@/components/motion/action-swap-blur';
 import {
   Dialog,
   DialogContent,
@@ -160,22 +161,22 @@ export const MCPConnectionManager: React.FC = () => {
         type="button"
         variant="outline"
         size="sm"
-        className="h-6 px-2.5 rounded-full border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-semibold text-zinc-300 hover:text-white"
+        className="h-6 px-2.5 rounded-full border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:text-white"
         aria-label="Open MCP connection manager"
         aria-haspopup="dialog"
         onClick={() => handleOpenChange(true)}
       >
         MCP
       </Button>
-      <DialogContent className="w-[min(94vw,620px)] max-h-[85dvh] overflow-y-auto border-white/[0.12] bg-[hsl(var(--surface-1))] text-zinc-100">
+      <DialogContent className="w-[min(94vw,620px)] max-h-[85dvh] overflow-y-auto border-border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))]">
         <DialogHeader>
           <DialogTitle className="text-base font-bold text-white">MCP Connection</DialogTitle>
-          <DialogDescription className="text-xs text-zinc-400">
+          <DialogDescription className="text-xs text-[hsl(var(--muted-foreground))]">
             Manage the single Bearer token used by MCP-compatible clients.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 text-xs text-zinc-300">
+        <div className="space-y-4 text-xs text-[hsl(var(--muted-foreground))]">
           <section className="space-y-2">
             {phase === 'loading' && <p role="status">Checking MCP token status…</p>}
             {phase === 'mutating' && <p role="status">Saving MCP token securely…</p>}
@@ -190,7 +191,7 @@ export const MCPConnectionManager: React.FC = () => {
               </p>
             )}
             {phase === 'error' && message && (
-              <p role="alert" className="text-amber-300">{message}</p>
+              <p role="alert" className="text-[hsl(var(--status-warning))]">{message}</p>
             )}
 
             {!token && phase !== 'loading' && phase !== 'mutating' && (
@@ -206,14 +207,18 @@ export const MCPConnectionManager: React.FC = () => {
             )}
 
             {token && (
-              <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] p-3">
-                <p className="font-semibold text-emerald-200">Your new token — copy it now</p>
-                <p className="text-zinc-400">For security, this value is shown only until you close this card. It cannot be retrieved later.</p>
-                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-emerald-100">{maskToken(token)}</code>
+              <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-[hsl(var(--status-success))]/[0.05] p-3">
+                <p className="font-semibold text-[hsl(var(--status-success))]">Your new token — copy it now</p>
+                <p className="text-[hsl(var(--muted-foreground))]">For security, this value is shown only until you close this card. It cannot be retrieved later.</p>
+                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-[hsl(var(--status-success))]">{maskToken(token)}</code>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" onClick={handleCopyToken}>Copy token</Button>
-                  {copyStatus === 'copied' && <span role="status" className="text-emerald-300">Copied</span>}
-                  {copyStatus === 'error' && <span role="status" className="text-amber-300">Clipboard unavailable. Copy the token manually before closing.</span>}
+                  <Button type="button" size="sm" onClick={handleCopyToken}>
+                    <ActionSwapBlurText value={copyStatus === 'copied' ? 'copied' : 'copy'}>
+                      {copyStatus === 'copied' ? 'Copied' : 'Copy token'}
+                    </ActionSwapBlurText>
+                  </Button>
+                  {copyStatus === 'copied' && <span role="status" className="text-[hsl(var(--status-success))]">Copied</span>}
+                  {copyStatus === 'error' && <span role="status" className="text-[hsl(var(--status-warning))]">Clipboard unavailable. Copy the token manually before closing.</span>}
                 </div>
               </div>
             )}
@@ -223,8 +228,8 @@ export const MCPConnectionManager: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold text-white">MCP client configuration</h3>
               <div className="flex items-center gap-2">
-                {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-emerald-300">Copied</span>}
-                {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-amber-300">Copy failed</span>}
+                {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-[hsl(var(--status-success))]">Copied</span>}
+                {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-[hsl(var(--status-warning))]">Copy failed</span>}
                 <Button
                   type="button"
                   size="sm"
@@ -232,20 +237,22 @@ export const MCPConnectionManager: React.FC = () => {
                   className="h-6 px-2 text-[10px]"
                   onClick={handleCopyConfig}
                 >
-                  Copy
+                  <ActionSwapBlurText value={configCopyStatus === 'copied' ? 'copied' : 'copy'}>
+                    {configCopyStatus === 'copied' ? 'Copied' : 'Copy'}
+                  </ActionSwapBlurText>
                 </Button>
               </div>
             </div>
             <p>Use your server's HTTPS URL and send the generated token as a Bearer authorization header.</p>
-            <pre className="whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] leading-relaxed text-emerald-200">{displayConfig}</pre>
-            <p className="text-zinc-400">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
-            <p className="text-amber-300">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
+            <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-black/40 p-3 text-[11px] leading-relaxed text-[hsl(var(--status-success))]">{displayConfig}</pre>
+            <p className="text-[hsl(var(--muted-foreground))]">Unauthenticated or invalid requests to <code>/mcp</code> return 404. Use HTTPS through a trusted reverse proxy for remote clients.</p>
+            <p className="text-[hsl(var(--status-warning))]">This is a personal-use manager, not a login boundary. Anyone who can reach the ForMesh3D web UI can generate or rotate this token. Keep the web UI private.</p>
           </section>
 
           <section className="space-y-1.5">
             <h3 className="font-semibold text-white">Runtime</h3>
             <p>The token is stored in the project root <code>.env</code>. Rotation takes effect on the next MCP request; the previous token is rejected immediately.</p>
-            <pre className="rounded-lg border border-white/[0.08] bg-black/40 p-3 text-[11px] text-emerald-200">bash scripts/start.sh</pre>
+            <pre className="rounded-lg border border-border bg-black/40 p-3 text-[11px] text-[hsl(var(--status-success))]">bash scripts/start.sh</pre>
           </section>
         </div>
 

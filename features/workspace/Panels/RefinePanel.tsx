@@ -250,18 +250,18 @@ export const RefinePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <Sparkles className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">Refine Geometry</h2>
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">Refine Geometry</h2>
         </div>
         <SimpleTooltip label="Switch back to Generate (/workspace/generate)">
           <button
             type="button"
             onClick={() => navigateToTool('model')}
-            className="h-6 px-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10px] font-semibold text-zinc-200 flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-6 px-2 rounded-full bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-border text-[10px] font-semibold text-[hsl(var(--foreground))] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <StudioCube className="w-3 h-3 text-[hsl(var(--primary))]" />
             <span>Generate</span>
@@ -329,7 +329,7 @@ export const RefinePanel: React.FC = () => {
                 type="button"
                 onClick={handleRemoveImage}
                 aria-label="Remove reference image"
-                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center border border-white/10 cursor-pointer"
+                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[hsl(var(--surface-3))] hover:bg-black text-white flex items-center justify-center border border-border cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -361,24 +361,24 @@ export const RefinePanel: React.FC = () => {
               className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-center cursor-pointer ${
                 isDragOver
                   ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                  : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
+                  : 'border-border hover:bg-[hsl(var(--surface-1))] bg-black/40'
               }`}
             >
               <div className="w-full flex justify-end">
                 <SimpleTooltip label="Image prompt tips">
-                  <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors" />
+                  <span className="p-0.5 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors" />
                 </SimpleTooltip>
               </div>
               <div className="flex flex-col items-center text-center -mt-2">
                 <ImageIcon
                   className={`w-7 h-7 mb-1 transition-[transform,color] ${
-                    isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-zinc-200 group-hover:text-white group-hover:scale-105'
+                    isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-[hsl(var(--foreground))] group-hover:text-white group-hover:scale-105'
                   }`}
                 />
                 <span className="text-xs font-bold text-white tracking-wide">
                   {isDragOver ? 'Drop Image Here' : 'Upload Reference Image'}
                 </span>
-                <span className="text-[10px] text-zinc-300 font-mono mt-0.5">PNG, JPG, WEBP · Size ≤ 20MB</span>
+                <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono mt-0.5">PNG, JPG, WEBP · Size ≤ 20MB</span>
               </div>
             </div>
           )}
@@ -402,7 +402,7 @@ export const RefinePanel: React.FC = () => {
             className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
               isDragOver
                 ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
+                : 'border-border hover:bg-[hsl(var(--surface-1))] bg-black/40'
             }`}
           >
             <div
@@ -412,12 +412,12 @@ export const RefinePanel: React.FC = () => {
                   : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
               }`}
             >
-              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--glow-brand-strong)] transition-colors" strokeWidth={2} />
+              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--primary)/0.5] transition-colors" strokeWidth={2} />
             </div>
             <span className="text-xs font-bold text-white tracking-wide">
               {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload Coarse Mesh'}
             </span>
-            <span className="text-[10px] text-zinc-400 mt-1 font-medium">GLB, OBJ, FBX, STL, PLY</span>
+            <span className="text-[10px] text-[hsl(var(--muted-foreground))] mt-1 font-medium">GLB, OBJ, FBX, STL, PLY</span>
           </div>
         </div>
 
@@ -435,7 +435,7 @@ export const RefinePanel: React.FC = () => {
                 {meshUploadState.percent ?? 50}%
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, meshUploadState.percent ?? 50))}%` }}
@@ -444,10 +444,10 @@ export const RefinePanel: React.FC = () => {
           </div>
         )}
         {meshUploadState.status === 'error' && (
-          <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1.5 animate-in fade-in">
+          <div className="p-2 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 space-y-1.5 animate-in fade-in">
             <div className="flex items-center justify-between text-[10px]">
-              <span className="font-semibold text-rose-300 truncate text-[10px]">Mesh upload failed</span>
-              <span className="font-mono font-bold text-rose-300 text-[10px] flex-shrink-0">Error</span>
+              <span className="font-semibold text-[hsl(var(--status-danger))] truncate text-[10px]">Mesh upload failed</span>
+              <span className="font-mono font-bold text-[hsl(var(--status-danger))] text-[10px] flex-shrink-0">Error</span>
             </div>
           </div>
         )}
@@ -471,7 +471,7 @@ export const RefinePanel: React.FC = () => {
           {/* Seed */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>
+              <span className="text-[10px] font-bold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Seed</span>
               {seed !== '' && (
                 <button
                   type="button"
@@ -479,15 +479,15 @@ export const RefinePanel: React.FC = () => {
                     setSeed('');
                     setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
                   }}
-                  className="text-[9px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+                  className="text-[9px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors cursor-pointer"
                 >
                   Reset to Random
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)]">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)]">
               <div className="relative flex-1 flex items-center min-w-0">
-                <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
+                <Dices className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-2 mr-1 flex-shrink-0" />
                 <input
                   id="refine-seed-input"
                   name="seed"
@@ -500,7 +500,7 @@ export const RefinePanel: React.FC = () => {
                     setSeed(val);
                     setGenerationSettings((prev) => ({ ...prev, seed: typeof val === 'number' ? val : undefined }));
                   }}
-                  className="w-full bg-transparent text-xs text-white placeholder:text-zinc-400 focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-full bg-transparent text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <button
@@ -530,7 +530,7 @@ export const RefinePanel: React.FC = () => {
                 aria-label="Refinement model"
                 value={selectedModel}
                 onChange={(e) => handleModelSelect(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 text-left transition-colors duration-200 cursor-pointer"
+                className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 text-left transition-colors duration-200 cursor-pointer"
               >
                 {refineModels.length === 0 ? (
                   <option disabled>
@@ -545,7 +545,7 @@ export const RefinePanel: React.FC = () => {
                 )}
               </select>
               {refineModels.length === 0 && (
-                <p className="text-[11px] text-amber-300/90 text-center mt-1">
+                <p className="text-[11px] text-[hsl(var(--status-warning))]/90 text-center mt-1">
                   Hi3D weights not detected in pretrained/ (Hi3D, dinov2-large, clip-vit-large-patch14).
                 </p>
               )}
@@ -558,7 +558,7 @@ export const RefinePanel: React.FC = () => {
       <div className="p-3 pt-2 bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-2">
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
-            <p className="text-[11px] font-semibold text-zinc-100">Output: Refined 3D geometry</p>
+            <p className="text-[11px] font-semibold text-[hsl(var(--foreground))]">Output: Refined 3D geometry</p>
             <JobProgressStage
               label={executionStatus === 'queued' ? 'Queued' : (activeTask?.stage || 'Refining').replace(/[_-]+/g, ' ')}
               status={executionStatus === 'completed' ? 'completed' : isFailed ? 'error' : 'loading'}
@@ -577,7 +577,7 @@ export const RefinePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-[hsl(var(--status-danger))]/80 border border-border hover:bg-[hsl(var(--status-danger))] text-white shadow-lg shadow-[hsl(var(--status-danger))/0.3]/30 active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight refinement">
               <span>Cancel Refinement</span>
@@ -605,7 +605,7 @@ export const RefinePanel: React.FC = () => {
               disabled={!canRefine}
               onClick={() => void handleRefine()}
               className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
-                isFailed ? 'bg-amber-500 hover:bg-amber-400 text-black' : 'studio-cta-primary'
+                isFailed ? 'bg-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))] text-black' : 'studio-cta-primary'
               }`}
             >
               {isFailed ? <RotateCw className="w-4 h-4 text-black" /> : <Sparkles className="w-4 h-4 fill-current text-black" />}

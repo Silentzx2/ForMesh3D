@@ -15,12 +15,12 @@ import {
 } from '@hugeicons/core-free-icons';
 
 const STATUS_CONFIG = {
-  completed: { icon: CheckmarkCircle01Icon, color: 'text-emerald-400', label: 'Completed' },
+  completed: { icon: CheckmarkCircle01Icon, color: 'text-[hsl(var(--status-success))]', label: 'Completed' },
   generating: { icon: LoaderCircle, color: 'text-primary', label: 'Running' },
   processing: { icon: LoaderCircle, color: 'text-primary', label: 'Running' },
   queued: { icon: Clock, color: 'text-primary', label: 'Queued' },
-  failed: { icon: AlertCircle, color: 'text-rose-400', label: 'Failed' },
-  cancelled: { icon: AlertCircle, color: 'text-zinc-400', label: 'Cancelled' },
+  failed: { icon: AlertCircle, color: 'text-[hsl(var(--status-danger))]', label: 'Failed' },
+  cancelled: { icon: AlertCircle, color: 'text-[hsl(var(--muted-foreground))]', label: 'Cancelled' },
 } as const;
 
 interface RecentJob {
@@ -117,21 +117,21 @@ export function RecentJobsChip() {
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}
-        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16] transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200"
+        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-border transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200"
         aria-label="Recent jobs"
         aria-expanded={open}
       >
-        <HugeiconsIcon icon={Clock} size={14} className="w-3 h-3 md:w-3.5 md:h-3.5 text-zinc-400 group-hover:text-primary" />
-        <span className="text-[9px] font-semibold text-zinc-300 group-hover:text-white whitespace-nowrap">
+        <HugeiconsIcon icon={Clock} size={14} className="w-3 h-3 md:w-3.5 md:h-3.5 text-[hsl(var(--muted-foreground))] group-hover:text-primary" />
+        <span className="text-[9px] font-semibold text-[hsl(var(--muted-foreground))] group-hover:text-white whitespace-nowrap">
           Jobs
         </span>
         {running > 0 && (
-          <span className="h-2 w-2 rounded-full bg-primary shadow-[0_0_6px_var(--glow-brand-chip)] animate-pulse" />
+          <span className="h-2 w-2 rounded-full bg-primary shadow-[0_0_6px_var(--primary)/0.8] animate-pulse" />
         )}
         <HugeiconsIcon
           icon={ChevronDown}
           size={12}
-          className={`w-2.5 h-2.5 md:w-3 md:h-3 text-zinc-500 group-hover:text-primary transition-transform duration-200 ${
+          className={`w-2.5 h-2.5 md:w-3 md:h-3 text-[hsl(var(--muted-foreground))] group-hover:text-primary transition-transform duration-200 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -143,7 +143,7 @@ export function RecentJobsChip() {
           className="absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
         >
           {/* Header bar */}
-          <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
+          <div className="px-3 py-2 border-b border-border flex items-center justify-between">
             <div className="flex items-center gap-2">
               <HugeiconsIcon icon={Box} size={14} className="w-3.5 h-3.5 text-primary" />
               <span className="text-xs font-bold text-white uppercase tracking-wider">Recent Jobs</span>
@@ -153,7 +153,7 @@ export function RecentJobsChip() {
                 setOpen(false);
                 router.push('/workspace/jobs');
               }}
-              className="text-[10px] text-zinc-400 hover:text-white px-2 py-1 rounded hover:bg-white/[0.05] transition-colors"
+              className="text-[10px] text-[hsl(var(--muted-foreground))] hover:text-white px-2 py-1 rounded hover:bg-[hsl(var(--surface-1))] transition-colors"
             >
               All Jobs
             </button>
@@ -164,23 +164,23 @@ export function RecentJobsChip() {
             <span className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
               running > 0
                 ? 'bg-primary/20 text-primary border-primary/30'
-                : 'bg-white/[0.03] text-zinc-500 border-white/[0.08]'
+                : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border'
             }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${running > 0 ? 'bg-primary animate-pulse' : 'bg-zinc-700'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${running > 0 ? 'bg-primary animate-pulse' : 'bg-[hsl(var(--surface-4))]'}`} />
               <span>{running} Live</span>
             </span>
             <span className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
               completed > 0
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                : 'bg-white/[0.03] text-zinc-500 border-white/[0.08]'
+                ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border-[hsl(var(--status-success))]/30'
+                : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border'
             }`}>
               <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} className="w-2.5 h-2.5" />
               <span>{completed} Done</span>
             </span>
             <span className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
               failed > 0
-                ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                : 'bg-white/[0.03] text-zinc-500 border-white/[0.08]'
+                ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border-[hsl(var(--status-danger))]/30'
+                : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border'
             }`}>
               <HugeiconsIcon icon={AlertCircle} size={12} className="w-2.5 h-2.5" />
               <span>{failed} Failed</span>
@@ -191,10 +191,10 @@ export function RecentJobsChip() {
           <div className="max-h-64 overflow-y-auto">
             {loading ? (
               <div className="p-3 text-center">
-                <HugeiconsIcon icon={LoaderCircle} size={14} className="w-3.5 h-3.5 text-zinc-500 animate-spin" />
+                <HugeiconsIcon icon={LoaderCircle} size={14} className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] animate-spin" />
               </div>
             ) : jobs.length === 0 ? (
-              <div className="p-3 text-center text-[10px] text-zinc-500">No recent jobs</div>
+              <div className="p-3 text-center text-[10px] text-[hsl(var(--muted-foreground))]">No recent jobs</div>
             ) : (
               jobs.slice(0, 6).map((job) => {
                 const isRun = job.status === 'processing' || job.status === 'running' || job.status === 'queued';
@@ -206,22 +206,22 @@ export function RecentJobsChip() {
                   <button
                     key={job.id}
                     onClick={() => handleJobClick(job.id)}
-                    className="w-full text-left px-3 py-2.5 transition-colors hover:bg-white/[0.04] border-b border-white/[0.03] last:border-0 flex items-center gap-2 group"
+                    className="w-full text-left px-3 py-2.5 transition-colors hover:bg-[hsl(var(--surface-2))] border-b border-border last:border-0 flex items-center gap-2 group"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className={`w-2 h-2 rounded-full ${
-                        isRun ? 'bg-primary animate-pulse' : isDone ? 'bg-emerald-400' : 'bg-rose-400'
+                        isRun ? 'bg-primary animate-pulse' : isDone ? 'bg-[hsl(var(--status-success))]' : 'bg-rose-400'
                       }`} />
                       <span className="font-mono text-[9px] text-white truncate">{shortId}...</span>
                       <span className={`ml-auto text-[9px] font-bold capitalize ${cfg.color}`}>
                         {cfg.label}
                       </span>
                     </div>
-                    <div className="text-[9px] text-zinc-500 truncate">
+                    <div className="text-[9px] text-[hsl(var(--muted-foreground))] truncate">
                       {job.feature || '3D Generation'}
                     </div>
                     {isRun && job.progress !== undefined && (
-                      <div className="w-full h-1 mt-1 rounded-full bg-white/[0.08] overflow-hidden">
+                      <div className="w-full h-1 mt-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
                         <div
                           className="h-full bg-primary transition-[color,background-color,border-color,opacity,transform,box-shadow,width]"
                           style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
@@ -235,13 +235,13 @@ export function RecentJobsChip() {
           </div>
 
           {/* Footer */}
-          <div className="px-3 py-2 border-t border-white/[0.06]">
+          <div className="px-3 py-2 border-t border-border">
             <button
               onClick={() => {
                 setOpen(false);
                 router.push(`/workspace/jobs`);
               }}
-              className="w-full flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-semibold border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.12] transition-colors text-zinc-300 hover:text-white"
+              className="w-full flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-semibold border border-border bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))] hover:border-border transition-colors text-[hsl(var(--muted-foreground))] hover:text-white"
             >
               <HugeiconsIcon icon={ExternalLink} size={12} className="w-2.5 h-2.5" />
               Open Jobs View

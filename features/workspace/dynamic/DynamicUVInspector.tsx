@@ -153,8 +153,8 @@ export const DynamicUVInspector: React.FC = () => {
     if (!uvData || !uvData.hasUV) return;
 
     // Draw Real Mesh UV Triangles
-    ctx.strokeStyle = resolveCssColor('var(--glow-brand-75)');
-    ctx.fillStyle = resolveCssColor('var(--glow-brand-04)');
+    ctx.strokeStyle = resolveCssColor('var(--primary)/0.75');
+    ctx.fillStyle = resolveCssColor('var(--primary)/0.04');
     ctx.lineWidth = 0.5;
 
     uvData.meshes.forEach(({ uv, pos, index }) => {
@@ -282,7 +282,7 @@ export const DynamicUVInspector: React.FC = () => {
   return (
     <div className="space-y-2.5">
       {/* 2D UV Canvas Viewport */}
-      <div className="relative aspect-square w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[hsl(var(--surface-0))] shadow-inner">
+      <div className="relative aspect-square w-full rounded-xl overflow-hidden border border-border bg-[hsl(var(--surface-0))] shadow-inner">
         <canvas
           ref={canvasRef}
           width={512}
@@ -297,12 +297,12 @@ export const DynamicUVInspector: React.FC = () => {
           </div>
         ) : (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-[hsl(var(--surface-0))]/95 text-center space-y-2">
-            <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <div className="w-8 h-8 rounded-full bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30 flex items-center justify-center text-[hsl(var(--status-warning))]">
               <AlertCircle className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
               <h4 className="text-xs font-bold text-white">No UV Map Found</h4>
-              <p className="text-[10px] text-zinc-400 max-w-[200px] mt-0.5 leading-relaxed">
+              <p className="text-[10px] text-[hsl(var(--muted-foreground))] max-w-[200px] mt-0.5 leading-relaxed">
                 This mesh lacks UV coordinates. You can preview with quick planar UVs or run the Smart UV pipeline.
               </p>
             </div>
@@ -319,7 +319,7 @@ export const DynamicUVInspector: React.FC = () => {
                 type="button"
                 onClick={() => runUVUnwrapGeneration()}
                 disabled={isExecuting}
-                className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
+                className="h-7 px-3 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isExecuting ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>{isExecuting ? 'Unwrapping...' : 'Smart UV Unwrap'}</span>
@@ -331,14 +331,14 @@ export const DynamicUVInspector: React.FC = () => {
 
       {/* Real UV Coverage & Triangles Metrics */}
       <div className="grid grid-cols-2 gap-1.5">
-        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">UV Coverage</span>
-          <span className="font-mono text-[11px] font-semibold text-emerald-400">
+        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">UV Coverage</span>
+          <span className="font-mono text-[11px] font-semibold text-[hsl(var(--status-success))]">
             {uvData?.hasUV ? `${uvData.coverage}%` : '0%'}
           </span>
         </div>
-        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">UV Faces</span>
+        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">UV Faces</span>
           <span className="font-mono text-[11px] font-semibold text-white">
             {uvData?.hasUV ? uvData.totalTris.toLocaleString() : '0'}
           </span>
@@ -346,9 +346,9 @@ export const DynamicUVInspector: React.FC = () => {
       </div>
 
       {/* 3D Viewport Synchronized Toggles */}
-      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-zinc-200 font-medium">Highlight Seam Cuts</span>
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Highlight Seam Cuts</span>
           <button
             type="button"
             role="switch"
@@ -361,8 +361,8 @@ export const DynamicUVInspector: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/[0.04] pt-1.5">
-          <span className="text-[11px] text-zinc-200 font-medium">Test Grid Material</span>
+        <div className="flex items-center justify-between border-t border-border pt-1.5">
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Test Grid Material</span>
           <button
             type="button"
             role="switch"

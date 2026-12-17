@@ -94,16 +94,16 @@ export const UVPanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioUV className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">
             Smart UV Unwrap
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border border-border">
           PartUV
         </span>
       </div>
@@ -120,10 +120,10 @@ export const UVPanel: React.FC = () => {
 
 
         {/* Viewport UV Checker Toggle */}
-        <div className="flex items-center justify-between p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+        <div className="flex items-center justify-between p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
           <div className="flex items-center gap-2">
             <div
-              className="w-4 h-4 rounded border border-white/20"
+              className="w-4 h-4 rounded border border-border"
               style={{
                 backgroundImage: `conic-gradient(
                   var(--checker-dark) 0.25turn, var(--checker-light) 0.25turn 0.5turn,
@@ -132,7 +132,7 @@ export const UVPanel: React.FC = () => {
                 backgroundSize: '4px 4px',
               }}
             />
-            <span className="text-xs font-medium text-zinc-200">Viewport UV Checker</span>
+            <span className="text-xs font-medium text-[hsl(var(--foreground))]">Viewport UV Checker</span>
           </div>
           <button
             type="button"
@@ -140,7 +140,7 @@ export const UVPanel: React.FC = () => {
             className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
               shadingMode === 'uv-checker'
                 ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
             }`}
           >
             {shadingMode === 'uv-checker' ? 'ON' : 'OFF'}
@@ -152,7 +152,7 @@ export const UVPanel: React.FC = () => {
               {/* Distortion Tolerance */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-300">Distortion Tolerance</span>
+                  <span className="text-[hsl(var(--muted-foreground))]">Distortion Tolerance</span>
                   <span className="font-mono text-[11px] text-[hsl(var(--primary))] font-semibold">
                     {distortionThreshold.toFixed(2)}x
                   </span>
@@ -170,7 +170,7 @@ export const UVPanel: React.FC = () => {
                   }}
                   className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
                 />
-                <div className="flex justify-between text-[11px] font-mono text-zinc-400">
+                <div className="flex justify-between text-[11px] font-mono text-[hsl(var(--muted-foreground))]">
                   <span>1.0x</span>
                   <span>1.25x</span>
                   <span>2.5x</span>
@@ -180,8 +180,8 @@ export const UVPanel: React.FC = () => {
 
 
               {/* Export Format */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
-                <span className="text-xs text-zinc-300 font-medium block">Export Format</span>
+              <div className="space-y-1 pt-2 border-t border-border">
+                <span className="text-xs text-[hsl(var(--muted-foreground))] font-medium block">Export Format</span>
                 <div className="grid grid-cols-2 gap-1">
                   {(['obj', 'glb'] as const).map((fmt) => (
                     <button
@@ -191,7 +191,7 @@ export const UVPanel: React.FC = () => {
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                          : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                       }`}
                     >
                       {fmt}
@@ -214,9 +214,9 @@ export const UVPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-border bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {panelState === 'tool_executing' ? (
-          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
+          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 min-w-0 pr-2">
                 <div className="w-3.5 h-3.5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -239,7 +239,7 @@ export const UVPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>
@@ -256,7 +256,7 @@ export const UVPanel: React.FC = () => {
               <Grid3X3 className="w-3.5 h-3.5 text-black" />
               <span>Run Smart UV</span>
             </button>
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))] px-1 font-mono">
               <span>PartUV</span>
               <span>{distortionThreshold.toFixed(2)}x · {outputFormat.toUpperCase()}</span>
             </div>

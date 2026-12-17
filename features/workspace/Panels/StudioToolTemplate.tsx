@@ -152,7 +152,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
 
       {/* 3. Instruction Callout with primary Highlights matching Reference */}
       <div className="text-center px-2 py-1">
-        <p className="text-xs text-zinc-300 leading-relaxed">
+        <p className="text-xs text-[hsl(var(--muted-foreground))] leading-relaxed">
           <span className="text-[hsl(var(--primary))] font-bold">Select</span> a model from Assets on the right or{' '}
           <button
             type="button"
@@ -189,7 +189,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
       {/* 5. Tool Specific Constraints / Badges */}
       {constraintsBadge && (
         <div className="text-center pt-1">
-          <span className="inline-block px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono text-zinc-300">
+          <span className="inline-block px-3 py-1 rounded-full bg-[hsl(var(--surface-2))] border border-border text-[10px] font-mono text-[hsl(var(--muted-foreground))]">
             {constraintsBadge}
           </span>
         </div>
@@ -197,20 +197,20 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
 
       {/* Unavailable for section (Segmentation) */}
       {unavailableCards && unavailableCards.length > 0 && (
-        <div className="pt-2 border-t border-white/[0.08] space-y-2">
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+        <div className="pt-2 border-t border-border space-y-2">
+          <p className="text-[10px] font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">
             Unavailable for
           </p>
           <div className="grid grid-cols-2 gap-2">
             {unavailableCards.map((c, idx) => (
               <div
                 key={idx}
-                className="p-2.5 rounded-xl bg-black/30 border border-white/[0.06] flex items-center gap-2"
+                className="p-2.5 rounded-xl bg-black/30 border border-border flex items-center gap-2"
               >
-                <div className="w-5 h-5 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center flex-shrink-0">
+                <div className="w-5 h-5 rounded-full bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] flex items-center justify-center flex-shrink-0">
                   <HugeiconsIcon icon={AlertCircle} size={12} />
                 </div>
-                <span className="text-[10px] text-zinc-300 font-medium truncate">{c.label}</span>
+                <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-medium truncate">{c.label}</span>
               </div>
             ))}
           </div>
@@ -219,20 +219,20 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
 
       {/* We Offer Support For section (Rigging) */}
       {supportCards && supportCards.length > 0 && (
-        <div className="pt-2 border-t border-white/[0.08] space-y-2">
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+        <div className="pt-2 border-t border-border space-y-2">
+          <p className="text-[10px] font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">
             We Offer Support For
           </p>
           <div className="grid grid-cols-2 gap-2">
             {supportCards.map((c, idx) => (
               <div
                 key={idx}
-                className="p-2.5 rounded-xl bg-black/30 border border-white/[0.06] flex items-center gap-2"
+                className="p-2.5 rounded-xl bg-black/30 border border-border flex items-center gap-2"
               >
-                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                <div className="w-5 h-5 rounded-full bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] flex items-center justify-center flex-shrink-0">
                   <HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} />
                 </div>
-                <span className="text-[10px] text-zinc-300 font-medium truncate">{c.label}</span>
+                <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-medium truncate">{c.label}</span>
               </div>
             ))}
           </div>
@@ -241,12 +241,12 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
 
       {/* Selected Model Status pill */}
       {currentAsset && (
-        <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between text-xs">
+        <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border flex items-center justify-between text-xs">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-[hsl(var(--status-success))] flex-shrink-0" />
             <span className="text-white font-medium truncate">{currentAsset.name}</span>
           </div>
-          <span className="text-[10px] text-zinc-400 font-mono">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono">
             {currentAsset.format || 'GLB'}
           </span>
         </div>
@@ -261,7 +261,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
           className={`w-full py-3 rounded-full font-extrabold text-sm flex items-center justify-center gap-2 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer ${
             currentAsset && !isExecuting
               ? 'studio-cta-primary active:scale-[0.98]'
-              : 'bg-white/10 text-zinc-400 cursor-not-allowed'
+              : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] cursor-not-allowed'
           }`}
         >
           {isExecuting ? (

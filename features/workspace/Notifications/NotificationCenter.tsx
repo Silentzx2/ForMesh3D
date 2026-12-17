@@ -5,8 +5,8 @@ import { taskPersistence, ActivityNotification } from '@/services/taskPersistenc
 import { useWorkspaceTool, useWorkspaceAssets } from '../store/WorkspaceContext';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { BellIcon as AnimatedBellIcon } from '@/components/ui/AnimatedBellIcon';
 import {
-  BellIcon,
   CheckIcon,
   Trash2,
   CheckmarkCircle02Icon,
@@ -90,14 +90,14 @@ export const NotificationCenter: React.FC = () => {
           className={`relative w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors cursor-pointer ${
             isOpen
               ? 'bg-[hsl(var(--surface-3))] text-white'
-              : 'text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.16]'
+              : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-border'
           }`}
           aria-label="Activity Center"
           aria-expanded={isOpen}
         >
-          <HugeiconsIcon icon={BellIcon} size={16} className="w-3 h-3 md:w-4 md:h-4" />
+          <AnimatedBellIcon size={16} className="w-3 h-3 md:w-4 md:h-4" isAnimated />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[12px] h-3 px-0.5 bg-primary text-black font-black text-[8px] rounded-full flex items-center justify-center leading-none shadow-[0_0_6px_var(--glow-brand-badge)] animate-pulse">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[12px] h-3 px-0.5 bg-primary text-black font-black text-[8px] rounded-full flex items-center justify-center leading-none shadow-[0_0_6px_var(--primary)/0.6] animate-pulse">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
@@ -107,10 +107,10 @@ export const NotificationCenter: React.FC = () => {
       {isOpen && (
         <div
           id="notification-center-dropdown"
-          className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] sm:w-96 max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.12] shadow-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
+          className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] sm:w-96 max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl bg-[hsl(var(--surface-1))] border border-border shadow-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
-          <div className="p-3 border-b border-white/[0.08] bg-[hsl(var(--surface-2))]/60 flex items-center justify-between gap-2">
+          <div className="p-3 border-b border-border bg-[hsl(var(--surface-2))]/60 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="font-bold text-white text-xs">Activity Center</span>
               {unreadCount > 0 && (
@@ -124,10 +124,10 @@ export const NotificationCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleMarkAllAsRead}
-                  className="px-2 py-1 rounded-lg text-[10px] font-semibold text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer flex items-center gap-1"
+                  className="px-2 py-1 rounded-lg text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors cursor-pointer flex items-center gap-1"
                 >
                   <SimpleTooltip label="Mark all as read">
-                    <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-emerald-400" />
+                    <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-[hsl(var(--status-success))]" />
                     <span>Mark read</span>
                   </SimpleTooltip>
                 </button>
@@ -136,7 +136,7 @@ export const NotificationCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleClearHistory}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 transition-colors cursor-pointer"
                 >
                   <SimpleTooltip label="Clear history">
                     <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
@@ -149,10 +149,10 @@ export const NotificationCenter: React.FC = () => {
           {/* Notifications List */}
           <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.04] custom-scrollbar">
             {notifications.length === 0 ? (
-              <div className="p-8 text-center text-zinc-500 space-y-1.5">
-                <HugeiconsIcon icon={BellIcon} size={24} className="w-6 h-6 mx-auto mb-1 opacity-40 text-zinc-400" />
-                <p className="text-xs font-semibold text-zinc-300">No recent activity</p>
-                <p className="text-[10px] text-zinc-500">
+              <div className="p-8 text-center text-[hsl(var(--muted-foreground))] space-y-1.5">
+                <AnimatedBellIcon size={24} className="w-6 h-6 mx-auto mb-1 opacity-40 text-[hsl(var(--muted-foreground))]" isAnimated={false} />
+                <p className="text-xs font-semibold text-[hsl(var(--muted-foreground))]">No recent activity</p>
+                <p className="text-[10px] text-[hsl(var(--muted-foreground))]">
                   Completed generations, failed jobs, and exports will appear here.
                 </p>
               </div>
@@ -166,7 +166,7 @@ export const NotificationCenter: React.FC = () => {
                   <div
                     key={item.id}
                     className={`p-3 transition-colors flex flex-col gap-1.5 ${
-                      item.read ? 'hover:bg-white/[0.02]' : 'bg-primary/[0.03] hover:bg-primary/[0.06]'
+                      item.read ? 'hover:bg-[hsl(var(--surface-1))]' : 'bg-primary/[0.03] hover:bg-primary/[0.06]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -174,9 +174,9 @@ export const NotificationCenter: React.FC = () => {
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
                             isCompleted
-                              ? 'bg-emerald-500/20 text-emerald-400'
+                              ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]'
                               : isFailed
-                              ? 'bg-rose-500/20 text-rose-400'
+                              ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]'
                               : 'bg-primary/20 text-primary'
                           }`}
                         >
@@ -188,13 +188,13 @@ export const NotificationCenter: React.FC = () => {
                         </span>
                         <span className="font-semibold text-white text-[11px] truncate">{item.title}</span>
                       </div>
-                      <span className="text-[9px] font-mono text-zinc-500 flex-shrink-0">
+                      <span className="text-[9px] font-mono text-[hsl(var(--muted-foreground))] flex-shrink-0">
                         {formatTimestamp(item.timestamp)}
                       </span>
                     </div>
 
                     {item.description && (
-                      <p className="text-[10px] text-zinc-400 leading-relaxed pl-5 break-words">
+                      <p className="text-[10px] text-[hsl(var(--muted-foreground))] leading-relaxed pl-5 break-words">
                         {item.description}
                       </p>
                     )}
@@ -221,7 +221,7 @@ export const NotificationCenter: React.FC = () => {
                             selectAsset(item.assetId!);
                             navigateToMain('workspace');
                           }}
-                          className="text-[10px] text-zinc-300 hover:text-white hover:underline font-semibold cursor-pointer"
+                          className="text-[10px] text-[hsl(var(--muted-foreground))] hover:text-white hover:underline font-semibold cursor-pointer"
                         >
                           Select Asset
                         </button>
@@ -230,7 +230,7 @@ export const NotificationCenter: React.FC = () => {
                         <a
                           href={item.assetUrl}
                           download
-                          className="text-[10px] text-emerald-400 hover:underline font-semibold flex items-center gap-0.5"
+                          className="text-[10px] text-[hsl(var(--status-success))] hover:underline font-semibold flex items-center gap-0.5"
                         >
                           <HugeiconsIcon icon={DownloadIcon} size={10} className="w-2.5 h-2.5" />
                           <span>Download</span>

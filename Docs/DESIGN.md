@@ -51,6 +51,7 @@ Reusable drop zone for file uploads. Used in Generate panel (Image and 3D Mesh t
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
 | Shared workspace state | `features/workspace/store/` |
+| Agent page and mode | `features/workspace/Agent/AgentPanel.tsx`, `components/agents/`, `components/motion/` | Dedicated `/workspace/agent` chat/plan pane and mesh output stage with browser-local state. |
 
 Keep the desktop workspace layout intact. Small-screen behavior reuses the same panels and controls in responsive overlays, not a separate mobile application.
 
@@ -65,6 +66,14 @@ The left tool rail keeps one flat list; a parent tool reveals its child tools in
 - **Mesh intake**: mesh-driven tools start with the shared `ActiveMeshBar` (active mesh, Switch/Assets, Upload, drag-and-drop, upload progress). Tools that exist only to consume a mesh (LOD, Collision) pass `dropZoneWhenEmpty` so the empty state is a full dashed drop target ("Drop a mesh or click to upload") instead of a thin row plus a duplicate text-only card.
 - **Surfaces, not glass**: panels, docks, the top header, HUD pills, and tooltips use solid surface tokens (`surface-0`–`surface-3`). Do not use translucent + `backdrop-blur` "glassmorphism" on UI chrome. `backdrop-blur-sm` is reserved for modal/drawer scrims (`ui/dialog`, `ui/alert-dialog`, `ui/drawer`, delete/orientation modals, mobile overlay scrims) where blur communicates depth behind a blocking layer.
 - **Top header**: `surface-3` (one step above the panels) with a hairline border and inset top highlight, so the bar reads as its own raised layer instead of merging with the panel or the page background.
+
+### 3.2 Agent page and mode
+
+- **Entry points:** Agent is the first left-rail item and a top-header shortcut pill (`AgentHeaderButton`) that calls `navigateToMain('agent')` for `/workspace/agent`. The pill uses `aria-current="page"` when open and announces "Agent mode is open" vs "Open Agent mode".
+- **Layout:** two panes. The `Agent chat` section (`360px` at `md`, `400px` at `lg`) holds the header (Agent mark, title, `CHAT` badge, context meter, `New` reset), `MessageScroller` with a collapsible `Agent Plan` `TodoList`, messages, starter prompts, an optional `ToolApproval` card for prompts mentioning `workflow`, and the `PromptInput` composer (models, context actions, `/` commands, stop while busy). The `Mesh output stage` aside (hidden below `md`) shows the `ImageGeneration` lifecycle preview, a standalone `CameraTriad` when complete, and animated download/delete controls.
+- **Context meter:** the adapted beUI pill in the chat header opens a breakdown of System prompt, Conversation, Agent Plan, and Free tokens against a 32k estimated budget, with warning/danger states and a `Compact` action that trims older messages. Escape, outside click, or the header button closes it and restores focus to the trigger.
+- **State:** the Agent view is a browser-local interactive preview today; chat, plan, output, and token counts reset on reload, and output download/delete are simulated, not backend/SQLite operations. After its first visit the view stays mounted but hidden, preserving conversation state and avoiding remount cost when switching views.
+- **Responsive:** below `md` only the chat pane is shown full width; keep the composer, plan, and context meter reachable.
 
 ## 4. Model and parameter controls
 
@@ -105,6 +114,7 @@ Keep queue and run state backend-owned. The UI may retain draft state for recove
 Main tool routes:
 
 - `/workspace/generate`
+- `/workspace/agent`
 - `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr` (legacy alias → bake)
 - `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
@@ -112,6 +122,10 @@ Main tool routes:
 - `/workspace/assets`, `/workspace/jobs`, `/workspace/logs`
 
 Workspace deep links carry workspace identity. The bare `/workspace` entry redirects to Generate.
+
+The workspace shell keeps the 3D viewport mounted and paused while full-page views (Agent, Assets, Logs, Workflows, Jobs) cover it. The active tool panel, right inspector, and Agent chat remain mounted when hidden so switching views does not freeze on WebGL teardown/rebuild or panel remounts.
+
+The Agent header includes the beUI context meter pill: it shows context window use, expands to a segmented token breakdown (system prompt, conversation, agent plan), and offers a Compact action to trim older conversation context.
 
 ## 10. Responsive, accessibility, and performance rules
 

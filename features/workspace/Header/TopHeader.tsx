@@ -7,6 +7,7 @@ import { ResourceMonitor } from './ResourceMonitor';
 import { RecentJobsChip } from './RecentJobsChip';
 import { NotificationCenter } from '../Notifications/NotificationCenter';
 import { MCPConnectionManager } from './MCPConnectionManager';
+import { AgentHeaderButton } from './AgentHeaderButton';
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -60,7 +61,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-white/[0.08] flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-white/[0.14] md:shadow-[0_1px_0_var(--overlay-white-04)_inset]"
+      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-border flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-border md:shadow-[0_1px_0_var(--overlay-white-04)_inset]"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
@@ -68,7 +69,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         <button
           type="button"
           onClick={onMobileMenuToggle}
-          className="group md:hidden p-1 rounded-md text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors duration-150 flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group md:hidden p-1 rounded-md text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors duration-150 flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={isMobileNavOpen ? 'Close menu' : 'Open menu'}
         >
           <HugeiconsIcon icon={Menu} size={14} className="w-3.5 h-3.5" />
@@ -102,14 +103,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             id="btn-workspace-switcher"
             aria-expanded={workspaceMenuOpen}
             onClick={() => { const nextOpen = !workspaceMenuOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'workspace-mode' })); setWorkspaceMenuOpen(nextOpen); }}
-            className="group h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-white/[0.16] hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-border hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="text-zinc-200 group-hover:text-white text-[10px] font-semibold flex gap-1 items-center transition-colors duration-200">
+            <span className="text-[hsl(var(--foreground))] group-hover:text-white text-[10px] font-semibold flex gap-1 items-center transition-colors duration-200">
               <span className="text-primary font-bold">3D Workspace</span>
               <HugeiconsIcon
                 icon={ChevronDown}
                 size={14}
-                className={`w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-200 transition-transform duration-200 ${
+                className={`w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--foreground))] transition-transform duration-200 ${
                   workspaceMenuOpen ? 'rotate-180 text-primary' : 'group-hover:scale-105'
                 }`}
               />
@@ -118,15 +119,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
 
           {workspaceMenuOpen && (
             <div className="absolute top-full left-0 mt-1.5 min-w-[200px] w-max py-1 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+              <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
                 Workspace Modes
               </div>
               <button
                 onClick={() => { navigateToTool('model'); setWorkspaceMenuOpen(false); }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] transition-colors cursor-pointer ${
                   activeTool === 'model'
-                    ? 'bg-white/[0.08] text-primary font-bold'
-                    : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[hsl(var(--surface-2))] text-primary font-bold'
+                    : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-1))] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -139,8 +140,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
                 onClick={() => { navigateToTool('remesh'); setWorkspaceMenuOpen(false); }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] transition-colors cursor-pointer ${
                   activeTool === 'remesh'
-                    ? 'bg-white/[0.08] text-primary font-bold'
-                    : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[hsl(var(--surface-2))] text-primary font-bold'
+                    : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-1))] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -153,8 +154,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
                 onClick={() => { navigateToTool('texture'); setWorkspaceMenuOpen(false); }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] transition-colors cursor-pointer ${
                   activeTool === 'texture'
-                    ? 'bg-white/[0.08] text-primary font-bold'
-                    : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[hsl(var(--surface-2))] text-primary font-bold'
+                    : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-1))] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -167,8 +168,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
                 onClick={() => { navigateToTool('animation'); setWorkspaceMenuOpen(false); }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] transition-colors cursor-pointer ${
                   activeTool === 'animation'
-                    ? 'bg-white/[0.08] text-primary font-bold'
-                    : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[hsl(var(--surface-2))] text-primary font-bold'
+                    : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-1))] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -180,6 +181,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             </div>
           )}
         </div>
+
+        {/* Agent mode shortcut */}
+        <AgentHeaderButton />
       </div>
 
       {/* Right: FastAPI Status, Notifications, Settings */}
@@ -199,13 +203,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             <span
               className={`w-1.5 h-1.5 rounded-full ${
                 systemStats.status === 'online'
-                  ? 'bg-[var(--status-success-bright)] shadow-[0_0_8px_var(--glow-success)] animate-pulse'
-                  : 'bg-[var(--status-danger)] shadow-[0_0_6px_var(--glow-danger)]'
+                  ? 'bg-[var(--status-success-bright)] shadow-[0_0_8px_var(--status-success)] animate-pulse'
+                  : 'bg-[var(--status-danger)] shadow-[0_0_6px_var(--status-danger)]'
               }`}
             />
             <span
               className={`hidden sm:inline transition-colors duration-200 ${
-                systemStats.status === 'online' ? 'text-zinc-300 group-hover:text-emerald-300' : 'text-rose-400'
+                systemStats.status === 'online' ? 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--status-success))]' : 'text-[hsl(var(--status-danger))]'
               }`}
             >
               {systemStats.status === 'online' ? 'FastAPI Online' : 'FastAPI Offline'}

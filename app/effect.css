@@ -29,16 +29,16 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  box-shadow: 0 0 24px hsl(var(--primary) / 0.3);
+  background-color: hsl(var(--brand-yellow));
+  color: #000000;
+  box-shadow: 0 0 24px hsl(var(--brand-yellow) / 0.28);
   transition: background-color 300ms ease-out, box-shadow 300ms ease-out, transform 150ms ease-out, scale 150ms ease-out;
 }
 
 .studio-cta-primary:hover:not(:disabled),
 .studio-cta-primary:focus-visible:not(:disabled) {
-  background-color: hsl(var(--primary) / 0.9);
-  box-shadow: 0 0 28px hsl(var(--primary) / 0.48), inset 0 1px 0 hsl(var(--highlight-color) / 0.4);
+  background-color: hsl(var(--brand-yellow) / 0.9);
+  box-shadow: 0 0 28px hsl(var(--brand-yellow) / 0.45), inset 0 1px 0 hsl(var(--highlight-color) / 0.4);
 }
 
 .studio-cta-primary:disabled {

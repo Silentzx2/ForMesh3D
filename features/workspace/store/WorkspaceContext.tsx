@@ -3759,6 +3759,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       jobs: '/workspace/jobs',
       logs: '/workspace/logs',
       workflows: '/workspace/workflows',
+      agent: '/workspace/agent',
       workspace: '/workspace/generate',
     };
     const targetRoute = routeMap[nav];

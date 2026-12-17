@@ -414,15 +414,15 @@ export function MeshOrientationModal() {
                 Rotate the mesh to the correct up-axis and forward-facing direction. The original mesh scale is preserved.
               </p>
               <div className="space-y-2 text-xs">
-                <div className="flex items-start gap-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="text-emerald-200/90">
+                <div className="flex items-start gap-2 rounded-lg bg-[hsl(var(--status-success))]/10 border border-[hsl(var(--status-success))]/20 p-2.5">
+                  <Check className="w-3.5 h-3.5 text-[hsl(var(--status-success))] shrink-0 mt-0.5" />
+                  <span className="text-[hsl(var(--status-success))]/90">
                     Upright, front-facing, feet/base aligned with the floor grid.
                   </span>
                 </div>
-                <div className="flex items-start gap-2 rounded-lg bg-red-500/10 border border-red-500/20 p-2.5">
-                  <X className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
-                  <span className="text-red-200/90">
+                <div className="flex items-start gap-2 rounded-lg bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/20 p-2.5">
+                  <X className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] shrink-0 mt-0.5" />
+                  <span className="text-[hsl(var(--status-danger))]/90">
                     Avoid lying flat, upside-down, or facing away from the camera.
                   </span>
                 </div>
@@ -463,15 +463,15 @@ export function MeshOrientationModal() {
             <div ref={viewportRef} className="w-full h-full" />
 
             {loading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs text-zinc-200">
+              <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs text-[hsl(var(--foreground))]">
                 Loading mesh preview...
               </div>
             )}
 
             {loadError && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-4 text-center">
-                <AlertCircle className="w-5 h-5 text-amber-400" />
-                <p className="text-xs text-zinc-200 max-w-xs">{loadError}</p>
+                <AlertCircle className="w-5 h-5 text-[hsl(var(--status-warning))]" />
+                <p className="text-xs text-[hsl(var(--foreground))] max-w-xs">{loadError}</p>
               </div>
             )}
 

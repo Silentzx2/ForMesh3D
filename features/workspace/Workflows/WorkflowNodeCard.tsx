@@ -41,11 +41,11 @@ function formatBytes(bytes?: number): string | null {
 const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: string }> = {
   idle: {
     label: 'Idle',
-    badgeClass: 'text-[hsl(var(--muted-foreground))] bg-white/[0.04] border-white/[0.08]',
+    badgeClass: 'text-[hsl(var(--muted-foreground))] bg-[hsl(var(--surface-2))] border-border',
   },
   incomplete: {
     label: 'Needs input',
-    badgeClass: 'text-amber-300 bg-amber-500/10 border-amber-500/30',
+    badgeClass: 'text-[hsl(var(--status-warning))] bg-[hsl(var(--status-warning))]/10 border-[hsl(var(--status-warning))]/30',
   },
   invalid: {
     label: 'Invalid',
@@ -53,11 +53,11 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   uploading: {
     label: 'Uploading',
-    badgeClass: 'text-sky-300 bg-sky-500/15 border-sky-500/35',
+    badgeClass: 'text-[hsl(var(--primary))] bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))]/35',
   },
   unavailable: {
     label: 'Unavailable',
-    badgeClass: 'text-orange-300 bg-orange-500/15 border-orange-500/35',
+    badgeClass: 'text-[hsl(var(--status-warning))] bg-[hsl(var(--status-warning))]/15 border-[hsl(var(--status-warning))]/35',
   },
   running: {
     label: 'Running',
@@ -65,7 +65,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   completed: {
     label: 'Done',
-    badgeClass: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35',
+    badgeClass: 'text-[hsl(var(--status-success))] bg-[hsl(var(--status-success))]/15 border-[hsl(var(--status-success))]/35',
   },
   failed: {
     label: 'Failed',
@@ -73,7 +73,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   cancelled: {
     label: 'Cancelled',
-    badgeClass: 'text-zinc-300 bg-zinc-500/15 border-zinc-500/35',
+    badgeClass: 'text-[hsl(var(--muted-foreground))] bg-[hsl(var(--surface-4))]/15 border-[hsl(var(--border))]/35',
   },
 };
 
@@ -125,10 +125,10 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         : selected
           ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_var(--overlay-black-55)]'
           : effectiveStatus === 'unavailable'
-            ? 'border-orange-500/60'
+            ? 'border-[hsl(var(--status-warning))]/60'
             : effectiveStatus === 'completed'
-              ? 'border-emerald-500/50'
-              : 'border-[hsl(var(--border))] hover:border-white/25';
+              ? 'border-[hsl(var(--status-success))]/50'
+              : 'border-[hsl(var(--border))] hover:border-border';
 
   const fileExt =
     data.fileMeta?.ext ||
@@ -157,7 +157,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
             </span>
           )}
           {effectiveStatus === 'completed' && (
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
           )}
           {(effectiveStatus === 'uploading' || effectiveStatus === 'running') && (
             <Loader2 className="w-3.5 h-3.5 text-[hsl(var(--primary))] motion-safe:animate-spin" />
@@ -203,7 +203,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         {spec?.supportsModelSelection && (
           <div className="text-[11px] font-medium truncate">
             {selectedModel ? (
-              <span className={isUnavailable ? 'text-orange-300' : 'text-[hsl(var(--foreground))]'}>
+              <span className={isUnavailable ? 'text-[hsl(var(--status-warning))]' : 'text-[hsl(var(--foreground))]'}>
                 {selectedModel.name}
                 {isUnavailable ? ' (Unavailable)' : ''}
               </span>
@@ -222,7 +222,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         {isOutputMesh && (
           <div className="nodrag nopan space-y-1.5">
             {data.outputAssetId ? (
-              <div className="rounded-lg overflow-hidden border border-emerald-500/35 bg-[var(--panel-preview-bg)]">
+              <div className="rounded-lg overflow-hidden border border-[hsl(var(--status-success))]/35 bg-[var(--panel-preview-bg)]">
                 {showPreview && (
                   <div className="h-24 w-full flex items-center justify-center bg-[radial-gradient(var(--overlay-white-07)_1px,transparent_1px)] [background-size:12px_12px] p-1">
                     <img
@@ -235,7 +235,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 )}
                 <div className="p-2 flex items-center justify-between gap-2 bg-black/50">
                   <div className="min-w-0">
-                    <div className="text-[10.5px] font-medium text-emerald-300 truncate">
+                    <div className="text-[10.5px] font-medium text-[hsl(var(--status-success))] truncate">
                       {String(data.parameters?.label || 'Final Output')}
                     </div>
                     <div className="text-[9.5px] font-mono text-[hsl(var(--muted-foreground))] truncate">
@@ -333,7 +333,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                           e.stopPropagation();
                           fileInputRef.current?.click();
                         }}
-                        className="p-1 rounded bg-black/75 hover:bg-black text-zinc-200 border border-white/15 cursor-pointer"
+                        className="p-1 rounded bg-[hsl(var(--surface-3))] hover:bg-black text-[hsl(var(--foreground))] border border-border cursor-pointer"
                       >
                         <Upload className="w-3 h-3" />
                       </button>
@@ -344,7 +344,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                           e.stopPropagation();
                           onClearInput?.(id);
                         }}
-                        className="p-1 rounded bg-black/75 hover:bg-red-950 text-zinc-200 hover:text-red-300 border border-white/15 cursor-pointer"
+                        className="p-1 rounded bg-[hsl(var(--surface-3))] hover:bg-red-950 text-[hsl(var(--foreground))] hover:text-[hsl(var(--destructive))] border border-border cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -352,10 +352,10 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                   )}
                 </div>
                 {(data.inputLabel || boundId) && (
-                  <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-black/70 border-t border-white/10 text-[10px]">
-                    <span className="truncate text-zinc-200">{data.inputLabel || boundId}</span>
+                  <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-black/70 border-t border-border text-[10px]">
+                    <span className="truncate text-[hsl(var(--foreground))]">{data.inputLabel || boundId}</span>
                     {(fileExt || fileSizeLabel) && (
-                      <span className="shrink-0 font-mono text-[9.5px] text-zinc-400">
+                      <span className="shrink-0 font-mono text-[9.5px] text-[hsl(var(--muted-foreground))]">
                         {[fileExt, fileSizeLabel].filter(Boolean).join(' · ')}
                       </span>
                     )}
@@ -367,9 +367,9 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-7 h-7 rounded-md bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] flex items-center justify-center shrink-0">
                     {data.nodeType === 'image_input' ? (
-                      <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     ) : (
-                      <Box className="w-3.5 h-3.5 text-amber-300" />
+                      <Box className="w-3.5 h-3.5 text-[hsl(var(--status-warning))]" />
                     )}
                   </div>
                   <div className="min-w-0">
@@ -406,15 +406,15 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 className={`w-full rounded-lg border border-dashed px-3 py-3 flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
                   isDragOver
                     ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 text-[hsl(var(--foreground))]'
-                    : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]/70 hover:border-white/30 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
+                    : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]/70 hover:border-border text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
                 }`}
               >
                 {effectiveStatus === 'uploading' ? (
                   <Loader2 className="w-4 h-4 motion-safe:animate-spin text-[hsl(var(--primary))]" />
                 ) : data.nodeType === 'image_input' ? (
-                  <ImageIcon className="w-4 h-4 text-sky-400" />
+                  <ImageIcon className="w-4 h-4 text-[hsl(var(--primary))]" />
                 ) : (
-                  <Box className="w-4 h-4 text-amber-300" />
+                  <Box className="w-4 h-4 text-[hsl(var(--status-warning))]" />
                 )}
                 <span className="text-[11px] font-medium">
                   {effectiveStatus === 'uploading'

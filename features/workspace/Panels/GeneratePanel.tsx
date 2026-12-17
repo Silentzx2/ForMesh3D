@@ -23,6 +23,7 @@ import {
   StudioCube,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { ActionSwapBlurIcon, ActionSwapBlurText } from '@/components/motion/action-swap-blur';
 import {
   HelpCircleIcon,
 } from '@hugeicons/core-free-icons';
@@ -493,18 +494,18 @@ export const GeneratePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header: Left-aligned Generate + isolated Refine switcher */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioCube className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">Generate</h2>
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">Generate</h2>
         </div>
         <SimpleTooltip label="Open Geometry Refine (/workspace/refine)">
           <button
             type="button"
             onClick={openRefineWithActiveMesh}
-            className="h-6 px-2 rounded-full bg-white/[0.06] hover:bg-[hsl(var(--primary))]/20 border border-white/10 hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-zinc-200 hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-6 px-2 rounded-full bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--primary))]/20 border border-border hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
             <span>Refine</span>
@@ -563,7 +564,7 @@ export const GeneratePanel: React.FC = () => {
               className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'image'
                   ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <SimpleTooltip label="Image to 3D">
@@ -581,7 +582,7 @@ export const GeneratePanel: React.FC = () => {
               className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'mesh'
                   ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <SimpleTooltip label="Upload 3D Mesh">
@@ -606,7 +607,7 @@ export const GeneratePanel: React.FC = () => {
                   type="button"
                   onClick={handleRemoveImage}
                   aria-label="Remove uploaded image"
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/10 shadow-lg cursor-pointer transition-[transform,background-color] group-hover/preview:scale-105"
+                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[hsl(var(--surface-3))] hover:bg-black/95 text-white flex items-center justify-center border border-border shadow-lg cursor-pointer transition-[transform,background-color] group-hover/preview:scale-105"
                 >
                   <SimpleTooltip label="Remove image">
                     <Trash2 className="w-3.5 h-3.5 text-white" />
@@ -681,14 +682,14 @@ export const GeneratePanel: React.FC = () => {
               </span>
             </div>
 
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, meshUploadState.percent ?? 50))}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))] font-mono">
               <span>
                 {meshUploadState.totalBytes
                   ? `${(meshUploadState.loadedBytes / 1048576).toFixed(1)} MB / ${(meshUploadState.totalBytes / 1048576).toFixed(1)} MB`
@@ -721,13 +722,13 @@ export const GeneratePanel: React.FC = () => {
                 {imageUploadProgress.percent}%
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, imageUploadProgress.percent))}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))] font-mono">
               <span>
                 {(imageUploadProgress.loaded / 1048576).toFixed(1)} MB /
                 {(imageUploadProgress.total / 1048576).toFixed(1)} MB
@@ -738,25 +739,25 @@ export const GeneratePanel: React.FC = () => {
         )}
         {/* Image upload error surface — reachable when backend image upload fails */}
         {imageUploadProgress.error && (
-          <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1.5 animate-in fade-in">
+          <div className="p-2 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 space-y-1.5 animate-in fade-in">
             <div className="flex items-center justify-between text-[10px]">
               <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                <div className="w-2.5 h-2.5 border-2 border-rose-500 rounded-full animate-pulse flex-shrink-0" />
-                <span className="font-semibold text-rose-300 truncate text-[10px]">
+                <div className="w-2.5 h-2.5 border-2 border-[hsl(var(--status-danger))] rounded-full animate-pulse flex-shrink-0" />
+                <span className="font-semibold text-[hsl(var(--status-danger))] truncate text-[10px]">
                   Image upload failed
                 </span>
               </div>
-              <span className="font-mono font-bold text-rose-300 text-[10px] flex-shrink-0">
+              <span className="font-mono font-bold text-[hsl(var(--status-danger))] text-[10px] flex-shrink-0">
                 Error
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-rose-500 to-rose-400 transition-[width] duration-200 rounded-full"
                 style={{ width: '100%' }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] text-rose-300 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--status-danger))] font-mono">
               <span>{imageUploadProgress.error}</span>
             </div>
           </div>
@@ -790,9 +791,9 @@ export const GeneratePanel: React.FC = () => {
           {/* Texture Enable toggle */}
           <div className="flex items-center justify-between py-0.5">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
+              <span className="text-xs text-[hsl(var(--foreground))] font-medium">Enable Texture</span>
               <SimpleTooltip label="Generate PBR texture map on output mesh">
-                <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                <span className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--muted-foreground))] transition-colors">
                   <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                 </span>
               </SimpleTooltip>
@@ -859,9 +860,9 @@ export const GeneratePanel: React.FC = () => {
           {enableTexture && supportedResolutions.length > 0 && (
             <div className="space-y-1 pt-0.5">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
+                <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-medium">Texture Quality</span>
                 <SimpleTooltip label="Texture map resolution based on model pipeline">
-                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
+                  <span className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--muted-foreground))] transition-colors">
                     <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                   </span>
                 </SimpleTooltip>
@@ -903,7 +904,7 @@ export const GeneratePanel: React.FC = () => {
                           className={`relative z-10 h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
                             isSelected
                               ? 'text-[hsl(var(--background))]'
-                              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                              : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                           }`}
                         >
                           <span>{res}</span>
@@ -921,7 +922,7 @@ export const GeneratePanel: React.FC = () => {
       {/* 4d. Seed & Randomizer */}
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>
+          <span className="text-[10px] font-bold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Seed</span>
           {seed !== '' && (
             <button
               type="button"
@@ -929,15 +930,15 @@ export const GeneratePanel: React.FC = () => {
                 setSeed('');
                 setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
               }}
-              className="text-[9px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+              className="text-[9px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors cursor-pointer"
             >
               Reset to Random
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)]">
           <div className="relative flex-1 flex items-center min-w-0">
-            <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
+            <Dices className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-2 mr-1 flex-shrink-0" />
             <input
               id="generate-seed-input"
               name="seed"
@@ -952,7 +953,7 @@ export const GeneratePanel: React.FC = () => {
                   setGenerationSettings((prev) => ({ ...prev, seed: val === '' ? undefined : val }));
                 }
               }}
-              className="w-full bg-transparent text-xs text-white placeholder:text-zinc-400 focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full bg-transparent text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <button
@@ -986,10 +987,10 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-[inset_0_1px_0_var(--overlay-white-05)] hover:bg-[hsl(var(--surface-3))] hover:border-primary/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-border flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
                 <ThumbsUp className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
               </div>
               <div className="min-w-0 flex flex-col">
@@ -1020,7 +1021,7 @@ export const GeneratePanel: React.FC = () => {
               className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
             >
               {meshModels.length === 0 ? (
-                <div className="px-3 py-2 text-center text-zinc-400 text-[11px]">
+                <div className="px-3 py-2 text-center text-[hsl(var(--muted-foreground))] text-[11px]">
                   {modelsLoading ? 'Checking model weights...' : 'No models with downloaded weights found. Use Manager to download weights.'}
                 </div>
               ) : (
@@ -1029,12 +1030,12 @@ export const GeneratePanel: React.FC = () => {
                     modelDetails[m.id]?.capabilities?.native_target as NativeTargetSpec | undefined,
                   );
                   const capabilityColors: Record<NativeTargetCapability, string> = {
-                    NATIVE_EXACT_TARGET: 'text-emerald-400',
-                    NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',
-                    NATIVE_MAX_LIMIT: 'text-amber-400',
+                    NATIVE_EXACT_TARGET: 'text-[hsl(var(--status-success))]',
+                    NATIVE_TARGET_APPROXIMATE: 'text-[hsl(var(--status-success))]',
+                    NATIVE_MAX_LIMIT: 'text-[hsl(var(--status-warning))]',
                     NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--primary))]',
-                    UNSUPPORTED: 'text-rose-400',
-                    UNVERIFIED: 'text-zinc-400',
+                    UNSUPPORTED: 'text-[hsl(var(--status-danger))]',
+                    UNVERIFIED: 'text-[hsl(var(--muted-foreground))]',
                   };
                   const capabilityLabels: Record<NativeTargetCapability, string> = {
                     NATIVE_EXACT_TARGET: 'Exact',
@@ -1054,7 +1055,7 @@ export const GeneratePanel: React.FC = () => {
                       className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer flex items-center justify-between ${
                         selectedModel === m.id
                           ? 'bg-[hsl(var(--primary))] text-black font-bold shadow-sm'
-                          : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                          : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                       }`}
                     >
                       <div className="min-w-0 pr-2 flex flex-col gap-0.5 flex-1">
@@ -1092,7 +1093,7 @@ export const GeneratePanel: React.FC = () => {
         {/* Execution progress — single source of truth from useWorkspace; no duplicated state here. */}
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
-            <p className="text-[11px] font-semibold text-zinc-100">
+            <p className="text-[11px] font-semibold text-[hsl(var(--foreground))]">
               Output: {enableTexture ? 'Textured 3D model' : '3D model'}
             </p>
             <JobProgressStage
@@ -1116,7 +1117,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-[hsl(var(--status-danger))]/80 border border-border hover:bg-[hsl(var(--status-danger))] text-white shadow-lg shadow-[hsl(var(--status-danger))/0.3]/30 active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>
@@ -1130,21 +1131,20 @@ export const GeneratePanel: React.FC = () => {
               onClick={handleGenerate}
               className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
-                  ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
+                  ? 'bg-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))] text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                   : 'studio-cta-primary active:scale-[0.98]'
               } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
             >
-              {hasFailedAttempt ? (
-                <>
+              <ActionSwapBlurIcon value={hasFailedAttempt ? 'retry' : 'generate'}>
+                {hasFailedAttempt ? (
                   <RotateCw className="w-4 h-4 text-black" />
-                  <span>Retry Generation</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Sparkles className="w-4 h-4 fill-current text-black" />
-                  <span>Generate 3D Model</span>
-                </>
-              )}
+                )}
+              </ActionSwapBlurIcon>
+              <ActionSwapBlurText value={hasFailedAttempt ? 'retry' : 'generate'}>
+                {hasFailedAttempt ? 'Retry Generation' : 'Generate 3D Model'}
+              </ActionSwapBlurText>
             </button>
           </SimpleTooltip>
         )}

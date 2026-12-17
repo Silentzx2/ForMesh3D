@@ -125,7 +125,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onSelect={() => runAction(() => selectAsset(asset.id))}
                 className="flex items-center gap-2 cursor-pointer"
               >
-                <HugeiconsIcon icon={StarIcon} size={16} className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <HugeiconsIcon icon={StarIcon} size={16} className="h-3.5 w-3.5 text-[hsl(var(--status-warning))] shrink-0" />
                 <span className="font-medium text-xs text-[hsl(var(--foreground))] truncate">{asset.name}</span>
                 <span className="ml-auto font-mono text-[10px] uppercase text-primary px-1.5 py-0.5 rounded bg-[hsl(var(--surface-3))]">
                   {asset.format}
@@ -277,6 +277,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <HugeiconsIcon icon={LayersIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
             <span>Logs</span>
             <CommandShortcut>⌘ 4</CommandShortcut>
+          </CommandItem>
+
+          <CommandItem
+            value="agent ai chat assistant"
+            onSelect={() => runAction(() => navigateToMain('agent'))}
+          >
+            <HugeiconsIcon icon={SparklesIcon} size={16} className="mr-2 h-4 w-4 text-[hsl(var(--foreground))] shrink-0" />
+            <span>Agent</span>
           </CommandItem>
         </CommandGroup>
 
