@@ -141,7 +141,7 @@ export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   keyLightIntensity: 0.7,
   keyLightColor: 'var(--light-studio-key)',
   fillLightIntensity: 0.25,
-  fillLightColor: 'var(--light-orientation-studio-fill)',
+  fillLightColor: 'var(--light-studio-fill)',
   rimLightIntensity: 0.8,
   rimLightColor: 'var(--three-white)',
   exposure: 1.0,
