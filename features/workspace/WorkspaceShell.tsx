@@ -508,13 +508,17 @@ export const WorkspaceShell: React.FC = () => {
             />
           )}
 
-          {/* Left Fused Studio Pair: Nav Rail (60px) + Tool Panel (248px) inside one rounded-[20px] shell */}
+          {/* Left Fused Studio Dock: Nav Rail + active panel (tool panel or Assets/Logs/Workflows) in one rounded-[20px] shell */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
             <div
               id="left-fused-studio-dock"
               className={`${
-                mainNav === 'workspace' && isLeftPanelOpen ? 'flex' : 'hidden'
-              } fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 md:flex flex-row rounded-[20px] border border-white/[0.12] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]`}
+                mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows'
+                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-white/[0.12] md:shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]'
+                  : mainNav === 'workspace' && isLeftPanelOpen
+                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-white/[0.12] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]'
+                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-white/[0.12] shadow-[0_8px_28px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]'
+              } md:flex-row overflow-hidden bg-[hsl(var(--surface-1))]`}
             >
               <aside
                 id="left-tool-rail-shell"
@@ -530,15 +534,72 @@ export const WorkspaceShell: React.FC = () => {
                   aria-label="Studio tools"
                   className="w-full md:w-[248px] h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))]"
                 >
+                  <div className="flex md:hidden items-center justify-end px-2 pt-1.5 pb-0.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsLeftPanelOpen(false)}
+                      aria-label="Close tool panel"
+                      className="p-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
+                    </button>
+                  </div>
                   <div
                     id="tool-content-drawer"
-                    className="w-full h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
+                    className="w-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
                   >
                     {/* Instant tool mount: no exit-then-enter wait, the panel switches on the same frame as the click. */}
                     <div key={activeTool} className="h-full w-full flex flex-col overflow-hidden">
                       {renderToolPanel()}
                     </div>
                   </div>
+                </aside>
+              )}
+
+              {(mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows') && (
+                <aside
+                  id="left-fused-overlay-panel"
+                  aria-label="Studio page"
+                  className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-[hsl(var(--surface-0))]"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    {mainNav === 'assets' && (
+                      <motion.div
+                        key="assets-overlay"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={MOTION_FAST}
+                        className="h-full w-full overflow-auto flex flex-col"
+                      >
+                        <OutputsPage />
+                      </motion.div>
+                    )}
+                    {mainNav === 'logs' && (
+                      <motion.div
+                        key="logs-overlay"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={MOTION_FAST}
+                        className="h-full w-full overflow-hidden flex flex-col"
+                      >
+                        <LogsPanel />
+                      </motion.div>
+                    )}
+                    {mainNav === 'workflows' && (
+                      <motion.div
+                        key="workflows-overlay"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={MOTION_FAST}
+                        className="h-full w-full overflow-hidden flex flex-col"
+                      >
+                        <WorkflowEditorPage />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </aside>
               )}
             </div>
@@ -556,44 +617,8 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </div>
 
-        {/* Assets/Jobs overlays with smooth Framer Motion transition */}
+        {/* Jobs overlay with smooth Framer Motion transition */}
         <AnimatePresence mode="wait" initial={false}>
-          {mainNav === 'assets' && (
-            <motion.div
-              key="assets-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={MOTION_FAST}
-              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-auto flex flex-col"
-            >
-              <OutputsPage />
-            </motion.div>
-          )}
-          {mainNav === 'logs' && (
-            <motion.div
-              key="logs-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={MOTION_FAST}
-              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
-            >
-              <LogsPanel />
-            </motion.div>
-          )}
-          {mainNav === 'workflows' && (
-            <motion.div
-              key="workflows-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={MOTION_FAST}
-              className="absolute inset-0 md:left-[78px] md:top-5 md:bottom-4 md:right-3 md:rounded-[20px] md:border md:border-white/[0.12] z-[15] bg-[hsl(var(--surface-0))] overflow-hidden flex flex-col"
-            >
-              <WorkflowEditorPage />
-            </motion.div>
-          )}
           {mainNav === 'jobs' && (
             <motion.div
               key="jobs-overlay"

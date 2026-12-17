@@ -341,22 +341,22 @@ export function LogsPanel() {
           fontFamily: 'Consolas, "Courier New", monospace',
         }}
       >
-        <div className="flex items-center justify-between px-4 py-2 border-b border-[#2d2d2d] text-xs flex-shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 md:px-4 py-2 border-b border-[#2d2d2d] text-xs flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 flex-1">
             <span style={{ color: statusColor }} className="font-bold whitespace-nowrap">
               ● {status === "STREAMING" ? "LIVE (250ms)" : status}
             </span>
-            <span className="text-[#555555] truncate">logs/{fileName}</span>
-            <span className="text-[#888888] whitespace-nowrap">
+            <span className="text-[#555555] truncate max-w-[9rem] sm:max-w-none">logs/{fileName}</span>
+            <span className="hidden sm:inline text-[#888888] whitespace-nowrap">
               tail {LOG_VIEW_INITIAL_TAIL} lines · buffer {LOG_VIEW_MAX_LINES} lines
             </span>
             {status === "ERROR" && (
-              <span className="text-[#F44336] text-[11px]">
+              <span className="text-[#F44336] text-[11px] min-w-0 break-words">
                 — backend offline or stream interrupted; reconnecting
               </span>
             )}
           </div>
-          <div className="flex items-center gap-4 text-[#888888]">
+          <div className="flex items-center gap-4 text-[#888888] flex-shrink-0">
             <button
               onClick={handleRefresh}
               className="hover:text-white transition-colors"

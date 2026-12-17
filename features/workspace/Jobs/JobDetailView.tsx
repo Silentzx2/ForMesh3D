@@ -302,28 +302,28 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
   return (
     <div id="job-detail-view" className="flex flex-col h-full w-full bg-[hsl(var(--surface-0))] text-white overflow-hidden select-none">
       {/* Top Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 md:px-5 md:py-3 border-b border-white/[0.08] bg-[hsl(var(--surface-1))] flex-shrink-0">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
+          <div className="w-8 h-8 shrink-0 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
             <HugeiconsIcon icon={Box} size={16} className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold text-white tracking-wide">Jobs & Execution Pipeline</h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="text-xs sm:text-sm font-bold text-white tracking-wide whitespace-nowrap">Jobs & Execution Pipeline</h1>
               {onBack && (
                 <button
                   onClick={onBack}
-                  className="text-xs text-zinc-400 hover:text-white px-2 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-white/[0.08] cursor-pointer"
+                  className="text-[11px] sm:text-xs text-zinc-400 hover:text-white px-2 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-white/[0.08] cursor-pointer whitespace-nowrap"
                 >
                   ← Back to Workspace
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-zinc-400">Real-time GPU queue, model execution telemetry & outputs</p>
+            <p className="text-[10px] sm:text-[11px] text-zinc-400">Real-time GPU queue, model execution telemetry & outputs</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={fetchJobs}
@@ -337,9 +337,9 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
       </div>
 
       {/* Main Content Layout: Left Queue Sidebar + Right Job Details */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
         {/* Left Jobs List Sidebar */}
-        <div className="w-80 border-r border-white/[0.08] bg-[hsl(var(--surface-1))]/50 flex flex-col flex-shrink-0">
+        <div className="w-full md:w-80 max-h-[42%] md:max-h-none border-b md:border-b-0 md:border-r border-white/[0.08] bg-[hsl(var(--surface-1))]/50 flex flex-col flex-shrink-0">
           <div className="p-3 border-b border-white/[0.06] space-y-2">
             {/* Filter pills */}
             <div className="flex items-center gap-1">
@@ -429,7 +429,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
         </div>
 
         {/* Right Job Details View */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
           {!selectedJob ? (
             <div className="flex flex-col items-center justify-center h-full text-zinc-500 space-y-2">
               {loading ? (
@@ -449,9 +449,9 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
             <div className="max-w-5xl mx-auto space-y-5">
               {/* Header Card */}
               <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold font-mono text-white">Job ID: {selectedJob.id}</span>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs sm:text-sm font-bold font-mono text-white break-all">Job ID: {selectedJob.id}</span>
                         <button
                           type="button"
                           onClick={handleCopyId}

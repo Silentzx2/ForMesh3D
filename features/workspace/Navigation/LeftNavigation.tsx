@@ -168,6 +168,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
     // Clicking an already-expanded active parent collapses its children instead of re-navigating.
     if (item.children && isToolActive(item.id) && collapsedParentId !== item.id) {
       setCollapsedParentId(item.id);
+      setIsLeftPanelOpen(true);
       onToolSelect?.();
       return;
     }
