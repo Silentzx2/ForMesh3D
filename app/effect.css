@@ -31,14 +31,14 @@
   overflow: hidden;
   background-color: hsl(var(--brand-yellow));
   color: #000000;
-  box-shadow: 0 0 24px hsl(var(--brand-yellow) / 0.28);
+  box-shadow: 0 1px 2px hsl(0 0% 0% / 0.28), 0 4px 12px hsl(0 0% 0% / 0.22), inset 0 1px 0 hsl(0 0% 100% / 0.18);
   transition: background-color 300ms ease-out, box-shadow 300ms ease-out, transform 150ms ease-out, scale 150ms ease-out;
 }
 
 .studio-cta-primary:hover:not(:disabled),
 .studio-cta-primary:focus-visible:not(:disabled) {
   background-color: hsl(var(--brand-yellow) / 0.9);
-  box-shadow: 0 0 28px hsl(var(--brand-yellow) / 0.45), inset 0 1px 0 hsl(var(--highlight-color) / 0.4);
+  box-shadow: 0 2px 4px hsl(0 0% 0% / 0.32), 0 6px 16px hsl(0 0% 0% / 0.26), inset 0 1px 0 hsl(0 0% 100% / 0.24);
 }
 
 .studio-cta-primary:disabled {
@@ -80,11 +80,11 @@
   animation: progress-shine 2.2s ease-in-out infinite;
 }
 
-.studio-top-white-veil {
+.studio-top-shadow {
   position: absolute;
   inset: 0 0 auto;
-  height: 160px;
+  height: 96px;
   pointer-events: none;
   z-index: 30;
-  background: radial-gradient(ellipse 85% 100% at 50% 0%, hsl(var(--highlight-color) / 0.1), hsl(var(--highlight-color) / 0.04) 45%, transparent 100%);
+  background: linear-gradient(to bottom, hsl(0 0% 0% / 0.34), hsl(0 0% 0% / 0.12) 45%, transparent 100%);
 }

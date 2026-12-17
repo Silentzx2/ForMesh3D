@@ -358,10 +358,8 @@ export const RefinePanel: React.FC = () => {
                   fileInputRef.current?.click();
                 }
               }}
-              className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-center cursor-pointer ${
-                isDragOver
-                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                  : 'border-border hover:bg-[hsl(var(--surface-1))] bg-black/40'
+              className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 transition-[filter,background-color,border-color] p-2 flex flex-col items-center justify-center cursor-pointer bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+                isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
               }`}
             >
               <div className="w-full flex justify-end">
@@ -371,11 +369,11 @@ export const RefinePanel: React.FC = () => {
               </div>
               <div className="flex flex-col items-center text-center -mt-2">
                 <ImageIcon
-                  className={`w-7 h-7 mb-1 transition-[transform,color] ${
-                    isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-[hsl(var(--foreground))] group-hover:text-white group-hover:scale-105'
+                  className={`w-7 h-7 mb-1 text-[hsl(var(--brand-yellow))] transition-transform ${
+                    isDragOver ? 'scale-110' : 'group-hover:scale-105'
                   }`}
                 />
-                <span className="text-xs font-bold text-white tracking-wide">
+                <span className="text-xs font-bold text-[hsl(var(--foreground))] tracking-wide">
                   {isDragOver ? 'Drop Image Here' : 'Upload Reference Image'}
                 </span>
                 <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono mt-0.5">PNG, JPG, WEBP · Size ≤ 20MB</span>
@@ -399,22 +397,14 @@ export const RefinePanel: React.FC = () => {
                 if (!isMeshUploading) meshInputRef.current?.click();
               }
             }}
-            className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
-              isDragOver
-                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                : 'border-border hover:bg-[hsl(var(--surface-1))] bg-black/40'
+            className={`relative group w-full h-[140px] workspace-upload-dropzone rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 transition-[filter,background-color,border-color] p-3 flex flex-col items-center justify-center text-center cursor-pointer bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+              isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
             }`}
           >
-            <div
-              className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
-                isDragOver
-                  ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
-                  : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-[0_4px_14px_hsl(var(--primary)/0.3)] group-hover:scale-105'
-              }`}
-            >
-              <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_var(--primary)/0.5] transition-colors" strokeWidth={2} />
+            <div className="w-10 h-10 rounded-full flex items-center justify-center bg-[hsl(var(--brand-yellow))] text-black transition-transform mb-2 group-hover:scale-105">
+              <Box className="w-5 h-5" strokeWidth={2} />
             </div>
-            <span className="text-xs font-bold text-white tracking-wide">
+            <span className="text-xs font-bold text-[hsl(var(--foreground))] tracking-wide">
               {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload Coarse Mesh'}
             </span>
             <span className="text-[10px] text-[hsl(var(--muted-foreground))] mt-1 font-medium">GLB, OBJ, FBX, STL, PLY</span>

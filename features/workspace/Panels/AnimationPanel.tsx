@@ -631,10 +631,10 @@ export const AnimationPanel: React.FC = () => {
           type="button"
           onClick={() => npzInputRef.current?.click()}
           disabled={isPreviewUploading}
-          className="h-7 px-2.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-border text-xs font-medium text-[hsl(var(--foreground))] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="h-7 px-2.5 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <SimpleTooltip label="Import an NPZ motion clip into My Presets">
-            <HugeiconsIcon icon={UploadIcon} size={14} className="text-[hsl(var(--primary))]" />
+            <HugeiconsIcon icon={UploadIcon} size={14} className="text-black" />
             <span>{isPreviewUploading ? 'Importing...' : 'Import NPZ'}</span>
           </SimpleTooltip>
         </button>

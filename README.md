@@ -77,6 +77,10 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
 - **Mesh output stage:** right pane previews the meshing lifecycle, shows the standalone camera orientation triad when complete, and exposes animated download/delete controls.
 - **Responsive behavior:** below `md` only the chat pane is shown full width.
 
+<p align="center">
+  <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and mesh output stage" width="100%" />
+</p>
+
 The Agent surface is currently a client-side interactive preview: chat, plan, output preview, download/delete, and context counts are local state and are not persisted to SQLite or executed through backend model/job APIs. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
 
 ## Node Workflow Editor

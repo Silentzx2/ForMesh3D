@@ -240,7 +240,7 @@ export const DynamicAnimationInspector: React.FC = () => {
             onClick={() => setHasRootMotion(!hasRootMotion)}
             disabled={isExporting}
             className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${
-              !hasRootMotion ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+              !hasRootMotion ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
             }`}
           >
             <div

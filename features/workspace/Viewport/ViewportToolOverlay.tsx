@@ -809,9 +809,9 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                     setIsTurntable(autoRotate);
                     setEnvironmentSettings((previous) => ({ ...previous, autoRotate }));
                   }}
-                  className={`relative h-5 w-9 shrink-0 overflow-hidden rounded-full border transition-colors cursor-pointer ${isTurntable ? 'border-primary bg-primary/80' : 'border-border bg-[hsl(var(--surface-2))]'}`}
+                  className={`relative h-5 w-9 shrink-0 overflow-hidden rounded-full border transition-colors cursor-pointer ${isTurntable ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))]/80' : 'border-border bg-[hsl(var(--surface-2))]'}`}
                 >
-                  <span className={`pointer-events-none absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white transition-transform ${isTurntable ? 'translate-x-4' : 'translate-x-0'}`} />
+                  <span className={`pointer-events-none absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform ${isTurntable ? 'translate-x-4 bg-black' : 'translate-x-0 bg-white'}`} />
                 </button>
               </div>
 

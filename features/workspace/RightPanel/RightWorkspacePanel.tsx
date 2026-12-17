@@ -66,7 +66,7 @@ export const RightWorkspacePanel: React.FC = () => {
                         : { type: 'spring', stiffness: 360, damping: 32, mass: 0.6 }
                     }
                     aria-hidden="true"
-                    className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--foreground))] shadow-sm"
+                    className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--brand-yellow))] shadow-sm"
                   />
                 )}
                 <HugeiconsIcon icon={tab.icon} size={15} className="w-3.5 h-3.5" />

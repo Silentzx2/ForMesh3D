@@ -12,10 +12,11 @@ Use the existing icon packages and shared Radix-based primitives (`StudioSelect`
 
 ### 2.1 Color rules (mandatory)
 
-- **No purple/indigo/violet/cyan/neon** in UI components. Brand = black + neutral greys + one yellow (`--primary: 50 100% 49%`).
-- **Tokens only**: Use `--primary`, `--surface-*`, `--muted-foreground`, `--destructive`, `--status-online` for all UI colors. No hardcoded hex or palette classes.
-- **--accent** is a neutral hover surface (`--surface-3`, `0 0% 18%`), not a brand color. Use `--primary` for brand highlights (CTAs, active states, selected items).
-- **Selection** uses `--primary` / `--primary-foreground`.
+- **No purple/indigo/violet/cyan/neon** in UI components. Brand = black + neutral greys + one yellow (`--brand-yellow: 50 100% 49%`); `--primary` stays neutral white.
+- **Tokens only**: Use `--brand-yellow`, `--surface-*`, `--foreground`, `--muted-foreground`, `--destructive`, `--status-online` for all UI colors. No hardcoded hex or palette classes.
+- **Yellow is a deliberate accent, not a blanket fill**: use `--brand-yellow` for the primary CTA, brand wordmark/logo, active left-nav indicator, checked toggles, active Assets/Property tab, and upload surfaces/buttons across every panel. Keep preset/section selected pills and tabs white/black, neutral text white, and unchecked/disabled controls gray.
+- **Selection** uses `--foreground` / `--background` (white/black) for neutral pills; brand-yellow only for the specific accents above.
+- **Shadows**: subtle neutral black shadows only; no colored/yellow glow behind the header or around CTAs. Keep depth light enough to read as premium rather than heavy.
 - **StatusDot**: `--status-online` (active), green (success), `--destructive` (error), `--muted-foreground` (idle).
 - **ProgressBar**: `--primary` (active/loading), `--status-online` (success), `--destructive` (error), `--muted-foreground` (idle).
 - **Functional 3D visualization colors excluded**: shading modes (cyberpunk/Neon Dual-Tone), segmentation part colors, axis gizmo, UV/normal/weight visualization, material data. These remain unchanged.

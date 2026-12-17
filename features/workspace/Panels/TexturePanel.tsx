@@ -398,14 +398,12 @@ export const TexturePanel: React.FC = () => {
                   fileInputRef.current?.click();
                 }
               }}
-              className={`w-full h-[96px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                isDragOver
-                  ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-2))]'
-                  : 'border-border hover:border-border bg-[hsl(var(--surface-2))]'
+              className={`w-full h-[96px] rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-[filter,background-color,border-color] bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+                isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
               }`}
             >
-              <ImageIcon className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
-              <span className="text-xs font-medium text-[hsl(var(--foreground))]">
+              <ImageIcon className="w-5 h-5 text-[hsl(var(--brand-yellow))]" />
+              <span className="text-xs font-semibold text-[hsl(var(--foreground))]">
                 {isDragOver ? 'Drop Image Here' : 'Upload Reference Image'}
               </span>
               <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">PNG, JPG, WEBP</span>
@@ -600,12 +598,12 @@ export const TexturePanel: React.FC = () => {
                     aria-checked={removeLighting}
                     onClick={() => setRemoveLighting((prev) => !prev)}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                      removeLighting ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                      removeLighting ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                     }`}
                   >
                     <div
-                      className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                        removeLighting ? 'translate-x-3.5' : 'translate-x-0'
+                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                        removeLighting ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                       }`}
                     />
                   </button>
@@ -628,12 +626,12 @@ export const TexturePanel: React.FC = () => {
                       aria-checked={enablePbr}
                       onClick={() => setEnablePbr((prev) => !prev)}
                       className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                        enablePbr ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                        enablePbr ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                       }`}
                     >
                       <div
-                        className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                          enablePbr ? 'translate-x-3.5' : 'translate-x-0'
+                        className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                          enablePbr ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                         }`}
                       />
                     </button>

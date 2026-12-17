@@ -126,7 +126,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
         isDragOver
           ? 'border-[hsl(var(--primary))] bg-[hsl(var(--surface-0))]'
           : isDropZoneEmpty
-            ? 'border-dashed border-border bg-[hsl(var(--surface-1))] hover:border-border hover:bg-[hsl(var(--surface-2))] cursor-pointer'
+            ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-0))]/95 shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4] cursor-pointer'
             : 'border-border bg-[hsl(var(--surface-1))]'
       } ${className}`}
     >
@@ -245,7 +245,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <HugeiconsIcon icon={UploadIcon} size={12} />
                 <span>Upload</span>
@@ -256,11 +256,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       ) : isDropZoneEmpty ? (
         <div className="px-3 py-5 flex flex-col items-center justify-center text-center gap-2">
           <div
-            className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
-              isDragOver
-                ? 'bg-[hsl(var(--primary))] border-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
-                : 'bg-[hsl(var(--surface-3))] border-border text-[hsl(var(--primary))]'
-            }`}
+            className="w-9 h-9 rounded-full flex items-center justify-center border border-[hsl(var(--brand-yellow))]/40 bg-[hsl(var(--surface-0))]/95 text-[hsl(var(--brand-yellow))] transition-colors"
           >
             <Box className="w-4 h-4" />
           </div>
@@ -275,7 +271,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             <button
               type="button"
               onClick={handleOpenAssets}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] border border-border text-[hsl(var(--foreground))] hover:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] border border-[hsl(var(--brand-yellow))]/30 text-[hsl(var(--foreground))] hover:text-[hsl(var(--brand-yellow))] text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={FolderOpenIcon} size={12} />
               <span>Assets</span>
@@ -283,7 +279,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={UploadIcon} size={12} />
               <span>Upload</span>
@@ -310,7 +306,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--primary))]/15 hover:bg-[hsl(var(--primary))]/25 border border-[hsl(var(--primary))]/30 text-[hsl(var(--primary))] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-black text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={UploadIcon} size={12} />
               <span>Upload</span>

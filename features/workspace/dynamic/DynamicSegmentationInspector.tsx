@@ -393,9 +393,9 @@ export const DynamicSegmentationInspector: React.FC = () => {
             role="switch"
             aria-checked={highlightBoundaries}
             onClick={() => setHighlightBoundaries(!highlightBoundaries)}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${highlightBoundaries ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${highlightBoundaries ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${highlightBoundaries ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${highlightBoundaries ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
         <div className="flex items-center justify-between border-t border-border pt-1.5">
@@ -405,9 +405,9 @@ export const DynamicSegmentationInspector: React.FC = () => {
             role="switch"
             aria-checked={colorizeViewport}
             onClick={() => setColorizeViewport(!colorizeViewport)}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${colorizeViewport ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${colorizeViewport ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${colorizeViewport ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${colorizeViewport ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
       </div>

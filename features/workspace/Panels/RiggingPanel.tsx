@@ -393,12 +393,12 @@ export const RiggingPanel: React.FC = () => {
                     aria-checked={useSkeleton}
                     onClick={() => setUseSkeleton((v) => !v)}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                      useSkeleton ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                      useSkeleton ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                     }`}
                   >
                     <div
-                      className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                        useSkeleton ? 'translate-x-3.5' : 'translate-x-0'
+                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                        useSkeleton ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                       }`}
                     />
                   </button>
@@ -415,12 +415,12 @@ export const RiggingPanel: React.FC = () => {
                     aria-checked={useTransfer}
                     onClick={() => setUseTransfer((v) => !v)}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                      useTransfer ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                      useTransfer ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                     }`}
                   >
                     <div
-                      className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                        useTransfer ? 'translate-x-3.5' : 'translate-x-0'
+                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                        useTransfer ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                       }`}
                     />
                   </button>
@@ -437,12 +437,12 @@ export const RiggingPanel: React.FC = () => {
                     aria-checked={usePostprocess}
                     onClick={() => setUsePostprocess((v) => !v)}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                      usePostprocess ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                      usePostprocess ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                     }`}
                   >
                     <div
-                      className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                        usePostprocess ? 'translate-x-3.5' : 'translate-x-0'
+                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                        usePostprocess ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                       }`}
                     />
                   </button>

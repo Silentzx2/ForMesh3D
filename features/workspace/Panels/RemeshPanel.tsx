@@ -283,12 +283,12 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={preserveEdges}
                   onClick={() => setPreserveEdges(!preserveEdges)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    preserveEdges ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    preserveEdges ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      preserveEdges ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      preserveEdges ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -334,12 +334,12 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={adaptiveDensity}
                   onClick={() => setAdaptiveDensity(!adaptiveDensity)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    adaptiveDensity ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    adaptiveDensity ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      adaptiveDensity ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      adaptiveDensity ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -360,12 +360,12 @@ export const RemeshPanel: React.FC = () => {
                   aria-checked={watertightHealing}
                   onClick={() => setWatertightHealing(!watertightHealing)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    watertightHealing ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    watertightHealing ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      watertightHealing ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      watertightHealing ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>

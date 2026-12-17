@@ -400,9 +400,9 @@ export const DynamicRiggingInspector: React.FC = () => {
             aria-checked={symmetrySnap}
             onClick={() => setSymmetrySnap(!symmetrySnap)}
             disabled={rigControlsDisabled}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${symmetrySnap ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${symmetrySnap ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${symmetrySnap ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${symmetrySnap ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
         <div className="flex items-center justify-between border-t border-border pt-1.5">
@@ -413,9 +413,9 @@ export const DynamicRiggingInspector: React.FC = () => {
             aria-checked={xrayMode}
             onClick={() => setXrayMode(!xrayMode)}
             disabled={!isRealRig}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${xrayMode ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${xrayMode ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${xrayMode ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${xrayMode ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
       </div>

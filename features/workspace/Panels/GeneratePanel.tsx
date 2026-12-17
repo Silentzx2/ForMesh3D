@@ -539,8 +539,8 @@ export const GeneratePanel: React.FC = () => {
         <div
           className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[hsl(var(--primary))] ring-1 ring-[hsl(var(--primary))]/40 bg-[hsl(var(--primary))]/25 shadow-[0_0_16px_hsl(var(--primary)/0.35)]'
-              : 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/20 shadow-[0_0_10px_0_hsl(var(--primary)/0.22)]'
+              ? 'border-[hsl(var(--brand-yellow))] ring-1 ring-[hsl(var(--brand-yellow))]/40 bg-[hsl(var(--brand-yellow))]/15'
+              : 'border-[hsl(var(--brand-yellow))]/50 bg-[hsl(var(--brand-yellow))]/[0.06]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -817,12 +817,12 @@ export const GeneratePanel: React.FC = () => {
                     }));
                   }}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
-                    enableTexture ? 'bg-[hsl(var(--primary))]' : 'bg-[hsl(var(--surface-4))]'
+                    enableTexture ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                      enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full shadow-sm transition-transform ${
+                      enableTexture ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -845,12 +845,12 @@ export const GeneratePanel: React.FC = () => {
                   }));
                 }}
                 className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
-                  enableTexture ? 'bg-[hsl(var(--primary))]' : 'bg-[hsl(var(--surface-4))]'
+                  enableTexture ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                 } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
                 <div
-                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                    enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                  className={`w-3.5 h-3.5 rounded-full shadow-sm transition-transform ${
+                    enableTexture ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                   }`}
                 />
               </button>

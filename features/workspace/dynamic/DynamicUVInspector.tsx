@@ -355,9 +355,9 @@ export const DynamicUVInspector: React.FC = () => {
             aria-checked={highlightSeams}
             onClick={toggleHighlightSeams}
             disabled={!uvData?.hasUV}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${highlightSeams ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${highlightSeams ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${highlightSeams ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${highlightSeams ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
 
@@ -368,9 +368,9 @@ export const DynamicUVInspector: React.FC = () => {
             role="switch"
             aria-checked={viewportChecker}
             onClick={toggleViewportChecker}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${viewportChecker ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${viewportChecker ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${viewportChecker ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${viewportChecker ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
       </div>

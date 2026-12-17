@@ -85,14 +85,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           {/* Stylized Logo Cube */}
           <span
             aria-hidden="true"
-            className="w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] bg-primary flex items-center justify-center text-primary-foreground font-black text-[9px] tracking-tighter transition-transform duration-150 group-hover:scale-105"
+            className="w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] bg-[hsl(var(--brand-yellow))] flex items-center justify-center text-black font-black text-[9px] tracking-tighter transition-transform duration-150 group-hover:scale-105"
           >
             <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 md:w-3 md:h-3 fill-current">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
             </svg>
           </span>
-          <span className="font-extrabold text-[11px] tracking-wider text-white uppercase font-sans hidden sm:inline group-hover:text-primary transition-colors duration-150">
-            ForMesh <span className="text-primary font-black">3D</span>
+          <span className="font-extrabold text-[11px] tracking-wider text-[hsl(var(--brand-yellow))] uppercase font-sans hidden sm:inline transition-colors duration-150">
+            ForMesh <span className="text-[hsl(var(--brand-yellow))] font-black">3D</span>
           </span>
         </button>
 

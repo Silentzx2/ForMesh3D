@@ -459,7 +459,7 @@ export const WorkspaceShell: React.FC = () => {
 
   return (
     <div id="forge3d-app-root" className="relative flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--background))] text-foreground">
-      <div aria-hidden="true" className="studio-top-white-veil" />
+      <div aria-hidden="true" className="studio-top-shadow" />
       <div className="flex flex-col h-full w-full bg-[var(--app-shell-bg)] overflow-hidden">
       <div className="flex-shrink-0 relative z-50 md:h-11 md:px-3 md:pt-2 md:bg-[var(--app-shell-bg)]">
         <TopHeader onMobileMenuToggle={() => setIsMobileNavOpen(!isMobileNavOpen)} isMobileNavOpen={isMobileNavOpen} />
@@ -567,10 +567,10 @@ export const WorkspaceShell: React.FC = () => {
               id="left-fused-studio-dock"
               className={`${
                 mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent'
-                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-border md:shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
+                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-border md:shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
                   : mainNav === 'workspace' && isLeftPanelOpen
-                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
-                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)]'
+                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
+                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
               } md:flex-row overflow-hidden bg-[hsl(var(--surface-1))]`}
             >
               <aside
@@ -650,7 +650,7 @@ export const WorkspaceShell: React.FC = () => {
               aria-label="Inspector and assets"
               className={`${
                 mainNav === 'workspace' ? 'flex' : 'hidden'
-              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-border shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)] overflow-hidden bg-[hsl(var(--surface-1))] flex-col z-20`}
+              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)] overflow-hidden bg-[hsl(var(--surface-1))] flex-col z-20`}
             >
               <RightWorkspacePanel />
             </aside>

@@ -10,6 +10,7 @@ This log records recent shipped changes. Older implementation detail belongs in 
 - Kept the shared Three.js viewport mounted and paused off-screen across workspace views so switching between Generate, Agent, Assets, Logs, Workflows, and tools no longer tears down and rebuilds WebGL; the active tool panel, right inspector, and Agent chat stay alive when hidden.
 - Removed the exit-wait animation from full-page view switches and warmed route/panel chunks after first paint for near-instant transitions.
 - Added the beUI Agent context meter (`components/agents/context-meter.tsx`) to the Agent header with a live token breakdown (system prompt, conversation, agent plan), warning/danger states, and a Compact action that trims older conversation context.
+- Refined the color and shadow system: `--primary` stays neutral white so selected presets/sections remain white/black, while brand yellow is reserved for the header wordmark, active Assets/Property tab, checked switches, and fully yellow upload dropzones/buttons across all panels. Replaced the yellow header glow and CTA halos with subtle neutral black shadows.
 
 ## v2.0.3 - 2026-12-16
 

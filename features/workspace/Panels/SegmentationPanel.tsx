@@ -213,12 +213,12 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={hierarchical}
                   onClick={() => setHierarchical(!hierarchical)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    hierarchical ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    hierarchical ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      hierarchical ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      hierarchical ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -262,12 +262,12 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={saveIndividualParts}
                   onClick={() => setSaveIndividualParts(!saveIndividualParts)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    saveIndividualParts ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    saveIndividualParts ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      saveIndividualParts ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      saveIndividualParts ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -288,12 +288,12 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={colorizePreview}
                   onClick={() => setColorizePreview(!colorizePreview)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    colorizePreview ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    colorizePreview ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      colorizePreview ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      colorizePreview ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>

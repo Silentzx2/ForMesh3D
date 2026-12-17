@@ -118,25 +118,25 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
   const cardBg = 'bg-[hsl(var(--surface-1))]';
   const cardBorder = 'border border-[hsl(var(--border))]';
 
-  // Dropzone states - dark charcoal
-  const dropzoneIdle = 'bg-[hsl(var(--surface-0))] border border-dashed border-[hsl(var(--surface-4))]';
-  const dropzoneHover = 'border-[hsl(var(--primary))]/70 bg-[hsl(var(--surface-1))]';
-  const dropzoneActive = 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10';
+  // Dropzone states - outer yellow border, dark internal surface
+  const dropzoneIdle = 'border border-dashed border-[hsl(var(--brand-yellow))]/60 bg-[hsl(var(--surface-0))]/95';
+  const dropzoneHover = 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-0))]';
+  const dropzoneActive = 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-0))] shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]';
   const dropzoneDisabled = 'opacity-50 cursor-not-allowed';
 
   // Icon chip
-  const iconChip = 'w-9 h-9 rounded-lg bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors';
-  const iconIdle = 'text-[hsl(var(--foreground))]';
-  const iconHover = 'text-[hsl(var(--primary))]';
-  const iconActive = 'text-[hsl(var(--primary))]';
+  const iconChip = 'w-9 h-9 rounded-lg bg-[hsl(var(--brand-yellow))] flex items-center justify-center transition-colors';
+  const iconIdle = 'text-black';
+  const iconHover = 'text-black';
+  const iconActive = 'text-black';
 
   // Text states
   const titleIdle = 'text-[hsl(var(--foreground))]';
-  const titleActive = 'text-[hsl(var(--primary))]';
+  const titleActive = 'text-[hsl(var(--foreground))]';
   const mutedText = 'text-[hsl(var(--muted-foreground))]';
 
   // Focus ring
-  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(var(--surface-1))]';
+  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--brand-yellow))] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(var(--surface-1))]';
 
   return (
     <div className={`${cardBg} ${cardBorder} rounded-xl ${className}`}>
@@ -171,7 +171,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
         {tip && (
           <div className="absolute top-2 right-2 z-10 pointer-events-none">
             <SimpleTooltip label="Tip">
-              <span className="pointer-events-auto p-0.5 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors">
+              <span className="pointer-events-auto p-0.5 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--brand-yellow))] transition-colors">
                 {tip}
               </span>
             </SimpleTooltip>
@@ -210,8 +210,8 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
 
         {/* Progress indicator */}
         {busy && progress !== undefined && (
-          <div className="mt-3 w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full bg-[hsl(var(--primary))] transition-[width] duration-200 rounded-full" style={{ width: `${progress}%` }} />
+          <div className="mt-3 w-full h-1.5 rounded-full bg-[hsl(var(--surface-3))] overflow-hidden" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full bg-[hsl(var(--brand-yellow))] transition-[width] duration-200 rounded-full" style={{ width: `${progress}%` }} />
           </div>
         )}
       </div>

@@ -307,16 +307,14 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`aspect-square group relative rounded-xl border border-dashed p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer ${
-              isDragOver
-                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/15 shadow-[0_0_12px_hsl(var(--primary)/0.3)]'
-                : 'border-border bg-black/40 hover:border-[hsl(var(--primary))]/60 hover:bg-[hsl(var(--surface-1))]'
+            className={`aspect-square group relative rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[filter,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer bg-[hsl(var(--surface-0))]/95 hover:bg-[hsl(var(--surface-0))] ${
+              isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
             }`}
           >
-            <div className="p-1.5 rounded-full bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+            <div className="p-1.5 rounded-full bg-[hsl(var(--brand-yellow))] text-black flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
               <HugeiconsIcon icon={ArrowUp01Icon} size={15} />
             </div>
-            <span className="text-[10.5px] font-medium text-[hsl(var(--foreground))] leading-tight">
+            <span className="text-[10.5px] font-semibold text-[hsl(var(--foreground))] leading-tight">
               Upload 3D Model
             </span>
             <span className="text-[9px] text-[hsl(var(--muted-foreground))] leading-tight">
