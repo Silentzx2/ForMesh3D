@@ -744,7 +744,7 @@ export const BakePanel: React.FC = () => {
                   setIsCancelling(true);
                   void cancelExecution();
                 }}
-                className="w-full h-7 text-[11px] border-[hsl(var(--status-danger))]/40 text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/15"
+                className="w-full h-7 text-[11px] border border-[hsl(var(--status-danger))] bg-[hsl(var(--status-danger))] text-white hover:brightness-90"
               >
                 {isCancelling ? 'Cancelling...' : 'Cancel Bake'}
               </Button>

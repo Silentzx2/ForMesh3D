@@ -713,10 +713,11 @@ const ViewportOverlays = React.memo(function ViewportOverlays({
       )}
 
       {isActivelyGenerating && (
-        <div className="absolute bottom-4 left-4 md:left-6 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
           <AgentProgress
             key={activeTask?.id ?? 'active-gen'}
-            label={executionStep || (executionStatus === 'queued' ? 'Queued' : 'Generating')}
+            timerOnly
+            initialSeconds={activeTask?.startedAt ? Math.max(0, (Date.now() - activeTask.startedAt) / 1000) : 0}
           />
         </div>
       )}

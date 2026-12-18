@@ -157,7 +157,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={cancelUpload}
-                className="px-2 py-0.5 rounded-md bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
+                className="px-2 py-0.5 rounded-md bg-[hsl(var(--status-danger))] hover:brightness-90 border border-[hsl(var(--status-danger))] text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
                 aria-label="Cancel mesh upload"
               >
                 <HugeiconsIcon icon={Cancel} size={11} />

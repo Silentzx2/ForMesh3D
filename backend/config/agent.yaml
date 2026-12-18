@@ -29,7 +29,7 @@ agent:
 
     # Model file location (set by setup script)
     # If empty, setup is expected to download it under <runtime_root>/models/
-    model_path: ".agent-runtime/models/google_functiongemma-270m-it-q4_k_m.gguf"
+    model_path: ".agent-runtime/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
 
     # llama.cpp server additional CLI flags
     # --no-webui disables the built-in Llama Chat UI
@@ -48,8 +48,8 @@ agent:
       - "1"
 
   model:
-    id: "functiongemma-270m-it"
-    file: "google_functiongemma-270m-it-q4_k_m.gguf"
+    id: "qwen3-0.6b-instruct"
+    file: "Qwen_Qwen3-0.6B-Q4_K_M.gguf"
     context_size: 8192
     # gpu_layers: 0 = CPU only, -1 = all, N = specific layer count
     gpu_layers: 0

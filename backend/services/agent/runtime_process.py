@@ -27,11 +27,13 @@ class RuntimeProcess:
         model_config: ModelConfig,
         runtime_root: Path,
         project_root: Path,
+        gpu_id: Optional[int] = None,
     ):
         self.runtime_config = runtime_config
         self.model_config = model_config
         self.runtime_root = runtime_root
         self.project_root = project_root
+        self.gpu_id = gpu_id
 
         self._process: Optional[subprocess.Popen] = None
         self._pid: Optional[int] = None
@@ -162,6 +164,8 @@ class RuntimeProcess:
     def _prepare_env(self) -> dict[str, str]:
         """Prepare environment for the subprocess."""
         env = os.environ.copy()
+        if self.gpu_id is not None:
+            env["CUDA_VISIBLE_DEVICES"] = str(self.gpu_id)
         # Ensure the runtime can find its libraries
         lib_dir = self.runtime_root / "lib"
         if lib_dir.exists():

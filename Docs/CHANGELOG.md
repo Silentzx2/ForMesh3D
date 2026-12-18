@@ -1,5 +1,10 @@
 # Changelog
 
+## Workspace execution UX and Agent runtime selection - 2026-12-18
+
+- Generate no longer shows a success toast when the request is only queued; completion remains owned by the job lifecycle. All running-tool and upload Cancel CTAs use solid `--status-danger`, and the MeshViewer generation HUD is now a top-center timing-only pill clear of the bottom-left controls.
+- Agent installation now persists the Manager-selected Qwen3-0.6B or FunctionGemma 270M model in `backend/config/agent.yaml`, detects CUDA for the GPU llama.cpp build, and `RuntimeManager` prefers scheduler-admitted GPU offload with automatic CPU retry/fallback.
+
 ## Agent prototype (v2.0.2) - 2026-12-18
 
 - Shipped the ForMesh3D Agent prototype: local llama.cpp runtime (`backend/config/agent.yaml`, `scripts/install_agent.sh`, `scripts/setup.sh --agent`) running FunctionGemma 270M IT Q4_K_M with lazy startup, cross-worker shared state lock, scheduler admission, and idle unload.

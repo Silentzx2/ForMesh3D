@@ -745,7 +745,7 @@ export const CollisionPanel: React.FC = () => {
                 size="sm"
                 disabled={isCancelling}
                 onClick={handleCancel}
-                className="w-full h-8 text-xs gap-1.5 border-[hsl(var(--status-danger))]/35 text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 whitespace-normal"
+                className="w-full h-8 text-xs gap-1.5 border border-[hsl(var(--status-danger))] bg-[hsl(var(--status-danger))] text-white hover:brightness-90 whitespace-normal"
               >
                 <X className="w-3.5 h-3.5 flex-shrink-0" />
                 <span>{isCancelling ? 'Cancelling...' : 'Cancel Generation'}</span>

@@ -263,7 +263,7 @@ export const RefinePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-[hsl(var(--status-danger))]/80 border border-border hover:bg-[hsl(var(--status-danger))] text-white shadow-lg shadow-[hsl(var(--status-danger))/0.3]/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color,filter] cursor-pointer bg-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))] hover:brightness-90 text-white shadow-lg active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight refinement">
               <span>Cancel Refinement</span>

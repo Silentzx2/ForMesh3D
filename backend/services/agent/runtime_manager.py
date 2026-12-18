@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import signal
+import subprocess
 import threading
 import time
 from enum import Enum
@@ -281,25 +282,23 @@ class RuntimeManager:
             # Request scheduler admission if GPU mode and admission required
             if await self._needs_gpu_admission():
                 await self._request_scheduler_admission()
-            elif self._config.resources.device in ("auto", "cpu"):
+            elif self._config.resources.device == "cpu" or (
+                self._config.resources.device == "auto" and self._config.model.gpu_layers <= 0
+            ):
                 self._config.model.gpu_layers = 0
 
-            # Create and start the runtime process
-            self._runtime_process = RuntimeProcess(
-                runtime_config=self._config.runtime,
-                model_config=self._config.model,
-                runtime_root=self._runtime_root,
-                project_root=self._project_root,
-            )
-            await self._runtime_process.start()
-
-            # Release scheduler admission on failure
+            gpu_attempt = self._config.model.gpu_layers > 0
             try:
-                # Verify the runtime is actually responsive
-                await self._verify_runtime_ready()
-            except Exception:
+                await self._start_runtime_process()
+            except Exception as exc:
                 await self._release_scheduler_admission()
-                raise
+                if gpu_attempt and self._config.resources.cpu_fallback:
+                    logger.warning("GPU runtime start failed, retrying on CPU: %s", exc)
+                    self._config.model.gpu_layers = 0
+                    self._runtime_process = None
+                    await self._start_runtime_process()
+                else:
+                    raise
 
             self._transition_to(RuntimeState.READY)
             self._last_activity = time.monotonic()
@@ -308,6 +307,36 @@ class RuntimeManager:
             self._transition_to(RuntimeState.FAILED)
             logger.error("Runtime startup failed: %s", exc)
             raise RuntimeStartError(f"Failed to start agent runtime: {exc}") from exc
+
+    async def _start_runtime_process(self) -> None:
+        self._runtime_process = RuntimeProcess(
+            runtime_config=self._config.runtime,
+            model_config=self._config.model,
+            runtime_root=self._runtime_root,
+            project_root=self._project_root,
+            gpu_id=self._reserved_gpu_id,
+        )
+        await self._runtime_process.start()
+        await self._verify_runtime_ready()
+
+    def _gpu_available(self) -> bool:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                return True
+        except Exception:
+            pass
+        try:
+            result = subprocess.run(
+                ["nvidia-smi", "-L"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            return result.returncode == 0 and "GPU" in result.stdout
+        except Exception:
+            return False
 
     async def _needs_gpu_admission(self) -> bool:
         """Check if GPU admission from scheduler is needed."""
@@ -322,14 +351,9 @@ class RuntimeManager:
         if self._config.model.gpu_layers > 0:
             return True
 
-        # Auto mode: check if GPU is available
+        # Auto mode: request admission when a CUDA runtime is present.
         if device == "auto":
-            try:
-                import torch
-                if torch.cuda.is_available():
-                    return True
-            except Exception:
-                pass
+            return self._gpu_available()
 
         return False
 

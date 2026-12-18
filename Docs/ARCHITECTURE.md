@@ -20,7 +20,7 @@
 | Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
 | Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
 | Agent UI (prototype) | `features/workspace/Agent/AgentPanel.tsx`, `useAgent.ts`, `components/agents/` | `/workspace/agent` and `/c/<conversation_id>` chat pages: SQLite-backed thread history, explicit load/stream states, SSE streaming chat, thinking toggle/output, image/mesh attachments, plan checklist, workflow approval card, and 8k context meter. |
-| Agent runtime (prototype) | `backend/api/routers/agent.py`, `backend/services/agent/`, `backend/config/agent.yaml` | Local llama.cpp runtime (FunctionGemma 270M IT Q4_K_M) with lazy start, cross-worker shared state lock, scheduler admission, and idle unload. Exposes `/api/v1/agent/*`; conversation threads persist in SQLite (`agent_conversations`) through CRUD and chat-hydration routes. |
+| Agent runtime (prototype) | `backend/api/routers/agent.py`, `backend/services/agent/`, `backend/config/agent.yaml` | Local llama.cpp runtime using the Agent GGUF selected during installation (Qwen3-0.6B or FunctionGemma 270M), with lazy start, cross-worker shared state lock, scheduler GPU admission, CPU fallback, and idle unload. Exposes `/api/v1/agent/*`; conversation threads persist in SQLite (`agent_conversations`) through CRUD and chat-hydration routes. |
 
 ## 2. Installation and runtime
 

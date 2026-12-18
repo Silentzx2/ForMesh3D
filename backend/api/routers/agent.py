@@ -225,8 +225,8 @@ async def agent_chat_stream(
     else:
         orchestrator.conversation_manager.add_user_message(conv_id, request.message)
 
-    epoch = orchestrator.runtime_manager.mark_activity()
-    active_count = orchestrator.runtime_manager.increment_active_requests()
+    orchestrator.runtime_manager.mark_activity()
+    orchestrator.runtime_manager.increment_active_requests()
 
     def sse(payload: Dict[str, Any]) -> str:
         return f"data: {json.dumps(payload)}\n\n"
@@ -402,8 +402,6 @@ async def agent_chat_stream(
             })
         finally:
             orchestrator.runtime_manager.decrement_active_requests()
-            if active_count <= 1:
-                orchestrator.runtime_manager.schedule_idle_unload(epoch)
 
     return StreamingResponse(
         event_stream(),

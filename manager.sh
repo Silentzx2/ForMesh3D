@@ -336,6 +336,14 @@ run_cuda_installer(){
   pause
 }
 
+detect_agent_compute_mode() {
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L 2>/dev/null | grep -q "GPU"; then
+    echo "cuda"
+  else
+    echo "cpu"
+  fi
+}
+
 cmd_agent_install() {
   banner
   local script="$PROJECT_ROOT/scripts/install_agent.sh"
@@ -365,14 +373,16 @@ cmd_agent_install() {
       case "$choice" in
           1)
               echo
-              echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M..."
-              NONINTERACTIVE_MODE=1 AGENT_MODEL="qwen3-0.6b-q4km" COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu
+              local compute_mode; compute_mode="$(detect_agent_compute_mode)"
+              echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M (${compute_mode^^}, GPU first with CPU fallback)..."
+              NONINTERACTIVE_MODE=1 AGENT_MODEL="qwen3-0.6b-q4km" COMPUTE_MODE="$compute_mode" bash "$script" "--$compute_mode"
               pause
               ;;
           2)
               echo
-              echo -e "${CYAN}[INFO]${NC} Installing FunctionGemma 270M Q4_K_M..."
-              NONINTERACTIVE_MODE=1 AGENT_MODEL="functiongemma-270m-q4km" COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu
+              local compute_mode; compute_mode="$(detect_agent_compute_mode)"
+              echo -e "${CYAN}[INFO]${NC} Installing FunctionGemma 270M Q4_K_M (${compute_mode^^}, GPU first with CPU fallback)..."
+              NONINTERACTIVE_MODE=1 AGENT_MODEL="functiongemma-270m-q4km" COMPUTE_MODE="$compute_mode" bash "$script" "--$compute_mode"
               pause
               ;;
           3)
@@ -386,8 +396,8 @@ cmd_agent_install() {
                   else
                       echo -e "  Binary: ${RED}missing${NC}"
                   fi
-                  if [[ -f "$runtime_root/models/qwen3-0.6b-q4_k_m.gguf" ]]; then
-                      echo -e "  Model (Qwen3): ${GREEN}present${NC} ($(du -h "$runtime_root/models/qwen3-0.6b-q4_k_m.gguf" | cut -f1))"
+                  if [[ -f "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" ]]; then
+                      echo -e "  Model (Qwen3): ${GREEN}present${NC} ($(du -h "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" | cut -f1))"
                   fi
                   if [[ -f "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" ]]; then
                       echo -e "  Model (FunctionGemma): ${GREEN}present${NC} ($(du -h "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" | cut -f1))"

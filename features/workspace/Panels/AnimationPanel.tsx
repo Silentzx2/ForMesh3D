@@ -803,7 +803,7 @@ export const AnimationPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCancel}
-                className="w-full h-7 rounded-lg bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/35 text-[hsl(var(--status-danger))] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-7 rounded-lg bg-[hsl(var(--status-danger))] hover:brightness-90 border border-[hsl(var(--status-danger))] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <HugeiconsIcon icon={Cancel} size={13} />
                 <span>Cancel</span>

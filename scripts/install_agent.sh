@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install_agent.sh - Install native llama.cpp server + Qwen3-0.6B GGUF for ForMesh3D Agent
+# install_agent.sh - Install native llama.cpp server + selected Agent GGUF model
 # Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda] [--non-interactive] [--conda|--venv]
 
 set -euo pipefail
@@ -21,9 +21,18 @@ info(){ printf "${CYAN}[INFO]${NC}  %s\n" "$*"; }
 warn(){ printf "${YELLOW}[WARN]${NC}  %s\n" "$*"; }
 fail(){ printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; exit 1; }
 
-COMPUTE_MODE="${1:-base}"
-NONINTERACTIVE_MODE="${2:-0}"
-ENV_MANAGER="${3:-conda}"
+COMPUTE_MODE="base"
+NONINTERACTIVE_MODE="0"
+ENV_MANAGER="conda"
+for arg in "$@"; do
+    case "$arg" in
+        --base|--cpu|--cuda) COMPUTE_MODE="${arg#--}" ;;
+        --non-interactive) NONINTERACTIVE_MODE="1" ;;
+        --conda) ENV_MANAGER="conda" ;;
+        --venv) ENV_MANAGER="venv" ;;
+        *) fail "Unknown install_agent.sh option: $arg" ;;
+    esac
+done
 
 # Agent runtime configuration
 RUNTIME_ROOT="$PROJECT_ROOT/.agent-runtime"
@@ -302,18 +311,51 @@ main() {
 EOF
     log "Written runtime manifest to $manifest_file"
 
-    # Update agent.yaml with resolved paths and model config.
-    # Store relative paths (resolved against project_root at runtime) so the
-    # config stays portable if the repo moves.
+    # Update agent.yaml with resolved paths and the selected model. Store relative
+    # paths so the config stays portable if the repository moves.
     local agent_config="$PROJECT_ROOT/backend/config/agent.yaml"
     if [[ -f "$agent_config" ]]; then
-        # Use sed to update paths in the config
-        sed -i "s|binary_path: \"\"|binary_path: \".agent-runtime/bin/llama-server\"|" "$agent_config"
-        sed -i "s|model_path: \"\"|model_path: \".agent-runtime/models/$model_file\"|" "$agent_config"
-        sed -i "s|runtime_root: \"\"|runtime_root: \".agent-runtime\"|" "$agent_config"
-        sed -i "s|id: \".*\"|id: \"$model_id\"|" "$agent_config"
-        sed -i "s|file: \".*\"|file: \"$model_file\"|" "$agent_config"
-        log "Updated $agent_config with resolved paths and model config"
+        local gpu_layers=0
+        [[ "$COMPUTE_MODE" == "cuda" ]] && gpu_layers=-1
+        python3 - "$agent_config" ".agent-runtime/bin/llama-server" ".agent-runtime/models/$model_file" ".agent-runtime" "$model_id" "$model_file" "$gpu_layers" <<'UPDATE_AGENT_CONFIG'
+import sys
+from pathlib import Path
+
+config_path, binary_path, model_path, runtime_root, model_id, model_file, gpu_layers = sys.argv[1:8]
+lines = Path(config_path).read_text(encoding="utf-8").splitlines(keepends=True)
+section = None
+updates = {
+    ("runtime", "binary_path"): binary_path,
+    ("runtime", "model_path"): model_path,
+    ("agent", "runtime_root"): runtime_root,
+    ("model", "id"): model_id,
+    ("model", "file"): model_file,
+    ("model", "gpu_layers"): gpu_layers,
+}
+for index, line in enumerate(lines):
+    stripped = line.lstrip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    indent = len(line) - len(stripped)
+    if indent == 0 and stripped.rstrip().endswith(":"):
+        section = "agent"
+        continue
+    if indent == 2 and stripped.rstrip().endswith(":"):
+        section = stripped.strip()[:-1]
+        continue
+    if section is None or ":" not in stripped:
+        continue
+    key = stripped.split(":", 1)[0]
+    value = updates.get((section, key))
+    if value is None:
+        continue
+    if key == "gpu_layers":
+        lines[index] = f"{indent * ' '}{key}: {value}\n"
+    else:
+        lines[index] = f"{indent * ' '}{key}: \"{value}\"\n"
+Path(config_path).write_text("".join(lines), encoding="utf-8")
+UPDATE_AGENT_CONFIG
+        log "Updated $agent_config with resolved paths, selected model, and GPU settings"
     fi
 
     log "Agent runtime installation complete!"
