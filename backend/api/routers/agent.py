@@ -239,15 +239,17 @@ async def agent_chat_stream(
         executed_signatures: set[str] = set()
         try:
             for round_num in range(max_rounds):
-                yield sse({
-                    "type": "activity",
-                    "label": "Planning next step…" if round_num == 0 else "Reviewing tool results…",
-                })
+                if round_num > 0:
+                    yield sse({
+                        "type": "activity",
+                        "label": "Reviewing tool results…",
+                    })
                 system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
                 messages = state.get_messages_for_model()
                 tools = filter_relevant_tools(request.message, state.context)
 
                 streamed_content: list[str] = []
+                streamed_live = False
                 structured_calls: Dict[int, Dict[str, Any]] = {}
                 stream = orchestrator.inference_client.chat_completion_stream(
                     messages=[{"role": "system", "content": system_prompt}] + messages,
@@ -270,6 +272,9 @@ async def agent_chat_stream(
                         content = delta.get("content")
                         if content:
                             streamed_content.append(content)
+                            if not structured_calls:
+                                streamed_live = True
+                                yield sse({"type": "token", "delta": content})
                         for tc in delta.get("tool_calls") or []:
                             idx = int(tc.get("index", 0))
                             entry = structured_calls.setdefault(
@@ -302,7 +307,8 @@ async def agent_chat_stream(
                 if not tool_calls:
                     if clean_text:
                         full_text_parts.append(clean_text)
-                        yield sse({"type": "token", "delta": clean_text})
+                        if not streamed_live:
+                            yield sse({"type": "token", "delta": clean_text})
                     break
 
                 stop_loop = False

@@ -115,6 +115,8 @@ class InferenceClient:
             "temperature": temperature,
             "top_p": top_p,
             "max_tokens": max_tokens,
+            "repeat_penalty": 1.1,
+            "presence_penalty": 0.6,
             "stream": stream,
         }
 
@@ -163,6 +165,8 @@ class InferenceClient:
             "temperature": temperature,
             "top_p": top_p,
             "max_tokens": max_tokens,
+            "repeat_penalty": 1.1,
+            "presence_penalty": 0.6,
             "stream": True,
         }
 

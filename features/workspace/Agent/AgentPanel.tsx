@@ -2,8 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, Brain, CheckCircle2, Image as ImageIcon, Loader2, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, CheckCircle2, Image as ImageIcon, Loader2, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
@@ -29,6 +31,7 @@ import {
 import { AgentActivity } from '@/components/agents/agent-activity';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/motion/card';
 import { StreamingResponse } from '@/components/agents/streaming-response';
+import { ToolResult, ToolResultOutput } from '@/components/agents/tool-result';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import {
   ToolApproval,
@@ -305,20 +308,14 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
               <AgentActivity
                 items={[
                   ...(msg.thinking && msg.thinking.trim()
-                    ? [
-                        {
-                          id: `${msg.id}-thinking`,
+                    ? msg.thinking
+                        .split('\n')
+                        .filter((line) => line.trim().length > 0)
+                        .map((line, index) => ({
+                          id: `${msg.id}-thinking-${index}`,
                           type: 'text' as const,
-                          content: (
-                            <div className="flex items-start gap-2">
-                              <Brain className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(var(--brand-yellow))]" />
-                              <p className="whitespace-pre-wrap text-[11px] leading-relaxed">
-                                {msg.thinking}
-                              </p>
-                            </div>
-                          ),
-                        },
-                      ]
+                          content: line,
+                        }))
                     : []),
                   ...(msg.toolCalls ?? []).map((tc, index) => {
                     const argsText = summarizeArgs(tc.arguments);
@@ -348,18 +345,55 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                     };
                   }),
                 ]}
-                status={msg.status === 'streaming' ? 'working' : 'complete'}
+                status={msg.status === 'streaming' && !msg.text ? 'working' : 'complete'}
                 activeLabel={msg.phase || 'Thinking…'}
                 duration={msg.duration ?? 1}
-                collapseOnComplete={false}
+                collapseOnComplete={true}
               />
+            ) : null}
+            {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 ? (
+              <div className="mb-2 space-y-1.5">
+                {msg.toolCalls.map((tc, index) => {
+                  const outputText = tc.error
+                    ? `Error: ${tc.error}`
+                    : tc.result_summary || (tc.operation_id ? `Operation ID: ${tc.operation_id}` : '');
+                  if (!outputText && tc.status !== 'pending') return null;
+                  const resultStatus =
+                    tc.status === 'pending'
+                      ? 'running'
+                      : tc.status === 'failed' || tc.error
+                        ? 'error'
+                        : 'success';
+                  return (
+                    <ToolResult
+                      key={`${msg.id}-tr-${index}`}
+                      tool={tc.tool}
+                      title={tc.tool.replace(/_/g, ' ')}
+                      status={resultStatus}
+                      kind="request"
+                      meta={tc.operation_id ? `op:${tc.operation_id.slice(0, 8)}` : undefined}
+                      defaultOpen={false}
+                      collapseOnComplete={true}
+                      copyText={outputText || undefined}
+                    >
+                      <ToolResultOutput>
+                        {outputText || 'Running tool…'}
+                      </ToolResultOutput>
+                    </ToolResult>
+                  );
+                })}
+              </div>
             ) : null}
             {msg.from === 'assistant' && msg.id !== 'welcome-1' ? (
               <StreamingResponse
                 status={msg.status === 'streaming' ? 'streaming' : 'complete'}
                 copyText={msg.text}
               >
-                <p className="whitespace-pre-wrap">{msg.text}</p>
+                <div className="space-y-2 text-[13px] leading-relaxed [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-[13px] [&_h2]:font-semibold [&_h3]:text-[13px] [&_h3]:font-medium [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-[hsl(var(--surface-3))] [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[hsl(var(--surface-0))] [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:underline [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {msg.text}
+                  </ReactMarkdown>
+                </div>
               </StreamingResponse>
             ) : (
               <p className="whitespace-pre-wrap">{msg.text}</p>
