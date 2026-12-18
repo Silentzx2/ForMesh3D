@@ -77,6 +77,7 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
 - **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions; the streaming endpoint does not execute tool calls yet.
 - **Context meter:** header pill shows estimated context use against the 8k context budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** calls the backend conversation compaction route.
 - **Responsive behavior:** below `md` the history rail is hidden and the chat pane fills the view.
+- **Project knowledge retrieval:** `search_project_docs` indexes the complete `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md` text into a local SQLite FTS5 database. Setup builds the database; BM25-ranked, heading-aware chunks are retrieved on demand. No other project files, notes, or media are indexed.
 
 <p align="center">
   <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />

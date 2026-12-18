@@ -541,6 +541,23 @@ fi
 install_frontend_deps
 install_backend
 
+build_agent_knowledge() {
+  section "Building Agent Project Knowledge"
+  # The backend installer persists the exact selected interpreter to .env.
+  if [[ -f "$PROJECT_ROOT/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$PROJECT_ROOT/.env"
+    set +a
+  fi
+  local knowledge_python="${PYTHON_EXEC:-python3}"
+  [[ -x "$knowledge_python" ]] || fail "Knowledge builder Python is not executable: $knowledge_python"
+  "$knowledge_python" "$PROJECT_ROOT/backend/data/build_knowledge.py"
+  log "Indexed README.md, Docs/ARCHITECTURE.md, and Docs/api-documentation.md."
+}
+
+build_agent_knowledge
+
 if [[ "${INSTALL_AGENT:-0}" == "1" ]]; then
   section "Agent Runtime (llama.cpp + Qwen3-0.6B)"
   bash "$SCRIPT_DIR/install_agent.sh" "--${INSTALL_MODE}"
