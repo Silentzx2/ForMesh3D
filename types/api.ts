@@ -655,6 +655,11 @@ export interface AgentChatRequest {
     active_image_file_id?: string;
     active_image_name?: string;
     active_tool?: string;
+    agent_name?: string;
+    agent_tone?: 'chill' | 'concise' | 'technical';
+    custom_instructions?: string;
+    temperature?: number;
+    max_tokens?: number;
   };
 }
 

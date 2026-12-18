@@ -87,6 +87,7 @@ build/
 
 # Database
 *.db
+!backend/data/agent_knowledge.db
 tsconfig.tsbuildinfo
 
 ai-dev*.tar

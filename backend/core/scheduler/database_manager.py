@@ -23,6 +23,7 @@ from sqlalchemy.pool import StaticPool
 from .database_models import (
     Base,
     AgentConversationModel,
+    AgentSettingsModel,
     JobModel,
     JobStatus,
     ExecutionStatus,
@@ -1983,6 +1984,31 @@ class DatabaseManager:
             session.delete(row)
             session.commit()
             return True
+
+    def get_agent_settings(self) -> Dict[str, Any]:
+        with self.get_session() as session:
+            row = session.query(AgentSettingsModel).filter_by(id="default").first()
+            if row is None:
+                return {}
+            data = dict(row.settings_json or {})
+            session.expunge(row)
+            return data
+
+    def upsert_agent_settings(self, settings: Dict[str, Any]) -> Dict[str, Any]:
+        now = datetime.utcnow()
+        with self.get_session() as session:
+            row = session.query(AgentSettingsModel).filter_by(id="default").first()
+            if row is None:
+                row = AgentSettingsModel(id="default", settings_json=dict(settings), updated_at=now)
+                session.add(row)
+            else:
+                row.settings_json = dict(settings)
+                row.updated_at = now
+            session.commit()
+            session.refresh(row)
+            data = dict(row.settings_json or {})
+            session.expunge(row)
+            return data
 
     def recover_orphaned_workflow_runs(self, stale_after_seconds: Optional[int] = None) -> int:
         """Interrupt orphaned runs; multi-worker callers recover only expired leases."""

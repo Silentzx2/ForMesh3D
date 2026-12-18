@@ -113,10 +113,11 @@ class InferenceClient:
             "model": self.model_config.id,
             "messages": messages,
             "temperature": temperature,
-            "top_p": top_p,
+            "top_p": 0.85,
             "max_tokens": max_tokens,
-            "repeat_penalty": 1.1,
-            "presence_penalty": 0.6,
+            "repeat_penalty": 1.15,
+            "presence_penalty": 1.2,
+            "frequency_penalty": 0.4,
             "stream": stream,
         }
 
@@ -163,10 +164,11 @@ class InferenceClient:
             "model": self.model_config.id,
             "messages": messages,
             "temperature": temperature,
-            "top_p": top_p,
+            "top_p": 0.85,
             "max_tokens": max_tokens,
-            "repeat_penalty": 1.1,
-            "presence_penalty": 0.6,
+            "repeat_penalty": 1.15,
+            "presence_penalty": 1.2,
+            "frequency_penalty": 0.4,
             "stream": True,
         }
 

@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import re
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+def _sanitize_persona_text(value: Optional[str], max_len: int, single_line: bool = False) -> Optional[str]:
+    if value is None:
+        return None
+    # Strip special template tokens / HTML-like markup to prevent prompt/template injection.
+    clean = re.sub(r"<\|[^|]*\|>|<[^>]{1,64}>", "", str(value))
+    clean = "".join(ch for ch in clean if ch == "\n" or ord(ch) >= 32)
+    if single_line:
+        clean = " ".join(clean.split())
+    else:
+        clean = clean.strip()
+    return clean[:max_len] or None
 class AgentContext(BaseModel):
     """Optional workspace context for the chat request."""
 
@@ -25,14 +39,36 @@ class AgentContext(BaseModel):
     active_tool: Optional[str] = Field(
         None, min_length=1, max_length=64, description="Currently active tool panel"
     )
+    agent_name: Optional[str] = Field(
+        None, min_length=1, max_length=40, description="Display name for the AI agent"
+    )
+    agent_tone: Optional[str] = Field(
+        None, pattern=r"^(chill|concise|technical)$", description="Response tone preset"
+    )
+    custom_instructions: Optional[str] = Field(
+        None, max_length=500, description="Optional user persona instructions"
+    )
+    temperature: Optional[float] = Field(
+        None, ge=0.0, le=1.5, description="Sampling temperature override"
+    )
+    max_tokens: Optional[int] = Field(
+        None, ge=128, le=2048, description="Max response tokens override"
+    )
 
     @field_validator("active_image_name")
     @classmethod
-    def _validate_name(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        clean = str(value or "").strip()
-        return clean[:255] or None
+    def _validate_image_name(cls, value: Optional[str]) -> Optional[str]:
+        return _sanitize_persona_text(value, 255, single_line=True)
+
+    @field_validator("agent_name")
+    @classmethod
+    def _validate_agent_name(cls, value: Optional[str]) -> Optional[str]:
+        return _sanitize_persona_text(value, 40, single_line=True)
+
+    @field_validator("custom_instructions")
+    @classmethod
+    def _validate_custom_instructions(cls, value: Optional[str]) -> Optional[str]:
+        return _sanitize_persona_text(value, 500, single_line=False)
 
     @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool")
     @classmethod
@@ -178,3 +214,49 @@ class AgentConfig(BaseModel):
     resources: ResourcesConfig = ResourcesConfig()
     conversation: ConversationConfig = ConversationConfig()
     runtime_root: str = ""
+
+
+class AgentSettingsPayload(BaseModel):
+    """Persisted Agent persona & sampling settings."""
+
+    name: str = Field("Hina", min_length=1, max_length=40)
+    avatarUrl: Optional[str] = Field(None, max_length=65536)
+    tone: str = Field("chill", pattern=r"^(chill|concise|technical)$")
+    customInstructions: str = Field("", max_length=500)
+    temperature: float = Field(0.7, ge=0.0, le=1.5)
+    maxTokens: int = Field(512, ge=128, le=2048)
+
+    @field_validator("name")
+    @classmethod
+    def _validate_settings_name(cls, value: str) -> str:
+        return _sanitize_persona_text(value, 40, single_line=True) or "Hina"
+
+    @field_validator("customInstructions")
+    @classmethod
+    def _validate_settings_instructions(cls, value: str) -> str:
+        return _sanitize_persona_text(value, 500, single_line=False) or ""
+
+    @field_validator("avatarUrl")
+    @classmethod
+    def _validate_avatar(cls, value: Optional[str]) -> Optional[str]:
+        if not value:
+            return None
+        png_prefix = "data:image/png;base64,"
+        jpeg_prefix = "data:image/jpeg;base64,"
+        if value.startswith(png_prefix):
+            b64_data, kind = value[len(png_prefix):], "png"
+        elif value.startswith(jpeg_prefix):
+            b64_data, kind = value[len(jpeg_prefix):], "jpeg"
+        else:
+            raise ValueError("Only PNG or JPEG base64 avatars are allowed")
+        try:
+            raw = base64.b64decode(b64_data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Invalid base64 avatar payload") from exc
+        if len(raw) == 0 or len(raw) > 64 * 1024:
+            raise ValueError("Avatar payload must be between 1 byte and 64 KiB")
+        if kind == "png" and not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Invalid PNG signature")
+        if kind == "jpeg" and not raw.startswith(b"\xff\xd8\xff"):
+            raise ValueError("Invalid JPEG signature")
+        return value

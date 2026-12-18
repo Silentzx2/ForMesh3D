@@ -326,6 +326,24 @@ class ToolRegistry:
 
         self.register(
             ToolDefinition(
+                name="search_project_docs",
+                description="Search ForMesh3D docs for owner, architecture, features, setup, or how it works",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "Search query or topic"},
+                    },
+                    "required": ["query"],
+                },
+                handler=None,
+                requires_workspace=False,
+                requires_asset=False,
+                category="docs",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
                 name="get_operation_status",
                 description="Check status, progress and result of a running workspace operation",
                 parameters={

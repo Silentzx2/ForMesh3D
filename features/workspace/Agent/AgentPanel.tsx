@@ -5,11 +5,10 @@ import { usePathname } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, CheckCircle2, Image as ImageIcon, Loader2, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, CheckCircle2, FolderOpen, History, Image as ImageIcon, Loader2, MessageSquare, MessageSquarePlus, MessagesSquare, Plus, RotateCcw, Settings2, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
-import { StudioAgent } from '@/components/icons/hugeicons-components';
 import { ContextMeter, type ContextSegment } from '@/components/agents/context-meter';
 import {
   Message,
@@ -32,7 +31,9 @@ import { AgentActivity } from '@/components/agents/agent-activity';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/motion/card';
 import { StreamingResponse } from '@/components/agents/streaming-response';
 import { ToolResult, ToolResultOutput } from '@/components/agents/tool-result';
+import { Drawer } from '@/components/motion/drawer';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
+import { RightAssetsPanel } from '../RightPanel/RightAssetsPanel';
 import {
   ToolApproval,
   type ToolApprovalStatus,
@@ -40,6 +41,13 @@ import {
 import { useWorkspaceAssets, useWorkspaceTool } from '@/features/workspace/store/workspaceSlices';
 import { parseAgentConversationId } from '@/features/workspace/lib/workspaceRouteContract';
 import { useAgent, type AgentToolEvent } from './useAgent';
+import {
+  AgentSettingsModal,
+  DEFAULT_AGENT_AVATAR,
+  DEFAULT_AGENT_SETTINGS,
+  loadAgentSettings,
+  type AgentPersonaSettings,
+} from './AgentSettingsModal';
 import { ThinkingToggle } from '@/components/agents/thinking-toggle';
 import type { AgentToolCall } from '@/types/api';
 
@@ -241,15 +249,23 @@ const AGENT_COMMANDS: PromptCommand[] = [
 const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
   onRetry,
+  agentName,
+  agentAvatarUrl,
 }: {
   msg: ChatMessage;
   onRetry?: () => void;
+  agentName?: string;
+  agentAvatarUrl?: string | null;
 }) {
   return (
     <Message from={msg.from} className="group/msg" animateIn>
       <MessageAvatar>
         {msg.from === 'assistant' ? (
-          <StudioAgent className="h-3.5 w-3.5 text-primary" />
+          <img
+            src={agentAvatarUrl || DEFAULT_AGENT_AVATAR}
+            alt={agentName || 'Hina'}
+            className="h-full w-full rounded-full object-cover"
+          />
         ) : (
           <User className="h-3.5 w-3.5" />
         )}
@@ -257,7 +273,7 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
       <MessageContent>
         <MessageHeader>
           <span className="font-medium text-[hsl(var(--foreground))]">
-            {msg.from === 'assistant' ? 'Agent' : 'You'}
+            {msg.from === 'assistant' ? (agentName || 'Hina') : 'You'}
           </span>
           <span className="font-mono text-[10px] opacity-70">
             {msg.timestamp}
@@ -390,7 +406,56 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                 copyText={msg.text}
               >
                 <div className="space-y-2 text-[13px] leading-relaxed [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-[13px] [&_h2]:font-semibold [&_h3]:text-[13px] [&_h3]:font-medium [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-[hsl(var(--surface-3))] [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[hsl(var(--surface-0))] [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:underline [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      img: ({ src, alt }) => {
+                        const safeSrc =
+                          typeof src === 'string' &&
+                          /^\/agent\/[a-zA-Z0-9_/-]+\.(png|jpe?g|webp)$/i.test(src) &&
+                          !src.includes('..')
+                            ? src
+                            : null;
+                        if (!safeSrc) return null;
+                        return (
+                          <span className="my-2 block">
+                            <img
+                              src={safeSrc}
+                              alt={alt || 'Agent guide'}
+                              loading="lazy"
+                              className="max-h-64 w-auto max-w-full rounded-xl border border-border bg-[hsl(var(--surface-1))] object-contain"
+                            />
+                            {alt ? (
+                              <span className="mt-1 block text-[10px] text-[hsl(var(--muted-foreground))]">
+                                {alt}
+                              </span>
+                            ) : null}
+                          </span>
+                        );
+                      },
+                      a: ({ href, children }) => {
+                        const safeHref =
+                          typeof href === 'string' &&
+                          !href.startsWith('//') &&
+                          (href.startsWith('https://') ||
+                            href.startsWith('http://') ||
+                            href.startsWith('/'))
+                            ? href
+                            : null;
+                        if (!safeHref) return <span>{children}</span>;
+                        return (
+                          <a
+                            href={safeHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="break-words font-medium text-[hsl(var(--brand-yellow))] underline decoration-[hsl(var(--brand-yellow))]/50 underline-offset-2 hover:decoration-[hsl(var(--brand-yellow))]"
+                          >
+                            {children}
+                          </a>
+                        );
+                      },
+                    }}
+                  >
                     {msg.text}
                   </ReactMarkdown>
                 </div>
@@ -459,6 +524,37 @@ export const AgentPanel: React.FC = () => {
   const [threadsStatus, setThreadsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [threadsError, setThreadsError] = useState<string | null>(null);
   const [threadsReloadToken, setThreadsReloadToken] = useState(0);
+  const [assetsDrawerOpen, setAssetsDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [agentSettings, setAgentSettings] = useState<AgentPersonaSettings>(DEFAULT_AGENT_SETTINGS);
+
+  useEffect(() => {
+    setAgentSettings(loadAgentSettings());
+    let cancelled = false;
+    void fetch('/api/v1/agent/settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Partial<AgentPersonaSettings> | null) => {
+        if (cancelled || !data) return;
+        const hydrated: AgentPersonaSettings = {
+          name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : DEFAULT_AGENT_SETTINGS.name,
+          avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.startsWith('data:image/') ? data.avatarUrl : null,
+          tone: data.tone === 'concise' || data.tone === 'technical' || data.tone === 'chill' ? data.tone : 'chill',
+          customInstructions: typeof data.customInstructions === 'string' ? data.customInstructions : '',
+          temperature: typeof data.temperature === 'number' ? data.temperature : DEFAULT_AGENT_SETTINGS.temperature,
+          maxTokens: typeof data.maxTokens === 'number' ? data.maxTokens : DEFAULT_AGENT_SETTINGS.maxTokens,
+        };
+        setAgentSettings(hydrated);
+        try {
+          window.localStorage.setItem('formesh3d-agent-settings', JSON.stringify(hydrated));
+        } catch {
+          // Ignore storage quota errors
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [conversationStatus, setConversationStatus] = useState<
     'draft' | 'loading' | 'ready' | 'not_found' | 'error'
   >(pathConversationId ? 'loading' : 'draft');
@@ -864,6 +960,11 @@ export const AgentPanel: React.FC = () => {
         activeImageFileId: pendingAttachment?.kind === 'image' ? pendingAttachment.fileId : undefined,
         activeImageName: pendingAttachment?.kind === 'image' ? pendingAttachment.name : undefined,
         resend: Boolean(resendTarget),
+        agentName: agentSettings.name,
+        agentTone: agentSettings.tone,
+        customInstructions: agentSettings.customInstructions,
+        temperature: agentSettings.temperature,
+        maxTokens: agentSettings.maxTokens,
       },
       (delta) => {
         updateMessages((prev) => {
@@ -1323,6 +1424,25 @@ export const AgentPanel: React.FC = () => {
             disabled={isUnconfigured || isResponding}
             size="sm"
           />
+          <button
+            type="button"
+            onClick={() => setAssetsDrawerOpen(true)}
+            title="Open workspace assets"
+            aria-label="Open workspace assets"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Assets</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="Agent settings"
+            aria-label="Agent settings"
+            className="grid h-7 w-7 place-items-center rounded-full border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+          </button>
         </div>
       }
     />
@@ -1343,13 +1463,14 @@ export const AgentPanel: React.FC = () => {
             aria-label="New chat"
             className="flex w-full items-center gap-2 rounded-xl border border-border bg-[hsl(var(--surface-3))] px-3 py-2 text-xs font-medium text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--surface-1))] cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <MessageSquarePlus className="h-3.5 w-3.5 text-[hsl(var(--brand-yellow))]" />
             <span>New chat</span>
           </button>
         </div>
 
-        <div className="px-3 pb-1 text-[10px] font-medium tracking-wide text-[hsl(var(--muted-foreground))]">
-          Recent
+        <div className="flex items-center gap-1.5 px-3 pb-1 text-[10px] font-medium tracking-wide text-[hsl(var(--muted-foreground))]">
+          <History className="h-3 w-3" />
+          <span>Recent</span>
         </div>
 
         <div className="no-scrollbar flex-1 space-y-1 overflow-y-auto p-2">
@@ -1391,7 +1512,11 @@ export const AgentPanel: React.FC = () => {
                     onClick={() => handleSelectThread(thread)}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                   >
-                    <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    <MessagesSquare
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isActive ? 'text-[hsl(var(--brand-yellow))]' : 'opacity-70'
+                      }`}
+                    />
                     <span className="truncate">{thread.title}</span>
                   </button>
                   <button
@@ -1582,6 +1707,18 @@ export const AgentPanel: React.FC = () => {
 
               <div className="mt-6 w-full">
                 {composer}
+                <p className="mt-1.5 text-center text-[10px] text-[hsl(var(--muted-foreground))]/80">
+                  {agentSettings.name || 'Hina'} can make mistakes. Verify important details and check{' '}
+                  <a
+                    href="https://github.com/Silentzx2/ForMesh3D"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 hover:text-[hsl(var(--foreground))]"
+                  >
+                    GitHub
+                  </a>{' '}
+                  for exact source.
+                </p>
               </div>
 
               <div className="mt-4 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -1621,6 +1758,8 @@ export const AgentPanel: React.FC = () => {
                 <ChatMessageRow
                   key={msg.id}
                   msg={msg}
+                  agentName={agentSettings.name}
+                  agentAvatarUrl={agentSettings.avatarUrl}
                   onRetry={
                     msg.from === 'user' && !isResponding
                       ? () => { void handleSend(msg.text, true, msg.id); }
@@ -1654,12 +1793,16 @@ export const AgentPanel: React.FC = () => {
             {isResponding && messages[messages.length - 1]?.status !== 'streaming' && (
               <Message from="assistant" animateIn>
                 <MessageAvatar>
-                  <StudioAgent className="h-3.5 w-3.5 text-primary" />
+                  <img
+                    src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
+                    alt={agentSettings.name || 'Hina'}
+                    className="h-full w-full rounded-full object-cover"
+                  />
                 </MessageAvatar>
                 <MessageContent>
                   <MessageHeader>
                     <span className="font-medium text-[hsl(var(--foreground))]">
-                      Agent
+                      {agentSettings.name || 'Hina'}
                     </span>
                   </MessageHeader>
                   <MessageBubble variant="outline">
@@ -1675,13 +1818,67 @@ export const AgentPanel: React.FC = () => {
         )}
 
         {canCompose && !isEmpty && (
-          <div className="shrink-0 px-4 pb-4 pt-1">
+          <div className="shrink-0 px-4 pb-3 pt-1">
             <div className="mx-auto w-full max-w-3xl">
               {composer}
+              <p className="mt-1.5 text-center text-[10px] text-[hsl(var(--muted-foreground))]/80">
+                {agentSettings.name || 'Hina'} can make mistakes. Verify important details and check{' '}
+                <a
+                  href="https://github.com/Silentzx2/ForMesh3D"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-[hsl(var(--foreground))]"
+                >
+                  GitHub
+                </a>{' '}
+                for exact source.
+              </p>
             </div>
           </div>
         )}
       </section>
+
+      <Drawer
+        open={assetsDrawerOpen}
+        onOpenChange={setAssetsDrawerOpen}
+        side="right"
+        ariaLabel="Workspace assets"
+        className="w-72 sm:w-80 overflow-hidden"
+      >
+        <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
+            <span className="text-xs font-semibold tracking-tight text-[hsl(var(--foreground))]">
+              Workspace Assets
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAssetsDrawerOpen(false)}
+            aria-label="Close workspace assets"
+            className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-hidden">
+          <RightAssetsPanel />
+        </div>
+      </Drawer>
+
+      <AgentSettingsModal
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        settings={agentSettings}
+        onChange={setAgentSettings}
+        thinkingMode={thinkingMode}
+        onThinkingChange={(mode) => {
+          void toggleThinking(mode)
+            .then((res) => toast.info(`Thinking mode: ${res.thinking}`))
+            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to toggle thinking'));
+        }}
+        thinkingDisabled={isUnconfigured || isResponding}
+      />
     </div>
   );
 };

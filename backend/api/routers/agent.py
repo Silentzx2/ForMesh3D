@@ -31,6 +31,7 @@ from services.agent.exceptions import (
     RuntimeNotReadyError,
     RuntimeUnavailableError,
 )
+from services.agent.schemas import AgentSettingsPayload
 from services.agent.prompt_manager import build_system_prompt, filter_relevant_tools
 
 logger = logging.getLogger(__name__)
@@ -251,13 +252,23 @@ async def agent_chat_stream(
                 streamed_content: list[str] = []
                 streamed_live = False
                 structured_calls: Dict[int, Dict[str, Any]] = {}
+                req_temp = (
+                    state.context.temperature
+                    if state.context and state.context.temperature is not None
+                    else 0.7
+                )
+                req_max_tokens = (
+                    state.context.max_tokens
+                    if state.context and state.context.max_tokens is not None
+                    else 512
+                )
                 stream = orchestrator.inference_client.chat_completion_stream(
                     messages=[{"role": "system", "content": system_prompt}] + messages,
                     tools=tools,
                     tool_choice="auto",
-                    temperature=0.7,
+                    temperature=req_temp,
                     top_p=0.95,
-                    max_tokens=512,
+                    max_tokens=req_max_tokens,
                 )
                 try:
                     async for chunk in stream:
@@ -542,3 +553,25 @@ async def get_thinking(
         thinking=thinking,
         message=f"Current thinking mode: {thinking}"
     )
+
+
+@router.get(
+    "/settings",
+    response_model=AgentSettingsPayload,
+    summary="Get persisted Agent persona & sampling settings",
+    dependencies=[Depends(verify_api_key)],
+)
+async def get_agent_settings():
+    data = DatabaseManager().get_agent_settings()
+    return AgentSettingsPayload(**data) if data else AgentSettingsPayload()
+
+
+@router.put(
+    "/settings",
+    response_model=AgentSettingsPayload,
+    summary="Save Agent persona & sampling settings",
+    dependencies=[Depends(verify_api_key)],
+)
+async def save_agent_settings_route(payload: AgentSettingsPayload):
+    saved = DatabaseManager().upsert_agent_settings(payload.model_dump())
+    return AgentSettingsPayload(**saved)

@@ -122,6 +122,16 @@ class AgentConversationModel(Base):
         return data
 
 
+class AgentSettingsModel(Base):
+    """SQLite-authoritative Agent persona and runtime preferences."""
+
+    __tablename__ = "agent_settings"
+
+    id = Column(String(64), primary_key=True, default="default")
+    settings_json = Column(JSONType, nullable=False, default=dict)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class JobModel(Base):
     """SQLAlchemy model for persisting job requests."""
 

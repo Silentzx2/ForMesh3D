@@ -23,6 +23,11 @@ export interface AgentStreamContext {
   activeImageFileId?: string;
   activeImageName?: string;
   resend?: boolean;
+  agentName?: string;
+  agentTone?: 'chill' | 'concise' | 'technical';
+  customInstructions?: string;
+  temperature?: number;
+  maxTokens?: number;
 }
 
 interface AgentState {
@@ -107,10 +112,6 @@ export function useAgent(options: UseAgentOptions = {}) {
   useEffect(() => {
     if (!autoConnect) return;
     void checkHealth();
-    const interval = setInterval(() => {
-      void checkHealth();
-    }, 30000);
-    return () => clearInterval(interval);
   }, [autoConnect, checkHealth]);
 
   const toggleThinking = useCallback(async (mode: AgentThinkingMode) => {
@@ -148,13 +149,27 @@ export function useAgent(options: UseAgentOptions = {}) {
         conversation_id: context?.conversationId ?? conversationIdRef.current,
         workspace_id: context?.workspaceId || workspaceId,
         resend: context?.resend || undefined,
-        context: context && (context.activeAssetId || context.activeTool || context.activeImageFileId)
+        context: context && (
+          context.activeAssetId ||
+          context.activeTool ||
+          context.activeImageFileId ||
+          context.agentName ||
+          context.agentTone ||
+          context.customInstructions ||
+          context.temperature !== undefined ||
+          context.maxTokens !== undefined
+        )
           ? {
               workspace_id: context.workspaceId,
               active_asset_id: context.activeAssetId,
               active_image_file_id: context.activeImageFileId,
               active_image_name: context.activeImageName,
               active_tool: context.activeTool,
+              agent_name: context.agentName,
+              agent_tone: context.agentTone,
+              custom_instructions: context.customInstructions || undefined,
+              temperature: context.temperature,
+              max_tokens: context.maxTokens,
             }
           : undefined,
       };
