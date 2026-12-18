@@ -54,7 +54,7 @@ Reusable drop zone for file uploads. Used in Generate panel (Image and 3D Mesh t
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
 | Shared workspace state | `features/workspace/store/` |
-| Agent page and mode | `features/workspace/Agent/AgentPanel.tsx`, `components/agents/`, `components/motion/` | Dedicated `/workspace/agent` chat/plan pane and mesh output stage with browser-local state. |
+| Agent page and mode (prototype) | `features/workspace/Agent/AgentPanel.tsx`, `useAgent.ts`, `components/agents/` | Dedicated `/workspace/agent` history rail + streaming chat/plan page with browser-local threads and backend chat. |
 
 Keep the desktop workspace layout intact. Small-screen behavior reuses the same panels and controls in responsive overlays, not a separate mobile application.
 
@@ -73,10 +73,10 @@ The left tool rail keeps one flat list; a parent tool reveals its child tools in
 ### 3.2 Agent page and mode
 
 - **Entry points:** Agent is the first left-rail item and a top-header shortcut pill (`AgentHeaderButton`) that calls `navigateToMain('agent')` for `/workspace/agent`. The pill uses `aria-current="page"` when open and announces "Agent mode is open" vs "Open Agent mode".
-- **Layout:** two panes. The `Agent chat` section (`360px` at `md`, `400px` at `lg`) holds the header (Agent mark, title, `CHAT` badge, context meter, `New` reset), `MessageScroller` with a collapsible `Agent Plan` `TodoList`, messages, starter prompts, an optional `ToolApproval` card for prompts mentioning `workflow`, and the `PromptInput` composer (models, context actions, `/` commands, stop while busy). The `Mesh output stage` aside (hidden below `md`) shows the `ImageGeneration` lifecycle preview, a standalone `CameraTriad` when complete, and animated download/delete controls.
-- **Context meter:** the adapted beUI pill in the chat header opens a breakdown of System prompt, Conversation, Agent Plan, and Free tokens against a 32k estimated budget, with warning/danger states and a `Compact` action that trims older messages. Escape, outside click, or the header button closes it and restores focus to the trigger.
-- **State:** the Agent view is a browser-local interactive preview today; chat, plan, output, and token counts reset on reload, and output download/delete are simulated, not backend/SQLite operations. After its first visit the view stays mounted but hidden, preserving conversation state and avoiding remount cost when switching views.
-- **Responsive:** below `md` only the chat pane is shown full width; keep the composer, plan, and context meter reachable.
+- **Layout:** a `Chat history` rail (`240px`, hidden below `md`) with New chat and recent local threads, plus the `Agent chat` main section with the header (Agent mark, title, `CHAT` badge, context meter, thinking toggle), `MessageScroller` with a collapsible `Agent Plan` `TodoList`, streamed messages with thinking blocks and a copy control, starter prompts, an optional `ToolApproval` card for prompts mentioning `workflow`, an attachment chip for dropped/uploaded image or mesh files, and the `PromptInput` composer (context actions, `/` commands, stop while busy).
+- **Context meter:** the adapted beUI pill in the chat header opens a breakdown of System prompt, Conversation, Agent Plan, and Free tokens against the 8k context window, with warning/danger states and a `Compact` action that calls backend conversation compaction. Escape, outside click, or the header button closes it and restores focus to the trigger.
+- **State (prototype):** chat, streaming responses, and thinking come from `POST /api/v1/agent/chat/stream` through the local llama.cpp runtime; threads are stored in browser `localStorage` (`formesh3d.agent.threads.v1`) and backend conversations are in-memory, not SQLite. Streaming does not execute model tool calls, so `ToolApproval` is a UI gate only. After its first visit the view stays mounted but hidden, preserving conversation state and avoiding remount cost when switching views.
+- **Responsive:** below `md` the history rail is hidden and the chat pane is shown full width; keep the composer, plan, and context meter reachable.
 
 ## 4. Model and parameter controls
 

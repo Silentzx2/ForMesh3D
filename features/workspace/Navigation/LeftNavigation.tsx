@@ -133,7 +133,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
             layoutId="rail-hover-pill"
             transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1 inset-y-0.5 -z-20 rounded-xl bg-[hsl(var(--surface-2))]"
+            className="pointer-events-none absolute inset-0 -z-20 rounded-none bg-[hsl(var(--surface-2))]"
           />
         )}
 
@@ -142,7 +142,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
             layoutId="rail-active-pill"
             transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-[hsl(var(--brand-yellow))]/[0.1] border-l-2 border-[hsl(var(--brand-yellow))]"
+            className="pointer-events-none absolute inset-0 -z-10 rounded-none bg-[hsl(var(--brand-yellow))]/[0.1] border-l-2 border-[hsl(var(--brand-yellow))]"
           />
         )}
 

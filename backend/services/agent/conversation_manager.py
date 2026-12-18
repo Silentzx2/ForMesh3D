@@ -129,8 +129,9 @@ class ConversationState:
 
     def update_context(self, context: AgentContext) -> None:
         self.context = context
-        if context.workspace_id:
-            self.workspace_id = context.workspace_id
+        workspace_id = getattr(context, "workspace_id", None)
+        if workspace_id:
+            self.workspace_id = workspace_id
 
     def add_message(
         self,

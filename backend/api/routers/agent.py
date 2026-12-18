@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.dependencies import get_scheduler, sanitize_error_message, verify_api_key
@@ -26,6 +28,7 @@ from services.agent.exceptions import (
     RuntimeNotReadyError,
     RuntimeUnavailableError,
 )
+from services.agent.prompt_manager import build_system_prompt, filter_relevant_tools
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +158,80 @@ async def agent_chat(
     except Exception as exc:
         logger.exception("Agent chat error")
         raise HTTPException(status_code=500, detail=sanitize_error_message(str(exc))) from exc
+
+
+@router.post(
+    "/chat/stream",
+    summary="Stream chat response from the ForMesh3D Agent",
+    dependencies=[Depends(verify_api_key)],
+)
+async def agent_chat_stream(
+    request: AgentChatRequest,
+    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+):
+    """Stream tokens over Server-Sent Events (SSE) for low-latency Agent chat."""
+    if not request.conversation_id:
+        request.conversation_id = str(uuid.uuid4())[:12]
+
+    conv_id = request.conversation_id
+    state = orchestrator.conversation_manager.get_or_create(conv_id)
+    if request.context:
+        state.update_context(request.context)
+    if request.workspace_id:
+        state.workspace_id = request.workspace_id
+    orchestrator.conversation_manager.add_user_message(conv_id, request.message)
+
+    epoch = orchestrator.runtime_manager.mark_activity()
+    active_count = orchestrator.runtime_manager.increment_active_requests()
+
+    async def event_stream():
+        full_text_parts: list[str] = []
+        full_thinking_parts: list[str] = []
+        try:
+            system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
+            messages = state.get_messages_for_model()
+            tools = filter_relevant_tools(
+                messages[-1].get("content", "") if messages else "",
+                state.context,
+            )
+            async for chunk in orchestrator.inference_client.chat_completion_stream(
+                messages=[{"role": "system", "content": system_prompt}] + messages,
+                tools=tools,
+                tool_choice="auto",
+                temperature=0.7,
+                top_p=0.95,
+                max_tokens=1024,
+            ):
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                if reasoning:
+                    full_thinking_parts.append(reasoning)
+                    yield f"data: {json.dumps({'type': 'thinking', 'delta': reasoning})}\n\n"
+                content = delta.get("content")
+                if content:
+                    full_text_parts.append(content)
+                    yield f"data: {json.dumps({'type': 'token', 'delta': content})}\n\n"
+
+            final_text = "".join(full_text_parts).strip()
+            final_thinking = "".join(full_thinking_parts).strip()
+            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text, [])
+            yield f"data: {json.dumps({'type': 'done', 'conversation_id': conv_id, 'message': final_text, 'thinking': final_thinking, 'state': 'completed', 'tool_calls': []})}\n\n"
+        except Exception as exc:
+            logger.exception("Agent stream chat error")
+            yield f"data: {json.dumps({'type': 'error', 'conversation_id': conv_id, 'detail': sanitize_error_message(str(exc))})}\n\n"
+        finally:
+            orchestrator.runtime_manager.decrement_active_requests()
+            if active_count <= 1:
+                orchestrator.runtime_manager.schedule_idle_unload(epoch)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get(

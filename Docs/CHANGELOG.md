@@ -1,5 +1,12 @@
 # Changelog
 
+## Agent prototype (v2.0.2) - 2026-12-18
+
+- Shipped the ForMesh3D Agent prototype: local llama.cpp runtime (`backend/config/agent.yaml`, `scripts/install_agent.sh`, `scripts/setup.sh --agent`) running FunctionGemma 270M IT Q4_K_M with lazy startup, cross-worker shared state lock, scheduler admission, and idle unload.
+- Added `/api/v1/agent` routes: `POST /chat`, `POST /chat/stream` (SSE tokens/thinking), `GET /health`, `POST/GET /thinking`, `POST /conversations/{id}/compact`, and `DELETE /conversations/{id}`.
+- Rebuilt `AgentPanel` around the backend: browser-local chat threads, streaming responses with copy, thinking output and toggle, image/mesh attachment uploads, context meter on the 8k window, and retained plan/tool-approval UI.
+- Updated README and project docs to label the Agent as a prototype with browser-local conversation persistence.
+
 ## Viewer: crisp studio HDR lighting - 2026-12-18
 
 - Added local Poly Haven CC0 `public/hdri/studio_small_03_1k.hdr` (1.7 MB) as the MeshViewer environment via PMREM.

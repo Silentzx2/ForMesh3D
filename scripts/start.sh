@@ -195,6 +195,7 @@ start_backend() {
       kill "$(cat "$PID_DIR/backend.pid" 2>/dev/null || true)" 2>/dev/null || true
       fuser -k 7842/tcp 2>/dev/null || true
       pkill -f "scheduler_service.py" 2>/dev/null || true
+      pkill -f ".agent-runtime/bin/llama-server" 2>/dev/null || true
       rm -f "$PID_DIR/backend.pid"
       sleep 3
     }
@@ -227,21 +228,24 @@ start_frontend(){
     return 0
   fi
 
-  if [[ ! -f "$PROJECT_ROOT/.next/BUILD_ID" ]]; then
-    info "Production build not found. Building Next.js..."
-    if command -v bun >/dev/null 2>&1; then
-      bun run build >> "$LOG_DIR/master.log" 2>&1
-    else
-      npm run build >> "$LOG_DIR/master.log" 2>&1
-    fi
-    log "Frontend build completed."
-  fi
+  # Temporary dev mode: comment out prod build/start for fast hot-reload
+  # if [[ ! -f "$PROJECT_ROOT/.next/BUILD_ID" ]]; then
+  #   info "Production build not found. Building Next.js..."
+  #   if command -v bun >/dev/null 2>&1; then
+  #     bun run build >> "$LOG_DIR/master.log" 2>&1
+  #   else
+  #     npm run build >> "$LOG_DIR/master.log" 2>&1
+  #   fi
+  #   log "Frontend build completed."
+  # fi
 
   local cmd
   if command -v bun >/dev/null 2>&1; then
-    cmd=(bun run start)
+    # cmd=(bun run start)
+    cmd=(bun run dev)
   else
-    cmd=(npm run start)
+    # cmd=(npm run start)
+    cmd=(npm run dev)
   fi
 
   local next_host="${NEXT_HOST:-127.0.0.1}"
@@ -372,16 +376,19 @@ start_mcp() {
 banner
 start_redis
 start_backend
-start_frontend
+# start_frontend  # Temporarily disabled: run 'bun run dev' manually
 start_mcp
 
 section "ForMesh 3D is Running"
-printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
+# printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
 printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
 if [[ "$MCP_STARTED" == "true" ]]; then
   printf "  ${WHITE}${BOLD}MCP${NC}       ${CYAN}%s/mcp${NC} (Studio proxy; internal listener is not published)\n" "$FRONTEND_URL"
+fi
+if [[ -x "$PROJECT_ROOT/.agent-runtime/bin/llama-server" ]]; then
+  printf "  ${WHITE}${BOLD}Agent${NC}     ${CYAN}llama.cpp runtime installed${NC} (lazy-loads on chat; stopped via stop.sh)\n"
 fi
 printf "  ${DIM}Stop:${NC}    bash scripts/stop.sh\n"
 printf "  ${DIM}Restart:${NC} bash scripts/restart.sh\n"

@@ -98,16 +98,17 @@ stop_mcp() {
 
 section "Stopping ForMesh 3D"
 stop_mcp
-kill_group_from_file "$PID_DIR/frontend.pid" "Frontend"
+# kill_group_from_file "$PID_DIR/frontend.pid" "Frontend"
 kill_group_from_file "$PID_DIR/backend.pid" "Backend supervisor"
 kill_backend_children
 
 # Thorough cleanup of orphan workers and processes
 kill_by_pattern "uvicorn api.main_" "FastAPI workers"
 kill_by_pattern "scheduler_service.py" "Scheduler service"
-kill_by_pattern "next-server" "Next.js frontend"
+kill_by_pattern ".agent-runtime/bin/llama-server" "Agent llama.cpp runtime"
+# kill_by_pattern "next-server" "Next.js frontend"
 kill_by_port 7842 "Backend port 7842"
-kill_by_port 3000 "Frontend port 3000"
+# kill_by_port 3000 "Frontend port 3000"
 
 stop_local_redis
 

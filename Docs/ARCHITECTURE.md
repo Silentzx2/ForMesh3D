@@ -19,7 +19,8 @@
 | Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
 | Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
 | Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
-| Agent UI | `features/workspace/Agent/AgentPanel.tsx`, `components/agents/`, `components/motion/` | Browser-local Agent page/mode: chat, plan, workflow approval, mesh output stage, camera triad, context meter, and simulated download/delete. No backend agent API or persistence endpoint exists yet. |
+| Agent UI (prototype) | `features/workspace/Agent/AgentPanel.tsx`, `useAgent.ts`, `components/agents/` | `/workspace/agent` chat page: browser-local threads, SSE streaming chat, thinking toggle/output, image/mesh attachments, plan checklist, workflow approval card, and 8k context meter. |
+| Agent runtime (prototype) | `backend/api/routers/agent.py`, `backend/services/agent/`, `backend/config/agent.yaml` | Local llama.cpp runtime (FunctionGemma 270M IT Q4_K_M) with lazy start, cross-worker shared state lock, scheduler admission, and idle unload. Exposes `/api/v1/agent/*`; conversations are in-memory only. |
 
 ## 2. Installation and runtime
 
@@ -142,6 +143,8 @@ Workspace state is divided into focused contexts in `features/workspace/store/wo
 The viewport is browser-side Three.js. It loads canonical mesh assets and does not persist a viewer-only compressed preview as the canonical output. Draco decoder assets are served locally from `public/draco/`. Rig Mode owns browser-side bones, roles, binding, and retargeting; its state is separate from workspace file persistence.
 
 `WorkspaceShell.tsx` keeps one `MeshViewer` mounted across workspace routes and passes `paused` while another full-page view covers the stage; pausing cancels pending render frames and hiding uses `inert`/`visibility` rather than unmounting WebGL resources. The active tool panel, right inspector, and Agent view are kept mounted when hidden; dynamic route/panel chunks are preloaded after first paint.
+
+The Agent page (`/workspace/agent`) is a prototype backed by `backend/api/routers/agent.py` and the local llama.cpp runtime in `backend/services/agent/`. `POST /api/v1/agent/chat/stream` forwards Server-Sent Events tokens/thinking from the lazy-started runtime; `/chat`, `/health`, `/thinking`, and conversation compact/delete routes share the same orchestrator. `RuntimeManager` serializes startup across uvicorn workers with a file lock and `.agent-runtime/state/runtime.json`, requests scheduler GPU admission when configured, and idle-unloads after 300 seconds. Conversation history is in-memory per API process and chat threads are stored in browser `localStorage`; there is no SQLite agent persistence and streaming does not execute model tool calls. Runtime installation is explicit via `bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`.
 
 The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It validates DAGs before submission, persists saved definitions, revisions, and runs in SQLite, and dispatches nodes sequentially through the existing scheduler. The UI supports draft recovery, adaptive polling, connection validation, layout, cancellation, and run inspection.
 

@@ -2,9 +2,9 @@
 
 This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
-## Release v2.0.1
+## Release v2.0.2
 
-- Application/package release version: `2.0.1`.
+- Application/package release version: `2.0.2` (includes prototype of Agent).
 - All repository test files and test-only CI jobs were removed at the owner's explicit direction. Remaining CI performs TypeScript checking, Python compilation, and shell syntax validation only. Do not describe these checks as regression-test coverage.
 
 ## Model registry and parameter schemas
@@ -63,14 +63,14 @@ This file records concise implementation facts that are easy to lose during futu
 - Skin weights use a Web Worker above the configured vertex threshold.
 - The bundled animation asset is `public/animations/UAL1_Standard.glb` (CC0).
 
-## Agent page and mode
+## Agent page and mode (prototype)
 
 - `/workspace/agent` is a known workspace view route (`features/workspace/lib/workspaceRouteContract.ts`), listed first in `TOOL_ITEMS` (`features/workspace/Navigation/LeftNavigation.tsx`) and reachable from `features/workspace/Header/AgentHeaderButton.tsx` via `navigateToMain('agent')`.
 - `features/workspace/WorkspaceShell.tsx` lazily mounts `AgentPanel` on first visit and keeps it mounted (hidden, not unmounted) afterward, while pausing the shared `MeshViewer`.
-- `AgentPanel.tsx` is a browser-local interactive preview: chat, starter prompts, collapsible plan, workflow `ToolApproval`, `PromptInput` models/actions/commands, loading shimmer/progress, and reset live in React state only; no backend agent API, SQLite persistence, or model execution is wired.
-- The mesh output stage uses `components/agents/image-generation.tsx`, shows the standalone `CameraTriad` when complete, and its animated `DownloadButton`/`DeleteButton` (`components/motion/`) currently run simulated timers/toasts rather than backend downloads or workspace deletion.
-- `components/agents/context-meter.tsx` adapts the beUI context meter using a 32k estimated token limit and 4-chars-per-token heuristic; it is display-only estimation and Compact trims local message state.
-- `components/agents/*` primitives (message, scroller, prompt input, todo list, tool approval, agent activity, image generation) are shared with other Agent UI.
+- Backend: `backend/api/routers/agent.py` mounts `/api/v1/agent` on both FastAPI entrypoints. `POST /chat/stream` streams SSE tokens/thinking from the local llama.cpp runtime; also `/chat`, `/health`, `/thinking` (GET/POST), `/conversations/{id}/compact`, `DELETE /conversations/{id}`.
+- Runtime: `backend/services/agent/` (`RuntimeManager`, `RuntimeProcess`, `InferenceClient`, `ConversationManager`, `ToolExecutor`) runs `llama-server` lazily from `.agent-runtime/` configured by `backend/config/agent.yaml` (FunctionGemma 270M IT Q4_K_M, 8k context, thinking off by default). Runtime state is shared across workers via `.agent-runtime/state/runtime.json` + flock, and idle-unloads after 300s. Install with `bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`.
+- `AgentPanel.tsx` (prototype): threads live in browser `localStorage` (`formesh3d.agent.threads.v1`), chat streams through `useAgent.sendMessageStream`, attachments upload via normal image/mesh routes, `StreamingResponse` adds copy, `ThinkingToggle` controls runtime thinking, and the 8k `ContextMeter` Compact calls the backend compaction route. Streaming does not execute model tool calls; workflow `ToolApproval` remains a UI gate.
+- `components/agents/*` primitives (message, streaming response, scroller, prompt input, todo list, tool approval, agent activity, context meter, thinking toggle) are shared with other Agent UI; `image-generation.tsx` was removed with the mesh output stage.
 
 ## Documentation ownership
 

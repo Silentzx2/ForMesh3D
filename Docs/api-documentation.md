@@ -13,7 +13,7 @@ Both FastAPI entrypoints mount:
 
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, and workflow routers under `/api/v1`.
+- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, workflow, and Agent routers under `/api/v1`.
 
 The direct system aliases are intentional compatibility routes. The frontend's canonical system paths use `/api/v1/system`.
 
@@ -124,7 +124,7 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - An endpoint without a current frontend caller is not automatically dead: scripts and external clients may rely on it.
 - Use verified IDs and backend download/thumbnail routes. Do not construct storage paths from client input.
 - The generated OpenAPI schema is the final authority for exact contracts.
-- The Agent page/mode (`/workspace/agent`) is currently UI-only: there is no `/agent` route group or backend agent API. Chat, plan, mesh output stage, context meter, and download/delete actions are browser-local preview state and simulate download/delete with timers/toasts; do not describe them as persisted workspace operations or wire them to storage paths.
+- The Agent page/mode (`/workspace/agent`) is a prototype. Its backend route group lives at `/api/v1/agent` (all routes require the configured API key dependency): `POST /chat`, `POST /chat/stream` (SSE `token`/`thinking`/`done`/`error` events), `GET /health`, `POST /thinking`, `GET /thinking`, `POST /conversations/{conversation_id}/compact`, and `DELETE /conversations/{conversation_id}`. The runtime is a local llama.cpp process configured by `backend/config/agent.yaml` (FunctionGemma 270M IT Q4_K_M) and starts lazily on first use. Conversation state is in-memory per API process and chat threads are browser `localStorage`; there is no SQLite agent persistence, and streaming does not execute model tool calls. Do not describe Agent output as a persisted workspace operation.
 
 
 ## MCP endpoint

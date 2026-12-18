@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
+  <img alt="Version 2.0.2" src="https://img.shields.io/badge/Version-2.0.2-503BE3?style=for-the-badge&labelColor=181818" />
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode** | Dedicated `/workspace/agent` page opened from the first rail item or the header **Agent** shortcut, with chat/plan, prompt commands, workflow approval, context meter, and mesh output stage. Currently a browser-local interactive preview without backend agent execution. |
+| **Agent mode (prototype)** | Dedicated `/workspace/agent` page opened from the first rail item or the header **Agent** shortcut, backed by the local llama.cpp Agent runtime (`/api/v1/agent`): streaming chat, thinking toggle, file attachments, local chat threads, workflow approval, plan checklist, and context meter. Prototype status: chat threads live in browser localStorage and the runtime must be installed separately. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -71,17 +71,18 @@
 
 Open Agent from the first item in the left tool rail or the **Agent** shortcut in the top header (`/workspace/agent`).
 
-- **Chat pane:** conversation with starter prompts, an agent plan checklist, loading shimmer/progress, stop and reset (`New`), and a `PromptInput` composer with agent models, context actions, and `/` commands.
-- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions before the output stage runs.
-- **Context meter:** header pill shows estimated context use against a 32k-token budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** trims older messages.
-- **Mesh output stage:** right pane previews the meshing lifecycle, shows the standalone camera orientation triad when complete, and exposes animated download/delete controls.
-- **Responsive behavior:** below `md` only the chat pane is shown full width.
+- **History rail:** recent chat threads stored in browser `localStorage` with new-chat and delete controls.
+- **Chat pane:** streams tokens over SSE (`POST /api/v1/agent/chat/stream`) from the local llama.cpp Agent runtime, with copyable responses, collapsible thinking output, starter prompts, an agent plan checklist, stop and new chat, and a `PromptInput` composer with context actions and `/` commands.
+- **Attachments and thinking:** drag-drop or pick an image/mesh to upload through the normal upload routes and attach its file/asset ID to the prompt; the header `ThinkingToggle` switches the runtime between off/on/auto.
+- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions; the streaming endpoint does not execute tool calls yet.
+- **Context meter:** header pill shows estimated context use against the 8k context budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** calls the backend conversation compaction route.
+- **Responsive behavior:** below `md` the history rail is hidden and the chat pane fills the view.
 
 <p align="center">
-  <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and mesh output stage" width="100%" />
+  <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />
 </p>
 
-The Agent surface is currently a client-side interactive preview: chat, plan, output preview, download/delete, and context counts are local state and are not persisted to SQLite or executed through backend model/job APIs. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
+**Prototype of Agent:** the Agent page and backend are a prototype. Conversations are stored in browser `localStorage` (not SQLite), `ToolApproval` is a UI gate while streaming tool execution is not wired, and the llama.cpp server with its FunctionGemma 270M GGUF model must be installed locally (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`). The runtime starts lazily on the first chat request, is shared across API workers, and idle-unloads after 300 seconds. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
 
 ## Node Workflow Editor
 

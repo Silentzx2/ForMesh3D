@@ -246,14 +246,25 @@ export function PromptInput({
   };
 
   return (
-    <form
-      onSubmit={submit}
-      className={cn(
-        "relative w-full rounded-3xl border border-border bg-[hsl(var(--surface-2))] p-2 transition-colors focus-within:border-[hsl(var(--primary))]/50",
-        disabled && "opacity-60",
-        className,
-      )}
-    >
+    <div className={cn("group/composer relative w-full rounded-[25px] p-px", disabled && "opacity-60", className)}>
+      {/* Minimal 1px animated outline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[25px] bg-border"
+      >
+        <div
+          className="absolute left-1/2 top-1/2 aspect-square w-[160%] -translate-x-1/2 -translate-y-1/2 animate-[spin_6s_linear_infinite] opacity-35 transition-opacity duration-300 group-hover/composer:opacity-60 group-focus-within/composer:opacity-80 motion-reduce:animate-none"
+          style={{
+            background:
+              "conic-gradient(from 0deg, transparent 0deg, hsl(var(--brand-yellow) / 0.65) 55deg, hsl(var(--primary) / 0.4) 115deg, transparent 175deg)",
+          }}
+        />
+      </div>
+
+      <form
+        onSubmit={submit}
+        className="relative z-10 w-full rounded-3xl bg-[hsl(var(--surface-2))] p-2"
+      >
       <div
         ref={measurementRef}
         aria-hidden="true"
@@ -522,6 +533,7 @@ export function PromptInput({
           </span>
         </div>
       </div>
-    </form>
+      </form>
+    </div>
   );
 }

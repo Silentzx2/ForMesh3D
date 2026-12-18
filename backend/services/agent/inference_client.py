@@ -36,28 +36,31 @@ class InferenceClient:
 
     async def _ensure_client(self) -> httpx.AsyncClient:
         """Create or reuse the HTTP client with appropriate transport."""
-        if self._client and not self._client.is_closed:
-            return self._client
-
-        # Close existing client if any (prevents connection leak on config change)
-        if self._client:
-            await self._client.aclose()
-            self._client = None
-
         runtime = self.runtime_manager
         runtime_config = runtime._config.runtime
 
-        # Determine base URL and transport
+        # Determine expected base URL and transport; rebuild if runtime port changed
         if runtime_config.socket_path:
             socket_path = Path(runtime_config.socket_path).expanduser().resolve()
-            # Use HTTPX with Unix socket transport
+            expected_url = "http://unix"
+            if self._client and not self._client.is_closed and self._base_url == expected_url:
+                return self._client
+            if self._client:
+                await self._client.aclose()
+                self._client = None
             self._transport = httpx.AsyncHTTPTransport(uds=str(socket_path))
-            self._base_url = "http://unix"  # Placeholder, not used with UDS
+            self._base_url = expected_url
         else:
-            port = runtime._port or runtime_config.port
+            port = runtime.port or runtime_config.port
             if not port:
                 raise RuntimeUnavailableError("Runtime port not available")
-            self._base_url = f"http://{runtime_config.host}:{port}"
+            expected_url = f"http://{runtime_config.host}:{port}"
+            if self._client and not self._client.is_closed and self._base_url == expected_url:
+                return self._client
+            if self._client:
+                await self._client.aclose()
+                self._client = None
+            self._base_url = expected_url
             self._transport = httpx.AsyncHTTPTransport()
 
         self._client = httpx.AsyncClient(
@@ -102,10 +105,9 @@ class InferenceClient:
         stream: bool = False,
     ) -> Dict[str, Any]:
         """Send a chat completion request."""
-        client = await self._ensure_client()
-
-        # Ensure runtime is ready
+        # Ensure runtime is ready before resolving its port/socket
         await self.runtime_manager.ensure_ready()
+        client = await self._ensure_client()
 
         payload = {
             "model": self.model_config.id,
@@ -152,9 +154,8 @@ class InferenceClient:
         max_tokens: int = 2048,
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Send a streaming chat completion request."""
-        client = await self._ensure_client()
-
         await self.runtime_manager.ensure_ready()
+        client = await self._ensure_client()
 
         payload = {
             "model": self.model_config.id,
@@ -170,7 +171,10 @@ class InferenceClient:
             if tool_choice:
                 payload["tool_choice"] = tool_choice
 
-        if hasattr(self.model_config, "thinking") and self.model_config.thinking is False:
+        thinking = getattr(self.model_config, "thinking", "off")
+        if thinking != "off":
+            payload["extra_body"] = {"enable_thinking": thinking == "on"}
+        elif "extra_body" not in payload:
             payload["extra_body"] = {"enable_thinking": False}
 
         try:

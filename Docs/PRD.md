@@ -25,7 +25,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
-| Agent | Dedicated `/workspace/agent` page and top-header shortcut. Browser-local chat/plan surface with prompt models, context actions, `/` commands, a workflow tool-approval gate, mesh output stage, camera triad, download/delete controls, and the context meter. No backend agent API exists yet; state is not persisted. |
+| Agent | Prototype Agent: dedicated `/workspace/agent` page and top-header shortcut backed by `/api/v1/agent` and a local llama.cpp runtime. Streams chat responses, shows thinking, accepts image/mesh attachments, keeps chat threads in browser `localStorage`, and includes plan, workflow approval gate, and 8k context meter. Conversations are not persisted in SQLite and streaming does not execute tool calls. |
 | MCP connection | Studio header **Connect** control generates/rotates one personal Bearer token and copies the `mcp.json` configuration for the public Studio `/mcp` endpoint. The client must restart/reload after configuration changes. |
 | Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
@@ -71,7 +71,7 @@ Unless explicitly implemented and documented, do not assume:
 - Automatic checkpoint download on first use.
 - Guaranteed inference quality from registry enablement alone.
 - Automatic CPU fallback when the scheduler cannot satisfy a GPU resource plan.
-- Backend-owned Agent execution, chat history persistence, or autonomous tool invocation beyond the current browser-local Agent preview.
+- SQLite-persisted Agent chat history, autonomous tool execution for streaming chat, or production-ready Agent guarantees beyond the current prototype.
 
 ## 7. Acceptance principles
 

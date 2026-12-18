@@ -1254,6 +1254,7 @@ class ApiClient {
   async agentChat(request: AgentChatRequest, options?: { signal?: AbortSignal }): Promise<AgentChatResponse> {
     const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request, {
       signal: options?.signal,
+      timeout: 120_000,
     });
     return response.data;
   }

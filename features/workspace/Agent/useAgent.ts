@@ -5,27 +5,17 @@ import { getApiClient } from '@/services/apiClient';
 import type {
   AgentChatRequest,
   AgentChatResponse,
-  AgentToolCall,
   AgentHealthResponse,
   AgentThinkingMode,
-  AgentThinkingToggleResponse,
 } from '@/types/api';
 
 interface AgentState {
-  messages: AgentMessage[];
   isResponding: boolean;
+  isDisabled: boolean;
   error: string | null;
   health: AgentHealthResponse | null;
   thinkingMode: AgentThinkingMode;
-}
-
-interface AgentMessage {
-  id: string;
-  from: 'user' | 'assistant';
-  text: string;
-  timestamp: string;
-  toolCalls?: AgentToolCall[];
-  duration?: number;
+  conversationId: string | undefined;
 }
 
 interface UseAgentOptions {
@@ -34,22 +24,35 @@ interface UseAgentOptions {
   autoConnect?: boolean;
 }
 
+function isCanceledError(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  if (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError')) return true;
+  return false;
+}
+
+function getHttpStatus(err: unknown): number | undefined {
+  return typeof err === 'object' && err !== null && 'status' in err
+    ? (err as { status?: number }).status
+    : undefined;
+}
+
 export function useAgent(options: UseAgentOptions = {}) {
-  const { workspaceId, conversationId, autoConnect = true } = options;
+  const { workspaceId, conversationId: initialConversationId, autoConnect = true } = options;
 
   const [state, setState] = useState<AgentState>({
-    messages: [],
     isResponding: false,
+    isDisabled: false,
     error: null,
     health: null,
     thinkingMode: 'off',
+    conversationId: initialConversationId,
   });
 
   const apiClient = getApiClient();
   const abortControllerRef = useRef<AbortController | null>(null);
+  const conversationIdRef = useRef<string | undefined>(initialConversationId);
   const isMountedRef = useRef(true);
 
-  // Cleanup on unmount
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -58,203 +61,306 @@ export function useAgent(options: UseAgentOptions = {}) {
     };
   }, []);
 
-  // Check agent health on mount and periodically
+  const checkHealth = useCallback(async () => {
+    try {
+      const [health, thinkingRes] = await Promise.all([
+        apiClient.getAgentHealth(),
+        apiClient.getAgentThinking().catch(() => null),
+      ]);
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          health,
+          isDisabled: false,
+          error: null,
+          thinkingMode: thinkingRes?.thinking ?? prev.thinkingMode,
+        }));
+      }
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const status = getHttpStatus(err);
+      const message = err instanceof Error ? err.message : String(err);
+      setState((prev) => ({
+        ...prev,
+        isDisabled: status === 503,
+        error: message,
+      }));
+    }
+  }, [apiClient]);
+
   useEffect(() => {
     if (!autoConnect) return;
-
-    const checkHealth = async () => {
-      try {
-        const health = await apiClient.getAgentHealth();
-        if (isMountedRef.current) {
-          setState((prev) => ({ ...prev, health }));
-        }
-      } catch (err) {
-        if (isMountedRef.current) {
-          setState((prev) => ({ ...prev, error: 'Failed to connect to agent: ' + String(err) }));
-        }
-      }
-    };
-
-    checkHealth();
-    const interval = setInterval(checkHealth, 30000); // Check every 30s
+    void checkHealth();
+    const interval = setInterval(() => {
+      void checkHealth();
+    }, 30000);
     return () => clearInterval(interval);
-  }, [autoConnect, apiClient]);
+  }, [autoConnect, checkHealth]);
 
-  // Toggle thinking mode
   const toggleThinking = useCallback(async (mode: AgentThinkingMode) => {
     try {
       const response = await apiClient.toggleAgentThinking({ thinking: mode });
       if (isMountedRef.current) {
-        setState((prev) => ({ ...prev, thinkingMode: response.thinking }));
+        setState((prev) => ({ ...prev, thinkingMode: response.thinking, error: null }));
       }
       return response;
     } catch (err) {
       if (isMountedRef.current) {
-        setState((prev) => ({ ...prev, error: 'Failed to toggle thinking: ' + String(err) }));
+        const message = err instanceof Error ? err.message : String(err);
+        setState((prev) => ({ ...prev, error: message }));
       }
       throw err;
     }
   }, [apiClient]);
 
-  // Send message to agent
-  const sendMessage = useCallback(async (message: string, context?: { activeAssetId?: string; activeTool?: string }) => {
+  const sendMessageStream = useCallback(async (
+    message: string,
+    context: { activeAssetId?: string; activeTool?: string } | undefined,
+    onDelta: (delta: string) => void,
+    onThinking?: (delta: string) => void,
+  ): Promise<{ response: AgentChatResponse & { thinking?: string }; duration: number } | undefined> => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
 
-    const userMessage: AgentMessage = {
-      id: `user-${Date.now()}`,
-      from: 'user',
-      text: message,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setState((prev) => ({
-      ...prev,
-      messages: [...prev.messages, userMessage],
-      isResponding: true,
-      error: null,
-    }));
+    const startedAt = Date.now();
+    setState((prev) => ({ ...prev, isResponding: true, error: null }));
 
     try {
       const request: AgentChatRequest = {
         message,
-        conversation_id: conversationId,
+        conversation_id: conversationIdRef.current,
         workspace_id: workspaceId,
-        context: context ? {
-          active_asset_id: context.activeAssetId,
-          active_tool: context.activeTool,
-        } : undefined,
+        context: context && (context.activeAssetId || context.activeTool)
+          ? {
+              active_asset_id: context.activeAssetId,
+              active_tool: context.activeTool,
+            }
+          : undefined,
+      };
+
+      const resp = await fetch('/api/v1/agent/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal: abortControllerRef.current.signal,
+      });
+
+      if (!resp.ok || !resp.body) {
+        const text = await resp.text().catch(() => '');
+        const err = new Error(text || `HTTP ${resp.status}`) as Error & { status?: number };
+        err.status = resp.status;
+        throw err;
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalPayload: (AgentChatResponse & { thinking?: string }) | null = null;
+      let accumulated = '';
+      let accumulatedThinking = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          const evt = JSON.parse(jsonStr) as
+            | { type: 'token'; delta: string }
+            | { type: 'thinking'; delta: string }
+            | { type: 'done'; conversation_id: string; message: string; thinking?: string; state: 'completed' | 'tool_calling' | 'error'; tool_calls?: AgentChatResponse['tool_calls'] }
+            | { type: 'error'; detail?: string };
+
+          if (evt.type === 'thinking' && evt.delta) {
+            accumulatedThinking += evt.delta;
+            onThinking?.(evt.delta);
+          } else if (evt.type === 'token' && evt.delta) {
+            accumulated += evt.delta;
+            onDelta(evt.delta);
+          } else if (evt.type === 'error') {
+            throw new Error(evt.detail || 'Streaming failed');
+          } else if (evt.type === 'done') {
+            finalPayload = {
+              conversation_id: evt.conversation_id,
+              message: evt.message || accumulated,
+              thinking: evt.thinking || accumulatedThinking,
+              state: evt.state || 'completed',
+              tool_calls: evt.tool_calls || [],
+            };
+          }
+        }
+      }
+
+      if (!isMountedRef.current) return undefined;
+
+      const response: AgentChatResponse & { thinking?: string } = finalPayload ?? {
+        conversation_id: conversationIdRef.current || '',
+        message: accumulated,
+        thinking: accumulatedThinking,
+        state: 'completed',
+        tool_calls: [],
+      };
+
+      if (response.conversation_id) {
+        conversationIdRef.current = response.conversation_id;
+      }
+      const duration = Math.max(0.1, Number(((Date.now() - startedAt) / 1000).toFixed(1)));
+
+      setState((prev) => ({
+        ...prev,
+        isResponding: false,
+        isDisabled: false,
+        conversationId: response.conversation_id || prev.conversationId,
+      }));
+
+      return { response, duration };
+    } catch (err) {
+      if (!isMountedRef.current) return undefined;
+
+      if (isCanceledError(err)) {
+        setState((prev) => ({ ...prev, isResponding: false }));
+        return undefined;
+      }
+
+      const status = getHttpStatus(err);
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      setState((prev) => ({
+        ...prev,
+        isResponding: false,
+        isDisabled: status === 503 ? true : prev.isDisabled,
+        error: errorMessage,
+      }));
+      throw err;
+    }
+  }, [workspaceId]);
+
+  const sendMessage = useCallback(async (
+    message: string,
+    context?: { activeAssetId?: string; activeTool?: string },
+  ): Promise<{ response: AgentChatResponse; duration: number } | undefined> => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
+
+    const startedAt = Date.now();
+    setState((prev) => ({ ...prev, isResponding: true, error: null }));
+
+    try {
+      const request: AgentChatRequest = {
+        message,
+        conversation_id: conversationIdRef.current,
+        workspace_id: workspaceId,
+        context: context && (context.activeAssetId || context.activeTool)
+          ? {
+              active_asset_id: context.activeAssetId,
+              active_tool: context.activeTool,
+            }
+          : undefined,
       };
 
       const response = await apiClient.agentChat(request, {
         signal: abortControllerRef.current.signal,
       });
 
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current) return undefined;
 
-      const assistantMessage: AgentMessage = {
-        id: `assistant-${Date.now()}`,
-        from: 'assistant',
-        text: response.message,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        toolCalls: response.tool_calls,
-      };
+      conversationIdRef.current = response.conversation_id;
+      const duration = Math.max(0.1, Number(((Date.now() - startedAt) / 1000).toFixed(1)));
 
       setState((prev) => ({
         ...prev,
-        messages: [...prev.messages, assistantMessage],
         isResponding: false,
+        isDisabled: false,
+        conversationId: response.conversation_id,
       }));
 
-      return response;
+      return { response, duration };
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current) return undefined;
 
-      if (
-        (err instanceof DOMException && err.name === 'AbortError') ||
-        (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'))
-      ) {
-        return;
+      if (isCanceledError(err)) {
+        setState((prev) => ({ ...prev, isResponding: false }));
+        return undefined;
       }
 
-      const errorMessage = String(err);
+      const status = getHttpStatus(err);
+      const errorMessage = err instanceof Error ? err.message : String(err);
       setState((prev) => ({
         ...prev,
         isResponding: false,
+        isDisabled: status === 503 ? true : prev.isDisabled,
         error: errorMessage,
-        messages: [
-          ...prev.messages,
-          {
-            id: `assistant-${Date.now()}`,
-            from: 'assistant',
-            text: `Error: ${errorMessage}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ],
       }));
+      throw err;
     }
-  }, [apiClient, conversationId, workspaceId]);
+  }, [apiClient, workspaceId]);
 
-  // Stop generation
   const stopGeneration = useCallback(() => {
     abortControllerRef.current?.abort();
     setState((prev) => ({ ...prev, isResponding: false }));
   }, []);
 
-  // Clear conversation
-  const clearConversation = useCallback(() => {
+  const compactConversation = useCallback(async () => {
+    const id = conversationIdRef.current;
+    if (!id) return null;
+    try {
+      return await apiClient.compactAgentConversation(id);
+    } catch (err) {
+      if (isMountedRef.current) {
+        setState((prev) => ({ ...prev, error: err instanceof Error ? err.message : String(err) }));
+      }
+      return null;
+    }
+  }, [apiClient]);
+
+  const setConversationId = useCallback((id?: string) => {
     abortControllerRef.current?.abort();
+    conversationIdRef.current = id;
     setState((prev) => ({
       ...prev,
-      messages: [],
       isResponding: false,
       error: null,
+      conversationId: id,
     }));
   }, []);
 
-  // Compact conversation
-  const compactConversation = useCallback(async () => {
-    try {
-      await apiClient.compactAgentConversation(conversationId || '');
-      if (isMountedRef.current) {
-        setState((prev) => ({
-          ...prev,
-          messages: prev.messages.slice(-2),
-        }));
-      }
-    } catch (err) {
-      if (isMountedRef.current) {
-        setState((prev) => ({ ...prev, error: 'Failed to compact: ' + String(err) }));
-      }
+  const clearConversation = useCallback((idToDelete?: string) => {
+    abortControllerRef.current?.abort();
+    const id = idToDelete ?? conversationIdRef.current;
+    if (!idToDelete || idToDelete === conversationIdRef.current) {
+      conversationIdRef.current = undefined;
+      setState((prev) => ({
+        ...prev,
+        isResponding: false,
+        error: null,
+        conversationId: undefined,
+      }));
     }
-  }, [apiClient, conversationId]);
-
-  // Delete conversation
-  const deleteConversation = useCallback(async () => {
-    try {
-      await apiClient.deleteAgentConversation(conversationId || '');
-      if (isMountedRef.current) {
-        setState((prev) => ({
-          ...prev,
-          messages: [],
-          isResponding: false,
-        }));
-      }
-    } catch (err) {
-      if (isMountedRef.current) {
-        setState((prev) => ({ ...prev, error: 'Failed to delete: ' + String(err) }));
-      }
+    if (id) {
+      void apiClient.deleteAgentConversation(id).catch(() => undefined);
     }
-  }, [apiClient, conversationId]);
+  }, [apiClient]);
 
   return {
-    // State
-    messages: state.messages,
     isResponding: state.isResponding,
+    isDisabled: state.isDisabled,
     error: state.error,
     health: state.health,
     thinkingMode: state.thinkingMode,
-    isReady: state.health?.status === 'ready',
-    isUnconfigured: state.health?.status === 'unloaded' && !state.error,
-
-    // Actions
+    conversationId: state.conversationId,
+    isUnconfigured: state.isDisabled,
     sendMessage,
+    sendMessageStream,
     stopGeneration,
     clearConversation,
+    setConversationId,
     compactConversation,
-    deleteConversation,
     toggleThinking,
-    checkHealth: async () => {
-      try {
-        const health = await apiClient.getAgentHealth();
-        if (isMountedRef.current) {
-          setState((prev) => ({ ...prev, health }));
-        }
-      } catch (err) {
-        if (isMountedRef.current) {
-          setState((prev) => ({ ...prev, error: 'Failed to connect: ' + String(err) }));
-        }
-      }
-    },
+    checkHealth,
   };
 }

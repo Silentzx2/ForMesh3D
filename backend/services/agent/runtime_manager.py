@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import json
 import logging
+import os
+import signal
 import threading
 import time
 from enum import Enum
 from pathlib import Path
 from typing import Optional
+
+import httpx
 
 from .config_loader import load_agent_config
 from .runtime_process import RuntimeProcess
@@ -56,6 +62,7 @@ class RuntimeManager:
         self._state = RuntimeState.UNLOADED
         self._state_lock = threading.RLock()
         self._runtime_process: Optional[RuntimeProcess] = None
+        self._external_port: Optional[int] = None
         self._active_requests = 0
         self._active_requests_lock = threading.Lock()
         self._idle_timer_task: Optional[asyncio.Task] = None
@@ -86,6 +93,74 @@ class RuntimeManager:
     def state(self) -> RuntimeState:
         with self._state_lock:
             return self._state
+
+    @property
+    def port(self) -> Optional[int]:
+        if self._runtime_process and self._runtime_process.is_running:
+            return self._runtime_process.port
+        return self._external_port
+
+    def _state_dir(self) -> Path:
+        d = self._runtime_root / "state"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _shared_state_path(self) -> Path:
+        return self._state_dir() / "runtime.json"
+
+    def _shared_lock_path(self) -> Path:
+        return self._state_dir() / "runtime.lock"
+
+    @staticmethod
+    def _is_pid_alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+
+    def _read_shared_state(self) -> Optional[dict]:
+        path = self._shared_state_path()
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+    def _write_shared_state(self, pid: int, port: int) -> None:
+        path = self._shared_state_path()
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps({"pid": pid, "port": port, "thinking": self._config.model.thinking}),
+            encoding="utf-8",
+        )
+        tmp.replace(path)
+
+    def _clear_shared_state(self) -> None:
+        try:
+            self._shared_state_path().unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    async def _probe_shared_runtime(self) -> Optional[int]:
+        data = self._read_shared_state()
+        if not data:
+            return None
+        pid = data.get("pid")
+        port = data.get("port")
+        if not isinstance(pid, int) or not isinstance(port, int) or not self._is_pid_alive(pid):
+            return None
+        if data.get("thinking") != self._config.model.thinking:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(2.0)) as client:
+                resp = await client.get(f"http://{self._config.runtime.host}:{port}/health")
+                if resp.status_code == 200:
+                    return port
+        except Exception:
+            return None
+        return None
 
     @property
     def is_ready(self) -> bool:
@@ -137,24 +212,62 @@ class RuntimeManager:
             return self._epoch
 
     async def ensure_ready(self) -> None:
-        """Ensure the runtime is ready, starting it if necessary.
-
-        This is the main entry point for chat requests. It handles:
-        - Lazy startup on first request
-        - Duplicate start protection
-        - Scheduler GPU admission (if configured)
-        """
-        # Fast path: already ready
+        """Ensure a single shared runtime is ready across all workers."""
         if self.state == RuntimeState.READY:
-            return
+            if self._runtime_process and self._runtime_process.is_running:
+                return
+            if self._external_port:
+                shared_port = await self._probe_shared_runtime()
+                if shared_port:
+                    self._external_port = shared_port
+                    return
+            with self._state_lock:
+                self._runtime_process = None
+                self._external_port = None
+                if self._state == RuntimeState.READY:
+                    self._transition_to(RuntimeState.UNLOADED)
 
-        # Fast path: already starting, wait for it
         if self.state == RuntimeState.STARTING:
             await self._wait_for_ready()
             return
 
-        # Need to start
-        await self._start_runtime()
+        # Fast check: another worker may already have started llama-server
+        shared_port = await self._probe_shared_runtime()
+        if shared_port:
+            self._external_port = shared_port
+            self._transition_to(RuntimeState.READY)
+            self._last_activity = time.monotonic()
+            return
+
+        # Serialize startup across uvicorn workers with flock
+        lock_file = open(self._shared_lock_path(), "w", encoding="utf-8")
+        try:
+            await asyncio.to_thread(fcntl.flock, lock_file.fileno(), fcntl.LOCK_EX)
+            shared_port = await self._probe_shared_runtime()
+            if shared_port:
+                self._external_port = shared_port
+                self._transition_to(RuntimeState.READY)
+                self._last_activity = time.monotonic()
+                return
+
+            # Clean up any stale shared process with mismatched thinking mode
+            stale = self._read_shared_state()
+            if stale and isinstance(stale.get("pid"), int) and self._is_pid_alive(stale["pid"]):
+                try:
+                    os.kill(stale["pid"], signal.SIGTERM)
+                except OSError:
+                    pass
+                self._clear_shared_state()
+
+            await self._start_runtime()
+            if self._runtime_process and self._runtime_process.pid and self._runtime_process.port:
+                self._write_shared_state(self._runtime_process.pid, self._runtime_process.port)
+        finally:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            lock_file.close()
 
     async def _start_runtime(self) -> None:
         """Start the runtime with proper state transitions."""
@@ -168,6 +281,8 @@ class RuntimeManager:
             # Request scheduler admission if GPU mode and admission required
             if await self._needs_gpu_admission():
                 await self._request_scheduler_admission()
+            elif self._config.resources.device in ("auto", "cpu"):
+                self._config.model.gpu_layers = 0
 
             # Create and start the runtime process
             self._runtime_process = RuntimeProcess(
@@ -264,9 +379,11 @@ class RuntimeManager:
                     f"No GPU has sufficient VRAM (need {required_mb}MB)"
                 )
 
-            # Store reserved GPU for later release
+            # Store reserved GPU for later release and enable full GPU offload
             self._reserved_gpu_id = reserved_gpu_id
             self._reserved_vram_mb = required_mb
+            if self._config.model.gpu_layers <= 0:
+                self._config.model.gpu_layers = -1
 
         except SchedulerAdmissionDeniedError:
             if not self._config.resources.cpu_fallback:
@@ -410,6 +527,15 @@ class RuntimeManager:
         if self._runtime_process:
             await self._runtime_process.stop(graceful=graceful)
             self._runtime_process = None
+        else:
+            stale = self._read_shared_state()
+            if stale and isinstance(stale.get("pid"), int) and self._is_pid_alive(stale["pid"]):
+                try:
+                    os.kill(stale["pid"], signal.SIGTERM if graceful else signal.SIGKILL)
+                except OSError:
+                    pass
+        self._external_port = None
+        self._clear_shared_state()
 
         await self._release_scheduler_admission()
 
@@ -418,6 +544,13 @@ class RuntimeManager:
     async def get_health(self) -> dict:
         """Get runtime health status."""
         runtime_loaded = self._runtime_process is not None and self._runtime_process.is_running
+        if not runtime_loaded:
+            shared_port = await self._probe_shared_runtime()
+            if shared_port:
+                self._external_port = shared_port
+                runtime_loaded = True
+                if self.state == RuntimeState.UNLOADED:
+                    self._transition_to(RuntimeState.READY)
         model_loaded = runtime_loaded and self.state in (RuntimeState.READY, RuntimeState.BUSY)
 
         return {

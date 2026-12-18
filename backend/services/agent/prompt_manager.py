@@ -79,8 +79,9 @@ def build_workspace_context(context: Optional[AgentContext]) -> str:
         return "No workspace context provided."
 
     parts = []
-    if context.workspace_id:
-        parts.append(f"Workspace: {context.workspace_id}")
+    workspace_id = getattr(context, "workspace_id", None)
+    if workspace_id:
+        parts.append(f"Workspace: {workspace_id}")
     if context.active_asset_id:
         parts.append(f"Active Asset: {context.active_asset_id}")
     if context.active_tool:
@@ -323,8 +324,8 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
         if any(kw in message_lower for kw in keywords):
             relevant.append(tool)
 
-    # Always include list_assets if workspace context exists
-    if context and context.workspace_id and not any(t["function"]["name"] == "list_assets" for t in relevant):
+    # Always include list_assets if workspace/asset context exists
+    if context and (getattr(context, "workspace_id", None) or context.active_asset_id) and not any(t["function"]["name"] == "list_assets" for t in relevant):
         for tool in TOOL_DEFINITIONS:
             if tool["function"]["name"] == "list_assets":
                 relevant.append(tool)

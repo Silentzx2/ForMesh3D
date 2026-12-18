@@ -264,7 +264,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="ForMesh 3D API",
     description="ForMesh 3D — Generative 3D Asset Creation, Optimization & Game-Ready Pipeline (Multi-Worker Mode)",
-    version="2.0.0",
+    version="2.0.2",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -442,7 +442,7 @@ _storage_mount_dir.mkdir(parents=True, exist_ok=True)
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "timestamp": time.time(), "uptime": time.time() - _PROCESS_START, "version": "2.0.0"}
+    return {"status": "healthy", "timestamp": time.time(), "uptime": time.time() - _PROCESS_START, "version": "2.0.2"}
 
 
 # Root endpoint
@@ -451,7 +451,7 @@ async def root():
     """Root endpoint with API information"""
     return {
         "name": "3D Generative Models API",
-        "version": "2.0.0",
+        "version": "2.0.2",
         "description": "Scalable 3D AI model inference server (Multi-Worker Mode)",
         "docs_url": "/docs",
         "health_url": "/health",

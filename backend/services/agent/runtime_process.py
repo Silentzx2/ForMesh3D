@@ -100,27 +100,46 @@ class RuntimeProcess:
         if self.runtime_config.socket_path:
             self._socket_path = Path(self.runtime_config.socket_path).expanduser().resolve()
             self._socket_path.parent.mkdir(parents=True, exist_ok=True)
-            host_arg = str(self._socket_path)
+            transport_args = ["--host", str(self._socket_path)]
         else:
             # Allocate a free port if not specified
             self._port = self.runtime_config.port or self._find_free_port()
-            host_arg = f"{self.runtime_config.host}:{self._port}"
+            transport_args = ["--host", self.runtime_config.host, "--port", str(self._port)]
 
+        cpu_threads = str(os.cpu_count() or 1)
         cmd = [
             str(binary),
             "-m",
             str(model),
-            "--host",
-            host_arg,
+            *transport_args,
             "--ctx-size",
             str(self.model_config.context_size),
             "--n-gpu-layers",
             str(self.model_config.gpu_layers),
+            "--threads",
+            cpu_threads,
+            "--threads-batch",
+            cpu_threads,
         ]
 
-        # Add extra args from config
+        # Add extra args from config, but let model_config.thinking own --reasoning flags
+        thinking = getattr(self.model_config, "thinking", "off") or "off"
         if self.runtime_config.extra_args:
-            cmd.extend(self.runtime_config.extra_args)
+            skip_next = False
+            for arg in self.runtime_config.extra_args:
+                if skip_next:
+                    skip_next = False
+                    continue
+                if arg in ("--reasoning", "--reasoning-budget"):
+                    skip_next = True
+                    continue
+                if arg.startswith("--reasoning=") or arg.startswith("--reasoning-budget="):
+                    continue
+                cmd.append(arg)
+
+        cmd.extend(["--reasoning", thinking])
+        if thinking == "off":
+            cmd.extend(["--reasoning-budget", "0"])
 
         # Disable chat template special parsing for cleaner tool calls
         if "--no-chat-input-special" not in cmd:
