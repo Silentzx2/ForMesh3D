@@ -29,6 +29,8 @@ export interface LiquidActionItem {
   id: string;
   /** Text shown in the pill. */
   label: string;
+  /** Optional subtitle shown under the label. */
+  description?: ReactNode;
   /** Icon shown before the label, about 16px. */
   icon?: ReactNode;
   /** Called when the action is picked. */
@@ -52,6 +54,8 @@ export interface LiquidActionMenuProps {
   align?: "start" | "center" | "end";
   /** Space between pills and between the trigger and the nearest pill, in px. Default: 10. */
   gap?: number;
+  /** Optional override for space between the trigger and the nearest pill, in px. */
+  triggerGap?: number;
   /** Close the menu after an action is picked. Default: true. */
   closeOnSelect?: boolean;
   /** Icon in the trigger, turned 45 degrees while open. Default: a plus. */
@@ -218,6 +222,7 @@ export function LiquidActionMenu({
   side = "top",
   align = "end",
   gap = 10,
+  triggerGap,
   closeOnSelect = true,
   icon,
   labels,
@@ -319,11 +324,11 @@ export function LiquidActionMenu({
   };
 
   return (
-    <div
-      ref={rootRef}
-      style={{ gap }}
-      className={cn("pointer-events-none relative isolate inline-flex flex-col", ALIGN[align], className)}
-    >
+      <div
+        ref={rootRef}
+        style={{ gap: triggerGap ?? gap }}
+        className={cn("pointer-events-none relative isolate inline-flex flex-col", ALIGN[align], className)}
+      >
       {/* Goo layer: a copy of the trigger and one blob per action, blurred
           and cut back to solid shapes so they melt together up close. */}
       {geo ? (
@@ -481,7 +486,8 @@ function Action({
         animate="rest"
         whileTap={reduce ? undefined : "pressed"}
         className={cn(
-          "group relative isolate inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm text-foreground outline-none",
+          "group relative isolate inline-flex items-center gap-2.5 whitespace-nowrap text-xs text-foreground outline-none",
+          item.description ? "h-auto rounded-2xl px-3 py-2 text-left" : "h-9 rounded-full px-3.5 text-sm",
           "focus-visible:ring-2 focus-visible:ring-ring",
           "disabled:pointer-events-none disabled:text-muted-foreground",
           "[&_svg]:size-4 [&_svg]:shrink-0",
@@ -497,20 +503,31 @@ function Action({
           transition={JELLY_PRESS}
         >
           <motion.span
-            className="absolute inset-0 rounded-full border border-border-strong bg-background transition-colors duration-150 group-hover:bg-muted"
+            className={cn(
+              "absolute inset-0 border border-border bg-[hsl(var(--surface-2))] shadow-[0_10px_28px_var(--overlay-black-55),0_2px_8px_var(--overlay-black-40)] transition-colors duration-150 group-hover:bg-[hsl(var(--surface-3))]",
+              item.description ? "rounded-2xl" : "rounded-full",
+            )}
             style={{ scaleX: surfaceX, scaleY: surfaceY }}
           />
         </motion.span>
         {item.icon ? (
           <motion.span
-            className="inline-flex"
+            className="inline-flex text-[hsl(var(--muted-foreground))]"
             style={reduce ? undefined : { opacity: iconOpacity, filter: iconFilter }}
           >
             {item.icon}
           </motion.span>
         ) : null}
-        <motion.span style={reduce ? undefined : { opacity: labelOpacity, filter: labelFilter }}>
-          {item.label}
+        <motion.span
+          className="min-w-0 text-left"
+          style={reduce ? undefined : { opacity: labelOpacity, filter: labelFilter }}
+        >
+          <span className="block font-medium leading-4">{item.label}</span>
+          {item.description ? (
+            <span className="block text-[10px] leading-3.5 text-[hsl(var(--muted-foreground))]">
+              {item.description}
+            </span>
+          ) : null}
         </motion.span>
       </motion.button>
     </li>

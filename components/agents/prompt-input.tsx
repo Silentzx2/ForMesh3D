@@ -367,13 +367,15 @@ export function PromptInput({
             <LiquidActionMenu
               align="start"
               gap={8}
+              triggerGap={56}
               className="absolute bottom-0 left-0 z-30"
-              triggerClassName="size-8 bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--primary))] hover:text-[hsl(var(--primary-foreground))] transition-colors"
-              itemClassName="bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-border"
+              triggerClassName="size-8 bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] shadow-[0_2px_8px_var(--overlay-black-40)] hover:bg-[hsl(var(--primary))] hover:text-[hsl(var(--primary-foreground))] transition-colors"
+              itemClassName="text-[hsl(var(--foreground))]"
               labels={{ trigger: "Add to prompt" }}
               items={actions.map((action) => ({
                 id: action.value,
                 label: typeof action.label === "string" ? action.label : action.value,
+                description: action.description,
                 icon: action.icon,
                 disabled: action.disabled || disabled || loading,
                 onSelect: () => onAction?.(action.value),

@@ -79,7 +79,7 @@ export function ThinkingToggle({
       whileTap={disabled || reduce ? undefined : { scale: 0.92 }}
       transition={SPRING_PRESS}
       className={cn(
-        "relative inline-flex items-center justify-center overflow-hidden rounded-xl border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+        "relative inline-flex items-center justify-center overflow-hidden rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         SIZE_CLASSES[size],
         mode === "on" &&
           "border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))] shadow-[0_2px_8px_var(--overlay-black-40)]",
@@ -95,7 +95,7 @@ export function ThinkingToggle({
       {mode !== "off" && !disabled && !reduce && (
         <motion.span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-xl"
+          className="pointer-events-none absolute inset-0 rounded-full"
           animate={{ opacity: [0.18, 0.45, 0.18] }}
           transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
           style={{

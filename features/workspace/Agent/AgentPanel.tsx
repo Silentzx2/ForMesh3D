@@ -346,7 +346,7 @@ export const AgentPanel: React.FC = () => {
       {/* Left Pane: Slim Agent Chat */}
       <section
         aria-label="Agent chat"
-        className="relative flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-0))] shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)] md:w-[360px] lg:w-[400px]"
+        className="relative flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-0))] shadow-[0_8px_28px_var(--overlay-black-55),0_2px_10px_var(--overlay-black-40)] md:w-[380px] lg:w-[440px] xl:w-[480px]"
       >
         <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-[hsl(var(--surface-1))] px-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -478,25 +478,25 @@ export const AgentPanel: React.FC = () => {
             minRows={1}
             maxRows={5}
             placeholder="Ask the agent or type / for commands…"
-            leadingAction={
-              <ThinkingToggle
-                mode={thinkingMode}
-                onChange={toggleThinking}
-                disabled={!isReady || isResponding}
-                size="md"
-              />
-            }
             trailingAction={
-              <ContextMeter
-                segments={contextSegments}
-                limit={CONTEXT_LIMIT}
-                onCompact={handleCompact}
-                compacting={isCompacting}
-                side="top"
-                align="end"
-                compact
-                panelClassName="bottom-[92px] -right-9"
-              />
+              <div className="flex items-center gap-1.5">
+                <ContextMeter
+                  segments={contextSegments}
+                  limit={CONTEXT_LIMIT}
+                  onCompact={handleCompact}
+                  compacting={isCompacting}
+                  side="top"
+                  align="end"
+                  compact
+                  panelClassName="bottom-[92px] -right-[70px]"
+                />
+                <ThinkingToggle
+                  mode={thinkingMode}
+                  onChange={toggleThinking}
+                  disabled={!isReady || isResponding}
+                  size="sm"
+                />
+              </div>
             }
           />
         </div>
