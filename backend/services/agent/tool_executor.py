@@ -124,6 +124,8 @@ class ToolExecutor:
             return await self._list_assets(client, arguments)
         elif tool_name == "get_asset_info":
             return await self._get_asset_info(client, arguments)
+        elif tool_name == "get_operation_status":
+            return await self._get_operation_status(client, arguments)
         elif tool_name == "delete_asset":
             return await self._delete_asset(client, arguments)
         elif tool_name == "export_mesh":
@@ -290,6 +292,15 @@ class ToolExecutor:
         resp = await client.get(f"/api/v1/system/workspace/{workspace_id}/assets/{asset_id}")
         resp.raise_for_status()
         return resp.json()
+
+    async def _get_operation_status(self, client: httpx.AsyncClient, args: Dict) -> Dict:
+        operation_id = args["operation_id"]
+        resp = await client.get(f"/api/v1/system/workspace/operations/{operation_id}")
+        resp.raise_for_status()
+        data = resp.json()
+        if args.get("workspace_id") and data.get("workspace_id") != args["workspace_id"]:
+            raise ToolExecutionError("get_operation_status", "Operation belongs to a different workspace")
+        return data
 
     async def _delete_asset(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         workspace_id = args["workspace_id"]

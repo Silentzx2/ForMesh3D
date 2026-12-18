@@ -7,7 +7,23 @@ import type {
   AgentChatResponse,
   AgentHealthResponse,
   AgentThinkingMode,
+  AgentToolCall,
 } from '@/types/api';
+
+export type AgentToolEvent =
+  | { type: 'tool_call'; id: string; tool: string; arguments: Record<string, unknown>; status: 'pending' }
+  | { type: 'tool_result'; id: string; tool: string; status: 'completed' | 'failed'; operation_id?: string; result_summary?: string; error?: string }
+  | { type: 'activity'; id: string; label: string };
+
+export interface AgentStreamContext {
+  conversationId?: string;
+  workspaceId?: string;
+  activeAssetId?: string;
+  activeTool?: string;
+  activeImageFileId?: string;
+  activeImageName?: string;
+  resend?: boolean;
+}
 
 interface AgentState {
   isResponding: boolean;
@@ -115,9 +131,10 @@ export function useAgent(options: UseAgentOptions = {}) {
 
   const sendMessageStream = useCallback(async (
     message: string,
-    context: { activeAssetId?: string; activeTool?: string } | undefined,
+    context: AgentStreamContext | undefined,
     onDelta: (delta: string) => void,
     onThinking?: (delta: string) => void,
+    onToolEvent?: (event: AgentToolEvent) => void,
   ): Promise<{ response: AgentChatResponse & { thinking?: string }; duration: number } | undefined> => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
@@ -128,11 +145,15 @@ export function useAgent(options: UseAgentOptions = {}) {
     try {
       const request: AgentChatRequest = {
         message,
-        conversation_id: conversationIdRef.current,
-        workspace_id: workspaceId,
-        context: context && (context.activeAssetId || context.activeTool)
+        conversation_id: context?.conversationId ?? conversationIdRef.current,
+        workspace_id: context?.workspaceId || workspaceId,
+        resend: context?.resend || undefined,
+        context: context && (context.activeAssetId || context.activeTool || context.activeImageFileId)
           ? {
+              workspace_id: context.workspaceId,
               active_asset_id: context.activeAssetId,
+              active_image_file_id: context.activeImageFileId,
+              active_image_name: context.activeImageName,
               active_tool: context.activeTool,
             }
           : undefined,
@@ -158,6 +179,7 @@ export function useAgent(options: UseAgentOptions = {}) {
       let finalPayload: (AgentChatResponse & { thinking?: string }) | null = null;
       let accumulated = '';
       let accumulatedThinking = '';
+      const streamedToolCalls: AgentToolCall[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -174,15 +196,46 @@ export function useAgent(options: UseAgentOptions = {}) {
           const evt = JSON.parse(jsonStr) as
             | { type: 'token'; delta: string }
             | { type: 'thinking'; delta: string }
+            | { type: 'tool_call'; id: string; tool: string; arguments: Record<string, unknown>; status?: 'pending' }
+            | { type: 'tool_result'; id: string; tool: string; status: 'completed' | 'failed'; operation_id?: string; result_summary?: string; error?: string }
+            | { type: 'activity'; label: string }
             | { type: 'done'; conversation_id: string; message: string; thinking?: string; state: 'completed' | 'tool_calling' | 'error'; tool_calls?: AgentChatResponse['tool_calls'] }
             | { type: 'error'; detail?: string };
 
-          if (evt.type === 'thinking' && evt.delta) {
+          if (evt.type === 'activity' && evt.label) {
+            onToolEvent?.({ type: 'activity', id: `activity-${Date.now()}`, label: evt.label });
+          } else if (evt.type === 'thinking' && evt.delta) {
             accumulatedThinking += evt.delta;
             onThinking?.(evt.delta);
           } else if (evt.type === 'token' && evt.delta) {
             accumulated += evt.delta;
             onDelta(evt.delta);
+          } else if (evt.type === 'tool_call') {
+            streamedToolCalls.push({
+              tool: evt.tool,
+              arguments: evt.arguments,
+              status: 'pending',
+            });
+            onToolEvent?.({ type: 'tool_call', id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
+          } else if (evt.type === 'tool_result') {
+            const match = [...streamedToolCalls].reverse().find(
+              (tc) => tc.tool === evt.tool && tc.status === 'pending',
+            );
+            if (match) {
+              match.status = evt.status;
+              match.operation_id = evt.operation_id;
+              match.result_summary = evt.result_summary;
+              match.error = evt.error;
+            }
+            onToolEvent?.({
+              type: 'tool_result',
+              id: evt.id,
+              tool: evt.tool,
+              status: evt.status,
+              operation_id: evt.operation_id,
+              result_summary: evt.result_summary,
+              error: evt.error,
+            });
           } else if (evt.type === 'error') {
             throw new Error(evt.detail || 'Streaming failed');
           } else if (evt.type === 'done') {
@@ -191,7 +244,7 @@ export function useAgent(options: UseAgentOptions = {}) {
               message: evt.message || accumulated,
               thinking: evt.thinking || accumulatedThinking,
               state: evt.state || 'completed',
-              tool_calls: evt.tool_calls || [],
+              tool_calls: evt.tool_calls && evt.tool_calls.length > 0 ? evt.tool_calls : streamedToolCalls,
             };
           }
         }
@@ -204,7 +257,7 @@ export function useAgent(options: UseAgentOptions = {}) {
         message: accumulated,
         thinking: accumulatedThinking,
         state: 'completed',
-        tool_calls: [],
+        tool_calls: streamedToolCalls,
       };
 
       if (response.conversation_id) {
@@ -319,20 +372,18 @@ export function useAgent(options: UseAgentOptions = {}) {
   }, [apiClient]);
 
   const setConversationId = useCallback((id?: string) => {
-    abortControllerRef.current?.abort();
     conversationIdRef.current = id;
-    setState((prev) => ({
-      ...prev,
-      isResponding: false,
-      error: null,
-      conversationId: id,
-    }));
+    setState((prev) => {
+      if (prev.conversationId === id) return prev;
+      return { ...prev, conversationId: id };
+    });
   }, []);
 
-  const clearConversation = useCallback((idToDelete?: string) => {
-    abortControllerRef.current?.abort();
+  const clearConversation = useCallback(async (idToDelete?: string): Promise<boolean> => {
     const id = idToDelete ?? conversationIdRef.current;
-    if (!idToDelete || idToDelete === conversationIdRef.current) {
+    const deletingActive = !idToDelete || idToDelete === conversationIdRef.current;
+    if (deletingActive) {
+      abortControllerRef.current?.abort();
       conversationIdRef.current = undefined;
       setState((prev) => ({
         ...prev,
@@ -341,9 +392,9 @@ export function useAgent(options: UseAgentOptions = {}) {
         conversationId: undefined,
       }));
     }
-    if (id) {
-      void apiClient.deleteAgentConversation(id).catch(() => undefined);
-    }
+    if (!id) return false;
+    const result = await apiClient.deleteAgentConversation(id);
+    return result.deleted;
   }, [apiClient]);
 
   return {

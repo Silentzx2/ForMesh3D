@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.dependencies import get_scheduler, sanitize_error_message, verify_api_key
+from core.config import get_settings
+from core.scheduler.database_manager import DatabaseManager
 from services.agent import (
     AgentChatRequest,
     AgentChatResponse,
@@ -20,6 +22,7 @@ from services.agent import (
     ConversationManager,
     InferenceClient,
     RuntimeManager,
+    ToolCall,
     ToolExecutor,
     load_agent_config,
 )
@@ -28,6 +31,7 @@ from services.agent.exceptions import (
     RuntimeNotReadyError,
     RuntimeUnavailableError,
 )
+from services.agent.orchestrator import clean_model_text, parse_text_tool_calls
 from services.agent.prompt_manager import build_system_prompt, filter_relevant_tools
 
 logger = logging.getLogger(__name__)
@@ -82,10 +86,11 @@ async def _get_orchestrator(request: Request) -> AgentOrchestrator:
         max_tool_result_bytes=config.conversation.max_tool_result_bytes,
     )
 
-    # Initialize tool executor
+    # Initialize tool executor with the server-side credential so internal
+    # backend calls satisfy the same auth gate as external clients.
     tool_executor = ToolExecutor(
         api_base_url="http://127.0.0.1:7842",
-        api_key=None,  # Uses same auth as frontend via verify_api_key
+        api_key=get_settings().security.api_key,
         timeout=config.runtime.request_timeout_seconds,
     )
 
@@ -118,6 +123,36 @@ class ThinkingToggleRequest(BaseModel):
 class ThinkingToggleResponse(BaseModel):
     thinking: str
     message: str
+
+
+class AgentConversationUpsert(BaseModel):
+    title: str = Field("New chat", max_length=255)
+    workspace_id: Optional[str] = Field(None, max_length=128)
+    messages: List[Dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
+def _ensure_valid_conversation_id(conversation_id: str) -> str:
+    clean = str(conversation_id or "").strip()
+    if not clean or len(clean) > 128 or not clean.isascii() or not all(
+        c.isalnum() or c in "-_" for c in clean
+    ):
+        raise HTTPException(status_code=400, detail="Invalid conversation identifier")
+    return clean
+
+
+def _hydrate_conversation_state(state, db: DatabaseManager) -> None:
+    if state.messages:
+        return
+    saved = db.get_agent_conversation(state.conversation_id)
+    if not saved:
+        return
+    if not state.workspace_id and saved.get("workspace_id"):
+        state.workspace_id = saved["workspace_id"]
+    for msg in saved.get("messages") or []:
+        role = msg.get("from")
+        content = str(msg.get("text") or "").strip()
+        if role in ("user", "assistant") and content:
+            state.add_message(role, content)
 
 
 @router.post(
@@ -175,53 +210,196 @@ async def agent_chat_stream(
 
     conv_id = request.conversation_id
     state = orchestrator.conversation_manager.get_or_create(conv_id)
+    _hydrate_conversation_state(state, DatabaseManager())
     if request.context:
         state.update_context(request.context)
     if request.workspace_id:
         state.workspace_id = request.workspace_id
-    orchestrator.conversation_manager.add_user_message(conv_id, request.message)
+        if state.context:
+            state.context.workspace_id = request.workspace_id
+        else:
+            from services.agent import AgentContext
+            state.context = AgentContext(workspace_id=request.workspace_id)
+    if request.resend:
+        orchestrator.conversation_manager.resume_user_message(conv_id, request.message)
+    else:
+        orchestrator.conversation_manager.add_user_message(conv_id, request.message)
 
     epoch = orchestrator.runtime_manager.mark_activity()
     active_count = orchestrator.runtime_manager.increment_active_requests()
 
+    def sse(payload: Dict[str, Any]) -> str:
+        return f"data: {json.dumps(payload)}\n\n"
+
     async def event_stream():
         full_text_parts: list[str] = []
         full_thinking_parts: list[str] = []
+        all_tool_calls: list[ToolCall] = []
+        turn_state = "completed"
+        max_rounds = max(1, int(orchestrator.max_tool_rounds))
+        executed_signatures: set[str] = set()
         try:
-            system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
-            messages = state.get_messages_for_model()
-            tools = filter_relevant_tools(
-                messages[-1].get("content", "") if messages else "",
-                state.context,
-            )
-            async for chunk in orchestrator.inference_client.chat_completion_stream(
-                messages=[{"role": "system", "content": system_prompt}] + messages,
-                tools=tools,
-                tool_choice="auto",
-                temperature=0.7,
-                top_p=0.95,
-                max_tokens=1024,
-            ):
-                choices = chunk.get("choices") or []
-                if not choices:
-                    continue
-                delta = choices[0].get("delta") or {}
-                reasoning = delta.get("reasoning_content") or delta.get("reasoning")
-                if reasoning:
-                    full_thinking_parts.append(reasoning)
-                    yield f"data: {json.dumps({'type': 'thinking', 'delta': reasoning})}\n\n"
-                content = delta.get("content")
-                if content:
-                    full_text_parts.append(content)
-                    yield f"data: {json.dumps({'type': 'token', 'delta': content})}\n\n"
+            for round_num in range(max_rounds):
+                yield sse({
+                    "type": "activity",
+                    "label": "Planning next step…" if round_num == 0 else "Reviewing tool results…",
+                })
+                system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
+                messages = state.get_messages_for_model()
+                tools = filter_relevant_tools(request.message, state.context)
+
+                streamed_content: list[str] = []
+                structured_calls: Dict[int, Dict[str, Any]] = {}
+                stream = orchestrator.inference_client.chat_completion_stream(
+                    messages=[{"role": "system", "content": system_prompt}] + messages,
+                    tools=tools,
+                    tool_choice="auto",
+                    temperature=0.7,
+                    top_p=0.95,
+                    max_tokens=512,
+                )
+                try:
+                    async for chunk in stream:
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                        if reasoning:
+                            full_thinking_parts.append(reasoning)
+                            yield sse({"type": "thinking", "delta": reasoning})
+                        content = delta.get("content")
+                        if content:
+                            streamed_content.append(content)
+                            # Stop generation as soon as a complete FunctionGemma
+                            # call is emitted so slow CPU decoding does not ramble.
+                            if "<end_function_call>" in "".join(streamed_content):
+                                break
+                        for tc in delta.get("tool_calls") or []:
+                            idx = int(tc.get("index", 0))
+                            entry = structured_calls.setdefault(
+                                idx, {"id": tc.get("id") or f"call_{idx}", "name": "", "arguments": ""}
+                            )
+                            func = tc.get("function") or {}
+                            if tc.get("id"):
+                                entry["id"] = tc["id"]
+                            if func.get("name"):
+                                entry["name"] += func["name"]
+                            if func.get("arguments"):
+                                entry["arguments"] += func["arguments"]
+                finally:
+                    await stream.aclose()
+
+                raw_content = "".join(streamed_content)
+                clean_text = clean_model_text(raw_content)
+                tool_calls = []
+                for idx in sorted(structured_calls):
+                    entry = structured_calls[idx]
+                    try:
+                        args = json.loads(entry["arguments"] or "{}")
+                    except (TypeError, ValueError):
+                        args = {}
+                    tool_calls.append({
+                        "id": entry["id"],
+                        "name": entry["name"],
+                        "arguments": args if isinstance(args, dict) else {},
+                    })
+                if not tool_calls:
+                    tool_calls = parse_text_tool_calls(raw_content)
+
+                if not tool_calls:
+                    if clean_text:
+                        full_text_parts.append(clean_text)
+                        yield sse({"type": "token", "delta": clean_text})
+                    break
+
+                stop_loop = False
+                for idx, tc in enumerate(tool_calls):
+                    tool_name = tc.get("name", "")
+                    args = orchestrator.normalize_tool_call(tool_name, tc.get("arguments", {}), state)
+                    tc = {**tc, "arguments": args}
+                    if tool_name == "generate_mesh" and any(
+                        prev.tool == "generate_mesh" and prev.status == "completed"
+                        for prev in all_tool_calls
+                    ):
+                        stop_loop = True
+                        break
+                    signature = json.dumps(
+                        {"tool": tool_name, "arguments": args}, sort_keys=True, default=str
+                    )
+                    if signature in executed_signatures:
+                        stop_loop = True
+                        break
+                    executed_signatures.add(signature)
+                    call_id = tc.get("id") or f"r{round_num}_{idx}"
+                    yield sse({
+                        "type": "tool_call",
+                        "id": call_id,
+                        "tool": tool_name,
+                        "arguments": args,
+                        "status": "pending",
+                    })
+                    executed = await orchestrator._execute_tool_calls([tc], state.context, state)
+                    for result in executed:
+                        all_tool_calls.append(result)
+                        result_text = (
+                            result.result_summary
+                            if result.status == "completed"
+                            else f"ERROR: {result.error}"
+                        ) or result.operation_id or "completed"
+                        orchestrator.conversation_manager.add_tool_result(
+                            conv_id, result.tool, result_text
+                        )
+                        yield sse({
+                            "type": "tool_result",
+                            "id": call_id,
+                            "tool": result.tool,
+                            "status": result.status,
+                            "operation_id": result.operation_id,
+                            "result_summary": result.result_summary,
+                            "error": result.error,
+                        })
+                        if (
+                            result.tool == "generate_mesh"
+                            and result.status == "completed"
+                            and idx == len(tool_calls) - 1
+                        ):
+                            stop_loop = True
+                if stop_loop:
+                    break
+
+            if not full_text_parts:
+                if all_tool_calls and all(tc.status == "completed" for tc in all_tool_calls):
+                    summary_text = "Done. " + "; ".join(
+                        f"{tc.tool}" + (f": {tc.result_summary}" if tc.result_summary else "")
+                        for tc in all_tool_calls
+                    )
+                elif all_tool_calls:
+                    failures = [tc.error or "failed" for tc in all_tool_calls if tc.status != "completed"]
+                    summary_text = "I couldn't complete that action: " + "; ".join(failures or ["no result"]) + "."
+                else:
+                    summary_text = "I couldn't complete that request."
+                full_text_parts.append(summary_text)
+                yield sse({"type": "token", "delta": summary_text})
 
             final_text = "".join(full_text_parts).strip()
             final_thinking = "".join(full_thinking_parts).strip()
-            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text, [])
-            yield f"data: {json.dumps({'type': 'done', 'conversation_id': conv_id, 'message': final_text, 'thinking': final_thinking, 'state': 'completed', 'tool_calls': []})}\n\n"
+            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text, all_tool_calls)
+            yield sse({
+                "type": "done",
+                "conversation_id": conv_id,
+                "message": final_text,
+                "thinking": final_thinking,
+                "state": turn_state,
+                "tool_calls": [tc.model_dump() for tc in all_tool_calls],
+            })
         except Exception as exc:
             logger.exception("Agent stream chat error")
-            yield f"data: {json.dumps({'type': 'error', 'conversation_id': conv_id, 'detail': sanitize_error_message(str(exc))})}\n\n"
+            yield sse({
+                "type": "error",
+                "conversation_id": conv_id,
+                "detail": sanitize_error_message(str(exc)),
+            })
         finally:
             orchestrator.runtime_manager.decrement_active_requests()
             if active_count <= 1:
@@ -248,6 +426,44 @@ async def agent_health(
     return HealthResponse(**health)
 
 
+@router.get(
+    "/conversations",
+    summary="List persisted Agent conversations",
+    dependencies=[Depends(verify_api_key)],
+)
+async def list_agent_conversations():
+    """List saved Agent chat threads from SQLite."""
+    return {"conversations": DatabaseManager().list_agent_conversations()}
+
+
+@router.get(
+    "/conversations/{conversation_id}",
+    summary="Get a persisted Agent conversation",
+    dependencies=[Depends(verify_api_key)],
+)
+async def get_agent_conversation(conversation_id: str):
+    conv_id = _ensure_valid_conversation_id(conversation_id)
+    saved = DatabaseManager().get_agent_conversation(conv_id)
+    if not saved:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return saved
+
+
+@router.put(
+    "/conversations/{conversation_id}",
+    summary="Create or update a persisted Agent conversation",
+    dependencies=[Depends(verify_api_key)],
+)
+async def upsert_agent_conversation(conversation_id: str, payload: AgentConversationUpsert):
+    conv_id = _ensure_valid_conversation_id(conversation_id)
+    return DatabaseManager().upsert_agent_conversation(
+        conv_id,
+        payload.title,
+        payload.messages,
+        payload.workspace_id,
+    )
+
+
 @router.post(
     "/conversations/{conversation_id}/compact",
     summary="Compact conversation history",
@@ -258,8 +474,11 @@ async def compact_conversation(
     orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
 ):
     """Compact a conversation by summarizing older messages."""
-    tokens_saved = orchestrator.conversation_manager.compact(conversation_id)
-    return {"conversation_id": conversation_id, "tokens_saved": tokens_saved}
+    conv_id = _ensure_valid_conversation_id(conversation_id)
+    state = orchestrator.conversation_manager.get_or_create(conv_id)
+    _hydrate_conversation_state(state, DatabaseManager())
+    tokens_saved = orchestrator.conversation_manager.compact(conv_id)
+    return {"conversation_id": conv_id, "tokens_saved": tokens_saved}
 
 
 @router.delete(
@@ -271,9 +490,11 @@ async def delete_conversation(
     conversation_id: str,
     orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
 ):
-    """Delete a conversation and its history."""
-    deleted = orchestrator.conversation_manager.delete(conversation_id)
-    return {"conversation_id": conversation_id, "deleted": deleted}
+    """Delete a conversation and its persisted history."""
+    conv_id = _ensure_valid_conversation_id(conversation_id)
+    deleted_memory = orchestrator.conversation_manager.delete(conv_id)
+    deleted_db = DatabaseManager().delete_agent_conversation(conv_id)
+    return {"conversation_id": conv_id, "deleted": bool(deleted_memory or deleted_db)}
 
 
 @router.post(

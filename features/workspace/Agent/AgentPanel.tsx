@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, CheckCircle2, Image as ImageIcon, Loader2, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, Brain, CheckCircle2, Image as ImageIcon, Loader2, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
@@ -14,6 +15,7 @@ import {
   MessageBubble,
   MessageBubbleContent,
   MessageContent,
+  MessageFooter,
   MessageGroup,
   MessageHeader,
 } from '@/components/agents/message';
@@ -25,6 +27,7 @@ import {
   type PromptCommand,
 } from '@/components/agents/prompt-input';
 import { AgentActivity } from '@/components/agents/agent-activity';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/motion/card';
 import { StreamingResponse } from '@/components/agents/streaming-response';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import {
@@ -32,7 +35,8 @@ import {
   type ToolApprovalStatus,
 } from '@/components/agents/tool-approval';
 import { useWorkspaceAssets, useWorkspaceTool } from '@/features/workspace/store/workspaceSlices';
-import { useAgent } from './useAgent';
+import { parseAgentConversationId } from '@/features/workspace/lib/workspaceRouteContract';
+import { useAgent, type AgentToolEvent } from './useAgent';
 import { ThinkingToggle } from '@/components/agents/thinking-toggle';
 import type { AgentToolCall } from '@/types/api';
 
@@ -45,6 +49,29 @@ import {
   AlertTitle,
 } from '@/components/motion/alert';
 
+interface ChatAttachment {
+  kind: 'image' | 'mesh';
+  name: string;
+  fileId?: string;
+  assetId?: string;
+  workspaceId?: string;
+  previewUrl?: string;
+  thumbnailUrl?: string;
+}
+
+function attachmentPreviewSrc(attachment: ChatAttachment): string | undefined {
+  if (attachment.kind === 'image') {
+    return attachment.fileId
+      ? `/api/v1/file-upload/download/${encodeURIComponent(attachment.fileId)}`
+      : attachment.previewUrl;
+  }
+  if (attachment.thumbnailUrl) return attachment.thumbnailUrl;
+  const id = attachment.fileId || attachment.assetId;
+  return id ? `/api/v1/file-upload/thumbnail/${encodeURIComponent(id)}` : undefined;
+}
+
+type MessageStatus = 'streaming' | 'complete' | 'error' | 'cancelled';
+
 interface ChatMessage {
   id: string;
   from: 'user' | 'assistant';
@@ -52,39 +79,52 @@ interface ChatMessage {
   thinking?: string;
   timestamp: string;
   toolCalls?: AgentToolCall[];
+  attachment?: ChatAttachment;
+  phase?: string;
   duration?: number;
-  isStreaming?: boolean;
+  status?: MessageStatus;
 }
 
-interface ChatThread {
-  id: string;
-  title: string;
-  updatedAt: number;
-  backendConversationId?: string;
-  messages: ChatMessage[];
+function summarizeArgs(args: Record<string, unknown> | undefined): string {
+  if (!args) return '';
+  const entries = Object.entries(args).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  if (entries.length === 0) return '';
+  return entries
+    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
+    .join(' ')
+    .slice(0, 120);
 }
 
-const STORAGE_KEY = 'formesh3d.agent.threads.v1';
+const ATTACHMENT_NOTE_RE = /^\[Attached (image|3D mesh): (.+?)(?: \((file_id|asset_id): ([^)]+)\))?\]\n?/;
 
-function createThread(): ChatThread {
+function splitAttachmentNote(text: string): { text: string; attachment?: ChatAttachment } {
+  const match = text.match(ATTACHMENT_NOTE_RE);
+  if (!match) return { text };
+  const kind = match[1] === 'image' ? 'image' : 'mesh';
+  const id = match[4];
   return {
-    id: `thread-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    title: 'New chat',
-    updatedAt: Date.now(),
-    messages: INITIAL_MESSAGES,
+    text: text.slice(match[0].length),
+    attachment: {
+      kind,
+      name: match[2],
+      fileId: kind === 'image' ? id : undefined,
+      assetId: kind === 'mesh' ? id : undefined,
+    },
   };
 }
 
-function loadThreads(): ChatThread[] {
-  if (typeof window === 'undefined') return [createThread()];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [createThread()];
-    const parsed = JSON.parse(raw) as ChatThread[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [createThread()];
-  } catch {
-    return [createThread()];
+interface ThreadSummary {
+  id: string;
+  title: string;
+  updatedAt: number;
+  workspaceId?: string;
+}
+
+function generateConversationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
   }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function formatTime(date: Date): string {
@@ -97,8 +137,66 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     from: 'assistant',
     text: 'Agent ready. Ask me about your 3D meshes, workflows, or upcoming tasks.',
     timestamp: 'Ready',
+    status: 'complete',
   },
 ];
+
+function summaryToThread(summary: {
+  conversation_id: string;
+  title: string;
+  workspace_id?: string | null;
+  updated_at?: string | null;
+}): ThreadSummary {
+  const parsed = summary.updated_at ? Date.parse(summary.updated_at) : Number.NaN;
+  return {
+    id: summary.conversation_id,
+    title: summary.title || 'New chat',
+    updatedAt: Number.isFinite(parsed) ? parsed : Date.now(),
+    workspaceId: summary.workspace_id ?? undefined,
+  };
+}
+
+function normalizeStoredMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return INITIAL_MESSAGES;
+  const messages: ChatMessage[] = [];
+  for (let index = 0; index < raw.length; index++) {
+    const entry = raw[index];
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    if (record.from !== 'user' && record.from !== 'assistant') continue;
+    const from = record.from;
+    let text = typeof record.text === 'string' ? record.text : '';
+    let attachment =
+      record.attachment && typeof record.attachment === 'object'
+        ? (record.attachment as ChatAttachment)
+        : undefined;
+    if (from === 'user' && !attachment) {
+      const split = splitAttachmentNote(text);
+      if (split.attachment) {
+        text = split.text;
+        attachment = split.attachment;
+      }
+    }
+    messages.push({
+      id: typeof record.id === 'string' && record.id ? record.id : `stored-${index}`,
+      from,
+      text,
+      thinking: typeof record.thinking === 'string' ? record.thinking : undefined,
+      timestamp: typeof record.timestamp === 'string' ? record.timestamp : '',
+      toolCalls: Array.isArray(record.toolCalls) ? (record.toolCalls as AgentToolCall[]) : undefined,
+      attachment,
+      phase: typeof record.phase === 'string' ? record.phase : undefined,
+      duration: typeof record.duration === 'number' ? record.duration : undefined,
+      status: from === 'assistant' ? 'complete' : undefined,
+    });
+  }
+  return messages.length > 0 ? messages : INITIAL_MESSAGES;
+}
+
+function titleForMessages(messages: ChatMessage[]): string {
+  const firstUser = messages.find((msg) => msg.from === 'user');
+  return firstUser?.text.trim().slice(0, 42) || 'New chat';
+}
 
 const CONTEXT_LIMIT = 8_192;
 const SYSTEM_PROMPT_TOKENS = 1_650;
@@ -161,55 +259,104 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
           <span className="font-mono text-[10px] opacity-70">
             {msg.timestamp}
           </span>
-          {msg.from === 'user' && onRetry ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              title="Retry prompt"
-              aria-label="Retry prompt"
-              className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-md text-[hsl(var(--muted-foreground))] opacity-0 transition-opacity hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] group-hover/msg:opacity-100 focus-visible:opacity-100 cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          ) : null}
         </MessageHeader>
+        {msg.from === 'user' && msg.attachment ? (
+          <div className="mb-2 w-[260px] max-w-full">
+            <Card
+              size="compact"
+              className="gap-0 overflow-hidden border-border bg-[hsl(var(--surface-2))] py-0 text-[hsl(var(--foreground))] shadow-sm"
+            >
+              <div className="flex max-h-48 w-full items-center justify-center bg-[hsl(var(--surface-1))] p-2">
+                {attachmentPreviewSrc(msg.attachment) ? (
+                  <img
+                    src={attachmentPreviewSrc(msg.attachment)}
+                    alt={msg.attachment.name}
+                    className="max-h-44 w-full rounded-lg object-contain"
+                  />
+                ) : (
+                  <Box className="h-12 w-12 text-[hsl(var(--brand-yellow))]" />
+                )}
+              </div>
+              <CardHeader className="gap-0.5 border-t border-border px-3 py-2">
+                <CardTitle as="div" className="truncate text-[11px] font-medium">
+                  {msg.attachment.name}
+                </CardTitle>
+                <CardDescription className="text-[10px] text-[hsl(var(--muted-foreground))]">
+                  {msg.attachment.kind === 'image' ? 'Reference image' : 'Reference 3D mesh'}
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </div>
+        ) : null}
         <MessageBubble variant={msg.from === 'user' ? 'solid' : 'soft'} animateIn>
-          <MessageBubbleContent className="space-y-2">
-            {msg.from === 'assistant' && msg.thinking ? (
+          <MessageBubbleContent
+            className={
+              msg.from === 'user'
+                ? 'space-y-2 border border-border bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))]'
+                : 'space-y-2'
+            }
+            style={
+              msg.from === 'user'
+                ? { background: 'hsl(var(--surface-3))', color: 'hsl(var(--foreground))' }
+                : undefined
+            }
+          >
+            {msg.from === 'assistant' && ((msg.thinking && msg.thinking.trim()) || (msg.toolCalls && msg.toolCalls.length > 0) || msg.status === 'streaming') ? (
               <AgentActivity
                 items={[
-                  {
-                    id: `${msg.id}-thinking`,
-                    type: 'text',
-                    content: (
-                      <p className="whitespace-pre-wrap text-[11px] leading-relaxed">
-                        {msg.thinking}
-                      </p>
-                    ),
-                  },
+                  ...(msg.thinking && msg.thinking.trim()
+                    ? [
+                        {
+                          id: `${msg.id}-thinking`,
+                          type: 'text' as const,
+                          content: (
+                            <div className="flex items-start gap-2">
+                              <Brain className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(var(--brand-yellow))]" />
+                              <p className="whitespace-pre-wrap text-[11px] leading-relaxed">
+                                {msg.thinking}
+                              </p>
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(msg.toolCalls ?? []).map((tc, index) => {
+                    const argsText = summarizeArgs(tc.arguments);
+                    return {
+                      id: `${msg.id}-tool-${index}`,
+                      type: 'step' as const,
+                      label: (
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="font-medium">{tc.tool}</span>
+                          {argsText ? (
+                            <span className="min-w-0 truncate font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
+                              {argsText}
+                            </span>
+                          ) : null}
+                        </span>
+                      ),
+                      status:
+                        tc.status === 'pending'
+                          ? ('active' as const)
+                          : ('complete' as const),
+                      meta:
+                        tc.status === 'pending'
+                          ? 'running'
+                          : tc.error
+                            ? `failed: ${tc.error}`
+                            : tc.result_summary || tc.operation_id || 'done',
+                    };
+                  }),
                 ]}
-                status={msg.isStreaming && !msg.text ? 'working' : 'complete'}
+                status={msg.status === 'streaming' ? 'working' : 'complete'}
+                activeLabel={msg.phase || 'Thinking…'}
                 duration={msg.duration ?? 1}
-                collapseOnComplete
+                collapseOnComplete={false}
               />
             ) : null}
-            {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
-              <AgentActivity
-                items={msg.toolCalls.map((tc) => ({
-                  id: tc.tool,
-                  type: 'tool' as const,
-                  action: tc.tool,
-                  target: tc.operation_id || tc.tool,
-                  status: tc.status === 'completed' ? 'complete' : 'error',
-                }))}
-                status="complete"
-                duration={msg.duration}
-                collapseOnComplete
-              />
-            )}
             {msg.from === 'assistant' && msg.id !== 'welcome-1' ? (
               <StreamingResponse
-                status={msg.isStreaming ? 'streaming' : 'complete'}
+                status={msg.status === 'streaming' ? 'streaming' : 'complete'}
                 copyText={msg.text}
               >
                 <p className="whitespace-pre-wrap">{msg.text}</p>
@@ -219,6 +366,20 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
             )}
           </MessageBubbleContent>
         </MessageBubble>
+        {msg.from === 'user' && onRetry ? (
+          <MessageFooter className="justify-end">
+            <button
+              type="button"
+              onClick={onRetry}
+              title="Resend message"
+              aria-label="Resend message"
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Resend</span>
+            </button>
+          </MessageFooter>
+        ) : null}
       </MessageContent>
     </Message>
   );
@@ -243,49 +404,180 @@ export const AgentPanel: React.FC = () => {
     autoConnect: true,
   });
 
-  const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads());
-  const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0]?.id ?? '');
-  const activeThread = React.useMemo(
-    () => threads.find((t) => t.id === activeThreadId) ?? threads[0],
-    [threads, activeThreadId],
+  const pathname = usePathname();
+  const pathConversationId = React.useMemo(
+    () => parseAgentConversationId(pathname || ''),
+    [pathname],
   );
-  const messages = activeThread?.messages ?? INITIAL_MESSAGES;
+  const [routeConversationId, setRouteConversationId] = useState<string | null>(pathConversationId);
+  useEffect(() => {
+    setRouteConversationId(pathConversationId);
+  }, [pathConversationId]);
+  useEffect(() => {
+    const handlePopState = () => {
+      setRouteConversationId(parseAgentConversationId(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
-  const setMessages = useCallback(
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [threadsStatus, setThreadsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [threadsError, setThreadsError] = useState<string | null>(null);
+  const [threadsReloadToken, setThreadsReloadToken] = useState(0);
+  const [conversationStatus, setConversationStatus] = useState<
+    'draft' | 'loading' | 'ready' | 'not_found' | 'error'
+  >(pathConversationId ? 'loading' : 'draft');
+  const [conversationError, setConversationError] = useState<string | null>(null);
+  const [conversationReloadToken, setConversationReloadToken] = useState(0);
+  const [messages, setMessagesState] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const messagesRef = useRef<ChatMessage[]>(INITIAL_MESSAGES);
+  const loadedConversationIdRef = useRef<string | null>(null);
+  const pendingSaveRef = useRef<Promise<boolean> | null>(null);
+  const deletedConversationIdsRef = useRef<Set<string>>(new Set());
+
+  const replaceMessages = useCallback((next: ChatMessage[]) => {
+    messagesRef.current = next;
+    setMessagesState(next);
+  }, []);
+
+  const updateMessages = useCallback(
     (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
-      setThreads((prev) =>
-        prev.map((thread) => {
-          if (thread.id !== (activeThread?.id ?? activeThreadId)) return thread;
-          const nextMessages = typeof updater === 'function' ? updater(thread.messages) : updater;
-          const firstUser = nextMessages.find((m) => m.from === 'user')?.text;
-          return {
-            ...thread,
-            title: firstUser ? firstUser.slice(0, 42) : thread.title,
-            updatedAt: Date.now(),
-            messages: nextMessages,
-          };
-        }),
-      );
+      const next = typeof updater === 'function' ? updater(messagesRef.current) : updater;
+      messagesRef.current = next;
+      setMessagesState(next);
     },
-    [activeThread?.id, activeThreadId],
+    [],
   );
+
+  const navigateToConversation = useCallback((id: string | null) => {
+    const target = id ? `/c/${encodeURIComponent(id)}` : '/workspace/agent';
+    if (typeof window !== 'undefined' && window.location.pathname !== target) {
+      window.history.pushState({ conversationId: id }, '', target);
+    }
+    setRouteConversationId(id);
+  }, []);
 
   useEffect(() => {
-    try {
-      const serializable = threads.slice(0, 30).map((t) => ({
-        ...t,
-        messages: t.messages.map((m) => ({ ...m, isStreaming: false })),
-      }));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
-    } catch {
-      // Ignore storage quota errors
+    let cancelled = false;
+    setThreadsStatus('loading');
+    setThreadsError(null);
+    void getApiClient()
+      .listAgentConversations()
+      .then((res) => {
+        if (cancelled) return;
+        setThreads((res.conversations ?? []).map(summaryToThread));
+        setThreadsStatus('ready');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setThreadsStatus('error');
+        setThreadsError(err instanceof Error ? err.message : 'Failed to load conversations');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [threadsReloadToken]);
+
+  useEffect(() => {
+    setTodos([]);
+    setPendingApproval(null);
+    if (!routeConversationId) {
+      loadedConversationIdRef.current = null;
+      replaceMessages(INITIAL_MESSAGES);
+      setConversationError(null);
+      setConversationStatus('draft');
+      setConversationId(undefined);
+      return;
     }
-  }, [threads]);
+
+    setConversationId(routeConversationId);
+    if (loadedConversationIdRef.current === routeConversationId) {
+      setConversationError(null);
+      setConversationStatus('ready');
+      return;
+    }
+
+    let cancelled = false;
+    setConversationStatus('loading');
+    setConversationError(null);
+    void getApiClient()
+      .getAgentConversation(routeConversationId)
+      .then((conversation) => {
+        if (cancelled) return;
+        loadedConversationIdRef.current = conversation.conversation_id;
+        replaceMessages(normalizeStoredMessages(conversation.messages));
+        const summary = summaryToThread(conversation);
+        setThreads((prev) => {
+          const exists = prev.some((thread) => thread.id === summary.id);
+          const next = exists
+            ? prev.map((thread) => (thread.id === summary.id ? summary : thread))
+            : [summary, ...prev];
+          return next.sort((a, b) => b.updatedAt - a.updatedAt);
+        });
+        setConversationStatus('ready');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = typeof err === 'object' && err !== null && 'status' in err
+          ? (err as { status?: number }).status
+          : undefined;
+        if (status === 404) {
+          setConversationStatus('not_found');
+          setConversationError('This conversation no longer exists.');
+        } else {
+          setConversationStatus('error');
+          setConversationError(err instanceof Error ? err.message : 'Failed to load conversation');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeConversationId, conversationReloadToken, replaceMessages, setConversationId]);
+
+  const persistConversation = useCallback(
+    (conversationId: string, nextMessages: ChatMessage[]): Promise<boolean> => {
+      if (deletedConversationIdsRef.current.has(conversationId)) {
+        return Promise.resolve(false);
+      }
+      const title = titleForMessages(nextMessages);
+      const serialized = nextMessages.map((message) => ({
+        ...message,
+        status: message.status === 'streaming' ? ('complete' as const) : message.status,
+        phase: undefined,
+      }));
+      const savePromise = getApiClient()
+        .upsertAgentConversation(conversationId, {
+          title,
+          workspace_id: workspaceId ?? undefined,
+          messages: serialized as unknown as Array<Record<string, unknown>>,
+        })
+        .then((saved) => {
+          const summary = summaryToThread(saved);
+          setThreads((prev) => {
+            const exists = prev.some((thread) => thread.id === summary.id);
+            const next = exists
+              ? prev.map((thread) => (thread.id === summary.id ? summary : thread))
+              : [summary, ...prev];
+            return next.sort((a, b) => b.updatedAt - a.updatedAt);
+          });
+          return true;
+        })
+        .catch((err: unknown) => {
+          toast.error(err instanceof Error ? `Failed to save chat: ${err.message}` : 'Failed to save chat');
+          return false;
+        });
+      pendingSaveRef.current = savePromise;
+      return savePromise;
+    },
+    [workspaceId],
+  );
 
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [pendingApproval, setPendingApproval] = useState<{
     prompt: string;
     status: ToolApprovalStatus;
+    messageId?: string;
   } | null>(null);
   const [showSetupWarning, setShowSetupWarning] = useState(false);
   const [isCompacting, setIsCompacting] = useState(false);
@@ -298,7 +590,9 @@ export const AgentPanel: React.FC = () => {
     progress: number;
     fileId?: string;
     assetId?: string;
+    workspaceId?: string;
     previewUrl?: string;
+    thumbnailUrl?: string;
     error?: string;
   } | null>(null);
 
@@ -364,6 +658,9 @@ export const AgentPanel: React.FC = () => {
                 status: 'ready',
                 progress: 100,
                 fileId: res.file_id,
+                assetId: res.asset_id,
+                workspaceId: res.workspace_id,
+                thumbnailUrl: res.thumbnail_url,
               }
             : prev,
         );
@@ -386,6 +683,8 @@ export const AgentPanel: React.FC = () => {
                 progress: 100,
                 fileId: asset.fileId,
                 assetId: asset.asset_id || asset.id,
+                workspaceId: asset.workspace_id,
+                thumbnailUrl: asset.thumbnail || `/api/v1/file-upload/thumbnail/${encodeURIComponent(asset.fileId || asset.asset_id || asset.id)}`,
               }
             : prev,
         );
@@ -415,16 +714,22 @@ export const AgentPanel: React.FC = () => {
     if (uploadAbortRef.current) uploadAbortRef.current.abort();
   }, []);
 
-  const handleSend = useCallback((prompt: string, skipApproval = false) => {
+  const handleSend = useCallback(async (prompt: string, skipApproval = false, resendMessageId?: string) => {
     if (isResponding) return;
 
-    if (attachedFile && (attachedFile.status === 'uploading' || attachedFile.status === 'verifying')) {
-      toast.info('Please wait for the file upload to finish.');
-      return;
-    }
-    if (attachedFile?.status === 'error') {
-      toast.error('Remove or retry the failed attachment before sending.');
-      return;
+    const resendTarget = resendMessageId
+      ? messagesRef.current.find((m) => m.id === resendMessageId && m.from === 'user')
+      : undefined;
+
+    if (!resendTarget) {
+      if (attachedFile && (attachedFile.status === 'uploading' || attachedFile.status === 'verifying')) {
+        toast.info('Please wait for the file upload to finish.');
+        return;
+      }
+      if (attachedFile?.status === 'error') {
+        toast.error('Remove or retry the failed attachment before sending.');
+        return;
+      }
     }
 
     if (isUnconfigured) {
@@ -433,42 +738,102 @@ export const AgentPanel: React.FC = () => {
       return;
     }
 
-    const attachmentNote = attachedFile
-      ? attachedFile.kind === 'image'
-        ? `[Attached image: ${attachedFile.name}${attachedFile.fileId ? ` (file_id: ${attachedFile.fileId})` : ''}]\n`
-        : `[Attached 3D mesh: ${attachedFile.name}${attachedFile.assetId ? ` (asset_id: ${attachedFile.assetId})` : ''}]\n`
-      : '';
-    const effectivePrompt = `${attachmentNote}${prompt}`;
+    if (pendingSaveRef.current) {
+      await pendingSaveRef.current;
+    }
 
-    const now = new Date();
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      from: 'user',
-      text: effectivePrompt,
-      timestamp: formatTime(now),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    if (attachedFile) clearAttachedFile();
+    const pendingAttachment = resendTarget ? (resendTarget.attachment ?? null) : attachedFile;
+    const displayPrompt = resendTarget
+      ? resendTarget.text
+      : prompt.trim() || (
+          pendingAttachment
+            ? pendingAttachment.kind === 'image'
+              ? 'Generate a 3D mesh from this image'
+              : 'Use the attached 3D mesh'
+            : ''
+        );
+    if (!displayPrompt) return;
 
-    if (!skipApproval && /workflow|\/workflow/i.test(prompt)) {
-      setPendingApproval({ prompt: effectivePrompt, status: 'pending' });
+    let conversationId = routeConversationId;
+    let targetMessageId = resendTarget?.id;
+    let nextMessages: ChatMessage[];
+
+    if (resendTarget) {
+      const index = messagesRef.current.findIndex((m) => m.id === resendTarget.id);
+      if (index < 0) return;
+      nextMessages = messagesRef.current.slice(0, index + 1);
+      updateMessages(() => nextMessages);
+      setTodos([]);
+      if (!conversationId) {
+        conversationId = generateConversationId();
+        navigateToConversation(conversationId);
+      }
+    } else {
+      const userMsgId = `user-${Date.now()}`;
+      targetMessageId = userMsgId;
+      const userMsg: ChatMessage = {
+        id: userMsgId,
+        from: 'user',
+        text: displayPrompt,
+        timestamp: formatTime(new Date()),
+        status: 'complete',
+        attachment: pendingAttachment
+          ? {
+              kind: pendingAttachment.kind,
+              name: pendingAttachment.name,
+              fileId: pendingAttachment.fileId,
+              assetId: pendingAttachment.assetId,
+              workspaceId: pendingAttachment.workspaceId,
+              previewUrl: pendingAttachment.previewUrl,
+              thumbnailUrl: pendingAttachment.thumbnailUrl,
+            }
+          : undefined,
+      };
+      if (!conversationId) {
+        conversationId = generateConversationId();
+        nextMessages = [...INITIAL_MESSAGES, userMsg];
+        navigateToConversation(conversationId);
+      } else {
+        nextMessages = [...messagesRef.current, userMsg];
+      }
+      updateMessages(() => nextMessages);
+      if (attachedFile) clearAttachedFile();
+    }
+
+    const activeConversationId = conversationId;
+    loadedConversationIdRef.current = activeConversationId;
+    setConversationId(activeConversationId);
+    setConversationStatus('ready');
+    setConversationError(null);
+
+    const saved = await persistConversation(activeConversationId, nextMessages);
+    if (!saved) return;
+
+    if (!skipApproval && /workflow|\/workflow/i.test(displayPrompt)) {
+      setPendingApproval({ prompt: displayPrompt, status: 'pending', messageId: targetMessageId });
       return;
     }
 
     setPendingApproval(null);
 
     const activeAssetId =
-      attachedFile?.assetId || currentAsset?.asset_id || currentAsset?.id || selectedAssetId || undefined;
+      pendingAttachment?.assetId || currentAsset?.asset_id || currentAsset?.id || selectedAssetId || undefined;
     const streamMsgId = `assistant-${Date.now()}`;
-    let streamCreated = false;
 
     void sendMessageStream(
-      effectivePrompt,
-      { activeAssetId, activeTool },
+      displayPrompt,
+      {
+        conversationId: activeConversationId,
+        workspaceId: pendingAttachment?.workspaceId || workspaceId || undefined,
+        activeAssetId,
+        activeTool,
+        activeImageFileId: pendingAttachment?.kind === 'image' ? pendingAttachment.fileId : undefined,
+        activeImageName: pendingAttachment?.kind === 'image' ? pendingAttachment.name : undefined,
+        resend: Boolean(resendTarget),
+      },
       (delta) => {
-        setMessages((prev) => {
-          if (!streamCreated) {
-            streamCreated = true;
+        updateMessages((prev) => {
+          if (!prev.some((m) => m.id === streamMsgId)) {
             return [
               ...prev,
               {
@@ -476,17 +841,18 @@ export const AgentPanel: React.FC = () => {
                 from: 'assistant',
                 text: delta,
                 timestamp: formatTime(new Date()),
-                isStreaming: true,
+                status: 'streaming',
               },
             ];
           }
-          return prev.map((m) => (m.id === streamMsgId ? { ...m, text: m.text + delta } : m));
+          return prev.map((m) =>
+            m.id === streamMsgId ? { ...m, text: m.text + delta, phase: undefined } : m,
+          );
         });
       },
       (thinkingDelta) => {
-        setMessages((prev) => {
-          if (!streamCreated) {
-            streamCreated = true;
+        updateMessages((prev) => {
+          if (!prev.some((m) => m.id === streamMsgId)) {
             return [
               ...prev,
               {
@@ -495,7 +861,7 @@ export const AgentPanel: React.FC = () => {
                 text: '',
                 thinking: thinkingDelta,
                 timestamp: formatTime(new Date()),
-                isStreaming: true,
+                status: 'streaming',
               },
             ];
           }
@@ -504,12 +870,81 @@ export const AgentPanel: React.FC = () => {
           );
         });
       },
+      (evt: AgentToolEvent) => {
+        if (evt.type === 'activity') {
+          setTodos((prev) => [
+            ...prev,
+            { id: evt.id, title: evt.label, status: 'in-progress' },
+          ]);
+        } else if (evt.type === 'tool_call') {
+          setTodos((prev) => [
+            ...prev.map((item) =>
+              item.status === 'in-progress' ? { ...item, status: 'completed' as const } : item,
+            ),
+            { id: evt.id, title: evt.tool, status: 'in-progress' as const },
+          ]);
+        } else {
+          setTodos((prev) =>
+            prev.map((item) =>
+              item.id === evt.id
+                ? {
+                    ...item,
+                    status: evt.status === 'completed' ? 'completed' : 'cancelled',
+                    detail: evt.error || evt.result_summary || evt.operation_id,
+                  }
+                : item,
+            ),
+          );
+        }
+        updateMessages((prev) => {
+          const base = prev.some((m) => m.id === streamMsgId)
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: streamMsgId,
+                  from: 'assistant' as const,
+                  text: '',
+                  timestamp: formatTime(new Date()),
+                  status: 'streaming' as const,
+                  toolCalls: [],
+                },
+              ];
+          return base.map((m) => {
+            if (m.id !== streamMsgId) return m;
+            const toolCalls = [...(m.toolCalls ?? [])];
+            if (evt.type === 'activity') {
+              return { ...m, phase: evt.label };
+            }
+            if (evt.type === 'tool_call') {
+              toolCalls.push({ tool: evt.tool, arguments: evt.arguments, status: 'pending' });
+              return { ...m, toolCalls, phase: `Running ${evt.tool}…` };
+            }
+            for (let i = toolCalls.length - 1; i >= 0; i--) {
+              if (toolCalls[i].tool === evt.tool && toolCalls[i].status === 'pending') {
+                toolCalls[i] = {
+                  ...toolCalls[i],
+                  status: evt.status,
+                  operation_id: evt.operation_id,
+                  result_summary: evt.result_summary,
+                  error: evt.error,
+                };
+                break;
+              }
+            }
+            return { ...m, toolCalls, phase: 'Reviewing tool result…' };
+          });
+        });
+      },
     )
       .then((result) => {
         if (!result) {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === streamMsgId ? { ...m, isStreaming: false } : m)),
+          updateMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamMsgId ? { ...m, status: 'cancelled', phase: undefined } : m,
+            ),
           );
+          void persistConversation(activeConversationId, messagesRef.current);
           return;
         }
 
@@ -528,17 +963,8 @@ export const AgentPanel: React.FC = () => {
           }
         }
 
-        if (response.conversation_id) {
-          const targetThreadId = activeThread?.id ?? activeThreadId;
-          setThreads((prev) =>
-            prev.map((t) =>
-              t.id === targetThreadId ? { ...t, backendConversationId: response.conversation_id } : t,
-            ),
-          );
-        }
-
-        setMessages((prev) => {
-          if (!streamCreated) {
+        updateMessages((prev) => {
+          if (!prev.some((m) => m.id === streamMsgId)) {
             return [
               ...prev,
               {
@@ -549,7 +975,7 @@ export const AgentPanel: React.FC = () => {
                 timestamp: formatTime(new Date()),
                 toolCalls: response.tool_calls,
                 duration,
-                isStreaming: false,
+                status: response.state === 'error' ? 'error' : 'complete',
               },
             ];
           }
@@ -559,21 +985,25 @@ export const AgentPanel: React.FC = () => {
                   ...m,
                   text: response.message || m.text,
                   thinking: response.thinking || m.thinking,
-                  toolCalls: response.tool_calls,
+                  toolCalls: response.tool_calls.length > 0 ? response.tool_calls : m.toolCalls,
+                  phase: undefined,
                   duration,
-                  isStreaming: false,
+                  status: response.state === 'error' ? 'error' : 'complete',
                 }
               : m,
           );
         });
+        void persistConversation(activeConversationId, messagesRef.current);
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Agent request failed';
         toast.error(message);
-        setMessages((prev) => {
-          if (streamCreated) {
+        updateMessages((prev) => {
+          if (prev.some((m) => m.id === streamMsgId)) {
             return prev.map((m) =>
-              m.id === streamMsgId ? { ...m, text: m.text || message, isStreaming: false } : m,
+              m.id === streamMsgId
+                ? { ...m, text: m.text || message, status: 'error', phase: undefined }
+                : m,
             );
           }
           return [
@@ -583,11 +1013,29 @@ export const AgentPanel: React.FC = () => {
               from: 'assistant',
               text: message,
               timestamp: formatTime(new Date()),
+              status: 'error',
             },
           ];
         });
+        void persistConversation(activeConversationId, messagesRef.current);
       });
-  }, [isResponding, isUnconfigured, attachedFile, currentAsset, selectedAssetId, activeTool, sendMessageStream, refreshAssets, activeThread?.id, activeThreadId, setMessages]);
+  }, [
+    isResponding,
+    isUnconfigured,
+    attachedFile,
+    routeConversationId,
+    currentAsset,
+    selectedAssetId,
+    activeTool,
+    workspaceId,
+    sendMessageStream,
+    refreshAssets,
+    updateMessages,
+    persistConversation,
+    navigateToConversation,
+    setConversationId,
+    clearAttachedFile,
+  ]);
 
   const handleStop = useCallback(() => {
     stopGeneration();
@@ -596,13 +1044,22 @@ export const AgentPanel: React.FC = () => {
         item.status === 'in-progress' ? { ...item, status: 'cancelled' } : item,
       ),
     );
-  }, [stopGeneration]);
+    updateMessages((prev) =>
+      prev.map((m) => (m.status === 'streaming' ? { ...m, status: 'cancelled', phase: undefined } : m)),
+    );
+    if (routeConversationId) {
+      void persistConversation(routeConversationId, messagesRef.current);
+    }
+  }, [stopGeneration, updateMessages, persistConversation, routeConversationId]);
 
   const handleCompact = useCallback(() => {
-    if (isCompacting) return;
+    if (isCompacting || !routeConversationId) return;
     setIsCompacting(true);
     void compactConversation().then((res) => {
-      setMessages((prev) => (prev.length > 2 ? [prev[0], prev[prev.length - 1]] : prev));
+      const previous = messagesRef.current;
+      const compacted = previous.length > 2 ? [previous[0], previous[previous.length - 1]] : previous;
+      updateMessages(() => compacted);
+      void persistConversation(routeConversationId, compacted);
       setTodos((prev) =>
         prev.map((item, index) => (index === prev.length - 1 ? { ...item, detail: undefined } : item)),
       );
@@ -610,50 +1067,54 @@ export const AgentPanel: React.FC = () => {
     }).finally(() => {
       setIsCompacting(false);
     });
-  }, [isCompacting, compactConversation]);
+  }, [isCompacting, routeConversationId, compactConversation, updateMessages, persistConversation]);
 
   const handleNewChat = useCallback(() => {
     if (isResponding) stopGeneration();
-    const fresh = createThread();
-    setThreads((prev) => [fresh, ...prev]);
-    setActiveThreadId(fresh.id);
+    loadedConversationIdRef.current = null;
+    replaceMessages(INITIAL_MESSAGES);
     setTodos([]);
     setPendingApproval(null);
+    setConversationError(null);
+    setConversationStatus('draft');
     setConversationId(undefined);
-  }, [isResponding, stopGeneration, setConversationId]);
+    navigateToConversation(null);
+  }, [isResponding, stopGeneration, replaceMessages, setConversationId, navigateToConversation]);
 
   const handleSelectThread = useCallback(
-    (thread: ChatThread) => {
+    (thread: ThreadSummary) => {
       if (isResponding) stopGeneration();
-      setActiveThreadId(thread.id);
+      if (thread.id === routeConversationId) return;
       setTodos([]);
       setPendingApproval(null);
-      setConversationId(thread.backendConversationId);
+      navigateToConversation(thread.id);
     },
-    [isResponding, stopGeneration, setConversationId],
+    [isResponding, stopGeneration, routeConversationId, navigateToConversation],
   );
 
   const handleDeleteThread = useCallback(
-    (thread: ChatThread) => {
-      if (thread.backendConversationId) {
-        clearConversation(thread.backendConversationId);
+    async (thread: ThreadSummary) => {
+      deletedConversationIdsRef.current.add(thread.id);
+      if (thread.id === routeConversationId && isResponding) stopGeneration();
+      try {
+        if (pendingSaveRef.current) await pendingSaveRef.current;
+        await clearConversation(thread.id);
+      } catch (err: unknown) {
+        deletedConversationIdsRef.current.delete(thread.id);
+        toast.error(err instanceof Error ? err.message : 'Failed to delete conversation');
+        return;
       }
-      setThreads((prev) => {
-        const remaining = prev.filter((t) => t.id !== thread.id);
-        if (remaining.length === 0) {
-          const fresh = createThread();
-          setActiveThreadId(fresh.id);
-          setConversationId(undefined);
-          return [fresh];
+      const remaining = threads.filter((item) => item.id !== thread.id);
+      setThreads(remaining);
+      if (thread.id === routeConversationId) {
+        if (remaining.length > 0) {
+          navigateToConversation(remaining[0].id);
+        } else {
+          handleNewChat();
         }
-        if (thread.id === activeThreadId) {
-          setActiveThreadId(remaining[0].id);
-          setConversationId(remaining[0].backendConversationId);
-        }
-        return remaining;
-      });
+      }
     },
-    [activeThreadId, clearConversation, setConversationId],
+    [routeConversationId, isResponding, stopGeneration, clearConversation, threads, navigateToConversation, handleNewChat],
   );
 
   const contextSegments: ContextSegment[] = React.useMemo(() => {
@@ -681,7 +1142,8 @@ export const AgentPanel: React.FC = () => {
     return segments;
   }, [messages, todos]);
 
-  const isEmpty = messages.length <= 1 && !isResponding && !pendingApproval;
+  const canCompose = conversationStatus === 'draft' || conversationStatus === 'ready';
+  const isEmpty = canCompose && messages.length <= 1 && !isResponding && !pendingApproval;
 
   const composer = (
     <div className="space-y-2">
@@ -700,11 +1162,11 @@ export const AgentPanel: React.FC = () => {
             }`}
           >
             <div className="flex items-center gap-2.5 px-2.5 py-1.5">
-              {attachedFile.previewUrl ? (
+              {attachedFile.previewUrl || attachedFile.thumbnailUrl ? (
                 <img
-                  src={attachedFile.previewUrl}
+                  src={attachedFile.previewUrl || attachedFile.thumbnailUrl}
                   alt={attachedFile.name}
-                  className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-white/10"
+                  className="h-7 w-7 shrink-0 rounded-md object-contain ring-1 ring-white/10"
                 />
               ) : (
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--surface-3))]">
@@ -782,24 +1244,24 @@ export const AgentPanel: React.FC = () => {
             return;
           }
           if (action === 'attach-workflow') {
-            handleSend(`Build or review a workflow for the ${activeTool} tool`);
+            void handleSend(`Build or review a workflow for the ${activeTool} tool`);
             return;
           }
         }}
       onCommand={(command) => {
         if (command === 'inspect') {
-          handleSend(
+          void handleSend(
             currentAsset
               ? `Inspect active mesh "${currentAsset.name}" (${currentAsset.faces} faces, ${currentAsset.vertices} vertices)`
               : 'Inspect active mesh',
           );
         } else if (command === 'retopo') {
-          handleSend('Suggest quad retopology parameters for the active mesh');
+          void handleSend('Suggest quad retopology parameters for the active mesh');
         } else if (command === 'workflow') {
-          handleSend(`Build a generation workflow for ${activeTool}`);
+          void handleSend(`Build a generation workflow for ${activeTool}`);
         }
       }}
-      onSubmit={(value) => handleSend(value)}
+      onSubmit={(value) => { void handleSend(value); }}
       loading={isResponding}
       onStop={handleStop}
       minRows={isEmpty ? 2 : 1}
@@ -857,36 +1319,59 @@ export const AgentPanel: React.FC = () => {
         </div>
 
         <div className="no-scrollbar flex-1 space-y-1 overflow-y-auto p-2">
-          {threads.map((thread) => {
-            const isActive = thread.id === activeThread?.id;
-  return (
-              <div
-                key={thread.id}
-                className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs transition-colors ${
-                  isActive
-                    ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] font-medium'
-                    : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))]/60 hover:text-[hsl(var(--foreground))]'
-                }`}
+          {threadsStatus === 'loading' ? (
+            <div className="space-y-2 px-2.5 py-2">
+              <div className="h-4 w-3/4 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
+              <div className="h-4 w-4/5 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
+            </div>
+          ) : threadsStatus === 'error' ? (
+            <div className="space-y-2 px-2.5 py-2 text-[11px] text-[hsl(var(--muted-foreground))]">
+              <p>{threadsError || 'Failed to load conversations.'}</p>
+              <button
+                type="button"
+                onClick={() => setThreadsReloadToken((token) => token + 1)}
+                className="rounded-md border border-border px-2 py-1 text-[10px] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
               >
-                <button
-                  type="button"
-                  onClick={() => handleSelectThread(thread)}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                Retry
+              </button>
+            </div>
+          ) : threads.length === 0 ? (
+            <p className="px-2.5 py-2 text-[11px] text-[hsl(var(--muted-foreground))]">
+              No saved chats yet.
+            </p>
+          ) : (
+            threads.map((thread) => {
+              const isActive = thread.id === routeConversationId;
+              return (
+                <div
+                  key={thread.id}
+                  className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs transition-colors ${
+                    isActive
+                      ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] font-medium'
+                      : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))]/60 hover:text-[hsl(var(--foreground))]'
+                  }`}
                 >
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  <span className="truncate">{thread.title}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteThread(thread)}
-                  aria-label={`Delete ${thread.title}`}
-                  className="rounded-md p-1 opacity-0 transition-opacity hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--destructive))] group-hover:opacity-100 cursor-pointer"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectThread(thread)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    <span className="truncate">{thread.title}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void handleDeleteThread(thread); }}
+                    aria-label={`Delete ${thread.title}`}
+                    className="rounded-md p-1 opacity-0 transition-opacity hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--destructive))] group-hover:opacity-100 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </aside>
 
@@ -1003,7 +1488,55 @@ export const AgentPanel: React.FC = () => {
           </Alert>
         </div>
 
-        {isEmpty ? (
+        {conversationStatus === 'loading' ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-xs text-[hsl(var(--muted-foreground))]">
+            <Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--brand-yellow))]" />
+            <p>Loading conversation…</p>
+          </div>
+        ) : conversationStatus === 'not_found' ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <MessageSquare className="h-8 w-8 text-[hsl(var(--muted-foreground))]" />
+            <div>
+              <p className="text-sm font-medium text-[hsl(var(--foreground))]">Conversation not found</p>
+              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                {conversationError || 'This chat is no longer saved.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="rounded-lg border border-border bg-[hsl(var(--surface-3))] px-3 py-1.5 text-xs text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
+            >
+              Start new chat
+            </button>
+          </div>
+        ) : conversationStatus === 'error' ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-sm font-medium text-[hsl(var(--foreground))]">Failed to load conversation</p>
+            <p className="text-xs text-[hsl(var(--muted-foreground))]">
+              {conversationError || 'Try again or start a new chat.'}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  loadedConversationIdRef.current = null;
+                  setConversationReloadToken((token) => token + 1);
+                }}
+                className="rounded-lg border border-border bg-[hsl(var(--surface-3))] px-3 py-1.5 text-xs text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
+              >
+                New chat
+              </button>
+            </div>
+          </div>
+        ) : isEmpty ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 pb-8">
             <div className="flex w-full max-w-2xl flex-col items-center">
               <h2 className="text-center text-2xl font-semibold tracking-tight text-[hsl(var(--foreground))]">
@@ -1024,7 +1557,7 @@ export const AgentPanel: React.FC = () => {
                     <button
                       key={card.title}
                       type="button"
-                      onClick={() => handleSend(card.prompt)}
+                      onClick={() => { void handleSend(card.prompt); }}
                       className="group flex flex-col items-start gap-1.5 rounded-2xl border border-border bg-[hsl(var(--surface-2))] p-3.5 text-left transition-colors hover:border-[hsl(var(--primary))]/40 hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <div className="flex items-center gap-2 text-xs font-medium text-[hsl(var(--foreground))]">
@@ -1055,8 +1588,8 @@ export const AgentPanel: React.FC = () => {
                   key={msg.id}
                   msg={msg}
                   onRetry={
-                    msg.from === 'user'
-                      ? () => handleSend(msg.text, true)
+                    msg.from === 'user' && !isResponding
+                      ? () => { void handleSend(msg.text, true, msg.id); }
                       : undefined
                   }
                 />
@@ -1074,8 +1607,9 @@ export const AgentPanel: React.FC = () => {
                 ]}
                 onApprove={() => {
                   const promptToRun = pendingApproval.prompt;
-                  setPendingApproval({ prompt: promptToRun, status: 'approved' });
-                  handleSend(promptToRun, true);
+                  const approvalMessageId = pendingApproval.messageId;
+                  setPendingApproval({ prompt: promptToRun, status: 'approved', messageId: approvalMessageId });
+                  void handleSend(promptToRun, true, approvalMessageId);
                 }}
                 onDeny={() => {
                   setPendingApproval((curr) => (curr ? { ...curr, status: 'denied' } : null));
@@ -1083,7 +1617,7 @@ export const AgentPanel: React.FC = () => {
               />
             )}
 
-            {isResponding && !messages[messages.length - 1]?.isStreaming && (
+            {isResponding && messages[messages.length - 1]?.status !== 'streaming' && (
               <Message from="assistant" animateIn>
                 <MessageAvatar>
                   <StudioAgent className="h-3.5 w-3.5 text-primary" />
@@ -1106,7 +1640,7 @@ export const AgentPanel: React.FC = () => {
         </MessageScroller>
         )}
 
-        {!isEmpty && (
+        {canCompose && !isEmpty && (
           <div className="shrink-0 px-4 pb-4 pt-1">
             <div className="mx-auto w-full max-w-3xl">
               {composer}

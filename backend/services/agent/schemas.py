@@ -10,14 +10,31 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class AgentContext(BaseModel):
     """Optional workspace context for the chat request."""
 
+    workspace_id: Optional[str] = Field(
+        None, min_length=1, max_length=128, description="Currently active workspace"
+    )
     active_asset_id: Optional[str] = Field(
         None, min_length=1, max_length=128, description="Currently selected asset in workspace"
+    )
+    active_image_file_id: Optional[str] = Field(
+        None, min_length=1, max_length=128, description="Uploaded reference image file ID"
+    )
+    active_image_name: Optional[str] = Field(
+        None, max_length=255, description="Uploaded reference image filename"
     )
     active_tool: Optional[str] = Field(
         None, min_length=1, max_length=64, description="Currently active tool panel"
     )
 
-    @field_validator("active_asset_id", "active_tool")
+    @field_validator("active_image_name")
+    @classmethod
+    def _validate_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        clean = str(value or "").strip()
+        return clean[:255] or None
+
+    @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool")
     @classmethod
     def _validate_id(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -41,6 +58,10 @@ class AgentChatRequest(BaseModel):
         None, min_length=1, max_length=128, description="Workspace context"
     )
     context: Optional[AgentContext] = Field(None, description="Optional workspace context")
+    resend: bool = Field(
+        False,
+        description="Re-run the assistant response for the existing last user message without duplicating it",
+    )
 
     @field_validator("conversation_id", "workspace_id")
     @classmethod
@@ -62,6 +83,7 @@ class ToolCall(BaseModel):
     arguments: Dict[str, Any] = Field(default_factory=dict, description="Tool arguments")
     status: str = Field(..., description="Execution status: completed | failed | pending")
     operation_id: Optional[str] = Field(None, description="Backend operation ID if applicable")
+    result_summary: Optional[str] = Field(None, description="Short real result summary for display/history")
     error: Optional[str] = Field(None, description="Error message if failed")
 
 

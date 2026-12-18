@@ -39,6 +39,9 @@ import {
   MotionGenerationRequest,
   AgentChatRequest,
   AgentChatResponse,
+  AgentConversation,
+  AgentConversationSummary,
+  AgentConversationUpsertRequest,
   AgentHealthResponse,
   AgentThinkingToggleRequest,
   AgentThinkingToggleResponse,
@@ -1266,6 +1269,27 @@ class ApiClient {
 
   async compactAgentConversation(conversationId: string): Promise<{ conversation_id: string; tokens_saved: number }> {
     const response = await this.client.post(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}/compact`);
+    return response.data;
+  }
+
+  async listAgentConversations(): Promise<{ conversations: AgentConversationSummary[] }> {
+    const response = await this.client.get('/api/v1/agent/conversations');
+    return response.data;
+  }
+
+  async getAgentConversation(conversationId: string): Promise<AgentConversation> {
+    const response = await this.client.get(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
+    return response.data;
+  }
+
+  async upsertAgentConversation(
+    conversationId: string,
+    payload: AgentConversationUpsertRequest,
+  ): Promise<AgentConversationSummary> {
+    const response = await this.client.put(
+      `/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`,
+      payload,
+    );
     return response.data;
   }
 

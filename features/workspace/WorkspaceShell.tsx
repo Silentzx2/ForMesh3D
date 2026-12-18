@@ -328,8 +328,13 @@ export const WorkspaceShell: React.FC = () => {
       return;
     }
 
-    // Agent chat route
-    if (cleanPath === '/workspace/agent' || cleanPath.startsWith('/workspace/agent/')) {
+    // Agent chat route (/workspace/agent, /c/<conversation_id>, and nested agent chats)
+    if (
+      cleanPath === '/workspace/agent' ||
+      cleanPath.startsWith('/workspace/agent/') ||
+      cleanPath === '/c' ||
+      cleanPath.startsWith('/c/')
+    ) {
       setMainNav('agent');
       return;
     }

@@ -50,7 +50,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode (prototype)** | Dedicated `/workspace/agent` page opened from the first rail item or the header **Agent** shortcut, backed by the local llama.cpp Agent runtime (`/api/v1/agent`): streaming chat, thinking toggle, file attachments, local chat threads, workflow approval, plan checklist, and context meter. Prototype status: chat threads live in browser localStorage and the runtime must be installed separately. |
+| **Agent mode (prototype)** | Dedicated `/workspace/agent` page and `/c/<conversation_id>` chat routes opened from the first rail item or the header **Agent** shortcut, backed by the local llama.cpp Agent runtime (`/api/v1/agent`): streaming chat, internal tool execution, thinking toggle, file attachments, SQLite-saved chat threads, workflow approval, plan checklist, and context meter. Prototype status: the runtime must be installed separately. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -71,7 +71,7 @@
 
 Open Agent from the first item in the left tool rail or the **Agent** shortcut in the top header (`/workspace/agent`).
 
-- **History rail:** recent chat threads stored in browser `localStorage` with new-chat and delete controls.
+- **History rail:** recent chat threads stored in SQLite (`agent_conversations`), addressed by `/c/<conversation_id>` URLs, with new-chat and delete controls that remove the database record.
 - **Chat pane:** streams tokens over SSE (`POST /api/v1/agent/chat/stream`) from the local llama.cpp Agent runtime, with copyable responses, collapsible thinking output, starter prompts, an agent plan checklist, stop and new chat, and a `PromptInput` composer with context actions and `/` commands.
 - **Attachments and thinking:** drag-drop or pick an image/mesh to upload through the normal upload routes and attach its file/asset ID to the prompt; the header `ThinkingToggle` switches the runtime between off/on/auto.
 - **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions; the streaming endpoint does not execute tool calls yet.
@@ -82,7 +82,7 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
   <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />
 </p>
 
-**Prototype of Agent:** the Agent page and backend are a prototype. Conversations are stored in browser `localStorage` (not SQLite), `ToolApproval` is a UI gate while streaming tool execution is not wired, and the llama.cpp server with its FunctionGemma 270M GGUF model must be installed locally (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`). The runtime starts lazily on the first chat request, is shared across API workers, and idle-unloads after 300 seconds. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
+**Prototype of Agent:** the Agent page and backend are a prototype. Chat threads and their UI messages are stored in SQLite and served by `/api/v1/agent/conversations`, streaming executes tool calls through backend services, `ToolApproval` remains a UI gate for workflow prompts, and the llama.cpp server with its FunctionGemma 270M GGUF model must be installed locally (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`). Each new chat gets a hash URL (`/c/<conversation_id>`). The runtime starts lazily on the first chat request, is shared across API workers, and idle-unloads after 300 seconds. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
 
 ## Node Workflow Editor
 

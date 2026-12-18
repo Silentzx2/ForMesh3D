@@ -3,9 +3,11 @@
 ## Agent prototype (v2.0.2) - 2026-12-18
 
 - Shipped the ForMesh3D Agent prototype: local llama.cpp runtime (`backend/config/agent.yaml`, `scripts/install_agent.sh`, `scripts/setup.sh --agent`) running FunctionGemma 270M IT Q4_K_M with lazy startup, cross-worker shared state lock, scheduler admission, and idle unload.
-- Added `/api/v1/agent` routes: `POST /chat`, `POST /chat/stream` (SSE tokens/thinking), `GET /health`, `POST/GET /thinking`, `POST /conversations/{id}/compact`, and `DELETE /conversations/{id}`.
-- Rebuilt `AgentPanel` around the backend: browser-local chat threads, streaming responses with copy, thinking output and toggle, image/mesh attachment uploads, context meter on the 8k window, and retained plan/tool-approval UI.
-- Updated README and project docs to label the Agent as a prototype with browser-local conversation persistence.
+- Added `/api/v1/agent` routes: `POST /chat`, `POST /chat/stream` (SSE activity/thinking/token/tool events), `GET /health`, `POST/GET /thinking`, `GET/PUT /conversations/{id}` and `GET /conversations`, `POST /conversations/{id}/compact`, and `DELETE /conversations/{id}`.
+- Rebuilt `AgentPanel` around the backend: SQLite-persisted chat threads addressed by `/c/<hash>` URLs, explicit loading/error/stream status state machines, streaming responses with copy, thinking output and toggle, image/mesh attachment uploads, context meter on the 8k window, and retained plan/tool-approval UI.
+- Agent streaming executes tool calls internally in a bounded multi-round loop with `activity`/`tool_call`/`tool_result` SSE events, real tool arguments/results in expanded beUI activity steps, sanitized FunctionGemma markup, and deterministic fallback summaries; `resend: true` resumes the same user message without duplication.
+- Uploaded media renders in a compact beUI `Card` above the neutral-gray user bubble (mesh thumbnail preview via the existing thumbnail endpoint, no cropping), with the `Resend` action moved below the message.
+- Updated README and project docs to label the Agent as a prototype with SQLite conversation persistence, `/c/<hash>` routing, and delete-to-DB semantics.
 
 ## Viewer: crisp studio HDR lighting - 2026-12-18
 

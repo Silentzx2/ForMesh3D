@@ -648,8 +648,12 @@ export interface AgentChatRequest {
   message: string;
   conversation_id?: string;
   workspace_id?: string;
+  resend?: boolean;
   context?: {
+    workspace_id?: string;
     active_asset_id?: string;
+    active_image_file_id?: string;
+    active_image_name?: string;
     active_tool?: string;
   };
 }
@@ -659,6 +663,7 @@ export interface AgentToolCall {
   arguments: Record<string, any>;
   status: 'completed' | 'failed' | 'pending';
   operation_id?: string;
+  result_summary?: string;
   error?: string;
 }
 
@@ -667,6 +672,24 @@ export interface AgentChatResponse {
   message: string;
   state: 'completed' | 'tool_calling' | 'error';
   tool_calls: AgentToolCall[];
+}
+
+export interface AgentConversationSummary {
+  conversation_id: string;
+  title: string;
+  workspace_id?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AgentConversation extends AgentConversationSummary {
+  messages: Array<Record<string, unknown>>;
+}
+
+export interface AgentConversationUpsertRequest {
+  title: string;
+  workspace_id?: string;
+  messages: Array<Record<string, unknown>>;
 }
 
 export interface AgentHealthResponse {

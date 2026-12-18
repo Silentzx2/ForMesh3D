@@ -75,6 +75,17 @@ class ConversationManager:
         state = self.get_or_create(conversation_id)
         state.add_message("user", content)
 
+    def resume_user_message(self, conversation_id: str, content: str) -> None:
+        """Reuse an existing user message (dropping later replies) or append it."""
+        state = self.get_or_create(conversation_id)
+        messages = list(state.messages)
+        for index in range(len(messages) - 1, -1, -1):
+            if messages[index].get("role") == "user" and messages[index].get("content") == content:
+                state.messages = deque(messages[: index + 1], maxlen=state.messages.maxlen)
+                state._token_estimate = sum(len(str(m.get("content", ""))) // 4 for m in state.messages)
+                return
+        state.add_message("user", content)
+
     def add_assistant_message(
         self,
         conversation_id: str,
@@ -128,8 +139,10 @@ class ConversationState:
         self._token_estimate = 0
 
     def update_context(self, context: AgentContext) -> None:
+        workspace_id = getattr(context, "workspace_id", None) or self.workspace_id
+        if workspace_id and not getattr(context, "workspace_id", None):
+            context.workspace_id = workspace_id
         self.context = context
-        workspace_id = getattr(context, "workspace_id", None)
         if workspace_id:
             self.workspace_id = workspace_id
 
@@ -166,20 +179,26 @@ class ConversationState:
         self._estimate_tokens(result_str)
 
     def get_messages_for_model(self) -> List[Dict[str, str]]:
-        """Get messages formatted for the model (user/assistant only)."""
-        result = []
+        """Get messages formatted for the model.
+
+        Tool results are rendered as plain user context (the local FunctionGemma
+        template does not bind dangling tool_call_ids), and consecutive messages
+        with the same role are merged so chat templates that require alternating
+        roles keep working across multi-round tool loops.
+        """
+        result: List[Dict[str, str]] = []
         for msg in self.messages:
             if msg["role"] in ("user", "assistant"):
-                result.append({"role": msg["role"], "content": msg["content"]})
+                role, content = msg["role"], msg["content"]
             elif msg["role"] == "tool":
-                # Tool results go as tool messages
-                result.append(
-                    {
-                        "role": "tool",
-                        "content": msg["content"],
-                        "tool_call_id": msg.get("tool_call_id", "unknown"),
-                    }
-                )
+                role = "user"
+                content = f"Tool result ({msg.get('name', 'tool')}): {msg['content']}"
+            else:
+                continue
+            if result and result[-1]["role"] == role:
+                result[-1]["content"] = f"{result[-1]['content']}\n\n{content}"
+            else:
+                result.append({"role": role, "content": content})
         return result
 
     def get_recent_history(self, limit: int = 6) -> List[Dict[str, str]]:

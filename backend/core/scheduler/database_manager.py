@@ -22,6 +22,7 @@ from sqlalchemy.pool import StaticPool
 
 from .database_models import (
     Base,
+    AgentConversationModel,
     JobModel,
     JobStatus,
     ExecutionStatus,
@@ -1914,6 +1915,74 @@ class DatabaseManager:
             )
             session.commit()
             return bool(updated)
+
+    def upsert_agent_conversation(
+        self,
+        conversation_id: str,
+        title: str,
+        messages: list,
+        workspace_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create or update a persisted Agent chat thread."""
+        now = datetime.utcnow()
+        with self.get_session() as session:
+            row = session.query(AgentConversationModel).filter_by(
+                conversation_id=conversation_id
+            ).first()
+            if row is None:
+                row = AgentConversationModel(
+                    conversation_id=conversation_id,
+                    title=(title or "New chat")[:255],
+                    workspace_id=workspace_id,
+                    messages_json=messages or [],
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(row)
+            else:
+                row.title = (title or "New chat")[:255]
+                row.workspace_id = workspace_id or row.workspace_id
+                row.messages_json = messages or []
+                row.updated_at = now
+            session.commit()
+            session.refresh(row)
+            result = row.to_dict(include_messages=False)
+            session.expunge(row)
+            return result
+
+    def get_agent_conversation(self, conversation_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_session() as session:
+            row = session.query(AgentConversationModel).filter_by(
+                conversation_id=conversation_id
+            ).first()
+            if row is None:
+                return None
+            result = row.to_dict(include_messages=True)
+            session.expunge(row)
+            return result
+
+    def list_agent_conversations(self) -> List[Dict[str, Any]]:
+        with self.get_session() as session:
+            rows = (
+                session.query(AgentConversationModel)
+                .order_by(AgentConversationModel.updated_at.desc())
+                .all()
+            )
+            result = [row.to_dict(include_messages=False) for row in rows]
+            for row in rows:
+                session.expunge(row)
+            return result
+
+    def delete_agent_conversation(self, conversation_id: str) -> bool:
+        with self.get_session() as session:
+            row = session.query(AgentConversationModel).filter_by(
+                conversation_id=conversation_id
+            ).first()
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
 
     def recover_orphaned_workflow_runs(self, stale_after_seconds: Optional[int] = None) -> int:
         """Interrupt orphaned runs; multi-worker callers recover only expired leases."""

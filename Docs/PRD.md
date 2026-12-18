@@ -25,7 +25,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
-| Agent | Prototype Agent: dedicated `/workspace/agent` page and top-header shortcut backed by `/api/v1/agent` and a local llama.cpp runtime. Streams chat responses, shows thinking, accepts image/mesh attachments, keeps chat threads in browser `localStorage`, and includes plan, workflow approval gate, and 8k context meter. Conversations are not persisted in SQLite and streaming does not execute tool calls. |
+| Agent | Prototype Agent: dedicated `/workspace/agent` page and `/c/<hash>` chat routes with top-header shortcut backed by `/api/v1/agent` and a local llama.cpp runtime. Streams chat responses, executes tool calls internally, shows thinking, accepts image/mesh attachments, persists chat threads in SQLite, and includes plan, workflow approval gate, and 8k context meter. |
 | MCP connection | Studio header **Connect** control generates/rotates one personal Bearer token and copies the `mcp.json` configuration for the public Studio `/mcp` endpoint. The client must restart/reload after configuration changes. |
 | Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |

@@ -45,7 +45,7 @@ class ToolRegistry:
                     "type": "object",
                     "properties": {
                         "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "image_asset_id": {"type": "string", "description": "Reference image asset ID"},
+                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
                         "prompt": {"type": "string", "description": "Text prompt for generation"},
                         "model_id": {"type": "string", "description": "Model to use (optional)"},
                         "parameters": {"type": "object", "description": "Model-specific parameters"},
@@ -321,6 +321,24 @@ class ToolRegistry:
                 handler=None,
                 requires_workspace=True,
                 category="export",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_operation_status",
+                description="Check status, progress and result of a running workspace operation",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "operation_id": {"type": "string", "description": "Operation ID returned by a previous tool"},
+                    },
+                    "required": ["workspace_id", "operation_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="workspace",
             )
         )
 

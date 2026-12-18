@@ -37,6 +37,7 @@ You have access to the following ForMesh3D capabilities via function calling:
 ### Workspace Management
 - `list_assets`: List assets in the current workspace
 - `get_asset_info`: Get detailed info about a specific asset
+- `get_operation_status`: Check status/progress of a running operation
 - `delete_asset`: Permanently delete an asset from workspace
 - `export_mesh`: Export a mesh as GLB/OBJ/FBX/STL/PLY
 - `export_engine_pack`: Export a game-engine-ready package (Unreal 5, Unity, Godot 4, Generic glTF)
@@ -58,10 +59,13 @@ You have access to the following ForMesh3D capabilities via function calling:
 
 ## Response Format
 
+- Tool calls are executed internally. Never print tool names, JSON arguments, or `<start_function_call>` markup to the user.
+- Reply in short natural language describing what you did and the real result.
 - Be concise but complete
 - Use technical terms correctly (LOD, retopology, UV unwrapping, ORM packing, etc.)
 - When tools return operation IDs, mention them so the user can track progress
 - If a tool fails, explain the error and suggest alternatives
+- When a reference image is attached, pass its `active_image_file_id` as `image_file_id` to `generate_mesh`.
 
 ## Current Workspace Context
 
@@ -84,6 +88,9 @@ def build_workspace_context(context: Optional[AgentContext]) -> str:
         parts.append(f"Workspace: {workspace_id}")
     if context.active_asset_id:
         parts.append(f"Active Asset: {context.active_asset_id}")
+    if getattr(context, "active_image_file_id", None):
+        name = getattr(context, "active_image_name", None)
+        parts.append(f"Attached Image file_id: {context.active_image_file_id}" + (f" ({name})" if name else ""))
     if context.active_tool:
         parts.append(f"Active Tool: {context.active_tool}")
 
@@ -123,7 +130,7 @@ TOOL_DEFINITIONS = [
                 "type": "object",
                 "properties": {
                     "workspace_id": {"type": "string", "description": "Workspace ID"},
-                    "image_asset_id": {"type": "string", "description": "Reference image asset ID"},
+                    "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
                     "prompt": {"type": "string", "description": "Text prompt for generation"},
                     "model_id": {"type": "string", "description": "Model to use (optional)"},
                     "parameters": {"type": "object", "description": "Model-specific parameters"},
@@ -268,6 +275,21 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "get_operation_status",
+            "description": "Check status, progress and result of a running workspace operation",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "workspace_id": {"type": "string"},
+                    "operation_id": {"type": "string", "description": "Operation ID returned by a previous tool"},
+                },
+                "required": ["workspace_id", "operation_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "export_engine_pack",
             "description": "Export a game-engine-ready package",
             "parameters": {
@@ -314,6 +336,7 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
         "auto_rig": ["rig", "rigging", "skin", "bone", "skeleton"],
         "generate_motion": ["motion", "animation", "animate", "move"],
         "list_assets": ["list", "show", "what assets", "workspace contents"],
+        "get_operation_status": ["status", "progress", "operation", "job", "running", "queued", "wait", "pipeline"],
         "export_engine_pack": ["export", "unreal", "unity", "godot", "engine pack", "game ready"],
     }
 
