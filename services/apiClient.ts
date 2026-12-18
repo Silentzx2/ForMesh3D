@@ -37,6 +37,11 @@ import {
   FileUploadResponse,
   ApiError,
   MotionGenerationRequest,
+  AgentChatRequest,
+  AgentChatResponse,
+  AgentHealthResponse,
+  AgentThinkingToggleRequest,
+  AgentThinkingToggleResponse,
 } from '@/types/api';
 
 export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
@@ -1243,6 +1248,37 @@ class ApiClient {
 
   async retryWorkflowRun(runId: string): Promise<{ run: any; attempts: any[] }> {
     return this.client.post(`/api/v1/workflows/runs/${encodeURIComponent(runId)}/retry`).then((r) => r.data);
+  }
+
+  // Agent Endpoints
+  async agentChat(request: AgentChatRequest): Promise<AgentChatResponse> {
+    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request);
+    return response.data;
+  }
+
+  async getAgentHealth(): Promise<AgentHealthResponse> {
+    const response = await this.client.get<AgentHealthResponse>('/api/v1/agent/health');
+    return response.data;
+  }
+
+  async compactAgentConversation(conversationId: string): Promise<{ conversation_id: string; tokens_saved: number }> {
+    const response = await this.client.post(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}/compact`);
+    return response.data;
+  }
+
+  async deleteAgentConversation(conversationId: string): Promise<{ conversation_id: string; deleted: boolean }> {
+    const response = await this.client.delete(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
+    return response.data;
+  }
+
+  async toggleAgentThinking(request: AgentThinkingToggleRequest): Promise<AgentThinkingToggleResponse> {
+    const response = await this.client.post<AgentThinkingToggleResponse>('/api/v1/agent/thinking', request);
+    return response.data;
+  }
+
+  async getAgentThinking(): Promise<AgentThinkingToggleResponse> {
+    const response = await this.client.get<AgentThinkingToggleResponse>('/api/v1/agent/thinking');
+    return response.data;
   }
 }
 

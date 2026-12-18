@@ -1,0 +1,399 @@
+"""Typed tool registry for ForMesh3D Agent actions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional
+
+from .schemas import AgentContext
+
+
+@dataclass
+class ToolDefinition:
+    """Definition of an Agent tool."""
+
+    name: str
+    description: str
+    parameters: Dict[str, Any]  # JSON Schema
+    handler: Callable
+    requires_workspace: bool = True
+    requires_asset: bool = False
+    destructive: bool = False
+    category: str = "general"
+
+
+class ToolRegistry:
+    """Registry of allowlisted Agent tools.
+
+    Tools are code-owned and allowlisted. The model cannot create or register tools.
+    """
+
+    def __init__(self):
+        self._tools: Dict[str, ToolDefinition] = {}
+        self._register_builtin_tools()
+
+    def _register_builtin_tools(self) -> None:
+        """Register all built-in ForMesh3D tools."""
+        # Tools will be registered with actual handlers in tool_executor.py
+        # Here we define the schemas and metadata
+
+        self.register(
+            ToolDefinition(
+                name="generate_mesh",
+                description="Generate a 3D mesh from a reference image or text prompt",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "image_asset_id": {"type": "string", "description": "Reference image asset ID"},
+                        "prompt": {"type": "string", "description": "Text prompt for generation"},
+                        "model_id": {"type": "string", "description": "Model to use (optional)"},
+                        "parameters": {"type": "object", "description": "Model-specific parameters"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,  # Set by tool_executor
+                requires_workspace=True,
+                category="generation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="retopology",
+                description="Create quad-dominant retopology from a high-poly mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string", "description": "High-poly source mesh"},
+                        "target_polycount": {"type": "integer", "description": "Target face count"},
+                        "model_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="mesh_processing",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="unwrap_uv",
+                description="Unwrap UVs on a mesh using PartUV",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                        "pack_method": {"type": "string", "enum": ["blender", "auto"]},
+                        "distortion_threshold": {"type": "number"},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="mesh_processing",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_lod",
+                description="Generate LOD1-LOD3 from a static mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                        "lod_count": {"type": "integer", "minimum": 1, "maximum": 3},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_collision",
+                description="Generate collision geometry for a static mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                        "mode": {"type": "string", "enum": ["convex_decomposition", "convex_hull", "primitive_proxy"]},
+                        "decomposition_quality": {"type": "string", "enum": ["fast", "balanced", "precise"]},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="bake_textures",
+                description="Bake high-poly detail onto low-poly UVs",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "high_asset_id": {"type": "string", "description": "High-poly source"},
+                        "low_asset_id": {"type": "string", "description": "Low-poly target with UVs"},
+                        "quality": {"type": "string", "enum": ["fast", "balanced", "high"]},
+                        "resolution": {"type": "integer"},
+                        "normal_convention": {"type": "string", "enum": ["opengl", "directx"]},
+                    },
+                    "required": ["workspace_id", "high_asset_id", "low_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="auto_rig",
+                description="Auto-rig a character mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                        "model_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="rigging",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_motion",
+                description="Generate motion from text prompt",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "prompt": {"type": "string"},
+                        "rigged_asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "prompt"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="animation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_assets",
+                description="List assets in the workspace",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "category": {"type": "string", "description": "Filter by category"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="workspace",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_asset_info",
+                description="Get detailed info about a specific asset",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="workspace",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="delete_asset",
+                description="Permanently delete an asset from workspace",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                destructive=True,
+                category="workspace",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="export_mesh",
+                description="Export a mesh as GLB/OBJ/FBX/STL/PLY",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                        "format": {"type": "string", "enum": ["glb", "obj", "fbx", "stl", "ply"]},
+                    },
+                    "required": ["workspace_id", "asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="export",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="export_engine_pack",
+                description="Export a game-engine-ready package",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                        "engine_profile": {"type": "string", "enum": ["unreal_5", "unity", "godot_4", "generic_gltf"]},
+                        "include_lods": {"type": "boolean"},
+                        "include_collision": {"type": "boolean"},
+                        "include_baked_maps": {"type": "boolean"},
+                        "pivot_mode": {"type": "string", "enum": ["keep", "bottom_center"]},
+                        "target_height_m": {"type": "number"},
+                        "texture_resolution": {"type": "string", "enum": ["original", "2048", "1024", "512"]},
+                    },
+                    "required": ["workspace_id", "source_asset_id", "engine_profile"],
+                },
+                handler=None,
+                requires_workspace=True,
+                requires_asset=True,
+                category="export",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="archive_workspace",
+                description="Download selected workspace categories as .tar.gz",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "include": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="export",
+            )
+        )
+
+    def register(self, tool: ToolDefinition) -> None:
+        """Register a tool definition."""
+        if tool.name in self._tools:
+            raise ValueError(f"Tool already registered: {tool.name}")
+        self._tools[tool.name] = tool
+
+    def get(self, name: str) -> Optional[ToolDefinition]:
+        """Get a tool by name."""
+        return self._tools.get(name)
+
+    def get_all(self) -> List[ToolDefinition]:
+        """Get all registered tools."""
+        return list(self._tools.values())
+
+    def get_schemas(self) -> List[Dict[str, Any]]:
+        """Get OpenAI-compatible function schemas for all tools."""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                },
+            }
+            for tool in self._tools.values()
+        ]
+
+    def get_schemas_for_category(self, category: str) -> List[Dict[str, Any]]:
+        """Get schemas for tools in a specific category."""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                },
+            }
+            for tool in self._tools.values()
+            if tool.category == category
+        ]
+
+    def validate_tool_call(self, name: str, arguments: Dict[str, Any]) -> tuple[bool, Optional[str]]:
+        """Validate tool arguments against the schema.
+
+        Returns:
+            Tuple of (is_valid, error_message)
+        """
+        tool = self.get(name)
+        if not tool:
+            return False, f"Unknown tool: {name}"
+
+        # Basic required field validation
+        required = tool.parameters.get("required", [])
+        for field in required:
+            if field not in arguments:
+                return False, f"Missing required field: {field}"
+
+        # Type validation could be added here with jsonschema
+        return True, None
+
+
+# Global registry instance
+_registry: Optional[ToolRegistry] = None
+
+
+def get_tool_registry() -> ToolRegistry:
+    """Get the global tool registry instance."""
+    global _registry
+    if _registry is None:
+        _registry = ToolRegistry()
+    return _registry

@@ -115,13 +115,18 @@ while [[ $# -gt 0 ]]; do
     --auto|--gpu|--skip-cuda|-auto|-y|--yes)
       fail "$1 is obsolete. Use --cuda, --cpu, or the default base mode; use --non-interactive for unattended setup."
       ;;
+    --agent)
+      INSTALL_AGENT=1
+      shift
+      ;;
     -h|--help)
       cat <<'HELP'
-Usage: bash scripts/setup.sh [--base | --cpu | --cuda] [--non-interactive] [--conda | --venv]
+Usage: bash scripts/setup.sh [--base | --cpu | --cuda] [--non-interactive] [--conda | --venv] [--agent]
 
 Default: base setup (core application dependencies; no PyTorch or CUDA model stack)
   --cpu    Install CPU PyTorch for lightweight CPU development
   --cuda   Install the CUDA 12.4 / PyTorch 2.6.0 model stack and compatible wheels
+  --agent  Install native llama.cpp runtime + Qwen3-0.6B GGUF for Agent feature
 HELP
       exit 0
       ;;
@@ -535,4 +540,10 @@ fi
 
 install_frontend_deps
 install_backend
+
+if [[ "${INSTALL_AGENT:-0}" == "1" ]]; then
+  section "Agent Runtime (llama.cpp + Qwen3-0.6B)"
+  bash "$SCRIPT_DIR/install_agent.sh" "${INSTALL_MODE}" "${NONINTERACTIVE_MODE}" "${ENV_MANAGER}"
+fi
+
 summary

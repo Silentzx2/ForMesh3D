@@ -37,6 +37,7 @@ from core.scheduler.redis_job_queue import RedisJobQueue
 from core.utils.exceptions import BaseAPIException
 
 from .routers import (
+    agent,
     auto_rigging,
     file_upload,
     mesh_bake,
@@ -140,6 +141,8 @@ async def lifespan(app: FastAPI):
 
         # Store job queue in app state for dependency injection
         app.state.job_queue = redis_job_queue
+        # Agent orchestrator will be initialized lazily on first request
+        app.state.agent_orchestrator = None
 
         # Initialize file store for cross-worker file metadata sharing
         from redis.asyncio import Redis as AsyncRedis
@@ -423,6 +426,8 @@ app.include_router(
 app.include_router(
     workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
+
+app.include_router(agent.router, prefix="/api/v1", tags=["Agent"])
 
 # Canonical storage static files mount (models, uploads, textures, previews)
 try:

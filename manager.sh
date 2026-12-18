@@ -336,6 +336,79 @@ run_cuda_installer(){
   pause
 }
 
+cmd_agent_install() {
+  banner
+  local script="$PROJECT_ROOT/scripts/install_agent.sh"
+
+  if [[ ! -f "$script" ]]; then
+      echo -e "${RED}[✗]${NC} Agent installer script not found:"
+      echo "    $script"
+      pause
+      return 1
+  fi
+
+  chmod +x "$script"
+
+  while true; do
+      banner
+      printf "\t ${WHITE}${BOLD}AGENT RUNTIME INSTALLER${NC}\n\n"
+      printf "  Installs llama.cpp server + model for Agent feature.\n"
+      printf "  Runtime lives at: ${CYAN}~/.agent-runtime/${NC}\n\n"
+      printf "  ${CYAN}[1]${NC}  Install Qwen3-0.6B Q4_K_M (default, general purpose)\n"
+      printf "  ${CYAN}[2]${NC}  Install FunctionGemma 270M Q4_K_M (function-calling optimized)\n"
+      printf "  ${CYAN}[3]${NC}  Show current install status\n"
+      printf "  ${RED}[b]${NC}  Back\n\n"
+
+      printf "  ${BOLD}Enter choice:${NC} "
+      read -r choice
+
+      case "$choice" in
+          1)
+              echo
+              echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M..."
+              COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu --non-interactive
+              pause
+              ;;
+          2)
+              echo
+              echo -e "${CYAN}[INFO]${NC} Installing FunctionGemma 270M Q4_K_M..."
+              COMPUTE_MODE="${COMPUTE_MODE:-cpu}" AGENT_MODEL="functiongemma-270m-q4km" bash "$script" --cpu --non-interactive
+              pause
+              ;;
+          3)
+              echo
+              local runtime_root="$PROJECT_ROOT/.agent-runtime"
+              if [[ -d "$runtime_root" ]]; then
+                  echo -e "${GREEN}[✓] Agent runtime found at:${NC} $runtime_root"
+                  if [[ -f "$runtime_root/bin/llama-server" ]]; then
+                      echo -e "  Binary: ${GREEN}present${NC}"
+                      "$runtime_root/bin/llama-server" --version 2>/dev/null | head -1 || true
+                  else
+                      echo -e "  Binary: ${RED}missing${NC}"
+                  fi
+                  if [[ -f "$runtime_root/models/qwen3-0.6b-q4_k_m.gguf" ]]; then
+                      echo -e "  Model (Qwen3): ${GREEN}present${NC} ($(du -h "$runtime_root/models/qwen3-0.6b-q4_k_m.gguf" | cut -f1))"
+                  fi
+                  if [[ -f "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" ]]; then
+                      echo -e "  Model (FunctionGemma): ${GREEN}present${NC} ($(du -h "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" | cut -f1))"
+                  fi
+                  if [[ -f "$runtime_root/state/manifest.json" ]]; then
+                      cat "$runtime_root/state/manifest.json" | python3 -m json.tool 2>/dev/null || cat "$runtime_root/state/manifest.json"
+                  fi
+              else
+                  echo -e "${YELLOW}[!] Agent runtime not installed.${NC}"
+              fi
+              pause
+              ;;
+          b|B)
+              return 0
+              ;;
+          *)
+              printf "\n${RED}Invalid option.${NC}\n"; sleep 1 ;;
+      esac
+  done
+}
+
 run_start(){
   banner
   printf "${WHITE}${BOLD}STARTING FORMESH 3D...${NC}\n\n"
@@ -663,6 +736,7 @@ main_menu(){
     printf "  ${CYAN}[8]${NC}  3D Model Install\n"
     printf "  ${CYAN}[9]${NC}  Docker Engine (Single All-in-One Image)\n"
     printf "  ${CYAN}[10]${NC} Install CUDA 12.4 Toolkit\n"
+    printf "  ${CYAN}[11]${NC} Agent Runtime Install\n"
     printf "  ${RED}[q]${NC}   Exit\n"
 
     printf "${DIM}──────────────────────────────────────────────────────────────${NC}\n"
@@ -683,6 +757,7 @@ main_menu(){
       8) cmd_models ;;
       9) cmd_docker ;;
       10) run_cuda_installer ;;
+      11) cmd_agent_install ;;
       q|Q) printf "\n${CYAN}ForMesh 3D manager closed.${NC}\n"; exit 0 ;;
       *) printf "\n${RED}Invalid option.${NC}\n"; sleep 1 ;;
     esac

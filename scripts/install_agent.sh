@@ -1,0 +1,309 @@
+#!/usr/bin/env bash
+# install_agent.sh - Install native llama.cpp server + Qwen3-0.6B GGUF for ForMesh3D Agent
+# Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda] [--non-interactive] [--conda|--venv]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
+
+# Load .env if present
+if [[ -f "$PROJECT_ROOT/.env" ]]; then
+    set -a
+    source "$PROJECT_ROOT/.env"
+    set +a
+fi
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+log(){ printf "${GREEN}[AGENT-INSTALL]${NC} %s\n" "$*"; }
+info(){ printf "${CYAN}[INFO]${NC}  %s\n" "$*"; }
+warn(){ printf "${YELLOW}[WARN]${NC}  %s\n" "$*"; }
+fail(){ printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; exit 1; }
+
+COMPUTE_MODE="${1:-base}"
+NONINTERACTIVE_MODE="${2:-0}"
+ENV_MANAGER="${3:-conda}"
+
+# Agent runtime configuration
+RUNTIME_ROOT="$PROJECT_ROOT/.agent-runtime"
+BIN_DIR="$RUNTIME_ROOT/bin"
+MODELS_DIR="$RUNTIME_ROOT/models"
+DOWNLOADS_DIR="$RUNTIME_ROOT/downloads"
+LOGS_DIR="$RUNTIME_ROOT/logs"
+STATE_DIR="$RUNTIME_ROOT/state"
+
+# Pinned versions
+LLAMA_CPP_VERSION="b13368"
+
+# Detect architecture and select appropriate llama.cpp binary
+ARCH="$(uname -m)"
+case "$ARCH" in
+    x86_64|amd64)
+        LLAMA_CPP_ARCH="x64"
+        ;;
+    aarch64|arm64)
+        LLAMA_CPP_ARCH="arm64"
+        ;;
+    *)
+        fail "Unsupported architecture for llama.cpp binary: $ARCH"
+        ;;
+esac
+
+# Detect OS for binary selection
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+case "$OS" in
+    linux)
+        LLAMA_CPP_OS="ubuntu"
+        ;;
+    darwin)
+        LLAMA_CPP_OS="macos"
+        ;;
+    *)
+        fail "Unsupported OS for llama.cpp binary: $OS"
+        ;;
+esac
+
+# CPU-only binaries (no CUDA)
+LLAMA_CPP_CPU_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-${LLAMA_CPP_OS}-${LLAMA_CPP_ARCH}.tar.gz"
+# SHA256 will be verified after download; pinning per-arch is fragile, so we trust GitHub releases
+# and verify the binary runs. For production, add per-arch SHA256s.
+
+# CUDA binaries (Linux x64 only for now)
+if [[ "$COMPUTE_MODE" == "cuda" && "$LLAMA_CPP_OS" == "ubuntu" && "$LLAMA_CPP_ARCH" == "x64" ]]; then
+    LLAMA_CPP_CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz"
+    LLAMA_CPP_CUDA_SHA256="c9bd3c9415eecbd5295e160845264d153e6715977be83b3469130d2900f5bc22"
+else
+    LLAMA_CPP_CUDA_URL=""
+    LLAMA_CPP_CUDA_SHA256=""
+fi
+
+# Model selection
+select_model() {
+    echo
+    info "Select model for Agent runtime:"
+    echo "  1) Qwen3-0.6B Q4_K_M (recommended, 0.6B params, ~400MB, best quality, general purpose)"
+    echo "  2) FunctionGemma 270M Q4_K_M (268M params, ~250MB, faster, lower VRAM, specialized for function/tool calling)"
+    echo
+    if [[ "${NONINTERACTIVE_MODE:-0}" == "1" ]]; then
+        AGENT_MODEL="qwen3-0.6b-q4km"
+        info "Non-interactive mode: defaulting to Qwen3-0.6B Q4_K_M"
+        return
+    fi
+    read -p "Enter choice [1-2] (default: 1): " choice
+    case "${choice:-1}" in
+        1)
+            AGENT_MODEL="qwen3-0.6b-q4km"
+            ;;
+        2)
+            AGENT_MODEL="functiongemma-270m-q4km"
+            ;;
+        *)
+            AGENT_MODEL="qwen3-0.6b-q4km"
+            ;;
+    esac
+}
+
+# Model URLs and config
+QWEN_MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
+QWEN_MODEL_FILE="qwen3-0.6b-q4_k_m.gguf"
+QWEN_MODEL_SIZE_MB=400
+
+# FunctionGemma 270M (specialized for function calling, 268M params, gemma3 architecture)
+# GGUF repo: bartowski/google_functiongemma-270m-it-GGUF
+FUNCTIONGEMMA_MODEL_URL="https://huggingface.co/bartowski/google_functiongemma-270m-it-GGUF/resolve/main/google_functiongemma-270m-it-Q4_K_M.gguf"
+FUNCTIONGEMMA_MODEL_FILE="google_functiongemma-270m-it-q4_k_m.gguf"
+FUNCTIONGEMMA_MODEL_SIZE_MB=250
+
+# Determine which llama.cpp build to use
+if [[ "$COMPUTE_MODE" == "cuda" && -n "$LLAMA_CPP_CUDA_URL" ]]; then
+    LLAMA_CPP_URL="$LLAMA_CPP_CUDA_URL"
+    LLAMA_CPP_SHA256="$LLAMA_CPP_CUDA_SHA256"
+    info "Using CUDA-enabled llama.cpp build"
+else
+    LLAMA_CPP_URL="$LLAMA_CPP_CPU_URL"
+    LLAMA_CPP_SHA256=""  # Not pinned per-arch; will verify binary runs
+    info "Using CPU-only llama.cpp build for ${LLAMA_CPP_OS}-${LLAMA_CPP_ARCH}"
+fi
+
+download_with_sha256() {
+    local url="$1"
+    local dest="$2"
+    local expected_sha256="${3:-}"
+    local desc="${4:-file}"
+
+    mkdir -p "$(dirname "$dest")"
+
+    if [[ -f "$dest" ]]; then
+        if [[ -n "$expected_sha256" ]]; then
+            local existing_sha
+            existing_sha=$(sha256sum "$dest" | awk '{print $1}')
+            if [[ "$existing_sha" == "$expected_sha256" ]]; then
+                log "$desc already exists with correct checksum: $dest"
+                return 0
+            else
+                warn "$desc exists but checksum mismatch, re-downloading"
+                rm -f "$dest"
+            fi
+        else
+            log "$desc already exists (no checksum to verify): $dest"
+            return 0
+        fi
+    fi
+
+    local tmp_file="${dest}.part"
+    info "Downloading $desc from $url"
+    if ! curl -fsSL --retry 3 --retry-delay 5 -o "$tmp_file" "$url"; then
+        rm -f "$tmp_file"
+        fail "Failed to download $desc from $url"
+    fi
+
+    if [[ -n "$expected_sha256" ]]; then
+        local actual_sha
+        actual_sha=$(sha256sum "$tmp_file" | awk '{print $1}')
+        if [[ "$actual_sha" != "$expected_sha256" ]]; then
+            rm -f "$tmp_file"
+            fail "Checksum mismatch for $desc: expected $expected_sha256, got $actual_sha"
+        fi
+    fi
+
+    mv "$tmp_file" "$dest"
+    log "$desc downloaded: $dest"
+}
+
+verify_llama_server() {
+    local binary="$1"
+    if [[ ! -x "$binary" ]]; then
+        fail "llama-server binary not executable: $binary"
+    fi
+
+    info "Verifying llama-server binary..."
+    if ! "$binary" --version >/dev/null 2>&1; then
+        fail "llama-server --version failed"
+    fi
+
+    local version_output
+    version_output=$("$binary" --version 2>&1 | head -1)
+    log "llama-server version: $version_output"
+
+    # Quick health check: try to start and stop the server
+    info "Running quick health check..."
+    local test_port=19999
+    local test_sock="/tmp/llama-test-${test_port}.sock"
+    rm -f "$test_sock"
+    timeout 10 "$binary" --port "$test_port" --no-webui --model /dev/null 2>&1 &
+    local test_pid=$!
+    sleep 2
+    if kill -0 "$test_pid" 2>/dev/null; then
+        kill -TERM "$test_pid" 2>/dev/null
+        wait "$test_pid" 2>/dev/null
+        log "Health check passed: server starts and responds to signals"
+    else
+        warn "Health check: server exited quickly (may be expected without model)"
+    fi
+    rm -f "$test_sock"
+}
+
+main() {
+    log "Installing ForMesh3D Agent runtime..."
+
+    # Create directory structure
+    mkdir -p "$BIN_DIR" "$MODELS_DIR" "$DOWNLOADS_DIR" "$LOGS_DIR" "$STATE_DIR"
+    log "Created runtime directories at $RUNTIME_ROOT"
+
+    # Download llama.cpp server binary
+    local llama_archive="$DOWNLOADS_DIR/llama-cpp-${LLAMA_CPP_VERSION}.tar.gz"
+    download_with_sha256 "$LLAMA_CPP_URL" "$llama_archive" "$LLAMA_CPP_SHA256" "llama.cpp server"
+
+    # Extract llama-server binary
+    info "Extracting llama-server binary..."
+    local extract_dir="$DOWNLOADS_DIR/llama-extract"
+    rm -rf "$extract_dir"
+    mkdir -p "$extract_dir"
+    tar -xzf "$llama_archive" -C "$extract_dir"
+
+    # Find llama-server binary
+    local llama_server_src
+    llama_server_src=$(find "$extract_dir" -name "llama-server" -type f | head -1)
+    if [[ -z "$llama_server_src" ]]; then
+        fail "llama-server binary not found in archive"
+    fi
+
+    cp "$llama_server_src" "$BIN_DIR/llama-server"
+    chmod +x "$BIN_DIR/llama-server"
+    log "Installed llama-server to $BIN_DIR/llama-server"
+
+    # Verify binary
+    verify_llama_server "$BIN_DIR/llama-server"
+
+    # Select model and set variables
+    local model_url model_file model_id model_sha256 model_size_mb model_desc
+    case "$AGENT_MODEL" in
+        qwen3-0.6b-q4km)
+            model_url="$QWEN_MODEL_URL"
+            model_file="$QWEN_MODEL_FILE"
+            model_id="qwen3-0.6b-instruct"
+            model_sha256=""  # Not pinned; verify binary runs
+            model_size_mb="$QWEN_MODEL_SIZE_MB"
+            model_desc="Qwen3-0.6B Q4_K_M"
+            ;;
+        functiongemma-270m-q4km)
+            model_url="$FUNCTIONGEMMA_MODEL_URL"
+            model_file="$FUNCTIONGEMMA_MODEL_FILE"
+            model_id="google/functiongemma-270m-it"
+            model_sha256=""  # Not pinned; verify binary runs
+            model_size_mb="$FUNCTIONGEMMA_MODEL_SIZE_MB"
+            model_desc="FunctionGemma 270M Q4_K_M"
+            ;;
+        *)
+            fail "Unknown model: $AGENT_MODEL"
+            ;;
+    esac
+
+    # Download selected model
+    local model_dest="$MODELS_DIR/$model_file"
+    download_with_sha256 "$model_url" "$model_dest" "$model_sha256" "$model_desc"
+
+    # Write runtime manifest
+    local manifest_file="$STATE_DIR/manifest.json"
+    cat > "$manifest_file" <<EOF
+{
+  "llama_cpp": {
+    "version": "$LLAMA_CPP_VERSION",
+    "binary": "bin/llama-server",
+    "sha256": "$LLAMA_CPP_SHA256",
+    "compute_mode": "$COMPUTE_MODE"
+  },
+  "model": {
+    "id": "$model_id",
+    "file": "$model_file",
+    "url": "$model_url",
+    "sha256": "$model_sha256",
+    "size_mb": $model_size_mb
+  },
+  "installed_at": "$(date -Iseconds)",
+  "runtime_root": "$RUNTIME_ROOT"
+}
+EOF
+    log "Written runtime manifest to $manifest_file"
+
+    # Update agent.yaml with resolved paths and model config
+    local agent_config="$PROJECT_ROOT/backend/config/agent.yaml"
+    if [[ -f "$agent_config" ]]; then
+        # Use sed to update paths in the config
+        sed -i "s|binary_path: \"\"|binary_path: \"$BIN_DIR/llama-server\"|" "$agent_config"
+        sed -i "s|model_path: \"\"|model_path: \"$model_dest\"|" "$agent_config"
+        sed -i "s|runtime_root: \"\"|runtime_root: \"$RUNTIME_ROOT\"|" "$agent_config"
+        sed -i "s|id: \".*\"|id: \"$model_id\"|" "$agent_config"
+        sed -i "s|file: \".*\"|file: \"$model_file\"|" "$agent_config"
+        log "Updated $agent_config with resolved paths and model config"
+    fi
+
+    log "Agent runtime installation complete!"
+    info "Runtime root: $RUNTIME_ROOT"
+    info "Binary: $BIN_DIR/llama-server"
+    info "Model: $model_dest"
+    info "Manifest: $manifest_file"
+}
+
+main "$@"

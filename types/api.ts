@@ -643,6 +643,52 @@ export interface SystemStats {
   gpu_temp_c?: number;
 }
 
+// Agent Types
+export interface AgentChatRequest {
+  message: string;
+  conversation_id?: string;
+  workspace_id?: string;
+  context?: {
+    active_asset_id?: string;
+    active_tool?: string;
+  };
+}
+
+export interface AgentToolCall {
+  tool: string;
+  arguments: Record<string, any>;
+  status: 'completed' | 'failed' | 'pending';
+  operation_id?: string;
+  error?: string;
+}
+
+export interface AgentChatResponse {
+  conversation_id: string;
+  message: string;
+  state: 'completed' | 'tool_calling' | 'error';
+  tool_calls: AgentToolCall[];
+}
+
+export interface AgentHealthResponse {
+  status: 'unloaded' | 'starting' | 'ready' | 'busy' | 'stopping' | 'failed';
+  runtime_loaded: boolean;
+  model_loaded: boolean;
+  uptime_seconds?: number;
+  idle_seconds?: number;
+  active_requests: number;
+}
+
+export type AgentThinkingMode = 'off' | 'on' | 'auto';
+
+export interface AgentThinkingToggleRequest {
+  thinking: AgentThinkingMode;
+}
+
+export interface AgentThinkingToggleResponse {
+  thinking: AgentThinkingMode;
+  message: string;
+}
+
 // Error Types
 export interface ApiError extends Error {
   code?: string;

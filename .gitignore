@@ -62,6 +62,8 @@ scripts/.cloudflare_tunnels/*.url
 .goals
 *.dat
 .goals/
+# Agent runtime (binary, models, logs, state)
+.agent-runtime/
 
 # Agent scratch/context (not tracked)
 artifact/

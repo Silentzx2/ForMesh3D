@@ -1,0 +1,79 @@
+# ForMesh3D Agent Runtime Configuration
+# This file configures the native llama.cpp server and model for the Agent feature.
+# The Agent runs as a separate supervised host process outside Docker.
+# All paths are resolved against the project root unless absolute.
+
+agent:
+  enabled: true
+
+  runtime:
+    backend: "llama_cpp"
+    # Unix domain socket path (preferred, no port conflicts, loopback-only)
+    # Must end with .sock for llama.cpp to recognize it as a socket.
+    # Example: "/tmp/formesh3d-agent.sock"
+    # If empty or commented, runtime manager will allocate a private loopback port.
+    socket_path: ""
+
+    # HTTP host/port used only when socket_path is not set
+    host: "127.0.0.1"
+    port: 0  # 0 = runtime manager selects/reserves a private ephemeral port
+
+    # Timeouts
+    startup_timeout_seconds: 120
+    shutdown_timeout_seconds: 15
+    request_timeout_seconds: 120
+
+    # llama.cpp server binary location (set by setup script)
+    # If empty, setup is expected to install it under <runtime_root>/bin/llama-server
+    binary_path: ""
+
+    # Model file location (set by setup script)
+    # If empty, setup is expected to download it under <runtime_root>/models/
+    model_path: ""
+
+    # llama.cpp server additional CLI flags
+    # --no-webui disables the built-in Llama Chat UI
+    # --api-key enables API key auth on the private endpoint (internal token)
+    # --log-file routes server logs to the project logs directory
+    extra_args:
+      - "--no-webui"
+      - "--jinja"
+      - "--reasoning"
+      - "off"
+      - "--reasoning-budget"
+      - "0"
+      - "--fit"
+      - "off"
+      - "--n-gpu-layers"
+      - "0"  # CPU default; override via config or env for GPU
+
+  model:
+    id: "qwen3-0.6b-instruct"
+    # Official Qwen Q8_0 GGUF from Qwen/Qwen3-0.6B-GGUF (639 MB)
+    # sha256: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+    file: "qwen3-0.6b-q8_0.gguf"
+    context_size: 8192
+    # gpu_layers: 0 = CPU only, -1 = all, N = specific layer count
+    gpu_layers: 0
+    # Thinking mode: "off" | "on" | "auto" (controlled via --reasoning flag)
+    # Can be overridden at runtime via API
+    thinking: "off"
+
+  lifecycle:
+    lazy_load: true
+    idle_unload_seconds: 300
+    max_parallel_requests: 1
+    max_tool_rounds: 5
+
+  resources:
+    device: "auto"  # "cpu" | "cuda" | "auto"
+    require_scheduler_admission: true
+    cpu_fallback: true
+
+  conversation:
+    max_history_tokens: 4096
+    max_tool_result_bytes: 16384
+
+  # Runtime root directory (set by setup script, defaults to <project_root>/.agent-runtime)
+  # Contains bin/, models/, downloads/, logs/, state/
+  runtime_root: ""

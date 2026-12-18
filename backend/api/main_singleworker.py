@@ -29,6 +29,7 @@ from core.file_store import FileStore
 from core.utils.exceptions import BaseAPIException
 
 from .routers import (
+    agent,
     auto_rigging,
     file_upload,
     mesh_bake,
@@ -141,6 +142,8 @@ async def lifespan(app: FastAPI):
 
         # Store scheduler in app state for dependency injection
         app.state.scheduler = scheduler
+        # Agent orchestrator will be initialized lazily on first request
+        app.state.agent_orchestrator = None
 
         # Recover any workflow runs left active across process restart
         try:
@@ -414,6 +417,8 @@ app.include_router(
 app.include_router(
     workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
+
+app.include_router(agent.router, prefix="/api/v1", tags=["Agent"])
 
 
 # Canonical storage static files mount (models, uploads, textures, previews)
