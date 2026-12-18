@@ -7,7 +7,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
@@ -20,7 +20,7 @@ import {
   useWorkspaceExecution,
   useWorkspaceGenerationSettings,
 } from '../store/WorkspaceContext';
-import type { ShadingMode } from '../types';
+import type { EnvironmentSettings, ShadingMode } from '../types';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { useAnimationStore } from '@/stores/useAnimationStore';
 import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/useRigStore';
@@ -72,6 +72,97 @@ const sharedOBJLoader = new OBJLoader();
 const sharedFBXLoader = new FBXLoader();
 const sharedSTLLoader = new STLLoader();
 const sharedPLYLoader = new PLYLoader();
+
+const TEXTURE_MAP_KEYS = [
+  'map', 'normalMap', 'bumpMap', 'roughnessMap', 'metalnessMap', 'aoMap',
+  'emissiveMap', 'alphaMap', 'displacementMap', 'specularMap', 'lightMap',
+  'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap',
+  'sheenRoughnessMap', 'transmissionMap', 'thicknessMap', 'iridescenceMap',
+  'iridescenceThicknessMap', 'specularColorMap', 'specularIntensityMap', 'anisotropyMap',
+] as const;
+
+/** Neutral PBR look for raw (untextured) imports so white defaults do not blow out under studio HDR. */
+function createRawMeshMaterial(vertexColors: boolean): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: resolveCssColor(vertexColors ? 'var(--three-white)' : 'var(--three-material-9ca3af)'),
+    roughness: 0.6,
+    metalness: 0.02,
+    vertexColors,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** Replace legacy/white untextured loader materials with a neutral studio-safe PBR material. */
+function normalizeLoadedMeshMaterials(object: THREE.Object3D): void {
+  const replacements = new Map<THREE.Material, THREE.Material>();
+
+  const normalizeMaterial = (material: THREE.Material, hasVertexColors: boolean): THREE.Material => {
+    const cached = replacements.get(material);
+    if (cached) return cached;
+
+    const source = material as THREE.MeshStandardMaterial;
+    const isSupported =
+      material instanceof THREE.MeshStandardMaterial ||
+      material instanceof THREE.MeshPhysicalMaterial ||
+      material instanceof THREE.MeshPhongMaterial ||
+      material instanceof THREE.MeshLambertMaterial ||
+      material instanceof THREE.MeshBasicMaterial;
+    if (!isSupported) return material;
+    if (TEXTURE_MAP_KEYS.some((key) => Boolean((source as unknown as Record<string, unknown>)[key]))) {
+      return material;
+    }
+
+    const luminance = source.color
+      ? 0.2126 * source.color.r + 0.7152 * source.color.g + 0.0722 * source.color.b
+      : 1;
+    const isLegacy = material instanceof THREE.MeshPhongMaterial || material instanceof THREE.MeshLambertMaterial;
+    const isBrightDefault = luminance >= 0.75;
+    if (!isLegacy && !isBrightDefault) return material;
+
+    const replacement = new THREE.MeshStandardMaterial({
+      color: isBrightDefault
+        ? resolveCssColor(hasVertexColors ? 'var(--three-white)' : 'var(--three-material-9ca3af)')
+        : source.color.clone(),
+      roughness: 0.6,
+      metalness: 0.02,
+      vertexColors: hasVertexColors || Boolean(source.vertexColors),
+      side: isBrightDefault ? THREE.DoubleSide : material.side,
+      transparent: material.transparent,
+      opacity: material.opacity,
+      alphaTest: material.alphaTest,
+      depthWrite: material.depthWrite,
+      flatShading: Boolean((material as THREE.MeshPhongMaterial).flatShading),
+    });
+    replacement.name = material.name;
+    if (source.emissive && source.emissive.getHex() !== 0) {
+      replacement.emissive.copy(source.emissive);
+      replacement.emissiveIntensity = source.emissiveIntensity ?? 1;
+    }
+    replacements.set(material, replacement);
+    return replacement;
+  };
+
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const hasVertexColors = Boolean(child.geometry?.getAttribute('color'));
+    if (Array.isArray(child.material)) {
+      child.material = child.material.map((material) => normalizeMaterial(material, hasVertexColors));
+    } else if (child.material) {
+      child.material = normalizeMaterial(child.material, hasVertexColors);
+    }
+    // Honor vertex colors embedded in PLY/OBJ geometry even when the material was reused.
+    if (hasVertexColors) {
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        const standard = material as THREE.MeshStandardMaterial;
+        if ('vertexColors' in standard && !standard.vertexColors) {
+          standard.vertexColors = true;
+          standard.needsUpdate = true;
+        }
+      }
+    }
+  });
+}
 
 /**
  * Extract outer polygon edges from an OBJ text when it contains quads/n-gons,
@@ -329,21 +420,75 @@ const applyCollisionNormalization = (
   object.scale.setScalar(scale);
 };
 
-export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused = false }) => {
-  const pausedRef = useRef(paused);
-  const pauseAnimRef = useRef<() => void>(() => {});
-  const containerRef = useRef<HTMLDivElement>(null);
+interface EnvironmentSettingsSyncProps {
+  environmentSettingsRef: React.MutableRefObject<EnvironmentSettings | null>;
+  environmentAutoRotateRef: React.MutableRefObject<boolean>;
+  sceneRef: React.MutableRefObject<THREE.Scene | null>;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  invalidateRenderRef: React.MutableRefObject<() => void>;
+}
 
-  const {
-    shadingMode,
-    showWireframe,
-    wireframeMode,
-    showGrid,
-    isTurntable,
-    viewportResetTrigger,
-  } = useWorkspaceViewport();
+/** Keeps the Three scene and stage background in sync without re-rendering the whole viewer. */
+const EnvironmentSettingsSync = ({
+  environmentSettingsRef,
+  environmentAutoRotateRef,
+  sceneRef,
+  containerRef,
+  invalidateRenderRef,
+}: EnvironmentSettingsSyncProps) => {
+  const { environmentSettings } = useWorkspaceGenerationSettings();
+
+  useEffect(() => {
+    environmentSettingsRef.current = environmentSettings;
+    environmentAutoRotateRef.current = environmentSettings.autoRotate;
+
+    const container = containerRef.current;
+    if (container) {
+      container.style.background =
+        environmentSettings.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
+          ? environmentSettings.backgroundColor
+          : DEFAULT_VIEWPORT_BACKGROUND;
+    }
+
+    const scene = sceneRef.current;
+    if (scene) {
+      scene.environmentIntensity = environmentSettings.environmentStrength;
+      scene.environmentRotation.y = THREE.MathUtils.degToRad(environmentSettings.environmentRotation);
+      invalidateRenderRef.current();
+    }
+  }, [
+    environmentSettings,
+    environmentSettingsRef,
+    environmentAutoRotateRef,
+    sceneRef,
+    containerRef,
+    invalidateRenderRef,
+  ]);
+
+  return null;
+};
+
+interface ViewportOverlaysProps {
+  modelLoadStatus: 'empty' | 'loading' | 'loaded' | 'error';
+  hasModel: boolean;
+  loadError: string | null;
+  reducedMotion: boolean;
+  onRetryLoad: () => void;
+  modelGroupRef: React.MutableRefObject<THREE.Group | null>;
+  invalidateRenderRef: React.MutableRefObject<() => void>;
+}
+
+/** Isolates frequent execution/job updates from the heavy WebGL viewer component. */
+const ViewportOverlays = React.memo(function ViewportOverlays({
+  modelLoadStatus,
+  hasModel,
+  loadError,
+  reducedMotion,
+  onRetryLoad,
+  modelGroupRef,
+  invalidateRenderRef,
+}: ViewportOverlaysProps) {
   const { activeTool } = useWorkspaceTool();
-  const { currentAsset, updateAssetProperties } = useWorkspaceAssets();
   const {
     isExecuting,
     executionStatus,
@@ -351,9 +496,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     executionStep,
     activeTask,
     hoveredPartId,
-    setHoveredPartId,
   } = useWorkspaceExecution();
-  const { environmentSettings } = useWorkspaceGenerationSettings();
 
   const emptyStateCopy = (() => {
     switch (activeTool) {
@@ -374,6 +517,247 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     }
   })();
 
+  useEffect(() => {
+    const group = modelGroupRef.current;
+    if (!group || !hoveredPartId) {
+      group?.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.userData.__hoverOriginalMaterial) {
+          child.material = child.userData.__hoverOriginalMaterial;
+          delete child.userData.__hoverOriginalMaterial;
+        }
+      });
+      invalidateRenderRef.current();
+      return;
+    }
+
+    // Parse part index from id like "p1" -> 0, "p2" -> 1, etc.
+    const match = hoveredPartId.match(/^p(\d+)$/);
+    if (!match) return;
+    const meshIndex = parseInt(match[1], 10) - 1;
+
+    let meshCount = 0;
+    const hoverMaterials: THREE.Material[] = [];
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (meshCount === meshIndex) {
+          if (!child.userData.__hoverOriginalMaterial) {
+            child.userData.__hoverOriginalMaterial = child.material;
+          }
+          const hoverMat = new THREE.MeshStandardMaterial({
+            color: resolveCssColor('hsl(var(--primary))'),
+            emissive: resolveCssColor('hsl(var(--primary))'),
+            emissiveIntensity: 0.5,
+            roughness: 0.2,
+            metalness: 0.1,
+          });
+          hoverMaterials.push(hoverMat);
+          child.material = hoverMat;
+        }
+        meshCount++;
+      }
+    });
+    invalidateRenderRef.current();
+
+    return () => {
+      group.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.userData.__hoverOriginalMaterial) {
+          child.material = child.userData.__hoverOriginalMaterial;
+          delete child.userData.__hoverOriginalMaterial;
+        }
+      });
+      hoverMaterials.forEach((m) => m.dispose());
+    };
+  }, [hoveredPartId, invalidateRenderRef, modelGroupRef]);
+
+  const isTerminalExecution =
+    executionStatus === 'cancelled' ||
+    executionStatus === 'failed' ||
+    executionStatus === 'interrupted' ||
+    executionStatus === 'completed' ||
+    activeTask?.status === 'cancelled' ||
+    activeTask?.status === 'failed' ||
+    activeTask?.status === 'interrupted' ||
+    activeTask?.status === 'completed';
+
+  const isActivelyGenerating =
+    !isTerminalExecution &&
+    (executionStatus === 'queued' ||
+      executionStatus === 'running' ||
+      activeTask?.status === 'queued' ||
+      activeTask?.status === 'running');
+
+  type ViewportUIStatus = 'idle' | 'empty' | 'loading' | 'executing' | 'error';
+  const viewportStatus: ViewportUIStatus = loadError
+    ? 'error'
+    : (isExecuting || isActivelyGenerating)
+      ? 'executing'
+      : modelLoadStatus === 'loading'
+        ? 'loading'
+        : !hasModel
+          ? 'empty'
+          : 'idle';
+
+  return (
+    <>
+      {/* Sleek Empty State Watermark matching Reference */}
+      {viewportStatus === 'empty' && (
+        <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center z-10">
+          <div className="flex flex-col items-center text-center px-4 max-w-sm select-none">
+            {/* ForMesh3D Studio Gold Brand Mark */}
+            <div className="w-14 h-14 rounded-2xl bg-[hsl(var(--surface-1))] border border-primary/40 flex items-center justify-center shadow-[0_4px_24px_var(--overlay-black-40)] mb-4 ring-1 ring-white/10">
+              <HugeiconsIcon icon={SparklesIcon} size={28} className="text-primary" />
+            </div>
+
+            <h2 className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_var(--overlay-black-60)] mb-1.5">
+              {emptyStateCopy.title}
+            </h2>
+            <p className="text-xs text-[hsl(var(--muted-foreground))] font-medium drop-shadow-[0_1px_4px_var(--overlay-black-50)]">
+              {emptyStateCopy.description}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {viewportStatus === 'loading' && (
+        <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
+          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_12px_40px_var(--overlay-black-65)]">
+            <div className="relative w-12 h-12 flex items-center justify-center">
+              <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
+                <circle cx="24" cy="24" r="20" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="2.5" />
+                <circle cx="24" cy="24" r="20" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="34 92" />
+              </svg>
+              <svg viewBox="0 0 24 24" className="w-5 h-5 absolute text-primary" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z" />
+                <path d="M12 21.5V12m0 0 8.5-4.8M12 12 3.5 7.2" opacity="0.65" />
+              </svg>
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
+              <span className="text-xs font-medium tracking-wide text-[hsl(var(--foreground))]">Loading 3D model…</span>
+              <div className="w-36 h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
+                <div className={`h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-[hsl(var(--primary))] to-transparent ${reducedMotion ? '' : 'animate-pulse'}`} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Generation / 3D Operation Status — Rich center synthesis stage when no mesh is shown, compact HUD when mesh is visible */}
+      {isActivelyGenerating && !hasModel && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
+        >
+          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-border bg-zinc-950/90 shadow-[0_20px_60px_var(--overlay-black-70)] max-w-xs w-full">
+            <div className="relative w-20 h-20 flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.25),transparent_70%)]" />
+              <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
+                <circle cx="40" cy="40" r="36" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="1.5" strokeDasharray="4 6" />
+                <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
+              </svg>
+              <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
+                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--status-success)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
+              </svg>
+              <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />
+                <path d="M16 29V16m0 0 11-6.7M16 16 5 9.3" opacity="0.7" />
+              </svg>
+            </div>
+            <div className="w-full flex flex-col items-center gap-2 text-center">
+              <span className="text-xs font-semibold tracking-wide text-[hsl(var(--foreground))]">
+                {executionStep || (executionStatus === 'queued' ? 'Queued for synthesis…' : 'Synthesizing 3D mesh…')}
+              </span>
+              <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] border border-border overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
+                  style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
+                />
+              </div>
+              <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
+                {Math.round(executionProgress)}%
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isActivelyGenerating && hasModel && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_10px_32px_var(--overlay-black-65)]"
+        >
+          <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill="none" style={{ stroke: 'var(--overlay-white-14)' }} strokeWidth="2.5" />
+            <circle cx="12" cy="12" r="9" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="18 39" />
+          </svg>
+          <div className="flex flex-col gap-1 min-w-[180px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] font-medium tracking-wide text-[hsl(var(--foreground))] truncate max-w-[160px]">
+                {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
+                  ? 'Loading 3D mesh…'
+                  : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Processing…'))}
+              </span>
+              <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
+                {Math.round(executionProgress)}%
+              </span>
+            </div>
+            <div className="w-full h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
+                style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isActivelyGenerating && (
+        <div className="absolute bottom-4 left-4 md:left-6 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
+          <AgentProgress
+            key={activeTask?.id ?? 'active-gen'}
+            label={executionStep || (executionStatus === 'queued' ? 'Queued' : 'Generating')}
+          />
+        </div>
+      )}
+
+      {/* Error Card — retry button */}
+      {viewportStatus === 'error' && (
+        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] shadow-xl  text-xs leading-relaxed">
+          <div className="flex items-start gap-2">
+            <span>{loadError ?? 'Failed to load 3D model'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRetryLoad}
+            aria-label="Retry loading model"
+            className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--overlay-btn-bg)] text-[var(--overlay-btn-fg)] text-[10px] font-semibold cursor-pointer transition-colors duration-200 hover:bg-[var(--overlay-btn-bg)]/90 focus-visible:ring-2 focus-visible:ring-[var(--viewport-bg-black)]"
+          >
+            <HugeiconsIcon icon={RefreshCw} size={14} className="text-[var(--overlay-btn-fg)]" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+});
+
+export const MeshViewer = React.memo(function MeshViewer({ className = '', paused = false }: MeshViewerProps) {
+  const pausedRef = useRef(paused);
+  const pauseAnimRef = useRef<() => void>(() => {});
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const {
+    shadingMode,
+    showWireframe,
+    wireframeMode,
+    showGrid,
+    isTurntable,
+    viewportResetTrigger,
+  } = useWorkspaceViewport();
+  const { currentAsset, updateAssetProperties } = useWorkspaceAssets();
+  const environmentSettingsRef = useRef<EnvironmentSettings | null>(null);
+
   const loadedModelUrl = useViewerStore((state) => state.loadedModelUrl);
   const selectionRequestId = useViewerStore((state) => state.selectionRequestId);
   const hologramSpeed = useViewerStore((state) => state.hologramSpeed);
@@ -390,9 +774,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     | { status: 'loaded'; hasModel: true; error: null }
     | { status: 'error'; hasModel: false; error: string }
   >({ status: 'empty', hasModel: false, error: null });
-  const modelLoadStatus = loadState.status;
   const hasModel = loadState.hasModel;
-  const loadError = loadState.error;
   const [retryKey, setRetryKey] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const reducedMotionRef = useRef(false);
@@ -451,7 +833,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
   const collisionOverlayVisible = useViewerStore((state) => state.collisionOverlayVisible);
   const collisionOverlayWireframe = useViewerStore((state) => state.collisionOverlayWireframe);
   const collisionOverlayOpacity = useViewerStore((state) => state.collisionOverlayOpacity);
-  const environmentAutoRotateRef = useRef(environmentSettings.autoRotate);
+  const environmentAutoRotateRef = useRef(false);
   const invalidateRenderRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -514,6 +896,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
   const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const fillLightRef = useRef<THREE.DirectionalLight | null>(null);
   const rimLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const envRenderTargetRef = useRef<THREE.WebGLRenderTarget | null>(null);
 
   // 1. Initialize Scene, Camera, Renderer, Lights, Controls
   useEffect(() => {
@@ -597,7 +980,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     renderer.setPixelRatio(pixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = qc.toneMapping as THREE.ToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = environmentSettingsRef.current?.exposure ?? LIGHTING_PRESETS.studio.exposure;
     rendererRef.current = renderer;
 
     container.appendChild(renderer.domElement);
@@ -614,28 +997,46 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    // OrbitControls: Tripo-matched snappy damping, zoom & orbit speeds
+    // OrbitControls: buttery damped orbit (lower damping factor = longer smooth glide).
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.rotateSpeed = 1.2;
-    controls.panSpeed = 1.35;
-    controls.zoomSpeed = 4.0;
+    controls.dampingFactor = 0.045;
+    controls.rotateSpeed = 1.1;
+    controls.panSpeed = 1.2;
+    controls.zoomSpeed = 2.5;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 10;
     controls.minDistance = 0.3;
     controlsRef.current = controls;
 
-    // Lights & Studio Environment — 3-key rig with a baked RoomEnvironment
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    pmremGenerator.compileEquirectangularShader();
-    const roomEnv = new RoomEnvironment();
-    const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-    scene.environment = envRenderTarget.texture;
-    scene.environmentIntensity = environmentSettings.environmentStrength;
-    scene.environmentRotation.set(0, THREE.MathUtils.degToRad(environmentSettings.environmentRotation), 0);
-    roomEnv.dispose();
-    pmremGenerator.dispose();
+    // Studio HDR environment (Poly Haven studio_small_03, local asset) with PMREM prefilter.
+    scene.environmentIntensity = environmentSettingsRef.current?.environmentStrength ?? 1;
+    scene.environmentRotation.set(0, THREE.MathUtils.degToRad(environmentSettingsRef.current?.environmentRotation ?? 0), 0);
+    let envCancelled = false;
+    new HDRLoader().loadAsync('/hdri/studio_small_03_1k.hdr').then((hdr) => {
+      if (envCancelled) {
+        hdr.dispose();
+        return;
+      }
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      const target = pmrem.fromEquirectangular(hdr);
+      pmrem.dispose();
+      hdr.dispose();
+      if (envCancelled) {
+        target.dispose();
+        return;
+      }
+      envRenderTargetRef.current?.dispose();
+      envRenderTargetRef.current = target;
+      scene.environment = target.texture;
+      scene.environmentIntensity = environmentSettingsRef.current?.environmentStrength ?? 1;
+      scene.environmentRotation.y = THREE.MathUtils.degToRad(environmentSettingsRef.current?.environmentRotation ?? 0);
+      invalidateRenderRef.current();
+    }).catch((err) => {
+      if (!envCancelled) console.warn('[MeshViewer] Studio HDR environment failed to load:', err);
+    });
 
     const storeLightingMode = useViewerStore.getState().lightingMode;
     const preset = LIGHTING_PRESETS[storeLightingMode] ?? LIGHTING_PRESETS.studio;
@@ -651,31 +1052,37 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(resolveCssColor(preset.keyLightColor), preset.keyLightIntensity);
-    keyLight.position.set(4, 7, 5);
+    keyLight.position.set(4.5, 6.5, 3.2);
     keyLight.matrixAutoUpdate = false;
     keyLight.updateMatrix();
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(resolveCssColor(preset.fillLightColor), preset.fillLightIntensity);
-    fillLight.position.set(-5, 2.5, 2);
+    fillLight.position.set(-6, 3, 3);
     fillLight.matrixAutoUpdate = false;
     fillLight.updateMatrix();
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
     const rimLight = new THREE.DirectionalLight(resolveCssColor(preset.rimLightColor), preset.rimLightIntensity);
-    rimLight.position.set(0, 4.5, -5.5);
+    rimLight.position.set(-4, 4, -6);
     rimLight.matrixAutoUpdate = false;
     rimLight.updateMatrix();
     rimLightRef.current = rimLight;
     scene.add(rimLight);
 
-    // Ground Grid - Soft Studio Grid with Clean Axes
-    const grid = new THREE.GridHelper(10, 20, resolveCssColor('var(--three-grid-major)'), resolveCssColor('var(--three-grid-minor)'));
+    // Ground Grid — large neutral studio floor extending to the horizon, soft/low contrast.
+    const grid = new THREE.GridHelper(200, 200, resolveCssColor('var(--three-grid-major)'), resolveCssColor('var(--three-grid-minor)'));
     grid.position.y = -0.001;
     grid.matrixAutoUpdate = false;
     grid.updateMatrix();
+    const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+    for (const material of gridMaterials) {
+      material.transparent = true;
+      material.opacity = 0.26;
+      material.depthWrite = false;
+    }
     gridHelperRef.current = grid;
     scene.add(grid);
 
@@ -1071,7 +1478,9 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
         hologramMaterialRef.current.dispose();
         hologramMaterialRef.current = null;
       }
-      envRenderTarget.dispose();
+      envCancelled = true;
+      envRenderTargetRef.current?.dispose();
+      envRenderTargetRef.current = null;
       renderer.dispose();
       sceneRef.current = null;
       cameraRef.current = null;
@@ -1731,20 +2140,6 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     (material.uniforms.uColor.value as THREE.Color).set(hologramColor);
     invalidateRenderRef.current();
   }, [hologramSpeed, hologramStrength, hologramOpacity, hologramColor]);
-
-  useEffect(() => {
-    const scene = sceneRef.current;
-    environmentAutoRotateRef.current = environmentSettings.autoRotate;
-    if (scene?.environment) {
-      scene.environmentIntensity = environmentSettings.environmentStrength;
-      scene.environmentRotation.y = THREE.MathUtils.degToRad(environmentSettings.environmentRotation);
-    }
-    invalidateRenderRef.current();
-  }, [
-    environmentSettings.environmentStrength,
-    environmentSettings.environmentRotation,
-    environmentSettings.autoRotate,
-  ]);
 
   useEffect(() => {
     modelGroupRef.current?.traverse((child) => {
@@ -2669,6 +3064,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
         rendererRef.current?.capabilities.getMaxAnisotropy() ?? 1,
       );
       applyTextureAnisotropy(object, maxAnisotropy);
+      normalizeLoadedMeshMaterials(object);
 
       if (
         ENABLE_BROWSER_DRACO_PREVIEW &&
@@ -2890,9 +3286,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
           modelUrl,
           (geom) => {
             if (isCancelled || abortController.signal.aborted) return;
-            geom.computeVertexNormals();
-            const mat = new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-material-c8cdd5)'), roughness: 0.6 });
-            const mesh = new THREE.Mesh(geom, mat);
+            if (!geom.getAttribute('normal')) geom.computeVertexNormals();
+            const mesh = new THREE.Mesh(geom, createRawMeshMaterial(false));
             handleObjectLoaded(mesh);
           },
           undefined,
@@ -2906,9 +3301,8 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
           modelUrl,
           (geom) => {
             if (isCancelled || abortController.signal.aborted) return;
-            geom.computeVertexNormals();
-            const mat = new THREE.MeshStandardMaterial({ color: resolveCssColor('var(--three-material-c8cdd5)'), roughness: 0.6 });
-            const mesh = new THREE.Mesh(geom, mat);
+            if (!geom.getAttribute('normal')) geom.computeVertexNormals();
+            const mesh = new THREE.Mesh(geom, createRawMeshMaterial(Boolean(geom.getAttribute('color'))));
             handleObjectLoaded(mesh);
           },
           undefined,
@@ -2956,60 +3350,12 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     };
   }, [modelUrl, assetFormat, fitCameraToModel, applyShadingToMesh, retryKey, selectionRequestId]);
 
-  // 6. Highlight hovered part in main viewer (top-level hook — never nested inside another hook)
-  useEffect(() => {
-    const group = modelGroupRef.current;
-    if (!group || !hoveredPartId) {
-      group?.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.userData.__hoverOriginalMaterial) {
-          child.material = child.userData.__hoverOriginalMaterial;
-          delete child.userData.__hoverOriginalMaterial;
-        }
-      });
-      invalidateRenderRef.current();
-      return;
-    }
-
-    // Parse part index from id like "p1" -> 0, "p2" -> 1, etc.
-    const match = hoveredPartId.match(/^p(\d+)$/);
-    if (!match) return;
-    const meshIndex = parseInt(match[1], 10) - 1;
-
-    let meshCount = 0;
-    const hoverMaterials: THREE.Material[] = [];
-    group.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        if (meshCount === meshIndex) {
-          if (!child.userData.__hoverOriginalMaterial) {
-            child.userData.__hoverOriginalMaterial = child.material;
-          }
-          const hoverMat = new THREE.MeshStandardMaterial({
-            color: resolveCssColor('hsl(var(--primary))'),
-            emissive: resolveCssColor('hsl(var(--primary))'),
-            emissiveIntensity: 0.5,
-            roughness: 0.2,
-            metalness: 0.1,
-          });
-          hoverMaterials.push(hoverMat);
-          child.material = hoverMat;
-        }
-        meshCount++;
-      }
-    });
-    invalidateRenderRef.current();
-
-    return () => {
-      group.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.userData.__hoverOriginalMaterial) {
-          child.material = child.userData.__hoverOriginalMaterial;
-          delete child.userData.__hoverOriginalMaterial;
-        }
-      });
-      hoverMaterials.forEach((m) => m.dispose());
-    };
-  }, [hoveredPartId]);
-
   // 6b. Non-destructive Collision Overlay loader & transform alignment
+  const collisionSourceAssetId =
+    currentAsset?.operation_type === 'collision' || currentAsset?.operation_type === 'lod'
+      ? currentAsset?.source_asset_id || currentAsset?.sourceAssetId || currentAsset?.asset_id || currentAsset?.id
+      : currentAsset?.asset_id || currentAsset?.id;
+
   useEffect(() => {
     const colGroup = collisionGroupRef.current;
     if (!colGroup) return;
@@ -3035,14 +3381,10 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
       return;
     }
 
-    const currentSourceId =
-      currentAsset?.operation_type === 'collision' || currentAsset?.operation_type === 'lod'
-        ? currentAsset?.source_asset_id || currentAsset?.sourceAssetId || currentAsset?.asset_id || currentAsset?.id
-        : currentAsset?.asset_id || currentAsset?.id;
     if (
       collisionOverlaySourceAssetId &&
-      currentSourceId &&
-      collisionOverlaySourceAssetId !== currentSourceId
+      collisionSourceAssetId &&
+      collisionOverlaySourceAssetId !== collisionSourceAssetId
     ) {
       clearOverlayGroup();
       useViewerStore.getState().setCollisionOverlayStatus('hidden', null);
@@ -3157,7 +3499,7 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     collisionOverlayVisible,
     visualModelRevision,
     webglInitKey,
-    currentAsset,
+    collisionSourceAssetId,
   ]);
 
   // Instant visual sync for collision overlay wireframe & opacity without refetching GLB
@@ -3210,49 +3552,21 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
     return unsub;
   }, [disposeMixer]);
 
-  // Keep the viewport progress state aligned with the actual job lifecycle.
-  // Any terminal status (cancelled, failed, interrupted, completed) immediately clears active generation.
-  const isTerminalExecution =
-    executionStatus === 'cancelled' ||
-    executionStatus === 'failed' ||
-    executionStatus === 'interrupted' ||
-    executionStatus === 'completed' ||
-    activeTask?.status === 'cancelled' ||
-    activeTask?.status === 'failed' ||
-    activeTask?.status === 'interrupted' ||
-    activeTask?.status === 'completed';
-
-  const isActivelyGenerating =
-    !isTerminalExecution &&
-    (executionStatus === 'queued' ||
-      executionStatus === 'running' ||
-      activeTask?.status === 'queued' ||
-      activeTask?.status === 'running');
-
-  // Single source of truth for the viewport UI shell: one mutually exclusive
-  // status replaces the previously overlapping JSX conditions (empty, loading,
-  // executing, or error).
-  type ViewportUIStatus = 'idle' | 'empty' | 'loading' | 'executing' | 'error';
-  const viewportStatus: ViewportUIStatus = loadError
-    ? 'error'
-    : (isExecuting || isActivelyGenerating)
-      ? 'executing'
-      : modelLoadStatus === 'loading'
-        ? 'loading'
-        : !hasModel
-          ? 'empty'
-          : 'idle';
-
   return (
     <div
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
-      style={{
-        background: environmentSettings?.backgroundColor && environmentSettings.backgroundColor !== 'transparent'
-          ? environmentSettings.backgroundColor
-          : DEFAULT_VIEWPORT_BACKGROUND,
-      }}
+      style={{ background: DEFAULT_VIEWPORT_BACKGROUND }}
     >
+      {/* Soft focus vignette: darkens viewport edges without blurring the mesh itself */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[1]"
+        style={{
+          background:
+            'radial-gradient(ellipse 70% 64% at 50% 48%, transparent 42%, rgba(0,0,0,0.2) 72%, rgba(0,0,0,0.58) 100%)',
+        }}
+      />
       {/* WebGL unavailable fallback — shown when the renderer cannot create a context */}
       {webglError && (
         <div className="absolute top-0 left-0 right-0 z-50 flex flex-col items-center justify-center p-2 bg-black/90 text-white text-center border-b border-primary/40">
@@ -3262,145 +3576,22 @@ export const MeshViewer: React.FC<MeshViewerProps> = ({ className = '', paused =
           </span>
         </div>
       )}
-      {/* Sleek Empty State Watermark matching Reference */}
-      {viewportStatus === 'empty' && (
-        <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center z-10">
-          <div className="flex flex-col items-center text-center px-4 max-w-sm select-none">
-            {/* ForMesh3D Studio Gold Brand Mark */}
-            <div className="w-14 h-14 rounded-2xl bg-[hsl(var(--surface-1))] border border-primary/40 flex items-center justify-center shadow-[0_4px_24px_var(--overlay-black-40)] mb-4 ring-1 ring-white/10">
-              <HugeiconsIcon icon={SparklesIcon} size={28} className="text-primary" />
-            </div>
-
-            <h2 className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_var(--overlay-black-60)] mb-1.5">
-              {emptyStateCopy.title}
-            </h2>
-            <p className="text-xs text-[hsl(var(--muted-foreground))] font-medium drop-shadow-[0_1px_4px_var(--overlay-black-50)]">
-              {emptyStateCopy.description}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {viewportStatus === 'loading' && (
-        <div role="status" aria-live="polite" className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
-          <div className="relative flex flex-col items-center gap-3.5 px-6 py-5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_12px_40px_var(--overlay-black-65)]">
-            <div className="relative w-12 h-12 flex items-center justify-center">
-              <svg viewBox="0 0 48 48" className={`w-12 h-12 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '2.4s' }} aria-hidden="true">
-                <circle cx="24" cy="24" r="20" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="2.5" />
-                <circle cx="24" cy="24" r="20" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="34 92" />
-              </svg>
-              <svg viewBox="0 0 24 24" className="w-5 h-5 absolute text-primary" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z" />
-                <path d="M12 21.5V12m0 0 8.5-4.8M12 12 3.5 7.2" opacity="0.65" />
-              </svg>
-            </div>
-            <div className="flex flex-col items-center gap-1.5">
-              <span className="text-xs font-medium tracking-wide text-[hsl(var(--foreground))]">Loading 3D model…</span>
-              <div className="w-36 h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
-                <div className={`h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-[hsl(var(--primary))] to-transparent ${reducedMotion ? '' : 'animate-pulse'}`} />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Generation / 3D Operation Status — Rich center synthesis stage when no mesh is shown, compact HUD when mesh is visible */}
-      {isActivelyGenerating && !hasModel && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center px-4"
-        >
-          <div className="relative flex flex-col items-center gap-4 px-7 py-6 rounded-3xl border border-border bg-zinc-950/90 shadow-[0_20px_60px_var(--overlay-black-70)] max-w-xs w-full">
-            <div className="relative w-20 h-20 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.25),transparent_70%)]" />
-              <svg viewBox="0 0 80 80" className={`w-20 h-20 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '5s' }} aria-hidden="true">
-                <circle cx="40" cy="40" r="36" fill="none" style={{ stroke: 'var(--overlay-white-08)' }} strokeWidth="1.5" strokeDasharray="4 6" />
-                <circle cx="40" cy="40" r="36" fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinecap="round" strokeDasharray="42 184" />
-              </svg>
-              <svg viewBox="0 0 64 64" className={`w-14 h-14 absolute ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '3.2s', animationDirection: 'reverse' }} aria-hidden="true">
-                <circle cx="32" cy="32" r="28" fill="none" style={{ stroke: 'var(--status-success)' }} strokeWidth="1.5" strokeLinecap="round" strokeDasharray="24 152" />
-              </svg>
-              <svg viewBox="0 0 32 32" className={`w-8 h-8 relative text-primary drop-shadow-[0_0_10px_hsl(var(--primary)/0.6)] ${reducedMotion ? '' : 'animate-pulse'}`} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <path d="M16 3 27 9.3v13.4L16 29 5 22.7V9.3L16 3Z" />
-                <path d="M16 29V16m0 0 11-6.7M16 16 5 9.3" opacity="0.7" />
-              </svg>
-            </div>
-            <div className="w-full flex flex-col items-center gap-2 text-center">
-              <span className="text-xs font-semibold tracking-wide text-[hsl(var(--foreground))]">
-                {executionStep || (executionStatus === 'queued' ? 'Queued for synthesis…' : 'Synthesizing 3D mesh…')}
-              </span>
-              <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] border border-border overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] via-sky-400 to-[hsl(var(--primary))]"
-                  style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
-                />
-              </div>
-              <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
-                {Math.round(executionProgress)}%
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isActivelyGenerating && hasModel && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-border bg-zinc-950/90 shadow-[0_10px_32px_var(--overlay-black-65)]"
-        >
-          <svg viewBox="0 0 24 24" className={`w-4 h-4 shrink-0 ${reducedMotion ? '' : 'animate-spin'}`} style={{ animationDuration: '1.4s' }} aria-hidden="true">
-            <circle cx="12" cy="12" r="9" fill="none" style={{ stroke: 'var(--overlay-white-14)' }} strokeWidth="2.5" />
-            <circle cx="12" cy="12" r="9" fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="18 39" />
-          </svg>
-          <div className="flex flex-col gap-1 min-w-[180px]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-medium tracking-wide text-[hsl(var(--foreground))] truncate max-w-[160px]">
-                {modelLoadStatus === 'loading' && activeTask?.status === 'completed'
-                  ? 'Loading 3D mesh…'
-                  : (executionStep || (executionStatus === 'queued' ? 'Queued…' : 'Processing…'))}
-              </span>
-              <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono tabular-nums">
-                {Math.round(executionProgress)}%
-              </span>
-            </div>
-            <div className="w-full h-1 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-300 bg-gradient-to-r from-[hsl(var(--primary))] to-sky-400"
-                style={{ width: `${Math.max(4, Math.min(100, Math.round(executionProgress)))}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isActivelyGenerating && (
-        <div className="absolute bottom-4 left-4 md:left-6 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
-          <AgentProgress
-            key={activeTask?.id ?? 'active-gen'}
-            label={executionStep || (executionStatus === 'queued' ? 'Queued' : 'Generating')}
-          />
-        </div>
-      )}
-
-      {/* Error Card — retry button */}
-      {viewportStatus === 'error' && (
-        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] shadow-xl  text-xs leading-relaxed">
-          <div className="flex items-start gap-2">
-            <span>{loadError ?? 'Failed to load 3D model'}</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleRetryLoad}
-            aria-label="Retry loading model"
-            className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--overlay-btn-bg)] text-[var(--overlay-btn-fg)] text-[10px] font-semibold cursor-pointer transition-colors duration-200 hover:bg-[var(--overlay-btn-bg)]/90 focus-visible:ring-2 focus-visible:ring-[var(--viewport-bg-black)]"
-          >
-            <HugeiconsIcon icon={RefreshCw} size={14} className="text-[var(--overlay-btn-fg)]" />
-            <span>Retry</span>
-          </button>
-        </div>
-      )}
+      <EnvironmentSettingsSync
+        environmentSettingsRef={environmentSettingsRef}
+        environmentAutoRotateRef={environmentAutoRotateRef}
+        sceneRef={sceneRef}
+        containerRef={containerRef}
+        invalidateRenderRef={invalidateRenderRef}
+      />
+      <ViewportOverlays
+        modelLoadStatus={loadState.status}
+        hasModel={hasModel}
+        loadError={loadState.error}
+        reducedMotion={reducedMotion}
+        onRetryLoad={handleRetryLoad}
+        modelGroupRef={modelGroupRef}
+        invalidateRenderRef={invalidateRenderRef}
+      />
     </div>
   );
-};
+});

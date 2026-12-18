@@ -137,12 +137,12 @@ export interface LightingPreset {
  */
 export const LIGHTING_PRESET_STUDIO: LightingPreset = {
   mode: 'studio',
-  ambientIntensity: 0.03,
-  keyLightIntensity: 0.7,
+  ambientIntensity: 0.02,
+  keyLightIntensity: 1.25,
   keyLightColor: 'var(--light-studio-key)',
-  fillLightIntensity: 0.25,
+  fillLightIntensity: 0.15,
   fillLightColor: 'var(--light-studio-fill)',
-  rimLightIntensity: 0.8,
+  rimLightIntensity: 0.85,
   rimLightColor: 'var(--three-white)',
   exposure: 1.0,
   toneMapping: THREE.NeutralToneMapping,

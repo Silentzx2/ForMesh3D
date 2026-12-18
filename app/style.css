@@ -118,7 +118,7 @@
 
   /* Gradients / viewport backgrounds */
   --app-shell-bg: #0d0d0f;
-  --viewport-bg-default: radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%);
+  --viewport-bg-default: radial-gradient(ellipse 66% 60% at 50% 50%, #4a4a4a 0%, #383838 22%, #262626 44%, #171717 66%, #080808 86%, #000000 100%);
   --viewport-bg-orientation: radial-gradient(ellipse 70% 68% at 50% 48%, #484a4f 0%, #383a3e 28%, #27282b 55%, #1a1b1e 80%, #131416 100%);
   --viewport-bg-studio: #111111;
   --viewport-bg-studio-preview: radial-gradient(circle, #191919 0%, #080808 100%);
@@ -148,15 +148,14 @@
   /* Three.js / viewport colors */
   --three-white: #ffffff;
   --three-black: #000000;
-  --three-grid-major: #8c9099;
-  --three-grid-minor: #383b43;
+  --three-grid-major: #6e6e6e;
+  --three-grid-minor: #2b2b2b;
   --three-hemisphere-ground: #262626;
   --three-overlay-wireframe: #00ffcc;
   --three-overlay-solid: #0f172a;
   --three-wire-base: #18181b;
   --three-clay: #b0b3b8;
   --three-material-light: #b0b5be;
-  --three-material-c8cdd5: #c8cdd5;
   --three-material-9ca3af: #9ca3af;
   --three-preview-base: #2e3248;
   --three-preview-selected: #1d4ed8;

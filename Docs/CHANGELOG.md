@@ -1,5 +1,11 @@
 # Changelog
 
+## Viewer: crisp studio HDR lighting - 2026-12-18
+
+- Added local Poly Haven CC0 `public/hdri/studio_small_03_1k.hdr` (1.7 MB) as the MeshViewer environment via PMREM.
+- Tuned Studio lighting defaults for crisp mesh detail: Neutral tone mapping, exposure 1.0, environment strength 0.75, rotation 25°, key 1.25 at `[4.5,6.5,3.2]`, fill 0.15 at `[-6,3,3]`, rim 0.85 at `[-4,4,-6]`; neutral studio floor grid, gray-center/black-edge charcoal backdrop, and soft focus vignette.
+- Normalized untextured raw mesh imports (OBJ/STL/PLY/FBX/GLB) to a neutral studio PBR material, preserved loader-provided normals and vertex colors, and isolated frequent execution/environment UI updates from the WebGL viewer to reduce re-renders.
+
 This log records recent shipped changes. Older implementation detail belongs in Git history.
 
 ## v2.0.4 - 2026-12-17
