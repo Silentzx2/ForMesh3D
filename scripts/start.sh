@@ -228,24 +228,21 @@ start_frontend(){
     return 0
   fi
 
-  # Temporary dev mode: comment out prod build/start for fast hot-reload
-  # if [[ ! -f "$PROJECT_ROOT/.next/BUILD_ID" ]]; then
-  #   info "Production build not found. Building Next.js..."
-  #   if command -v bun >/dev/null 2>&1; then
-  #     bun run build >> "$LOG_DIR/master.log" 2>&1
-  #   else
-  #     npm run build >> "$LOG_DIR/master.log" 2>&1
-  #   fi
-  #   log "Frontend build completed."
-  # fi
+  if [[ ! -f "$PROJECT_ROOT/.next/BUILD_ID" ]]; then
+    info "Production build not found. Building Next.js..."
+    if command -v bun >/dev/null 2>&1; then
+      bun run build >> "$LOG_DIR/master.log" 2>&1
+    else
+      npm run build >> "$LOG_DIR/master.log" 2>&1
+    fi
+    log "Frontend build completed."
+  fi
 
   local cmd
   if command -v bun >/dev/null 2>&1; then
-    # cmd=(bun run start)
-    cmd=(bun run dev)
+    cmd=(bun run start)
   else
-    # cmd=(npm run start)
-    cmd=(npm run dev)
+    cmd=(npm run start)
   fi
 
   local next_host="${NEXT_HOST:-127.0.0.1}"
@@ -376,11 +373,11 @@ start_mcp() {
 banner
 start_redis
 start_backend
-# start_frontend  # Temporarily disabled: run 'bun run dev' manually
+start_frontend
 start_mcp
 
 section "ForMesh 3D is Running"
-# printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
+printf "  ${WHITE}${BOLD}Frontend${NC}  ${CYAN}%s${NC}\n" "$FRONTEND_URL"
 printf "  ${WHITE}${BOLD}Backend${NC}   ${CYAN}%s${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}API Docs${NC}  ${CYAN}%s/docs${NC}\n" "$BACKEND_URL"
 printf "  ${WHITE}${BOLD}Health${NC}    ${CYAN}%s/health${NC}\n\n" "$BACKEND_URL"
