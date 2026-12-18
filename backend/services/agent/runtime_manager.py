@@ -390,33 +390,38 @@ class RuntimeManager:
             return
 
         try:
-            gpu_monitor = getattr(self._scheduler, "gpu_monitor", None)
-            if not gpu_monitor:
-                raise SchedulerAdmissionDeniedError("No GPU monitor available")
-
-            gpus = gpu_monitor.get_gpu_status()
-            if not gpus:
-                raise SchedulerAdmissionDeniedError("No GPUs available")
-
-            # Estimate VRAM needed for Qwen3-0.6B Q8_0
-            # ~0.6B params * 1 byte/param (Q8) = ~600MB + KV cache overhead (~800MB)
-            # Use conservative estimate with headroom
             required_mb = 2048  # 2 GB
-
-            # Try to reserve on any GPU with enough free VRAM
             reserved_gpu_id = None
-            for gpu in gpus:
-                gpu_id = int(gpu["id"])
-                available = gpu_monitor.get_gpu_available_vram(gpu_id)
-                if available >= required_mb:
-                    # Actually reserve the VRAM in the scheduler's tracking
-                    if gpu_monitor.allocate_vram(gpu_id, required_mb):
-                        reserved_gpu_id = gpu_id
-                        logger.info(
-                            "Reserved %dMB VRAM on GPU %d for Agent runtime",
-                            required_mb, gpu_id
-                        )
-                        break
+
+            gpu_monitor = getattr(self._scheduler, "gpu_monitor", None)
+            if gpu_monitor:
+                gpus = gpu_monitor.get_gpu_status()
+                if not gpus:
+                    raise SchedulerAdmissionDeniedError("No GPUs available")
+
+                # Try to reserve on any GPU with enough free VRAM
+                for gpu in gpus:
+                    gpu_id = int(gpu["id"])
+                    available = gpu_monitor.get_gpu_available_vram(gpu_id)
+                    if available >= required_mb:
+                        if gpu_monitor.allocate_vram(gpu_id, required_mb):
+                            reserved_gpu_id = gpu_id
+                            self._reserved_vram_mb = required_mb
+                            logger.info(
+                                "Reserved %dMB VRAM on GPU %d for Agent runtime",
+                                required_mb, gpu_id,
+                            )
+                            break
+            else:
+                # Multi-worker API process uses a queue-only SchedulerAdapter without an
+                # in-process GPUMonitor; check physical free VRAM directly via nvidia-smi.
+                reserved_gpu_id = self._find_free_gpu_via_nvidia_smi(required_mb + 1024)
+                if reserved_gpu_id is not None:
+                    self._reserved_vram_mb = 0
+                    logger.info(
+                        "Selected GPU %d for Agent runtime (multi-worker physical VRAM check)",
+                        reserved_gpu_id,
+                    )
 
             if reserved_gpu_id is None:
                 raise SchedulerAdmissionDeniedError(
@@ -425,15 +430,38 @@ class RuntimeManager:
 
             # Store reserved GPU for later release and enable full GPU offload
             self._reserved_gpu_id = reserved_gpu_id
-            self._reserved_vram_mb = required_mb
             if self._config.model.gpu_layers <= 0:
                 self._config.model.gpu_layers = -1
 
-        except SchedulerAdmissionDeniedError:
+        except SchedulerAdmissionDeniedError as exc:
             if not self._config.resources.cpu_fallback:
                 raise
-            logger.warning("GPU admission denied, falling back to CPU")
+            logger.warning("GPU admission denied (%s), falling back to CPU", exc)
             self._config.model.gpu_layers = 0
+
+    def _find_free_gpu_via_nvidia_smi(self, min_free_mb: int) -> Optional[int]:
+        try:
+            result = subprocess.run(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=index,memory.free",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            if result.returncode != 0:
+                return None
+            for line in result.stdout.splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                    if int(parts[1]) >= min_free_mb:
+                        return int(parts[0])
+        except Exception:
+            pass
+        return None
 
     async def _release_scheduler_admission(self) -> None:
         """Release VRAM reservation from scheduler."""
