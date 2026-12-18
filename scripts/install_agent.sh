@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # install_agent.sh - Install native llama.cpp server + Qwen3-0.6B Agent model
-# Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda]
+# Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda] [--cuda-version 12.8|13.5]
 
 set -euo pipefail
 
@@ -22,11 +22,19 @@ warn(){ printf "${YELLOW}[WARN]${NC}  %s\n" "$*"; }
 fail(){ printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; exit 1; }
 
 COMPUTE_MODE="base"
-for arg in "$@"; do
-    case "$arg" in
-        --base|--cpu|--cuda) COMPUTE_MODE="${arg#--}" ;;
-        *) fail "Unknown install_agent.sh option: $arg" ;;
+CUDA_VERSION="${LLAMA_CUDA_VERSION:-auto}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --base|--cpu|--cuda) COMPUTE_MODE="${1#--}" ;;
+        --cuda-version)
+            shift
+            [[ $# -gt 0 ]] || fail "--cuda-version requires a value (12.8 or 13.5)"
+            CUDA_VERSION="$1"
+            ;;
+        --cuda-version=*) CUDA_VERSION="${1#*=}" ;;
+        *) fail "Unknown install_agent.sh option: $1" ;;
     esac
+    shift
 done
 
 # Base application setup keeps the Python model stack lightweight, but the standalone
@@ -80,13 +88,48 @@ LLAMA_CPP_CPU_URL="https://github.com/ggml-org/llama.cpp/releases/download/b1336
 # SHA256 will be verified after download; pinning per-arch is fragile, so we trust GitHub releases
 # and verify the binary runs. For production, add per-arch SHA256s.
 
-# CUDA binaries (Linux x64 only for now)
-if [[ "$COMPUTE_MODE" == "cuda" && "$LLAMA_CPP_OS" == "ubuntu" && "$LLAMA_CPP_ARCH" == "x64" ]]; then
-    LLAMA_CPP_CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz"
-    LLAMA_CPP_CUDA_SHA256="c9bd3c9415eecbd5295e160845264d153e6715977be83b3469130d2900f5bc22"
-else
-    LLAMA_CPP_CUDA_URL=""
-    LLAMA_CPP_CUDA_SHA256=""
+# CUDA binaries (all Linux builds published in b13368: 12.8 x64, 13.5 x64/arm64)
+LLAMA_CPP_CUDA_URL=""
+LLAMA_CPP_CUDA_SHA256=""
+LLAMA_CPP_CUDART_URL=""
+LLAMA_CPP_CUDART_SHA256=""
+if [[ "$COMPUTE_MODE" == "cuda" && "$LLAMA_CPP_OS" == "ubuntu" ]]; then
+    if [[ "$CUDA_VERSION" == "auto" ]]; then
+        if [[ "$LLAMA_CPP_ARCH" == "arm64" ]]; then
+            CUDA_VERSION="13.5"
+        else
+            local_cuda_ver="$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: \([0-9]\+\.[0-9]\+\).*/\1/p' | head -1)"
+            if [[ -n "$local_cuda_ver" ]] && awk -v v="$local_cuda_ver" 'BEGIN { exit !(v + 0 >= 13.5) }'; then
+                CUDA_VERSION="13.5"
+            else
+                CUDA_VERSION="12.8"
+            fi
+        fi
+    fi
+
+    case "${LLAMA_CPP_ARCH}:${CUDA_VERSION}" in
+        x64:12.8)
+            LLAMA_CPP_CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz"
+            LLAMA_CPP_CUDA_SHA256="ded84158a9ea5af84349398dee449a17ab266584a2aa77ddfd1cf8dd7729cf82"
+            LLAMA_CPP_CUDART_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz"
+            LLAMA_CPP_CUDART_SHA256="c9bd3c9415eecbd5295e160845264d153e6715977be83b3469130d2900f5bc22"
+            ;;
+        x64:13.5)
+            LLAMA_CPP_CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz"
+            LLAMA_CPP_CUDA_SHA256="5e02a5c20816617e12a1a80bccb28adb796effd60a277280bedece458d7f3ebd"
+            LLAMA_CPP_CUDART_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz"
+            LLAMA_CPP_CUDART_SHA256="23b3f4a151e762dc15690450a4504b6d0e32cce441a6b6fbe9ae9c5cb3cb875d"
+            ;;
+        arm64:13.5)
+            LLAMA_CPP_CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+            LLAMA_CPP_CUDA_SHA256="0fbf1afb636afa30ec80a8b9c2befd03c2a1e73d4fa9ebd3778fa2d69ff2242e"
+            LLAMA_CPP_CUDART_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+            LLAMA_CPP_CUDART_SHA256="256a0f9dd41147b7d6cee13a6f949b3d6a3500123a3b187695cec4566cb3257d"
+            ;;
+        *)
+            fail "Unsupported CUDA target for llama.cpp b13368: ${LLAMA_CPP_ARCH} CUDA ${CUDA_VERSION} (supported: x64 12.8/13.5, arm64 13.5)"
+            ;;
+    esac
 fi
 
 # The Agent model is fixed to Qwen3-0.6B Q4_K_M.
@@ -100,7 +143,7 @@ if [[ "$COMPUTE_MODE" == "cuda" && -n "$LLAMA_CPP_CUDA_URL" ]]; then
     LLAMA_CPP_URL="$LLAMA_CPP_CUDA_URL"
     LLAMA_CPP_SHA256="$LLAMA_CPP_CUDA_SHA256"
     LLAMA_CPP_COMPUTE_MODE="cuda"
-    info "Using CUDA-enabled llama.cpp build"
+    info "Using CUDA-enabled llama.cpp build (${LLAMA_CPP_ARCH}, CUDA ${CUDA_VERSION})"
 else
     LLAMA_CPP_URL="$LLAMA_CPP_CPU_URL"
     LLAMA_CPP_SHA256=""  # Not pinned per-arch; will verify binary runs
@@ -194,7 +237,7 @@ main() {
     log "Created runtime directories at $RUNTIME_ROOT"
 
     # Download llama.cpp server binary
-    local llama_archive="$DOWNLOADS_DIR/llama-cpp-${LLAMA_CPP_VERSION}.tar.gz"
+    local llama_archive="$DOWNLOADS_DIR/llama-cpp-${LLAMA_CPP_VERSION}-${LLAMA_CPP_COMPUTE_MODE}.tar.gz"
     download_with_sha256 "$LLAMA_CPP_URL" "$llama_archive" "$LLAMA_CPP_SHA256" "llama.cpp server"
 
     # Extract llama-server binary
@@ -218,7 +261,18 @@ main() {
     # Ship the shared libraries next to the binary. llama-server's RUNPATH is
     # $ORIGIN, so it resolves libllama-server-impl.so etc. from its own dir.
     info "Installing llama.cpp shared libraries..."
-    find "$extract_dir" -name 'lib*.so*' -exec cp -a {} "$BIN_DIR/" \;
+    find "$extract_dir" \( -type f -o -type l \) -name '*.so*' -exec cp -a {} "$BIN_DIR/" \;
+
+    if [[ "$LLAMA_CPP_COMPUTE_MODE" == "cuda" && -n "$LLAMA_CPP_CUDART_URL" ]]; then
+        local cudart_archive="$DOWNLOADS_DIR/cudart-llama-${LLAMA_CPP_VERSION}.tar.gz"
+        download_with_sha256 "$LLAMA_CPP_CUDART_URL" "$cudart_archive" "$LLAMA_CPP_CUDART_SHA256" "CUDA runtime libraries"
+        local cudart_extract_dir="$DOWNLOADS_DIR/cudart-extract"
+        rm -rf "$cudart_extract_dir"
+        mkdir -p "$cudart_extract_dir"
+        tar -xzf "$cudart_archive" -C "$cudart_extract_dir"
+        find "$cudart_extract_dir" \( -type f -o -type l \) -name '*.so*' -exec cp -a {} "$BIN_DIR/" \;
+        rm -rf "$cudart_extract_dir"
+    fi
     log "Installed shared libraries to $BIN_DIR"
 
     # Verify binary (RUNPATH $ORIGIN resolves libs from $BIN_DIR)
