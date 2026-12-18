@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -34,18 +33,6 @@ from .exceptions import (
 
 logger = logging.getLogger(__name__)
 
-_TEXT_TOOL_CALL_RE = re.compile(
-    r"<start_function_call>\s*(?:call:)?([A-Za-z0-9_]+)\s*\{(.*?)\}(?=\s*(?:<end_function_call>|$))",
-    re.S,
-)
-_ARG_RE = re.compile(
-    r"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:<escape>(.*?)<escape>|([^,}]*))",
-    re.S,
-)
-_SPECIAL_TOKEN_RE = re.compile(
-    r"</?(?:start_function_call|end_function_call|start_function_response|end_function_response|escape|start_of_turn|end_of_turn|think)>"
-)
-
 _KNOWN_MODEL_IDS: Optional[set[str]] = None
 
 
@@ -64,55 +51,6 @@ def _known_model_ids() -> set[str]:
         logger.warning("Could not load model registry for tool validation: %s", exc)
     _KNOWN_MODEL_IDS = ids
     return ids
-
-
-def _coerce_arg(value: str) -> Any:
-    raw = value.strip()
-    if raw in ("true", "false"):
-        return raw == "true"
-    if re.fullmatch(r"-?\d+", raw):
-        try:
-            return int(raw)
-        except ValueError:
-            return raw
-    if re.fullmatch(r"-?\d+\.\d+", raw):
-        try:
-            return float(raw)
-        except ValueError:
-            return raw
-    return raw
-
-
-def parse_text_tool_calls(text: str) -> List[Dict[str, Any]]:
-    """Parse FunctionGemma-style raw text tool calls from model output."""
-    calls: List[Dict[str, Any]] = []
-    if not text:
-        return calls
-    for idx, match in enumerate(_TEXT_TOOL_CALL_RE.finditer(text)):
-        name = match.group(1).strip()
-        raw_args = match.group(2) or ""
-        arguments: Dict[str, Any] = {}
-        for arg_match in _ARG_RE.finditer(raw_args):
-            key = arg_match.group(1)
-            value = arg_match.group(2) if arg_match.group(2) is not None else arg_match.group(3)
-            arguments[key] = _coerce_arg(value or "")
-        calls.append({"id": f"call_{idx}", "name": name, "arguments": arguments})
-    return calls
-
-
-def clean_model_text(text: str) -> str:
-    """Remove raw function-call markup from model text."""
-    if not text:
-        return ""
-    cleaned = _TEXT_TOOL_CALL_RE.sub("", text)
-    cleaned = _SPECIAL_TOKEN_RE.sub("", cleaned)
-    # Residual fragments from truncated FunctionGemma calls are never user-facing.
-    cleaned = re.sub(r"<start_function_call>.*$", "", cleaned, flags=re.S)
-    cleaned = re.sub(r"(?m)^\s*call:[A-Za-z0-9_]+\b.*$", "", cleaned)
-    cleaned = cleaned.strip()
-    if cleaned and not re.search(r"[A-Za-z0-9]", cleaned):
-        return ""
-    return cleaned
 
 
 class AgentOrchestrator:
@@ -294,10 +232,7 @@ class AgentOrchestrator:
                     "name": func.get("name", ""),
                     "arguments": args if isinstance(args, dict) else {},
                 })
-            if result:
-                return result
-            # FunctionGemma emits raw text tool calls instead of structured tool_calls.
-            return parse_text_tool_calls(message.get("content", "") or "")
+            return result
         except Exception as exc:
             logger.warning("Failed to extract tool calls: %s", exc)
             return []
@@ -310,7 +245,7 @@ class AgentOrchestrator:
                 return ""
 
             message = choices[0].get("message", {})
-            return clean_model_text(message.get("content", "") or "")
+            return str(message.get("content") or "").strip()
         except Exception:
             return ""
 

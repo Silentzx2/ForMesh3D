@@ -181,8 +181,8 @@ class ConversationState:
     def get_messages_for_model(self) -> List[Dict[str, str]]:
         """Get messages formatted for the model.
 
-        Tool results are rendered as plain user context (the local FunctionGemma
-        template does not bind dangling tool_call_ids), and consecutive messages
+        Tool results are rendered as plain user context to avoid dangling tool_call_ids,
+        and consecutive messages
         with the same role are merged so chat templates that require alternating
         roles keep working across multi-round tool loops.
         """

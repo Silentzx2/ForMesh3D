@@ -72,6 +72,8 @@ class RuntimeManager:
         self._scheduler = None  # Set via set_scheduler()
         self._reserved_gpu_id: Optional[int] = None
         self._reserved_vram_mb: int = 0
+        self._requested_gpu_layers = self._config.model.gpu_layers
+        self._requested_device = self._config.resources.device
 
         # Callbacks for lifecycle events
         self._on_state_change_callbacks: list[callable] = []
@@ -133,7 +135,13 @@ class RuntimeManager:
         path = self._shared_state_path()
         tmp = path.with_suffix(".tmp")
         tmp.write_text(
-            json.dumps({"pid": pid, "port": port, "thinking": self._config.model.thinking}),
+            json.dumps({
+                "pid": pid,
+                "port": port,
+                "thinking": self._config.model.thinking,
+                "requested_gpu_layers": self._requested_gpu_layers,
+                "device": self._requested_device,
+            }),
             encoding="utf-8",
         )
         tmp.replace(path)
@@ -152,7 +160,11 @@ class RuntimeManager:
         port = data.get("port")
         if not isinstance(pid, int) or not isinstance(port, int) or not self._is_pid_alive(pid):
             return None
-        if data.get("thinking") != self._config.model.thinking:
+        if (
+            data.get("thinking") != self._config.model.thinking
+            or data.get("requested_gpu_layers") != self._requested_gpu_layers
+            or data.get("device") != self._requested_device
+        ):
             return None
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(2.0)) as client:
@@ -279,15 +291,21 @@ class RuntimeManager:
             self._transition_to(RuntimeState.STARTING)
 
         try:
-            # Request scheduler admission if GPU mode and admission required
+            # Prefer GPU when requested/available, but keep placement under scheduler control.
             if await self._needs_gpu_admission():
                 await self._request_scheduler_admission()
-            elif self._config.resources.device == "cpu" or (
-                self._config.resources.device == "auto" and self._config.model.gpu_layers <= 0
+            elif self._config.resources.device == "cpu":
+                self._config.model.gpu_layers = 0
+            elif self._config.resources.device == "cuda" or (
+                self._config.resources.device == "auto"
+                and (self._gpu_available() or self._config.model.gpu_layers > 0)
             ):
+                if self._config.model.gpu_layers <= 0:
+                    self._config.model.gpu_layers = -1
+            else:
                 self._config.model.gpu_layers = 0
 
-            gpu_attempt = self._config.model.gpu_layers > 0
+            gpu_attempt = self._config.model.gpu_layers != 0
             try:
                 await self._start_runtime_process()
             except Exception as exc:
@@ -346,6 +364,8 @@ class RuntimeManager:
         device = self._config.resources.device
         if device == "cpu":
             return False
+        if device == "cuda":
+            return True
 
         # Check if model config requests GPU layers
         if self._config.model.gpu_layers > 0:

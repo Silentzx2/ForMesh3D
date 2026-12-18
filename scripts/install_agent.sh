@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# install_agent.sh - Install native llama.cpp server + selected Agent GGUF model
-# Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda] [--non-interactive] [--conda|--venv]
+# install_agent.sh - Install native llama.cpp server + Qwen3-0.6B Agent model
+# Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda]
 
 set -euo pipefail
 
@@ -22,17 +22,19 @@ warn(){ printf "${YELLOW}[WARN]${NC}  %s\n" "$*"; }
 fail(){ printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; exit 1; }
 
 COMPUTE_MODE="base"
-NONINTERACTIVE_MODE="0"
-ENV_MANAGER="conda"
 for arg in "$@"; do
     case "$arg" in
         --base|--cpu|--cuda) COMPUTE_MODE="${arg#--}" ;;
-        --non-interactive) NONINTERACTIVE_MODE="1" ;;
-        --conda) ENV_MANAGER="conda" ;;
-        --venv) ENV_MANAGER="venv" ;;
         *) fail "Unknown install_agent.sh option: $arg" ;;
     esac
 done
+
+# Base application setup keeps the Python model stack lightweight, but the standalone
+# Agent runtime can still use the host GPU when an NVIDIA driver is available.
+if [[ "$COMPUTE_MODE" == "base" ]] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L 2>/dev/null | grep -q "GPU"; then
+    COMPUTE_MODE="cuda"
+    info "Detected NVIDIA GPU; selecting the CUDA-enabled Agent runtime."
+fi
 
 # Agent runtime configuration
 RUNTIME_ROOT="$PROJECT_ROOT/.agent-runtime"
@@ -87,57 +89,22 @@ else
     LLAMA_CPP_CUDA_SHA256=""
 fi
 
-# Model selection
-select_model() {
-    # If AGENT_MODEL already set (e.g. from manager.sh), use it and skip prompt
-    if [[ -n "${AGENT_MODEL:-}" ]]; then
-        info "Using pre-selected model: ${AGENT_MODEL}"
-        return
-    fi
-
-    echo
-    info "Select model for Agent runtime:"
-    echo "  1) Qwen3-0.6B Q4_K_M (recommended, 0.6B params, ~400MB, best quality, general purpose)"
-    echo "  2) FunctionGemma 270M Q4_K_M (268M params, ~250MB, faster, lower VRAM, specialized for function/tool calling)"
-    echo
-    if [[ "${NONINTERACTIVE_MODE:-0}" == "1" ]]; then
-        AGENT_MODEL="qwen3-0.6b-q4km"
-        info "Non-interactive mode: defaulting to Qwen3-0.6B Q4_K_M"
-        return
-    fi
-    read -p "Enter choice [1-2] (default: 1): " choice
-    case "${choice:-1}" in
-        1)
-            AGENT_MODEL="qwen3-0.6b-q4km"
-            ;;
-        2)
-            AGENT_MODEL="functiongemma-270m-q4km"
-            ;;
-        *)
-            AGENT_MODEL="qwen3-0.6b-q4km"
-            ;;
-    esac
-}
-
+# The Agent model is fixed to Qwen3-0.6B Q4_K_M.
 # Model URLs and config
 QWEN_MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
 QWEN_MODEL_FILE="Qwen_Qwen3-0.6B-Q4_K_M.gguf"
 QWEN_MODEL_SIZE_MB=400
 
-# FunctionGemma 270M (specialized for function calling, 268M params, gemma3 architecture)
-# GGUF repo: bartowski/google_functiongemma-270m-it-GGUF
-FUNCTIONGEMMA_MODEL_URL="https://huggingface.co/bartowski/google_functiongemma-270m-it-GGUF/resolve/main/google_functiongemma-270m-it-Q4_K_M.gguf"
-FUNCTIONGEMMA_MODEL_FILE="google_functiongemma-270m-it-q4_k_m.gguf"
-FUNCTIONGEMMA_MODEL_SIZE_MB=250
-
 # Determine which llama.cpp build to use
 if [[ "$COMPUTE_MODE" == "cuda" && -n "$LLAMA_CPP_CUDA_URL" ]]; then
     LLAMA_CPP_URL="$LLAMA_CPP_CUDA_URL"
     LLAMA_CPP_SHA256="$LLAMA_CPP_CUDA_SHA256"
+    LLAMA_CPP_COMPUTE_MODE="cuda"
     info "Using CUDA-enabled llama.cpp build"
 else
     LLAMA_CPP_URL="$LLAMA_CPP_CPU_URL"
     LLAMA_CPP_SHA256=""  # Not pinned per-arch; will verify binary runs
+    LLAMA_CPP_COMPUTE_MODE="cpu"
     info "Using CPU-only llama.cpp build for ${LLAMA_CPP_OS}-${LLAMA_CPP_ARCH}"
 fi
 
@@ -226,9 +193,6 @@ main() {
     mkdir -p "$BIN_DIR" "$MODELS_DIR" "$DOWNLOADS_DIR" "$LOGS_DIR" "$STATE_DIR"
     log "Created runtime directories at $RUNTIME_ROOT"
 
-    # Select model first (sets AGENT_MODEL variable)
-    select_model
-
     # Download llama.cpp server binary
     local llama_archive="$DOWNLOADS_DIR/llama-cpp-${LLAMA_CPP_VERSION}.tar.gz"
     download_with_sha256 "$LLAMA_CPP_URL" "$llama_archive" "$LLAMA_CPP_SHA256" "llama.cpp server"
@@ -260,33 +224,17 @@ main() {
     # Verify binary (RUNPATH $ORIGIN resolves libs from $BIN_DIR)
     verify_llama_server "$BIN_DIR/llama-server"
 
-    # Select model and set variables
-    local model_url model_file model_id model_sha256 model_size_mb model_desc
-    case "$AGENT_MODEL" in
-        qwen3-0.6b-q4km)
-            model_url="$QWEN_MODEL_URL"
-            model_file="$QWEN_MODEL_FILE"
-            model_id="qwen3-0.6b-instruct"
-            model_sha256=""  # Not pinned; verify binary runs
-            model_size_mb="$QWEN_MODEL_SIZE_MB"
-            model_desc="Qwen3-0.6B Q4_K_M"
-            ;;
-        functiongemma-270m-q4km)
-            model_url="$FUNCTIONGEMMA_MODEL_URL"
-            model_file="$FUNCTIONGEMMA_MODEL_FILE"
-            model_id="google/functiongemma-270m-it"
-            model_sha256=""  # Not pinned; verify binary runs
-            model_size_mb="$FUNCTIONGEMMA_MODEL_SIZE_MB"
-            model_desc="FunctionGemma 270M Q4_K_M"
-            ;;
-        *)
-            fail "Unknown model: $AGENT_MODEL"
-            ;;
-    esac
+    local model_url="$QWEN_MODEL_URL"
+    local model_file="$QWEN_MODEL_FILE"
+    local model_id="qwen3-0.6b-instruct"
+    local model_sha256=""
+    local model_size_mb="$QWEN_MODEL_SIZE_MB"
+    local model_desc="Qwen3-0.6B Q4_K_M"
 
-    # Download selected model
+    # Download the fixed Agent model.
     local model_dest="$MODELS_DIR/$model_file"
     download_with_sha256 "$model_url" "$model_dest" "$model_sha256" "$model_desc"
+    rm -f "$MODELS_DIR/google_functiongemma-270m-it-q4_k_m.gguf"
 
     # Write runtime manifest
     local manifest_file="$STATE_DIR/manifest.json"
@@ -296,7 +244,7 @@ main() {
     "version": "$LLAMA_CPP_VERSION",
     "binary": "bin/llama-server",
     "sha256": "$LLAMA_CPP_SHA256",
-    "compute_mode": "$COMPUTE_MODE"
+    "compute_mode": "$LLAMA_CPP_COMPUTE_MODE"
   },
   "model": {
     "id": "$model_id",
@@ -316,7 +264,7 @@ EOF
     local agent_config="$PROJECT_ROOT/backend/config/agent.yaml"
     if [[ -f "$agent_config" ]]; then
         local gpu_layers=0
-        [[ "$COMPUTE_MODE" == "cuda" ]] && gpu_layers=-1
+        [[ "$LLAMA_CPP_COMPUTE_MODE" == "cuda" ]] && gpu_layers=-1
         python3 - "$agent_config" ".agent-runtime/bin/llama-server" ".agent-runtime/models/$model_file" ".agent-runtime" "$model_id" "$model_file" "$gpu_layers" <<'UPDATE_AGENT_CONFIG'
 import sys
 from pathlib import Path

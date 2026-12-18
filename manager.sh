@@ -362,9 +362,8 @@ cmd_agent_install() {
       printf "\t ${WHITE}${BOLD}AGENT RUNTIME INSTALLER${NC}\n\n"
       printf "  Installs llama.cpp server + model for Agent feature.\n"
       printf "  Runtime lives at: ${CYAN}~/.agent-runtime/${NC}\n\n"
-      printf "  ${CYAN}[1]${NC}  Install Qwen3-0.6B Q4_K_M (default, general purpose)\n"
-      printf "  ${CYAN}[2]${NC}  Install FunctionGemma 270M Q4_K_M (function-calling optimized)\n"
-      printf "  ${CYAN}[3]${NC}  Show current install status\n"
+      printf "  ${CYAN}[1]${NC}  Install Qwen3-0.6B Q4_K_M\n"
+      printf "  ${CYAN}[2]${NC}  Show current install status\n"
       printf "  ${RED}[b]${NC}  Back\n\n"
 
       printf "  ${BOLD}Enter choice:${NC} "
@@ -375,17 +374,10 @@ cmd_agent_install() {
               echo
               local compute_mode; compute_mode="$(detect_agent_compute_mode)"
               echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M (${compute_mode^^}, GPU first with CPU fallback)..."
-              NONINTERACTIVE_MODE=1 AGENT_MODEL="qwen3-0.6b-q4km" COMPUTE_MODE="$compute_mode" bash "$script" "--$compute_mode"
+              bash "$script" "--$compute_mode"
               pause
               ;;
           2)
-              echo
-              local compute_mode; compute_mode="$(detect_agent_compute_mode)"
-              echo -e "${CYAN}[INFO]${NC} Installing FunctionGemma 270M Q4_K_M (${compute_mode^^}, GPU first with CPU fallback)..."
-              NONINTERACTIVE_MODE=1 AGENT_MODEL="functiongemma-270m-q4km" COMPUTE_MODE="$compute_mode" bash "$script" "--$compute_mode"
-              pause
-              ;;
-          3)
               echo
               local runtime_root="$PROJECT_ROOT/.agent-runtime"
               if [[ -d "$runtime_root" ]]; then
@@ -398,9 +390,6 @@ cmd_agent_install() {
                   fi
                   if [[ -f "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" ]]; then
                       echo -e "  Model (Qwen3): ${GREEN}present${NC} ($(du -h "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" | cut -f1))"
-                  fi
-                  if [[ -f "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" ]]; then
-                      echo -e "  Model (FunctionGemma): ${GREEN}present${NC} ($(du -h "$runtime_root/models/google_functiongemma-270m-it-q4_k_m.gguf" | cut -f1))"
                   fi
                   if [[ -f "$runtime_root/state/manifest.json" ]]; then
                       cat "$runtime_root/state/manifest.json" | python3 -m json.tool 2>/dev/null || cat "$runtime_root/state/manifest.json"

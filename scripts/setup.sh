@@ -543,7 +543,7 @@ install_backend
 
 if [[ "${INSTALL_AGENT:-0}" == "1" ]]; then
   section "Agent Runtime (llama.cpp + Qwen3-0.6B)"
-  bash "$SCRIPT_DIR/install_agent.sh" "${INSTALL_MODE}" "${NONINTERACTIVE_MODE}" "${ENV_MANAGER}"
+  bash "$SCRIPT_DIR/install_agent.sh" "--${INSTALL_MODE}"
 fi
 
 summary

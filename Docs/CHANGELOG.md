@@ -3,14 +3,14 @@
 ## Workspace execution UX and Agent runtime selection - 2026-12-18
 
 - Generate no longer shows a success toast when the request is only queued; completion remains owned by the job lifecycle. All running-tool and upload Cancel CTAs use solid `--status-danger`, and the MeshViewer generation HUD is now a top-center timing-only pill clear of the bottom-left controls.
-- Agent installation now persists the Manager-selected Qwen3-0.6B or FunctionGemma 270M model in `backend/config/agent.yaml`, detects CUDA for the GPU llama.cpp build, and `RuntimeManager` prefers scheduler-admitted GPU offload with automatic CPU retry/fallback.
+- Agent installation now uses only Qwen3-0.6B, detects NVIDIA GPUs for the CUDA llama.cpp build, and `RuntimeManager` requests scheduler GPU admission before GPU offload with CPU fallback when admission or GPU startup fails.
 
 ## Agent prototype (v2.0.2) - 2026-12-18
 
-- Shipped the ForMesh3D Agent prototype: local llama.cpp runtime (`backend/config/agent.yaml`, `scripts/install_agent.sh`, `scripts/setup.sh --agent`) running FunctionGemma 270M IT Q4_K_M with lazy startup, cross-worker shared state lock, scheduler admission, and idle unload.
+- Shipped the ForMesh3D Agent prototype: local llama.cpp runtime (`backend/config/agent.yaml`, `scripts/install_agent.sh`, `scripts/setup.sh --agent`) running Qwen3-0.6B Q4_K_M with lazy startup, cross-worker shared state lock, scheduler admission, and idle unload.
 - Added `/api/v1/agent` routes: `POST /chat`, `POST /chat/stream` (SSE activity/thinking/token/tool events), `GET /health`, `POST/GET /thinking`, `GET/PUT /conversations/{id}` and `GET /conversations`, `POST /conversations/{id}/compact`, and `DELETE /conversations/{id}`.
 - Rebuilt `AgentPanel` around the backend: SQLite-persisted chat threads addressed by `/c/<hash>` URLs, explicit loading/error/stream status state machines, streaming responses with copy, thinking output and toggle, image/mesh attachment uploads, context meter on the 8k window, and retained plan/tool-approval UI.
-- Agent streaming executes tool calls internally in a bounded multi-round loop with `activity`/`tool_call`/`tool_result` SSE events, real tool arguments/results in expanded beUI activity steps, sanitized FunctionGemma markup, and deterministic fallback summaries; `resend: true` resumes the same user message without duplication.
+- Agent streaming executes tool calls internally in a bounded multi-round loop with `activity`/`tool_call`/`tool_result` SSE events, real tool arguments/results in expanded beUI activity steps, cleaned model output, and deterministic fallback summaries; `resend: true` resumes the same user message without duplication.
 - Uploaded media renders in a compact beUI `Card` above the neutral-gray user bubble (mesh thumbnail preview via the existing thumbnail endpoint, no cropping), with the `Resend` action moved below the message.
 - Updated README and project docs to label the Agent as a prototype with SQLite conversation persistence, `/c/<hash>` routing, and delete-to-DB semantics.
 

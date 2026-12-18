@@ -98,7 +98,7 @@ stop_mcp() {
 
 section "Stopping ForMesh 3D"
 stop_mcp
-# kill_group_from_file "$PID_DIR/frontend.pid" "Frontend"
+kill_group_from_file "$PID_DIR/frontend.pid" "Frontend"
 kill_group_from_file "$PID_DIR/backend.pid" "Backend supervisor"
 kill_backend_children
 

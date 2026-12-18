@@ -52,7 +52,7 @@ agent:
     file: "Qwen_Qwen3-0.6B-Q4_K_M.gguf"
     context_size: 8192
     # gpu_layers: 0 = CPU only, -1 = all, N = specific layer count
-    gpu_layers: 0
+    gpu_layers: -1
     # Thinking mode: "off" | "on" | "auto" (controlled via --reasoning flag)
     # Can be overridden at runtime via API
     thinking: "off"

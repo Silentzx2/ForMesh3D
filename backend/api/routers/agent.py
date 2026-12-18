@@ -31,7 +31,6 @@ from services.agent.exceptions import (
     RuntimeNotReadyError,
     RuntimeUnavailableError,
 )
-from services.agent.orchestrator import clean_model_text, parse_text_tool_calls
 from services.agent.prompt_manager import build_system_prompt, filter_relevant_tools
 
 logger = logging.getLogger(__name__)
@@ -271,10 +270,6 @@ async def agent_chat_stream(
                         content = delta.get("content")
                         if content:
                             streamed_content.append(content)
-                            # Stop generation as soon as a complete FunctionGemma
-                            # call is emitted so slow CPU decoding does not ramble.
-                            if "<end_function_call>" in "".join(streamed_content):
-                                break
                         for tc in delta.get("tool_calls") or []:
                             idx = int(tc.get("index", 0))
                             entry = structured_calls.setdefault(
@@ -291,7 +286,7 @@ async def agent_chat_stream(
                     await stream.aclose()
 
                 raw_content = "".join(streamed_content)
-                clean_text = clean_model_text(raw_content)
+                clean_text = raw_content.strip()
                 tool_calls = []
                 for idx in sorted(structured_calls):
                     entry = structured_calls[idx]
@@ -304,9 +299,6 @@ async def agent_chat_stream(
                         "name": entry["name"],
                         "arguments": args if isinstance(args, dict) else {},
                     })
-                if not tool_calls:
-                    tool_calls = parse_text_tool_calls(raw_content)
-
                 if not tool_calls:
                     if clean_text:
                         full_text_parts.append(clean_text)
