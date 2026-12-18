@@ -12,7 +12,7 @@ import {
   EyeOff,
   Sparkles,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 interface SegmentPart {
   id: string;

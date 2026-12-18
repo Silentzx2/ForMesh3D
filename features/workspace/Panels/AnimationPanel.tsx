@@ -48,7 +48,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, SearchIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 type LibraryTab = 'preset' | 'saved' | 'bundled';
 type LoadStatus = 'loading' | 'ready' | 'empty' | 'error';

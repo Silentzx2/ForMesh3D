@@ -1,5 +1,6 @@
 import type { JobDiagnostic } from '@/lib/jobDiagnostics';
 import { getApiClient } from '@/services/apiClient';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { validate3DFile } from './lib/fileValidation';
 import { requireUploadFileId } from './lib/uploadResponse';
 
@@ -355,6 +356,7 @@ export async function uploadMeshAsset(file: File, callbacks: MeshUploadCallbacks
   };
   const serverUrl = result.url || `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
   const meshStats = result.mesh_stats;
+  toast.success(`Uploaded ${file.name} successfully`);
   return normalizeModelAsset({
     id: fileId,
     asset_id: result.asset_id || fileId,

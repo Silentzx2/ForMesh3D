@@ -24,7 +24,7 @@ import {
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import {
   ActiveMeshBar,

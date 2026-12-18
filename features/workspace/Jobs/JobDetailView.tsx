@@ -9,7 +9,7 @@ import {
 } from '../store/WorkspaceContext';
 import { useUIStore } from '@/stores/useUIStore';
 import { getApiClient } from '@/services/apiClient';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import dynamic from 'next/dynamic';
 import { getJobPresentation } from '../lib/jobPresentation';
 import { Skeleton } from '@/components/ui/skeleton';

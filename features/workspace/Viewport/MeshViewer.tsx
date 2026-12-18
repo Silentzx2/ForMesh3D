@@ -53,7 +53,7 @@ import {
 } from './meshOrientation';
 import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
 
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { HugeiconsIcon } from '@hugeicons/react';
 import { RefreshCw, SparklesIcon, AlertCircle } from '@hugeicons/core-free-icons';
 

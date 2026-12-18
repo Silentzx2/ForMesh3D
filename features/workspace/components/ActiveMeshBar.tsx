@@ -5,7 +5,7 @@ import { Box, Sparkles } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, FolderOpenIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import type { ModelAsset } from '../types';
 import { useMeshAssetUpload, type MeshAssetUploadState } from '@/hooks/useMeshAssetUpload';

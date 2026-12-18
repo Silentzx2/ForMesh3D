@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { useWorkspaceAssets, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { uploadMeshAsset } from '../types';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   UploadIcon,

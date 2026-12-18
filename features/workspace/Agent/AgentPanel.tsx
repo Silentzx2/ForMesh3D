@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Cpu, Image as ImageIcon, RotateCcw, Sparkles, User, Workflow } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { StudioAgent } from '@/components/icons/hugeicons-components';
 import { CameraTriad } from '@/features/workspace/Viewport/CameraTriad';
 import { DownloadButton } from '@/components/motion/download-button';
@@ -26,10 +26,7 @@ import {
   type PromptCommand,
   type PromptModel,
 } from '@/components/agents/prompt-input';
-import {
-  AgentActivity,
-  type AgentActivityItem,
-} from '@/components/agents/agent-activity';
+import { AgentActivity } from '@/components/agents/agent-activity';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import {
   ToolApproval,
@@ -39,13 +36,25 @@ import {
   ImageGeneration,
   type ImageGenerationStatus,
 } from '@/components/agents/image-generation';
+import { useAgent } from './useAgent';
+import { ThinkingToggle } from '@/components/agents/thinking-toggle';
+import type { AgentToolCall } from '@/types/api';
+
+import {
+  Alert,
+  AlertClose,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+} from '@/components/motion/alert';
 
 interface ChatMessage {
   id: string;
   from: 'user' | 'assistant';
   text: string;
   timestamp: string;
-  activity?: AgentActivityItem[];
+  toolCalls?: AgentToolCall[];
   duration?: number;
 }
 
@@ -60,12 +69,6 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     text: 'Agent ready. Ask me about your 3D meshes, workflows, or upcoming tasks.',
     timestamp: 'Ready',
   },
-];
-
-const INITIAL_TODOS: TodoItem[] = [
-  { id: 't-1', title: 'Parse 3D workspace prompt', status: 'pending' },
-  { id: 't-2', title: 'Synthesize target mesh', status: 'pending' },
-  { id: 't-3', title: 'Validate GLB & topology', status: 'pending' },
 ];
 
 const CONTEXT_LIMIT = 32_000;
@@ -124,9 +127,15 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
         </MessageHeader>
         <MessageBubble variant={msg.from === 'user' ? 'solid' : 'soft'} animateIn>
           <MessageBubbleContent className="space-y-2">
-            {msg.from === 'assistant' && msg.activity && msg.activity.length > 0 && (
+            {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
               <AgentActivity
-                items={msg.activity}
+                items={msg.toolCalls.map((tc) => ({
+                  id: tc.tool,
+                  type: 'tool' as const,
+                  action: tc.tool,
+                  target: tc.operation_id || tc.tool,
+                  status: tc.status === 'completed' ? 'complete' : 'error',
+                }))}
                 status="complete"
                 duration={msg.duration}
                 collapseOnComplete
@@ -141,9 +150,16 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
 });
 
 export const AgentPanel: React.FC = () => {
+  // Hook returns
+  const hook = useAgent({
+    workspaceId: undefined,
+    conversationId: undefined,
+    autoConnect: true,
+  });
+
+  // Local state
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
-  const [todos, setTodos] = useState<TodoItem[]>(INITIAL_TODOS);
-  const [isResponding, setIsResponding] = useState(false);
+  const [todos, setTodos] = useState<TodoItem[]>([]);
   const [loadingMode, setLoadingMode] = useState<LoadingEffectMode>('shimmer');
   const [meshStatus, setMeshStatus] = useState<ImageGenerationStatus>('idle');
   const [activePrompt, setActivePrompt] = useState<string | undefined>(undefined);
@@ -151,9 +167,23 @@ export const AgentPanel: React.FC = () => {
     prompt: string;
     status: ToolApprovalStatus;
   } | null>(null);
-  const timersRef = useRef<number[]>([]);
+  const [showSetupWarning, setShowSetupWarning] = useState(false);
   const [isCompacting, setIsCompacting] = useState(false);
+  const [isResponding, setIsResponding] = useState(false);
+
+  // Refs
+  const timersRef = useRef<number[]>([]);
   const compactTimerRef = useRef<number | null>(null);
+
+  // Hook state
+  const { thinkingMode, isReady, isUnconfigured, sendMessage, stopGeneration, clearConversation, compactConversation, toggleThinking } = hook;
+
+  // Show warning if agent not configured
+  useEffect(() => {
+    if (isUnconfigured) {
+      setShowSetupWarning(true);
+    }
+  }, [isUnconfigured]);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -167,57 +197,15 @@ export const AgentPanel: React.FC = () => {
     if (compactTimerRef.current !== null) window.clearTimeout(compactTimerRef.current);
   }, []);
 
-  const runGeneration = useCallback((prompt: string) => {
-    clearTimers();
-    const nextMode = LOADING_EFFECT_MODES[Math.floor(Math.random() * LOADING_EFFECT_MODES.length)];
-    setLoadingMode(nextMode);
-    setActivePrompt(prompt);
-    setIsResponding(true);
-    setMeshStatus('generating');
-    setTodos([
-      { id: 't-1', title: 'Parse 3D workspace prompt', status: 'in-progress', detail: '0.2s' },
-      { id: 't-2', title: 'Synthesize target mesh', status: 'pending' },
-      { id: 't-3', title: 'Validate GLB & topology', status: 'pending' },
-    ]);
-
-    const t1 = window.setTimeout(() => {
-      setMeshStatus('refining');
-      setTodos([
-        { id: 't-1', title: 'Parse 3D workspace prompt', status: 'completed', detail: '0.4s' },
-        { id: 't-2', title: 'Synthesize target mesh', status: 'in-progress', progress: 65 },
-        { id: 't-3', title: 'Validate GLB & topology', status: 'pending' },
-      ]);
-    }, 650);
-
-    const t2 = window.setTimeout(() => {
-      setMeshStatus('complete');
-      setTodos([
-        { id: 't-1', title: 'Parse 3D workspace prompt', status: 'completed', detail: '0.4s' },
-        { id: 't-2', title: 'Synthesize target mesh', status: 'completed', detail: '0.8s' },
-        { id: 't-3', title: 'Validate GLB & topology', status: 'completed', detail: '0.2s' },
-      ]);
-      const replyMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        from: 'assistant',
-        text: `Mesh output ready for "${prompt}". Preview is displayed in the right workspace.`,
-        timestamp: formatTime(new Date()),
-        duration: 1.4,
-        activity: [
-          { id: 'a-1', type: 'trace', kind: 'thinking', label: 'Planned 3D pipeline', detail: prompt },
-          { id: 'a-2', type: 'tool', action: 'run', target: 'mesh_synthesis -> output.glb' },
-          { id: 'a-3', type: 'step', label: 'Validated GLB & topology', status: 'complete', meta: '0.2s' },
-        ],
-      };
-      setMessages((prev) => [...prev, replyMsg]);
-      setIsResponding(false);
-    }, 1400);
-
-    timersRef.current.push(t1, t2);
-  }, [clearTimers]);
-
   const handleSend = useCallback((prompt: string) => {
     if (isResponding) return;
-    clearTimers();
+
+    // Check if agent is ready
+    if (!isReady && isUnconfigured) {
+      toast.warning('Agent runtime not configured. Run "Agent Runtime Install" in Manager.');
+      setShowSetupWarning(true);
+      return;
+    }
 
     const now = new Date();
     const userMsg: ChatMessage = {
@@ -234,11 +222,64 @@ export const AgentPanel: React.FC = () => {
     }
 
     setPendingApproval(null);
-    runGeneration(prompt);
-  }, [clearTimers, isResponding, runGeneration]);
+    clearTimers();
+
+    const nextMode = LOADING_EFFECT_MODES[Math.floor(Math.random() * LOADING_EFFECT_MODES.length)];
+    setLoadingMode(nextMode);
+    setActivePrompt(prompt);
+    setIsResponding(true);
+    setMeshStatus('generating');
+
+    sendMessage(prompt, {
+      activeAssetId: undefined, // Could be from workspace context
+      activeTool: undefined,
+    }).then((response) => {
+      if (!response) {
+        clearTimers();
+        setMeshStatus('error');
+        return;
+      }
+
+      if (response.tool_calls && response.tool_calls.length > 0) {
+        setTodos(
+          response.tool_calls.map((tc, index) => ({
+            id: tc.operation_id || `${tc.tool}-${index}`,
+            title: tc.tool,
+            status: tc.status === 'completed' ? 'completed' : 'cancelled',
+          })),
+        );
+      }
+
+      const assistantMsg: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        from: 'assistant',
+        text: response.message,
+        timestamp: formatTime(new Date()),
+        toolCalls: response.tool_calls,
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    }).catch(() => {
+      clearTimers();
+      setMeshStatus('error');
+    }).finally(() => {
+      setIsResponding(false);
+    });
+
+    // Simulate progress for UI
+    const t1 = window.setTimeout(() => {
+      setMeshStatus('refining');
+    }, 650);
+
+    const t2 = window.setTimeout(() => {
+      setMeshStatus('complete');
+    }, 1400);
+
+    timersRef.current.push(t1, t2);
+  }, [isResponding, isReady, isUnconfigured, sendMessage, messages.length]);
 
   const handleStop = useCallback(() => {
     clearTimers();
+    stopGeneration();
     setIsResponding(false);
     setMeshStatus('error');
     setTodos((prev) =>
@@ -246,7 +287,7 @@ export const AgentPanel: React.FC = () => {
         item.status === 'in-progress' ? { ...item, status: 'cancelled' } : item,
       ),
     );
-  }, [clearTimers]);
+  }, [clearTimers, stopGeneration]);
 
   const handleCompact = useCallback(() => {
     if (isCompacting) return;
@@ -259,8 +300,9 @@ export const AgentPanel: React.FC = () => {
       setIsCompacting(false);
       compactTimerRef.current = null;
       toast.info('Context compacted');
+      compactConversation();
     }, 550);
-  }, [isCompacting]);
+  }, [isCompacting, compactConversation]);
 
   const handleReset = useCallback(() => {
     clearTimers();
@@ -271,11 +313,12 @@ export const AgentPanel: React.FC = () => {
     setIsCompacting(false);
     setIsResponding(false);
     setMessages(INITIAL_MESSAGES);
-    setTodos(INITIAL_TODOS);
+    setTodos([]);
     setMeshStatus('idle');
     setActivePrompt(undefined);
     setPendingApproval(null);
-  }, [clearTimers]);
+    clearConversation();
+  }, [clearTimers, clearConversation]);
 
   const contextSegments: ContextSegment[] = [
     { key: 'system', label: 'System prompt', tokens: SYSTEM_PROMPT_TOKENS },
@@ -286,7 +329,7 @@ export const AgentPanel: React.FC = () => {
         (sum, msg) =>
           sum +
           estimateTokens(msg.text) +
-          (msg.activity?.reduce((activitySum, item) => activitySum + estimateTokens(JSON.stringify(item)), 0) ?? 0),
+          (msg.toolCalls?.reduce((activitySum, item) => activitySum + estimateTokens(JSON.stringify(item)), 0) ?? 0),
         0,
       ),
     },
@@ -299,6 +342,7 @@ export const AgentPanel: React.FC = () => {
 
   return (
     <div className="flex h-full w-full gap-2 overflow-hidden bg-[hsl(var(--surface-0))] p-2 text-[hsl(var(--foreground))]">
+
       {/* Left Pane: Slim Agent Chat */}
       <section
         aria-label="Agent chat"
@@ -312,20 +356,9 @@ export const AgentPanel: React.FC = () => {
             <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[hsl(var(--foreground))]">
               Agent
             </h2>
-            <span className="rounded-md border border-border bg-[hsl(var(--surface-3))] px-1.5 py-0.5 font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
-              CHAT
-            </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <ContextMeter
-              segments={contextSegments}
-              limit={CONTEXT_LIMIT}
-              onCompact={handleCompact}
-              compacting={isCompacting}
-              side="bottom"
-              align="end"
-            />
             <button
               type="button"
               onClick={handleReset}
@@ -338,6 +371,24 @@ export const AgentPanel: React.FC = () => {
           </div>
         </header>
 
+        <div className={showSetupWarning ? 'shrink-0 border-b border-border px-3.5 py-2.5' : undefined}>
+          <Alert
+            variant="destructive"
+            open={showSetupWarning}
+            onOpenChange={setShowSetupWarning}
+            dismissLabel="Dismiss setup warning"
+          >
+            <AlertIcon />
+            <AlertContent>
+              <AlertTitle>Agent runtime not configured</AlertTitle>
+              <AlertDescription>
+                Run &ldquo;Agent Runtime Install&rdquo; in Manager to enable local agent chat.
+              </AlertDescription>
+            </AlertContent>
+            <AlertClose />
+          </Alert>
+        </div>
+
         {/* Scrollable Message List with beUI MessageScroller + compact auto-hide rail */}
         <MessageScroller
           navigation="rail"
@@ -345,7 +396,7 @@ export const AgentPanel: React.FC = () => {
           viewportClassName="px-3.5 py-3.5"
           contentClassName="flex w-full flex-col gap-3"
         >
-          <TodoList items={todos} title="Agent Plan" defaultOpen={false} />
+          {todos.length > 0 && <TodoList items={todos} title="Agent Plan" defaultOpen={false} />}
 
           <MessageGroup spacing="default">
             {messages.map((msg) => (
@@ -380,7 +431,7 @@ export const AgentPanel: React.FC = () => {
                 onApprove={() => {
                   const promptToRun = pendingApproval.prompt;
                   setPendingApproval({ prompt: promptToRun, status: 'approved' });
-                  runGeneration(promptToRun);
+                  handleSend(promptToRun);
                 }}
                 onDeny={() => {
                   setPendingApproval((curr) => (curr ? { ...curr, status: 'denied' } : null));
@@ -414,22 +465,40 @@ export const AgentPanel: React.FC = () => {
           </MessageGroup>
         </MessageScroller>
 
-        {/* Composer */}
+        {/* Composer with PromptInput, ThinkingToggle & compact ContextMeter */}
         <div className="shrink-0 border-t border-border bg-[hsl(var(--surface-1))] p-3">
-          <div className="w-full">
-            <PromptInput
-              models={AGENT_MODELS}
-              actions={AGENT_ACTIONS}
-              commands={AGENT_COMMANDS}
-              onAction={(action) => handleSend(`Use context: ${action}`)}
-              onSubmit={handleSend}
-              loading={isResponding}
-              onStop={handleStop}
-              minRows={1}
-              maxRows={5}
-              placeholder="Ask the agent or type / for commands…"
-            />
-          </div>
+          <PromptInput
+            models={AGENT_MODELS}
+            actions={AGENT_ACTIONS}
+            commands={AGENT_COMMANDS}
+            onAction={(action) => handleSend(`Use context: ${action}`)}
+            onSubmit={handleSend}
+            loading={isResponding}
+            onStop={handleStop}
+            minRows={1}
+            maxRows={5}
+            placeholder="Ask the agent or type / for commands…"
+            leadingAction={
+              <ThinkingToggle
+                mode={thinkingMode}
+                onChange={toggleThinking}
+                disabled={!isReady || isResponding}
+                size="md"
+              />
+            }
+            trailingAction={
+              <ContextMeter
+                segments={contextSegments}
+                limit={CONTEXT_LIMIT}
+                onCompact={handleCompact}
+                compacting={isCompacting}
+                side="top"
+                align="end"
+                compact
+                panelClassName="bottom-[92px] -right-9"
+              />
+            }
+          />
         </div>
       </section>
 

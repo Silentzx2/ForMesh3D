@@ -15,7 +15,7 @@ import {
   Sparkles,
   StudioCube,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { ActiveMeshBar, JobProgressBar, JobProgressStage, isValidMeshAsset } from '../components';
 import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';

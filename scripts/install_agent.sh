@@ -80,6 +80,12 @@ fi
 
 # Model selection
 select_model() {
+    # If AGENT_MODEL already set (e.g. from manager.sh), use it and skip prompt
+    if [[ -n "${AGENT_MODEL:-}" ]]; then
+        info "Using pre-selected model: ${AGENT_MODEL}"
+        return
+    fi
+
     echo
     info "Select model for Agent runtime:"
     echo "  1) Qwen3-0.6B Q4_K_M (recommended, 0.6B params, ~400MB, best quality, general purpose)"
@@ -105,8 +111,8 @@ select_model() {
 }
 
 # Model URLs and config
-QWEN_MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
-QWEN_MODEL_FILE="qwen3-0.6b-q4_k_m.gguf"
+QWEN_MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
+QWEN_MODEL_FILE="Qwen_Qwen3-0.6B-Q4_K_M.gguf"
 QWEN_MODEL_SIZE_MB=400
 
 # FunctionGemma 270M (specialized for function calling, 268M params, gemma3 architecture)
@@ -211,6 +217,9 @@ main() {
     mkdir -p "$BIN_DIR" "$MODELS_DIR" "$DOWNLOADS_DIR" "$LOGS_DIR" "$STATE_DIR"
     log "Created runtime directories at $RUNTIME_ROOT"
 
+    # Select model first (sets AGENT_MODEL variable)
+    select_model
+
     # Download llama.cpp server binary
     local llama_archive="$DOWNLOADS_DIR/llama-cpp-${LLAMA_CPP_VERSION}.tar.gz"
     download_with_sha256 "$LLAMA_CPP_URL" "$llama_archive" "$LLAMA_CPP_SHA256" "llama.cpp server"
@@ -233,7 +242,13 @@ main() {
     chmod +x "$BIN_DIR/llama-server"
     log "Installed llama-server to $BIN_DIR/llama-server"
 
-    # Verify binary
+    # Ship the shared libraries next to the binary. llama-server's RUNPATH is
+    # $ORIGIN, so it resolves libllama-server-impl.so etc. from its own dir.
+    info "Installing llama.cpp shared libraries..."
+    find "$extract_dir" -name 'lib*.so*' -exec cp -a {} "$BIN_DIR/" \;
+    log "Installed shared libraries to $BIN_DIR"
+
+    # Verify binary (RUNPATH $ORIGIN resolves libs from $BIN_DIR)
     verify_llama_server "$BIN_DIR/llama-server"
 
     # Select model and set variables
@@ -287,13 +302,15 @@ main() {
 EOF
     log "Written runtime manifest to $manifest_file"
 
-    # Update agent.yaml with resolved paths and model config
+    # Update agent.yaml with resolved paths and model config.
+    # Store relative paths (resolved against project_root at runtime) so the
+    # config stays portable if the repo moves.
     local agent_config="$PROJECT_ROOT/backend/config/agent.yaml"
     if [[ -f "$agent_config" ]]; then
         # Use sed to update paths in the config
-        sed -i "s|binary_path: \"\"|binary_path: \"$BIN_DIR/llama-server\"|" "$agent_config"
-        sed -i "s|model_path: \"\"|model_path: \"$model_dest\"|" "$agent_config"
-        sed -i "s|runtime_root: \"\"|runtime_root: \"$RUNTIME_ROOT\"|" "$agent_config"
+        sed -i "s|binary_path: \"\"|binary_path: \".agent-runtime/bin/llama-server\"|" "$agent_config"
+        sed -i "s|model_path: \"\"|model_path: \".agent-runtime/models/$model_file\"|" "$agent_config"
+        sed -i "s|runtime_root: \"\"|runtime_root: \".agent-runtime\"|" "$agent_config"
         sed -i "s|id: \".*\"|id: \"$model_id\"|" "$agent_config"
         sed -i "s|file: \".*\"|file: \"$model_file\"|" "$agent_config"
         log "Updated $agent_config with resolved paths and model config"

@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, DownloadIcon, LayersIcon, LoaderCircle } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient, type EngineProfileId, type WorkspaceOutputCategory } from '@/services/apiClient';
 import {
   ensureGlbArtifactUrl,

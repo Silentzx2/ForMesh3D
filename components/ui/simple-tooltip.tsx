@@ -10,6 +10,7 @@ interface SimpleTooltipProps {
   side?: 'top' | 'bottom' | 'left' | 'right';
   className?: string;
   tooltipClassName?: string;
+  description?: React.ReactNode;
 }
 
 export const SimpleTooltip: React.FC<SimpleTooltipProps> = ({
@@ -18,6 +19,7 @@ export const SimpleTooltip: React.FC<SimpleTooltipProps> = ({
   side = 'right',
   className = '',
   tooltipClassName = '',
+  description,
 }) => {
   const triggerChild = React.isValidElement(children) ? (
     children
@@ -31,11 +33,14 @@ export const SimpleTooltip: React.FC<SimpleTooltipProps> = ({
       <TooltipContent
         side={side}
         className={cn(
-          typeof label === 'string' ? 'whitespace-nowrap' : 'min-w-[180px] whitespace-normal',
+          (typeof label === 'string' && !description) ? 'whitespace-nowrap' : 'min-w-[180px] whitespace-normal',
           tooltipClassName
         )}
       >
         {label}
+        {description && (
+          <div className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">{description}</div>
+        )}
       </TooltipContent>
     </Tooltip>
   );

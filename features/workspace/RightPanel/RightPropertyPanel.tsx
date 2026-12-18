@@ -8,7 +8,7 @@ import {
   useWorkspaceViewport,
   useWorkspaceGenerationSettings,
 } from '../store/WorkspaceContext';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Box,

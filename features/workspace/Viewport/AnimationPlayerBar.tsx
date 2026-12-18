@@ -22,7 +22,7 @@ import {
   Download,
   Film,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 export const AnimationPlayerBar: React.FC = () => {
   const { currentAsset, workspaceId, addAsset } = useWorkspaceAssets();

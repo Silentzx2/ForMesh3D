@@ -9,7 +9,7 @@ import { AssetDeleteModal } from '../components/AssetDeleteModal';
 import type { ModelAsset } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/motion/pagination';

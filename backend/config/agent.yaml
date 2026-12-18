@@ -25,11 +25,11 @@ agent:
 
     # llama.cpp server binary location (set by setup script)
     # If empty, setup is expected to install it under <runtime_root>/bin/llama-server
-    binary_path: ""
+    binary_path: ".agent-runtime/bin/llama-server"
 
     # Model file location (set by setup script)
     # If empty, setup is expected to download it under <runtime_root>/models/
-    model_path: ""
+    model_path: ".agent-runtime/models/google_functiongemma-270m-it-q4_k_m.gguf"
 
     # llama.cpp server additional CLI flags
     # --no-webui disables the built-in Llama Chat UI
@@ -51,7 +51,7 @@ agent:
     id: "qwen3-0.6b-instruct"
     # Official Qwen Q8_0 GGUF from Qwen/Qwen3-0.6B-GGUF (639 MB)
     # sha256: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
-    file: "qwen3-0.6b-q8_0.gguf"
+    file: "Qwen_Qwen3-0.6B-Q4_K_M.gguf"
     context_size: 8192
     # gpu_layers: 0 = CPU only, -1 = all, N = specific layer count
     gpu_layers: 0
@@ -76,4 +76,4 @@ agent:
 
   # Runtime root directory (set by setup script, defaults to <project_root>/.agent-runtime)
   # Contains bin/, models/, downloads/, logs/, state/
-  runtime_root: ""
+  runtime_root: ".agent-runtime"

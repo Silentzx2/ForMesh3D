@@ -366,13 +366,13 @@ cmd_agent_install() {
           1)
               echo
               echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M..."
-              COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu --non-interactive
+              NONINTERACTIVE_MODE=1 AGENT_MODEL="qwen3-0.6b-q4km" COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu
               pause
               ;;
           2)
               echo
               echo -e "${CYAN}[INFO]${NC} Installing FunctionGemma 270M Q4_K_M..."
-              COMPUTE_MODE="${COMPUTE_MODE:-cpu}" AGENT_MODEL="functiongemma-270m-q4km" bash "$script" --cpu --non-interactive
+              NONINTERACTIVE_MODE=1 AGENT_MODEL="functiongemma-270m-q4km" COMPUTE_MODE="${COMPUTE_MODE:-cpu}" bash "$script" --cpu
               pause
               ;;
           3)

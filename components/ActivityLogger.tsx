@@ -21,7 +21,7 @@ import { getApiUrl } from '@/services/apiClient';
 import { useAppStore } from '@/stores/useAppStore';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 const LOG_ENDPOINT = '/api/v1/system/logs';
 

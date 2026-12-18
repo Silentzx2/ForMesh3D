@@ -10,7 +10,7 @@ import {
 } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { buildUVSeamGeometry, clearUVSeamGeometryCache } from './uvSeams';
 import { resolveCssColor } from '@/lib/utils';
 

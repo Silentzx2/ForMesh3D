@@ -11,7 +11,7 @@ import {
   useWorkspaceExecution,
 } from '../store/WorkspaceContext';
 import { normalizeModelAsset } from '../types';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/skeleton';

@@ -14,7 +14,7 @@ import {
   Download,
 } from '@/components/icons/hugeicons-components';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 export const DynamicAnimationInspector: React.FC = () => {
   const { currentAsset } = useWorkspaceAssets();

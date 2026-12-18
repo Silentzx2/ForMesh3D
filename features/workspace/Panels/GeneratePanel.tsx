@@ -27,7 +27,7 @@ import { ActionSwapBlurIcon, ActionSwapBlurText } from '@/components/motion/acti
 import {
   HelpCircleIcon,
 } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
@@ -475,8 +475,15 @@ export const GeneratePanel: React.FC = () => {
       toast.error('Please upload or select an image first');
       return;
     }
+    const seed = generationSettings.seed;
+    if (typeof seed === 'number') {
+      toast.info(`Generating with seed: ${seed}...`);
+    } else {
+      toast.info('Generating 3D model...');
+    }
     try {
       await generate3DModel();
+      toast.success('3D model generated successfully!');
     } catch (err: any) {
       toast.error(`Generation failed: ${err.message || 'Unknown error'}`);
     }

@@ -1251,8 +1251,10 @@ class ApiClient {
   }
 
   // Agent Endpoints
-  async agentChat(request: AgentChatRequest): Promise<AgentChatResponse> {
-    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request);
+  async agentChat(request: AgentChatRequest, options?: { signal?: AbortSignal }): Promise<AgentChatResponse> {
+    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request, {
+      signal: options?.signal,
+    });
     return response.data;
   }
 

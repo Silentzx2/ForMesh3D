@@ -2,7 +2,7 @@
 // Adapted from beui.dev/components/agents/prompt-input using project Radix & token primitives.
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowUp, Check, ChevronDown, Plus, Square } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Square } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type FormEvent,
@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LiquidActionMenu } from "@/components/motion/liquid-action-menu";
 import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +87,7 @@ export interface PromptInputProps
   minRows?: number;
   maxRows?: number;
   leadingAction?: ReactNode;
+  trailingAction?: ReactNode;
   className?: string;
 }
 
@@ -107,6 +109,7 @@ export function PromptInput({
   minRows = 2,
   maxRows = 8,
   leadingAction,
+  trailingAction,
   className,
   disabled,
   placeholder = "Ask the agent to do something…",
@@ -121,7 +124,6 @@ export function PromptInput({
   const [internalModel, setInternalModel] = useState(
     defaultModel ?? models[0]?.value,
   );
-  const [actionsOpen, setActionsOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
 
   const currentValue = value ?? internalValue;
@@ -361,59 +363,23 @@ export function PromptInput({
 
       <div className="mt-1 flex min-h-8 items-center gap-1">
         {actions.length > 0 && (
-          <DropdownMenu.Root open={actionsOpen} onOpenChange={setActionsOpen}>
-            <SimpleTooltip label="Add to prompt" side="top">
-              <DropdownMenu.Trigger asChild disabled={disabled || loading}>
-                <button
-                  type="button"
-                  disabled={disabled || loading}
-                  aria-label="Add to prompt"
-                  className="inline-flex size-8 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] outline-none transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-[hsl(var(--surface-3))] data-[state=open]:text-[hsl(var(--foreground))] cursor-pointer disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <motion.span
-                    aria-hidden="true"
-                    animate={{ rotate: actionsOpen ? 45 : 0 }}
-                    transition={reduce ? { duration: 0 } : SPRING_SWAP}
-                    className="flex"
-                  >
-                    <Plus className="size-4" />
-                  </motion.span>
-                </button>
-              </DropdownMenu.Trigger>
-            </SimpleTooltip>
-
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="z-50 w-64 rounded-2xl border border-border bg-[hsl(var(--surface-1))] p-1.5 text-[hsl(var(--foreground))] shadow-2xl outline-none"
-              >
-                {actions.map((action) => (
-                  <DropdownMenu.Item
-                    key={action.value}
-                    disabled={action.disabled}
-                    onSelect={() => onAction?.(action.value)}
-                    className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs outline-none transition-colors hover:bg-[hsl(var(--surface-3))] focus:bg-[hsl(var(--surface-3))] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
-                  >
-                    {action.icon ? (
-                      <span aria-hidden="true" className="mt-0.5 flex shrink-0 text-[hsl(var(--muted-foreground))] [&_svg]:size-3.5">
-                        {action.icon}
-                      </span>
-                    ) : null}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{action.label}</span>
-                      {action.description ? (
-                        <span className="block truncate text-[11px] leading-4 text-[hsl(var(--muted-foreground))]">
-                          {action.description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          <div className="relative size-8 shrink-0">
+            <LiquidActionMenu
+              align="start"
+              gap={8}
+              className="absolute bottom-0 left-0 z-30"
+              triggerClassName="size-8 bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--primary))] hover:text-[hsl(var(--primary-foreground))] transition-colors"
+              itemClassName="bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] border border-border"
+              labels={{ trigger: "Add to prompt" }}
+              items={actions.map((action) => ({
+                id: action.value,
+                label: typeof action.label === "string" ? action.label : action.value,
+                icon: action.icon,
+                disabled: action.disabled || disabled || loading,
+                onSelect: () => onAction?.(action.value),
+              }))}
+            />
+          </div>
         )}
 
         {leadingAction}
@@ -478,7 +444,9 @@ export function PromptInput({
           </DropdownMenu.Root>
         )}
 
-        <span className="relative ml-auto flex">
+        <div className="ml-auto flex items-center gap-1.5">
+          {trailingAction}
+          <span className="relative flex">
           <SimpleTooltip label={loading ? "Stop generating" : "Send prompt"} side="top">
             <button
               type={loading ? "button" : "submit"}
@@ -549,7 +517,8 @@ export function PromptInput({
               </motion.svg>
             ) : null}
           </AnimatePresence>
-        </span>
+          </span>
+        </div>
       </div>
     </form>
   );
