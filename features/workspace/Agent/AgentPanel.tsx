@@ -774,7 +774,9 @@ export const AgentPanel: React.FC = () => {
     const onProgress = (loaded: number, total?: number) => {
       const denom = total && total > 0 ? total : file.size || 1;
       const pct = Math.min(99, Math.max(0, Math.round((loaded / denom) * 100)));
-      setAttachedFile((prev) => (prev ? { ...prev, progress: pct } : prev));
+      setAttachedFile((prev) =>
+        prev && prev.status === 'uploading' ? { ...prev, progress: Math.max(prev.progress, pct) } : prev,
+      );
     };
 
     try {
@@ -1354,13 +1356,17 @@ export const AgentPanel: React.FC = () => {
               </button>
             </div>
             {(attachedFile.status === 'uploading' || attachedFile.status === 'verifying') && (
-              <div className="h-0.5 w-full bg-[hsl(var(--surface-3))]">
-                <motion.div
-                  className="h-full bg-[hsl(var(--brand-yellow))]"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${attachedFile.progress}%` }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                />
+              <div className="px-2.5 pb-2">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
+                  <motion.div
+                    className={`h-full rounded-full bg-[hsl(var(--brand-yellow))] ${
+                      attachedFile.status === 'verifying' || attachedFile.progress === 0 ? 'animate-pulse' : ''
+                    }`}
+                    initial={{ width: '8%' }}
+                    animate={{ width: `${Math.max(8, attachedFile.progress)}%` }}
+                    transition={{ duration: 0.15, ease: 'easeOut' }}
+                  />
+                </div>
               </div>
             )}
           </motion.div>
@@ -1533,7 +1539,10 @@ export const AgentPanel: React.FC = () => {
         <div className="shrink-0 border-t border-border bg-[hsl(var(--surface-1))] p-2.5">
           <button
             type="button"
-            onClick={() => setSettingsOpen((prev) => !prev)}
+            onClick={() => {
+              setIsDraggingFile(false);
+              setSettingsOpen((prev) => !prev);
+            }}
             aria-label="Agent settings"
             aria-pressed={settingsOpen}
             className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
@@ -1568,17 +1577,20 @@ export const AgentPanel: React.FC = () => {
       <section
         aria-label="Agent chat"
         onDragOver={(e) => {
+          if (settingsOpen) return;
           if (e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
             if (!isDraggingFile) setIsDraggingFile(true);
           }
         }}
         onDragLeave={(e) => {
+          if (settingsOpen) return;
           if (!e.currentTarget.contains(e.relatedTarget as Node)) {
             setIsDraggingFile(false);
           }
         }}
         onDrop={(e) => {
+          if (settingsOpen) return;
           e.preventDefault();
           setIsDraggingFile(false);
           const file = e.dataTransfer?.files?.[0];
@@ -1614,7 +1626,7 @@ export const AgentPanel: React.FC = () => {
         />
 
         <AnimatePresence>
-          {isDraggingFile && (
+          {isDraggingFile && !settingsOpen && (
             <motion.div
               key="agent-drop-overlay"
               initial={{ opacity: 0 }}

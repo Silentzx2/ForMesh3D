@@ -18,7 +18,7 @@ SYSTEM_PROMPT = """You are **{agent_name}**, the AI agent inside **ForMesh3D** (
 - **Knowledge**: `search_project_docs` (ForMesh3D info, owner, architecture, APIs, UI, setup, rules)
 
 ## Behavior
-- **Act first**: Workspace task? Call the right tool right away instead of lecturing.
+- **Act first**: Workspace task? Call only the tool the user actually asked for right away — never trigger unrequested tools.
 - **How-to ("kaise karu" / "how to")**: Give a short structured answer with a quick flowchart + 2 options:
   1. **Studio UI:** Name the tool and route (`/workspace/generate`, `/workspace/texture`, `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/rigging`, `/workspace/animate`, `/workspace/workflows`) with crisp steps.
   2. **Right here in chat:** Tell the user they can upload their image/mesh directly in chat and you'll run the operation for them.
@@ -377,13 +377,6 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
         keywords = tool_keywords.get(name, [])
         if any(kw in message_lower for kw in keywords):
             relevant.append(tool)
-
-    # Always include list_assets if workspace/asset context exists
-    if context and (getattr(context, "workspace_id", None) or context.active_asset_id) and not any(t["function"]["name"] == "list_assets" for t in relevant):
-        for tool in TOOL_DEFINITIONS:
-            if tool["function"]["name"] == "list_assets":
-                relevant.append(tool)
-                break
 
     return relevant
 

@@ -321,21 +321,38 @@ class ToolExecutor:
     # Workspace
     async def _list_assets(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         workspace_id = args["workspace_id"]
-        params = {}
-        if "category" in args:
-            params["category"] = args["category"]
-
-        resp = await client.get(f"/api/v1/system/workspace/{workspace_id}/assets", params=params)
+        resp = await client.get(f"/api/v1/system/workspace/{workspace_id}")
         resp.raise_for_status()
-        return resp.json()
+        data = resp.json()
+        assets = data.get("assets") or []
+        category = str(args.get("category") or "").strip().lower()
+        if category:
+            assets = [
+                a for a in assets
+                if category in (
+                    str(a.get("category") or "").lower(),
+                    str(a.get("asset_type") or "").lower(),
+                    str(a.get("operation_type") or "").lower(),
+                    str(a.get("file_type") or "").lower(),
+                )
+            ]
+        return {
+            "workspace_id": workspace_id,
+            "active_mesh_asset_id": data.get("active_mesh_asset_id"),
+            "count": len(assets),
+            "assets": assets,
+        }
 
     async def _get_asset_info(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         workspace_id = args["workspace_id"]
         asset_id = args["asset_id"]
-
-        resp = await client.get(f"/api/v1/system/workspace/{workspace_id}/assets/{asset_id}")
+        resp = await client.get(f"/api/v1/system/workspace/{workspace_id}")
         resp.raise_for_status()
-        return resp.json()
+        data = resp.json()
+        for asset in data.get("assets") or []:
+            if asset.get("asset_id") == asset_id or asset.get("id") == asset_id:
+                return asset
+        raise ToolExecutionError("get_asset_info", f"Asset '{asset_id}' not found in workspace '{workspace_id}'")
 
     async def _get_operation_status(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         operation_id = args["operation_id"]
@@ -358,17 +375,34 @@ class ToolExecutor:
     async def _export_mesh(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         workspace_id = args["workspace_id"]
         asset_id = args["asset_id"]
-        fmt = args.get("format", "glb")
-
-        # Use workspace asset download endpoint (not job download)
-        resp = await client.get(
-            f"/api/v1/system/workspace/{workspace_id}/assets/{asset_id}/download",
-            params={"artifact_format": fmt}
-        )
+        fmt = str(args.get("format", "glb")).lower()
+        resp = await client.get(f"/api/v1/system/workspace/{workspace_id}")
         resp.raise_for_status()
+        data = resp.json()
+        target = next(
+            (a for a in (data.get("assets") or []) if a.get("asset_id") == asset_id or a.get("id") == asset_id),
+            None,
+        )
+        if target is None:
+            raise ToolExecutionError("export_mesh", f"Asset '{asset_id}' not found in workspace '{workspace_id}'")
+        job_id = target.get("source_job_id") or target.get("job_id")
+        if not job_id and target.get("operation_id"):
+            op_id = target["operation_id"]
+            op_resp = await client.get(f"/api/v1/system/workspace/operations/{op_id}")
+            if op_resp.status_code == 200:
+                op_data = op_resp.json()
+                job_id = op_data.get("job_id")
+        if job_id:
+            url = f"/api/v1/system/jobs/{job_id}/download?artifact_format={fmt}"
+        elif target.get("file_id"):
+            url = f"/api/v1/file-upload/download/{target['file_id']}"
+        else:
+            url = f"/api/v1/system/jobs/{workspace_id}/download?artifact_format={fmt}"
         return {
-            "download_url": f"/api/v1/system/workspace/{workspace_id}/assets/{asset_id}/download?artifact_format={fmt}",
+            "status": "completed",
+            "download_url": url,
             "format": fmt,
+            "asset_id": asset_id,
         }
 
     async def _export_engine_pack(self, client: httpx.AsyncClient, args: Dict) -> Dict:
@@ -385,12 +419,25 @@ class ToolExecutor:
             payload["target_height_m"] = args["target_height_m"]
 
         workspace_id = args["workspace_id"]
-        resp = await client.post(
+        async with client.stream(
+            "POST",
             f"/api/v1/system/workspaces/{workspace_id}/export-package",
             json=payload,
-        )
-        resp.raise_for_status()
-        return resp.json()
+        ) as resp:
+            resp.raise_for_status()
+            content_type = resp.headers.get("content-type", "")
+            if "application/json" in content_type:
+                await resp.aread()
+                return resp.json()
+            size_header = resp.headers.get("content-length")
+            size_bytes = int(size_header) if size_header and size_header.isdigit() else None
+            return {
+                "status": "completed",
+                "engine_profile": args["engine_profile"],
+                "content_type": content_type or "application/zip",
+                "size_bytes": size_bytes,
+                "export_route": f"/api/v1/system/workspaces/{workspace_id}/export-package",
+            }
 
     async def _archive_workspace(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         workspace_id = args["workspace_id"]
