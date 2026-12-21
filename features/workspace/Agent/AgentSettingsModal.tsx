@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { RotateCcw, SlidersHorizontal, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowLeft, RotateCcw, SlidersHorizontal, Sparkles, Upload, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -114,9 +114,8 @@ async function resizeAvatarToDataUrl(file: File): Promise<string> {
   }
 }
 
-interface AgentSettingsModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export interface AgentSettingsPageProps {
+  onClose: () => void;
   settings: AgentPersonaSettings;
   onChange: (next: AgentPersonaSettings) => void;
   thinkingMode: AgentThinkingMode;
@@ -124,17 +123,17 @@ interface AgentSettingsModalProps {
   thinkingDisabled?: boolean;
 }
 
-export function AgentSettingsModal({
-  open,
-  onOpenChange,
+export function AgentSettingsPage({
+  onClose,
   settings,
   onChange,
   thinkingMode,
   onThinkingChange,
   thinkingDisabled,
-}: AgentSettingsModalProps) {
+}: AgentSettingsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [isDraggingAvatar, setIsDraggingAvatar] = useState(false);
 
   const update = (patch: Partial<AgentPersonaSettings>) => {
     const next = { ...settings, ...patch };
@@ -164,35 +163,100 @@ export function AgentSettingsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
-            Agent Settings
-          </DialogTitle>
-          <DialogDescription className="text-xs text-[hsl(var(--muted-foreground))]">
-            Customize {settings.name}&apos;s persona, avatar, and internal generation parameters.
-          </DialogDescription>
-        </DialogHeader>
+    <div className="flex h-full w-full flex-col overflow-y-auto px-5 py-6 sm:px-8">
+      <div className="mx-auto w-full max-w-2xl space-y-6">
+        <div className="flex items-center justify-between border-b border-border pb-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back to chat"
+              className="grid h-8 w-8 place-items-center rounded-xl border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-[hsl(var(--foreground))]">
+                <Sparkles className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
+                Agent Settings
+              </h2>
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                Customize {settings.name || 'Hina'}&apos;s avatar, persona, and internal generation parameters.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onChange(DEFAULT_AGENT_SETTINGS);
+              saveAgentSettings(DEFAULT_AGENT_SETTINGS);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset defaults
+          </button>
+        </div>
 
-        <Tabs defaultValue="persona" className="mt-1">
-          <TabsList className="grid w-full grid-cols-2 bg-[hsl(var(--surface-0))]">
+        <Tabs defaultValue="persona" className="w-full">
+          <TabsList className="grid w-full max-w-sm grid-cols-2 bg-[hsl(var(--surface-0))]">
             <TabsTrigger value="persona" className="text-xs">Persona &amp; Avatar</TabsTrigger>
             <TabsTrigger value="internal" className="text-xs">Model &amp; Internal</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="persona" className="mt-4 space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-2))]">
-                <img
-                  src={settings.avatarUrl || DEFAULT_AGENT_AVATAR}
-                  alt={settings.name}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="flex flex-1 flex-col gap-1.5">
-                <div className="flex items-center gap-2">
+          <TabsContent value="persona" className="mt-5 space-y-5">
+            <div className="rounded-2xl border border-border bg-[hsl(var(--surface-2))] p-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-1))]">
+                  <img
+                    src={settings.avatarUrl || DEFAULT_AGENT_AVATAR}
+                    alt={settings.name || 'Hina'}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="flex-1 space-y-2">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Drop PNG or JPG avatar image or click to upload"
+                    onClick={() => fileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!isDraggingAvatar) setIsDraggingAvatar(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDraggingAvatar(false);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDraggingAvatar(false);
+                      const file = e.dataTransfer?.files?.[0];
+                      if (file) void handleAvatarFile(file);
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-4 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+                      isDraggingAvatar
+                        ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))]/10'
+                        : 'border-border bg-[hsl(var(--surface-0))] hover:border-[hsl(var(--primary))]/60 hover:bg-[hsl(var(--surface-1))]'
+                    }`}
+                  >
+                    <Upload className={`h-4 w-4 ${isDraggingAvatar ? 'text-[hsl(var(--brand-yellow))]' : 'text-[hsl(var(--muted-foreground))]'}`} />
+                    <span className="text-xs font-medium text-[hsl(var(--foreground))]">
+                      {isDraggingAvatar ? 'Drop image to set avatar' : 'Drag & drop avatar or click to upload'}
+                    </span>
+                    <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
+                      PNG or JPG up to 5 MB (resized locally to 96×96)
+                    </span>
+                  </div>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -204,58 +268,55 @@ export function AgentSettingsModal({
                       if (file) void handleAvatarFile(file);
                     }}
                   />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-[hsl(var(--surface-2))] px-3 text-xs font-medium text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5 text-[hsl(var(--brand-yellow))]" />
-                    Upload avatar
-                  </button>
-                  {settings.avatarUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => update({ avatarUrl: null })}
-                      aria-label="Remove avatar"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border px-2.5 text-xs text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Reset
-                    </button>
-                  ) : null}
+                  <div className="flex items-center justify-between gap-2">
+                    {avatarError ? (
+                      <p className="text-[11px] text-[hsl(var(--destructive))]">{avatarError}</p>
+                    ) : (
+                      <span />
+                    )}
+                    {settings.avatarUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => update({ avatarUrl: null })}
+                        aria-label="Reset avatar to default"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-border px-2.5 text-[11px] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                        Reset avatar
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
-                  PNG or JPG up to 5 MB (resized locally to 96×96).
-                </p>
-                {avatarError ? <p className="text-[11px] text-[hsl(var(--destructive))]">{avatarError}</p> : null}
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="agent-name" className="text-xs">Agent Name</Label>
-              <Input
-                id="agent-name"
-                value={settings.name}
-                maxLength={40}
-                onChange={(e) => update({ name: e.target.value })}
-                placeholder="Hina"
-                className="h-9 bg-[hsl(var(--surface-0))] text-xs"
-              />
-            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="agent-name" className="text-xs">Agent Name</Label>
+                <Input
+                  id="agent-name"
+                  value={settings.name}
+                  maxLength={40}
+                  onChange={(e) => update({ name: e.target.value })}
+                  placeholder="Hina"
+                  className="h-9 bg-[hsl(var(--surface-0))] text-xs"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs">Tone &amp; Style</Label>
-              <StudioSelect
-                value={settings.tone}
-                onValueChange={(v) => update({ tone: v as AgentTone })}
-                ariaLabel="Tone and style"
-                triggerClassName="h-9 bg-[hsl(var(--surface-0))] text-xs"
-                options={[
-                  { value: 'chill', label: 'Chill & Friendly (Default)' },
-                  { value: 'concise', label: 'Concise & Direct' },
-                  { value: 'technical', label: 'Technical & Precise' },
-                ]}
-              />
+              <div className="space-y-1.5">
+                <Label className="text-xs">Tone &amp; Style</Label>
+                <StudioSelect
+                  value={settings.tone}
+                  onValueChange={(v) => update({ tone: v as AgentTone })}
+                  ariaLabel="Tone and style"
+                  triggerClassName="h-9 bg-[hsl(var(--surface-0))] text-xs"
+                  options={[
+                    { value: 'chill', label: 'Chill & Friendly (Default)' },
+                    { value: 'concise', label: 'Concise & Direct' },
+                    { value: 'technical', label: 'Technical & Precise' },
+                  ]}
+                />
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -266,16 +327,19 @@ export function AgentSettingsModal({
                 id="agent-instructions"
                 value={settings.customInstructions}
                 maxLength={500}
-                rows={3}
+                rows={4}
                 onChange={(e) => update({ customInstructions: e.target.value })}
                 placeholder="e.g., Reply in Hinglish, keep answers short, prefer Unreal Engine 5 export defaults..."
                 className="resize-none bg-[hsl(var(--surface-0))] text-xs"
               />
+              <p className="text-right text-[10px] text-[hsl(var(--muted-foreground))]">
+                {settings.customInstructions.length}/500
+              </p>
             </div>
           </TabsContent>
 
-          <TabsContent value="internal" className="mt-4 space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-border bg-[hsl(var(--surface-0))] px-3 py-2.5">
+          <TabsContent value="internal" className="mt-5 space-y-5">
+            <div className="flex items-center justify-between rounded-2xl border border-border bg-[hsl(var(--surface-2))] px-4 py-3">
               <div>
                 <p className="text-xs font-medium">Thinking Mode</p>
                 <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
@@ -290,56 +354,72 @@ export function AgentSettingsModal({
               />
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label className="flex items-center gap-1.5 text-xs">
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
-                  Temperature
-                </Label>
-                <span className="font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
-                  {settings.temperature.toFixed(2)}
-                </span>
+            <div className="space-y-4 rounded-2xl border border-border bg-[hsl(var(--surface-2))] p-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <Label className="flex items-center gap-1.5 text-xs">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
+                    Temperature
+                  </Label>
+                  <span className="font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
+                    {settings.temperature.toFixed(2)}
+                  </span>
+                </div>
+                <Slider
+                  value={[settings.temperature]}
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  onValueChange={([val]) => update({ temperature: val })}
+                />
               </div>
-              <Slider
-                value={[settings.temperature]}
-                min={0}
-                max={1.5}
-                step={0.05}
-                onValueChange={([val]) => update({ temperature: val })}
-              />
-            </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label className="text-xs">Max Response Tokens</Label>
-                <span className="font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
-                  {settings.maxTokens}
-                </span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <Label className="text-xs">Max Response Tokens</Label>
+                  <span className="font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
+                    {settings.maxTokens}
+                  </span>
+                </div>
+                <Slider
+                  value={[settings.maxTokens]}
+                  min={128}
+                  max={2048}
+                  step={64}
+                  onValueChange={([val]) => update({ maxTokens: val })}
+                />
               </div>
-              <Slider
-                value={[settings.maxTokens]}
-                min={128}
-                max={2048}
-                step={64}
-                onValueChange={([val]) => update({ maxTokens: val })}
-              />
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(DEFAULT_AGENT_SETTINGS);
-                  saveAgentSettings(DEFAULT_AGENT_SETTINGS);
-                }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset defaults
-              </button>
             </div>
           </TabsContent>
         </Tabs>
+      </div>
+    </div>
+  );
+}
+
+interface AgentSettingsModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  settings: AgentPersonaSettings;
+  onChange: (next: AgentPersonaSettings) => void;
+  thinkingMode: AgentThinkingMode;
+  onThinkingChange: (mode: AgentThinkingMode) => void;
+  thinkingDisabled?: boolean;
+}
+
+export function AgentSettingsModal({
+  open,
+  onOpenChange,
+  ...rest
+}: AgentSettingsModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl border-border bg-[hsl(var(--surface-1))] p-0 text-[hsl(var(--foreground))]">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Agent Settings</DialogTitle>
+          <DialogDescription>Customize agent persona, avatar, and model settings.</DialogDescription>
+        </DialogHeader>
+        <AgentSettingsPage onClose={() => onOpenChange(false)} {...rest} />
       </DialogContent>
     </Dialog>
   );

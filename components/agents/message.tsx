@@ -105,7 +105,7 @@ export function MessageAvatar({
       data-slot="message-avatar"
       aria-hidden={placeholder || undefined}
       className={cn(
-        "grid size-6 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-[hsl(var(--surface-3))] text-[11px] font-medium text-[hsl(var(--foreground))] [&_svg]:size-3",
+        "grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-[hsl(var(--surface-3))] text-[11px] font-medium text-[hsl(var(--foreground))] [&_svg]:size-4",
         placeholder && "invisible",
         className,
       )}

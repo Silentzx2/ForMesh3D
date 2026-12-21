@@ -42,7 +42,7 @@ import { useWorkspaceAssets, useWorkspaceTool } from '@/features/workspace/store
 import { parseAgentConversationId } from '@/features/workspace/lib/workspaceRouteContract';
 import { useAgent, type AgentToolEvent } from './useAgent';
 import {
-  AgentSettingsModal,
+  AgentSettingsPage,
   DEFAULT_AGENT_AVATAR,
   DEFAULT_AGENT_SETTINGS,
   loadAgentSettings,
@@ -1434,15 +1434,6 @@ export const AgentPanel: React.FC = () => {
             <FolderOpen className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Assets</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="Agent settings"
-            aria-label="Agent settings"
-            className="grid h-7 w-7 place-items-center rounded-full border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-          </button>
         </div>
       }
     />
@@ -1459,7 +1450,10 @@ export const AgentPanel: React.FC = () => {
         <div className="shrink-0 p-2.5">
           <button
             type="button"
-            onClick={handleNewChat}
+            onClick={() => {
+              setSettingsOpen(false);
+              handleNewChat();
+            }}
             aria-label="New chat"
             className="flex w-full items-center gap-2 rounded-xl border border-border bg-[hsl(var(--surface-3))] px-3 py-2 text-xs font-medium text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--surface-1))] cursor-pointer"
           >
@@ -1509,7 +1503,10 @@ export const AgentPanel: React.FC = () => {
                 >
                   <button
                     type="button"
-                    onClick={() => handleSelectThread(thread)}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      handleSelectThread(thread);
+                    }}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                   >
                     <MessagesSquare
@@ -1531,6 +1528,30 @@ export const AgentPanel: React.FC = () => {
               );
             })
           )}
+        </div>
+
+        <div className="shrink-0 border-t border-border p-2">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((prev) => !prev)}
+            aria-label="Agent settings"
+            aria-pressed={settingsOpen}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+              settingsOpen
+                ? 'bg-[hsl(var(--surface-3))] font-medium text-[hsl(var(--foreground))]'
+                : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))]/60 hover:text-[hsl(var(--foreground))]'
+            }`}
+          >
+            <img
+              src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
+              alt={agentSettings.name || 'Hina'}
+              className="h-6 w-6 shrink-0 rounded-full border border-border object-cover"
+            />
+            <span className="min-w-0 flex-1 truncate text-left">
+              {agentSettings.name || 'Hina'}
+            </span>
+            <Settings2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          </button>
         </div>
       </aside>
 
@@ -1647,7 +1668,20 @@ export const AgentPanel: React.FC = () => {
           </Alert>
         </div>
 
-        {conversationStatus === 'loading' ? (
+        {settingsOpen ? (
+          <AgentSettingsPage
+            onClose={() => setSettingsOpen(false)}
+            settings={agentSettings}
+            onChange={setAgentSettings}
+            thinkingMode={thinkingMode}
+            onThinkingChange={(mode) => {
+              void toggleThinking(mode)
+                .then((res) => toast.info(`Thinking mode: ${res.thinking}`))
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to toggle thinking'));
+            }}
+            thinkingDisabled={isUnconfigured || isResponding}
+          />
+        ) : conversationStatus === 'loading' ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-xs text-[hsl(var(--muted-foreground))]">
             <Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--brand-yellow))]" />
             <p>Loading conversation…</p>
@@ -1817,7 +1851,7 @@ export const AgentPanel: React.FC = () => {
         </MessageScroller>
         )}
 
-        {canCompose && !isEmpty && (
+        {!settingsOpen && canCompose && !isEmpty && (
           <div className="shrink-0 px-4 pb-3 pt-1">
             <div className="mx-auto w-full max-w-3xl">
               {composer}
@@ -1865,20 +1899,6 @@ export const AgentPanel: React.FC = () => {
           <RightAssetsPanel />
         </div>
       </Drawer>
-
-      <AgentSettingsModal
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        settings={agentSettings}
-        onChange={setAgentSettings}
-        thinkingMode={thinkingMode}
-        onThinkingChange={(mode) => {
-          void toggleThinking(mode)
-            .then((res) => toast.info(`Thinking mode: ${res.thinking}`))
-            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to toggle thinking'));
-        }}
-        thinkingDisabled={isUnconfigured || isResponding}
-      />
     </div>
   );
 };
