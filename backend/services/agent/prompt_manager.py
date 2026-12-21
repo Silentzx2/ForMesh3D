@@ -299,13 +299,13 @@ def is_how_to_question(user_message: str) -> bool:
 
 def is_information_request(user_message: str) -> bool:
     """Detect explanatory questions that must not trigger mutating workspace tools."""
-    message = re.sub(r"\\s+", " ", (user_message or "").strip().lower())
+    message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
     return bool(
         re.search(
-            r"^\\s*(?:what\\s+(?:is|are|does)|why\\b|explain\\b|tell\\s+me\\s+about\\b|meaning\\s+of\\b|difference\\s+between\\b|kya\\s+hai\\b|samjhao\\b|batao\\b)",
+            r"^\s*(?:what\s+(?:is|are|does)|why\b|explain\b|tell\s+me\s+about\b|meaning\s+of\b|difference\s+between\b|kya\s+hai\b|samjhao\b|batao\b)",
             message,
         )
-        or re.search(r"\\bhow\\s+does\\b|\\bwhat\\s+(?:is|are)\\b", message)
+        or re.search(r"\bhow\s+does\b|\bwhat\s+(?:is|are)\b", message)
     )
 
 
