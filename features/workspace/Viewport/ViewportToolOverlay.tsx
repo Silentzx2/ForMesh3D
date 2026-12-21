@@ -1370,8 +1370,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                           ))}
                         </div>
                       ) : categoryQuery.isError && !categoryQuery.isFetching ? (
-                        <div role="alert" className="rounded-lg border border-[hsl(var(--status-danger))]/20 bg-[hsl(var(--status-danger))]/[0.05] p-3 text-center space-y-2">
-                          <p className="text-[10px] text-[hsl(var(--status-danger))]">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
+                        <div role="alert" className="rounded-lg border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/[0.05] p-3 text-center space-y-2">
+                          <p className="text-[10px] text-[var(--status-danger)]">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
                           <button
                             type="button"
                             onClick={() => { void categoryQuery.refetch(); }}

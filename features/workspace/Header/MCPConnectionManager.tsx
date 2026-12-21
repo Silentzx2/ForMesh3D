@@ -172,7 +172,7 @@ export const MCPConnectionManager: React.FC = () => {
               </p>
             )}
             {phase === 'error' && message && (
-              <p role="alert" className="text-[hsl(var(--status-warning))]">{message}</p>
+              <p role="alert" className="text-[var(--status-warning)]">{message}</p>
             )}
 
             {!token && phase !== 'loading' && phase !== 'mutating' && (
@@ -188,10 +188,10 @@ export const MCPConnectionManager: React.FC = () => {
             )}
 
             {token && (
-              <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-[hsl(var(--status-success))]/[0.05] p-3">
-                <p className="font-semibold text-[hsl(var(--status-success))]">Token generated — copy the MCP.json block now</p>
+              <div className="space-y-2 rounded-lg border border-emerald-400/20 bg-[var(--status-success)]/[0.05] p-3">
+                <p className="font-semibold text-[var(--status-success)]">Token generated — copy the MCP.json block now</p>
                 <p className="text-[hsl(var(--muted-foreground))]">For security, this value is shown only until you close this card. It cannot be retrieved later.</p>
-                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-[hsl(var(--status-success))]">{maskToken(token)}</code>
+                <code className="block break-all rounded bg-black/40 p-3 text-[11px] text-[var(--status-success)]">{maskToken(token)}</code>
                 <p>Copy the MCP.json configuration below before closing this dialog. The token is shown only once.</p>
               </div>
             )}
@@ -201,8 +201,8 @@ export const MCPConnectionManager: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold text-white">MCP.json configuration</h3>
               <div className="flex items-center gap-2">
-                {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-[hsl(var(--status-success))]">Copied</span>}
-                {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-[hsl(var(--status-warning))]">Copy failed</span>}
+                {configCopyStatus === 'copied' && <span role="status" className="text-[11px] text-[var(--status-success)]">Copied</span>}
+                {configCopyStatus === 'error' && <span role="status" className="text-[11px] text-[var(--status-warning)]">Copy failed</span>}
                 <Button
                   type="button"
                   size="sm"
@@ -218,9 +218,9 @@ export const MCPConnectionManager: React.FC = () => {
               </div>
             </div>
             <p>Paste this block into your AI client's <code>mcp.json</code>. Save the file, then restart or reload the AI agent.</p>
-            <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-black/40 p-3 text-[11px] leading-relaxed text-[hsl(var(--status-success))]">{displayConfig}</pre>
+            <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-black/40 p-3 text-[11px] leading-relaxed text-[var(--status-success)]">{displayConfig}</pre>
             <p className="text-[hsl(var(--muted-foreground))]">The client connects to this Studio domain at <code>/mcp</code>. The internal MCP port is never part of the client configuration.</p>
-            <p className="text-[hsl(var(--status-warning))]">This is one personal server token, not separate user accounts. Anyone who can access the Studio UI can generate or rotate it; keep the UI private.</p>
+            <p className="text-[var(--status-warning)]">This is one personal server token, not separate user accounts. Anyone who can access the Studio UI can generate or rotate it; keep the UI private.</p>
           </section>
 
           <section className="space-y-1.5">

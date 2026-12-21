@@ -297,7 +297,7 @@ export const DynamicUVInspector: React.FC = () => {
           </div>
         ) : (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-[hsl(var(--surface-0))]/95 text-center space-y-2">
-            <div className="w-8 h-8 rounded-full bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30 flex items-center justify-center text-[hsl(var(--status-warning))]">
+            <div className="w-8 h-8 rounded-full bg-[var(--status-warning)]/10 border border-[var(--status-warning)]/30 flex items-center justify-center text-[var(--status-warning)]">
               <AlertCircle className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
@@ -333,7 +333,7 @@ export const DynamicUVInspector: React.FC = () => {
       <div className="grid grid-cols-2 gap-1.5">
         <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
           <span className="text-[10px] text-[hsl(var(--muted-foreground))]">UV Coverage</span>
-          <span className="font-mono text-[11px] font-semibold text-[hsl(var(--status-success))]">
+          <span className="font-mono text-[11px] font-semibold text-[var(--status-success)]">
             {uvData?.hasUV ? `${uvData.coverage}%` : '0%'}
           </span>
         </div>

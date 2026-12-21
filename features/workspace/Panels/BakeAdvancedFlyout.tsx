@@ -262,7 +262,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide ${
                 isCustom
-                  ? 'bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30'
+                  ? 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
                   : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-border'
               }`}
             >
@@ -374,7 +374,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
                   }}
                   className="h-7 px-2 text-[11px] font-mono text-right tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)]"
                 />
-                {err && <div className="text-[9px] text-[hsl(var(--status-danger))]">{err}</div>}
+                {err && <div className="text-[9px] text-[var(--status-danger)]">{err}</div>}
               </div>
             );
           })}

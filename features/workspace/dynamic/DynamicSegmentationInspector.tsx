@@ -221,7 +221,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
             Segmented Mesh
           </span>
           {isRealModelData && (
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/25 flex items-center gap-0.5">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center gap-0.5">
               <Sparkles className="w-2.5 h-2.5" />
               <span>Real Mesh</span>
             </span>

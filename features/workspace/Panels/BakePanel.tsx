@@ -381,8 +381,8 @@ export const BakePanel: React.FC = () => {
                     <span
                       className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide ${
                         capability.low.has_uv
-                          ? 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
-                          : 'bg-[hsl(var(--status-danger))]/15 text-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))]/30'
+                          ? 'bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/30'
+                          : 'bg-[var(--status-danger)]/15 text-[var(--status-danger)] border border-[var(--status-danger)]/30'
                       }`}
                     >
                       {capability.low.has_uv ? 'UV0 Ready' : 'No UV0'}
@@ -431,16 +431,16 @@ export const BakePanel: React.FC = () => {
 
             {/* Blocking & Warning Alerts */}
             {!blenderAvailable && (
-              <div className="rounded-xl border border-[hsl(var(--status-danger))]/40 bg-[hsl(var(--status-danger))]/10 p-2 text-[11px] text-[hsl(var(--status-danger))] flex items-center gap-1.5">
-                <XCircle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
+              <div className="rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 p-2 text-[11px] text-[var(--status-danger)] flex items-center gap-1.5">
+                <XCircle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0" />
                 <span>Blender Cycles runtime unavailable.</span>
               </div>
             )}
 
             {capability?.blocking_code === 'LOW_POLY_NO_UV' ? (
-              <div className="rounded-xl border border-[hsl(var(--status-warning))]/35 bg-[hsl(var(--status-warning))]/10 p-2 text-[11px] text-[hsl(var(--status-warning))] space-y-1.5">
+              <div className="rounded-xl border border-[var(--status-warning)]/35 bg-[var(--status-warning)]/10 p-2 text-[11px] text-[var(--status-warning)] space-y-1.5">
                 <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-warning))] flex-shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-[var(--status-warning)] flex-shrink-0 mt-0.5" />
                   <span>Target mesh lacks UV0 coordinates.</span>
                 </div>
                 <Button
@@ -448,19 +448,19 @@ export const BakePanel: React.FC = () => {
                   size="sm"
                   variant="outline"
                   onClick={() => navigateToTool('uv')}
-                  className="w-full h-7 text-[11px] border-[hsl(var(--status-warning))]/40 text-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))]/15"
+                  className="w-full h-7 text-[11px] border-[var(--status-warning)]/40 text-[var(--status-warning)] hover:bg-[var(--status-warning)]/15"
                 >
                   Open Smart UV
                 </Button>
               </div>
             ) : capability?.blocking_reason ? (
-              <div className="rounded-xl border border-[hsl(var(--status-danger))]/40 bg-[hsl(var(--status-danger))]/10 p-2 text-[11px] text-[hsl(var(--status-danger))] flex items-start gap-1.5">
-                <XCircle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0 mt-0.5" />
+              <div className="rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 p-2 text-[11px] text-[var(--status-danger)] flex items-start gap-1.5">
+                <XCircle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0 mt-0.5" />
                 <span>{capability.blocking_reason}</span>
               </div>
             ) : capability?.warnings?.length ? (
-              <div className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 p-2 text-[10px] text-[hsl(var(--status-warning))] flex items-start gap-1.5">
-                <AlertTriangle className="w-3 h-3 text-[hsl(var(--status-warning))] flex-shrink-0 mt-0.5" />
+              <div className="rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 p-2 text-[10px] text-[var(--status-warning)] flex items-start gap-1.5">
+                <AlertTriangle className="w-3 h-3 text-[var(--status-warning)] flex-shrink-0 mt-0.5" />
                 <span>{capability.warnings[0]}</span>
               </div>
             ) : null}
@@ -557,7 +557,7 @@ export const BakePanel: React.FC = () => {
                   })}
                 </div>
                 {quality === 'custom' && (
-                  <div className="text-[10px] text-[hsl(var(--status-warning))] font-medium text-right">
+                  <div className="text-[10px] text-[var(--status-warning)] font-medium text-right">
                     Custom settings active
                   </div>
                 )}
@@ -594,8 +594,8 @@ export const BakePanel: React.FC = () => {
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium ${
                       latestBake.qa_status === 'warn'
-                        ? 'bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30'
-                        : 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
+                        ? 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
+                        : 'bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/30'
                     }`}
                   >
                     <CheckCircle2 className="w-2.5 h-2.5" />
@@ -718,7 +718,7 @@ export const BakePanel: React.FC = () => {
             )}
 
             {submitError && (
-              <div className="rounded-xl border border-[hsl(var(--status-danger))]/40 bg-[hsl(var(--status-danger))]/10 p-2 text-[11px] text-[hsl(var(--status-danger))]">
+              <div className="rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 p-2 text-[11px] text-[var(--status-danger)]">
                 {submitError}
               </div>
             )}
@@ -744,7 +744,7 @@ export const BakePanel: React.FC = () => {
                   setIsCancelling(true);
                   void cancelExecution();
                 }}
-                className="w-full h-7 text-[11px] border border-[hsl(var(--status-danger))] bg-[hsl(var(--status-danger))] text-white hover:brightness-90"
+                className="w-full h-7 text-[11px] border border-[var(--status-danger)] bg-[var(--status-danger)] text-white hover:brightness-90"
               >
                 {isCancelling ? 'Cancelling...' : 'Cancel Bake'}
               </Button>

@@ -59,7 +59,7 @@ type Level = "normal" | "warning" | "danger";
 
 const LEVEL_TEXT: Record<Level, string> = {
   normal: "text-primary",
-  warning: "text-[hsl(var(--status-warning))]",
+  warning: "text-[var(--status-warning)]",
   danger: "text-destructive",
 };
 

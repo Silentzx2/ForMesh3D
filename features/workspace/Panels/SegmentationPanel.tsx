@@ -251,7 +251,7 @@ export const SegmentationPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <FolderArchive className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+                    <FolderArchive className="w-3.5 h-3.5 text-[var(--status-success)]" />
                     <span className="text-xs text-[hsl(var(--foreground))] font-medium">Save Individual Parts</span>
                   </div>
                   <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Export isolated 3D files per part</p>
@@ -342,7 +342,7 @@ export const SegmentationPanel: React.FC = () => {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-[hsl(var(--status-warning))]/20 bg-[hsl(var(--status-warning))]/5 px-2.5 py-2 text-[11px] text-[hsl(var(--status-warning))]"
+            className="rounded-lg border border-[var(--status-warning)]/20 bg-[var(--status-warning)]/5 px-2.5 py-2 text-[11px] text-[var(--status-warning)]"
           >
             {partFieldReadiness.status === 'checking'
               ? 'Checking PartField runtime readiness…'
@@ -374,7 +374,7 @@ export const SegmentationPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-[hsl(var(--status-danger))] hover:brightness-90 border border-[hsl(var(--status-danger))] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>

@@ -267,7 +267,7 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
             {bones.length}
           </span>
           {needsBind && (
-            <span className="rounded-full bg-[hsl(var(--status-warning))]/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] text-[hsl(var(--status-warning))]">
+            <span className="rounded-full bg-[var(--status-warning)]/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] text-[var(--status-warning)]">
               Needs re-bind
             </span>
           )}
@@ -348,7 +348,7 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
                 console.log('[RigPanel] No new roles assigned (already set or no matches)');
               }
             }}
-            className="h-7 w-7 rounded-lg flex items-center justify-center bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-success))] hover:bg-[hsl(var(--surface-3))] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+            className="h-7 w-7 rounded-lg flex items-center justify-center bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[var(--status-success)] hover:bg-[hsl(var(--surface-3))] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           >
             <StudioBone className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -387,7 +387,7 @@ export const RigPanel: React.FC<{ hasRenderableMesh: boolean }> = ({ hasRenderab
       {bindError && (
         <p
           role="alert"
-          className="mx-2.5 mb-2 rounded-lg border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-1.5 text-[10px] text-[hsl(var(--status-danger))]"
+          className="mx-2.5 mb-2 rounded-lg border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-2.5 py-1.5 text-[10px] text-[var(--status-danger)]"
         >
           {bindError}
         </p>

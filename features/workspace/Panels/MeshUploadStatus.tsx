@@ -33,7 +33,7 @@ export function MeshUploadStatus({
       role={state.status === 'error' ? 'alert' : 'status'}
       aria-live={state.status === 'error' ? 'assertive' : 'polite'}
       aria-atomic="true"
-      className={`rounded-lg border px-2.5 py-2 text-[10px] leading-relaxed transition-opacity animate-in fade-in duration-200 ${state.status === 'error' ? 'border-[hsl(var(--status-danger))]/25 bg-[hsl(var(--status-danger))]/[0.06] text-[hsl(var(--status-danger))]' : state.status === 'saved' ? 'border-[hsl(var(--status-success))]/25 bg-[hsl(var(--status-success))]/[0.06] text-[hsl(var(--status-success))]' : 'border-border bg-[hsl(var(--surface-0))] text-[hsl(var(--foreground))]'}`}
+      className={`rounded-lg border px-2.5 py-2 text-[10px] leading-relaxed transition-opacity animate-in fade-in duration-200 ${state.status === 'error' ? 'border-[var(--status-danger)]/25 bg-[var(--status-danger)]/[0.06] text-[var(--status-danger)]' : state.status === 'saved' ? 'border-[var(--status-success)]/25 bg-[var(--status-success)]/[0.06] text-[var(--status-success)]' : 'border-border bg-[hsl(var(--surface-0))] text-[hsl(var(--foreground))]'}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate font-semibold">{state.fileName}</span>

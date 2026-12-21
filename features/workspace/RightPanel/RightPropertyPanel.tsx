@@ -240,7 +240,7 @@ export const RightPropertyPanel: React.FC = () => {
             </div>
             <div className="flex justify-between items-center text-xs border-t border-[hsl(var(--border))]/50 pt-2">
               <span className="text-[hsl(var(--muted-foreground))]">Current Topology</span>
-              <span className="font-mono text-[hsl(var(--status-success))] font-semibold">{currentAsset?.topology || 'Triangle'}</span>
+              <span className="font-mono text-[var(--status-success)] font-semibold">{currentAsset?.topology || 'Triangle'}</span>
             </div>
             <div className="flex justify-between items-center text-xs border-t border-[hsl(var(--border))]/50 pt-2">
               <span className="text-[hsl(var(--muted-foreground))]">Face Count</span>
@@ -262,7 +262,7 @@ export const RightPropertyPanel: React.FC = () => {
                 onClick={() => setShowWireframe(!showWireframe)}
                 className={`py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   showWireframe
-                    ? 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/40'
+                    ? 'bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/40'
                     : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] border border-[hsl(var(--border))]'
                 }`}
               >
@@ -440,14 +440,14 @@ export const RightPropertyPanel: React.FC = () => {
       {assetSelectionState !== 'idle' && assetSelectionState !== 'ready' && (
         <div className="px-3 py-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--surface-0))]/40 flex flex-col gap-1.5 flex-shrink-0">
           <div className="flex items-center gap-2">
-            <span className={`w-1.5 h-1.5 rounded-full ${assetSelectionState === 'loading' ? 'bg-primary animate-pulse' : 'bg-[hsl(var(--status-warning))]'}`} />
+            <span className={`w-1.5 h-1.5 rounded-full ${assetSelectionState === 'loading' ? 'bg-primary animate-pulse' : 'bg-[var(--status-warning)]'}`} />
             <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">
               {assetSelectionState === 'loading' ? 'Loading mesh…' : assetSelectionState === 'verifying' ? 'Verifying…' : 'Selecting…'}
             </span>
           </div>
           {assetSelectionState === 'error' && assetLoadError && (
             <>
-              <div className="text-[11px] text-[hsl(var(--status-warning))] bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30 rounded-lg px-2 py-1">
+              <div className="text-[11px] text-[var(--status-warning)] bg-[var(--status-warning)]/10 border border-[var(--status-warning)]/30 rounded-lg px-2 py-1">
                 {assetLoadError}
               </div>
               <button
@@ -518,12 +518,12 @@ export const RightPropertyPanel: React.FC = () => {
                   </button>
                 </CollapsibleTrigger>
                 {manifoldStatus === 'manifold' ? (
-                  <span className="flex items-center gap-1 text-[10px] text-[hsl(var(--status-success))] font-mono px-1.5 py-0.5 rounded bg-[hsl(var(--status-success))]/10 border border-[hsl(var(--status-success))]/30 shrink-0">
+                  <span className="flex items-center gap-1 text-[10px] text-[var(--status-success)] font-mono px-1.5 py-0.5 rounded bg-[var(--status-success)]/10 border border-[var(--status-success)]/30 shrink-0">
                     <HugeiconsIcon icon={ShieldCheckIcon} size={12} className="w-3 h-3" />
                     Manifold
                   </span>
                 ) : manifoldStatus === 'non-manifold' ? (
-                  <span className="flex items-center gap-1 text-[10px] text-[hsl(var(--status-warning))] font-mono px-1.5 py-0.5 rounded bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30 shrink-0">
+                  <span className="flex items-center gap-1 text-[10px] text-[var(--status-warning)] font-mono px-1.5 py-0.5 rounded bg-[var(--status-warning)]/10 border border-[var(--status-warning)]/30 shrink-0">
                     <HugeiconsIcon icon={TriangleAlertIcon} size={12} className="w-3 h-3" />
                     Non-Manifold{nonManifoldEdges !== undefined ? ` (${nonManifoldEdges})` : ''}
                   </span>
@@ -645,7 +645,7 @@ export const RightPropertyPanel: React.FC = () => {
                 onClick={() => setShowWireframe(!showWireframe)}
                 className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer ${
                   showWireframe
-                    ? 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] font-semibold border border-[hsl(var(--status-success))]/40'
+                    ? 'bg-[var(--status-success)]/15 text-[var(--status-success)] font-semibold border border-[var(--status-success)]/40'
                     : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] border border-[hsl(var(--border))]'
                 }`}
               >

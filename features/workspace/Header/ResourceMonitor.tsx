@@ -360,7 +360,7 @@ export const ResourceMonitor: React.FC = () => {
               <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={RamMemoryIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+                    <HugeiconsIcon icon={RamMemoryIcon} size={16} className="w-3.5 h-3.5 text-[var(--status-success)]" />
                     <span className="font-semibold text-[hsl(var(--foreground))] text-xs">RAM (System Memory)</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(stats.ram_percent)}`}>
@@ -384,7 +384,7 @@ export const ResourceMonitor: React.FC = () => {
               <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={CpuIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-warning))]" />
+                    <HugeiconsIcon icon={CpuIcon} size={16} className="w-3.5 h-3.5 text-[var(--status-warning)]" />
                     <span className="font-semibold text-[hsl(var(--foreground))] text-xs">CPU Usage</span>
                   </div>
                   <span className={`font-mono text-[11px] font-bold ${getColor(stats.cpu_percent)}`}>
@@ -415,7 +415,7 @@ export const ResourceMonitor: React.FC = () => {
               </div>
 
               {error && (
-                <div className="p-2 rounded-lg bg-[hsl(var(--status-danger))]/15 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] text-[9px]">
+                <div className="p-2 rounded-lg bg-[var(--status-danger)]/15 border border-[var(--status-danger)]/30 text-[var(--status-danger)] text-[9px]">
                   Error: {error}
                 </div>
               )}

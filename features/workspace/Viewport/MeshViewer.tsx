@@ -27,7 +27,6 @@ import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/
 import { buildBoneSegments, computeSkinWeightsAsync } from '../rig/skinWeights';
 import { getApiClient } from '@/services/apiClient';
 import { resolveCssColor } from '@/lib/utils';
-import { AgentProgress } from '@/components/agents/loading-states/agent-progress';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
@@ -712,19 +711,9 @@ const ViewportOverlays = React.memo(function ViewportOverlays({
         </div>
       )}
 
-      {isActivelyGenerating && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
-          <AgentProgress
-            key={activeTask?.id ?? 'active-gen'}
-            timerOnly
-            initialSeconds={activeTask?.startedAt ? Math.max(0, (Date.now() - activeTask.startedAt) / 1000) : 0}
-          />
-        </div>
-      )}
-
       {/* Error Card — retry button */}
       {viewportStatus === 'error' && (
-        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] shadow-xl  text-xs leading-relaxed">
+        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[var(--status-danger)]/30 text-[var(--status-danger)] shadow-xl  text-xs leading-relaxed">
           <div className="flex items-start gap-2">
             <span>{loadError ?? 'Failed to load 3D model'}</span>
           </div>

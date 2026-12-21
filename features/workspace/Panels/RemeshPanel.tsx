@@ -349,7 +349,7 @@ export const RemeshPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+                    <Layers className="w-3.5 h-3.5 text-[var(--status-success)]" />
                     <span className="text-xs text-[hsl(var(--foreground))] font-medium">Watertight Healing</span>
                   </div>
                   <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Guarantees manifold closed mesh</p>
@@ -433,7 +433,7 @@ export const RemeshPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-[hsl(var(--status-danger))] hover:brightness-90 border border-[hsl(var(--status-danger))] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>

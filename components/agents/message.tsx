@@ -224,7 +224,7 @@ export function MessageBubbleContent({
         variant === "outline" && "border border-border bg-[hsl(var(--surface-1))]",
         variant === "ghost" && "w-full max-w-none rounded-none px-0 py-0",
         variant === "danger" &&
-          "border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 text-[hsl(var(--status-danger))]",
+          "border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 text-[var(--status-danger)]",
         className,
       )}
       {...props}

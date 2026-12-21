@@ -1,5 +1,12 @@
 # Changelog
 
+## Workspace status colors, viewer cleanup, bell pill & Agent docs - 2026-12-21
+
+- Fixed 454 broken `hsl(var(--status-*))` references across 56 files (`--status-danger`, `--status-success`, `--status-success-bright`, `--status-warning` are hex tokens in `app/style.css`), restoring red Cancel/Delete actions and status colors in Generate, Asset Delete, and all tool panels.
+- Removed the top-center `AgentProgress` timer pill from `MeshViewer` during active generation.
+- Updated the header notification bell unread badge (and `N new` chip) from white (`primary`) to `--brand-yellow`.
+- Expanded Agent `generate_mesh` Hinglish triggers and auto-included `generate_mesh` when an image is attached; shortened Agent descriptions in `README.md`.
+
 ## Workspace execution UX and Agent runtime selection - 2026-12-18
 
 - Generate no longer shows a success toast when the request is only queued; completion remains owned by the job lifecycle. All running-tool and upload Cancel CTAs use solid `--status-danger`, and the MeshViewer generation HUD is now a top-center timing-only pill clear of the bottom-left controls.

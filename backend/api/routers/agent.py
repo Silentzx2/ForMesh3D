@@ -290,7 +290,10 @@ async def agent_chat_stream(
             wants_generate_mesh = (
                 bool(state.context and state.context.active_image_file_id)
                 and not is_howto_question
-                and any(kw in msg_lower for kw in ("generate", "mesh gen", "create mesh", "make mesh", "3d mesh", "bana do", "banado", "banao"))
+                and any(kw in msg_lower for kw in (
+                    "generate", "mesh gen", "create mesh", "make mesh", "3d mesh", "3d model",
+                    "convert", "bana do", "banado", "banao", "bana de", "banade", "model bana", "gen kar",
+                ))
             )
             if wants_generate_mesh:
                 gen_args = orchestrator.normalize_tool_call("generate_mesh", {}, state)

@@ -402,11 +402,11 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                       <span
                         className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
                           isDone
-                            ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]'
+                            ? 'bg-[var(--status-success)]/20 text-[var(--status-success)]'
                             : isRun
                             ? 'bg-primary/20 text-primary animate-pulse'
                             : isErr
-                            ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]'
+                            ? 'bg-[var(--status-danger)]/20 text-[var(--status-danger)]'
                             : 'bg-zinc-800 text-[hsl(var(--muted-foreground))]'
                         }`}
                       >
@@ -460,7 +460,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                           className="p-1 rounded text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                         >
                           <ActionSwapBlurIcon value={copiedId ? 'copied' : 'copy'}>
-                            {copiedId ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
+                            {copiedId ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-[var(--status-success)]" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
                           </ActionSwapBlurIcon>
                         </button>
                         <button
@@ -481,23 +481,23 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                       jobStatus === 'completed'
-                        ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
+                        ? 'bg-[var(--status-success)]/20 text-[var(--status-success)] border border-[var(--status-success)]/30'
                         : jobStatus === 'running'
                         ? 'bg-primary/20 text-primary border border-primary/30 animate-pulse'
-                        : 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))]/30'
+                        : 'bg-[var(--status-danger)]/20 text-[var(--status-danger)] border border-[var(--status-danger)]/30'
                     }`}
                   >
-                    <span className={`w-2 h-2 rounded-full ${jobStatus === 'completed' ? 'bg-[hsl(var(--status-success))]' : jobStatus === 'running' ? 'bg-primary' : 'bg-rose-400'}`} />
+                    <span className={`w-2 h-2 rounded-full ${jobStatus === 'completed' ? 'bg-[var(--status-success)]' : jobStatus === 'running' ? 'bg-primary' : 'bg-rose-400'}`} />
                     {selectedJob.status}
                   </span>
                   {selectedJob.productionStatus && selectedJob.productionStatus !== 'processing' && (
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                         selectedJob.productionStatus === 'ready'
-                          ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30'
+                          ? 'bg-[var(--status-success)]/20 text-[var(--status-success)] border border-[var(--status-success)]/30'
                           : selectedJob.productionStatus === 'degraded'
-                          ? 'bg-[hsl(var(--status-warning))]/20 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30'
-                          : 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border border-[hsl(var(--status-danger))]/30'
+                          ? 'bg-[var(--status-warning)]/20 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
+                          : 'bg-[var(--status-danger)]/20 text-[var(--status-danger)] border border-[var(--status-danger)]/30'
                       }`}
                     >
                       <HugeiconsIcon
@@ -526,7 +526,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     type="button"
                     onClick={handleCancelOrDeleteJob}
                     aria-label={jobStatus === 'running' ? 'Cancel Job' : 'Delete Job'}
-                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-danger))] border border-border transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg bg-[hsl(var(--surface-0))] hover:bg-[var(--status-danger)]/20 text-[hsl(var(--muted-foreground))] hover:text-[var(--status-danger)] border border-border transition-colors cursor-pointer"
                   >
                     {jobStatus === 'running' ? <HugeiconsIcon icon={StopCircleIcon} size={16} className="w-4 h-4" /> : <HugeiconsIcon icon={Trash2} size={16} className="w-4 h-4" />}
                   </button>
@@ -553,12 +553,12 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               )}
 
               {jobStatus === 'failed' && selectedJob.productionStatus !== 'failed' && (
-                <div className="rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-[hsl(var(--status-danger))] font-bold text-xs">
+                <div className="rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-[var(--status-danger)] font-bold text-xs">
                     <HugeiconsIcon icon={AlertCircle} size={16} className="w-4 h-4" />
                     <span>Generation Error Diagnostics</span>
                   </div>
-                  <p className="text-xs text-[hsl(var(--status-danger))] font-mono bg-black/40 p-2.5 rounded-lg border border-[hsl(var(--status-danger))]/20 whitespace-pre-wrap">
+                  <p className="text-xs text-[var(--status-danger)] font-mono bg-black/40 p-2.5 rounded-lg border border-[var(--status-danger)]/20 whitespace-pre-wrap">
                     {selectedJob.error || 'The worker encountered an unhandled exception during synthesis.'}
                   </p>
                 </div>
@@ -569,18 +569,18 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               {jobStatus === 'completed' && jobPresentation && (
                 <div className={`rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 ${
                   jobPresentation.productionStatus === 'ready'
-                    ? 'bg-[hsl(var(--status-success))]/10 border border-[hsl(var(--status-success))]/30'
+                    ? 'bg-[var(--status-success)]/10 border border-[var(--status-success)]/30'
                     : jobPresentation.productionStatus === 'failed'
-                      ? 'bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30'
-                      : 'bg-[hsl(var(--status-warning))]/10 border border-[hsl(var(--status-warning))]/30'
+                      ? 'bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30'
+                      : 'bg-[var(--status-warning)]/10 border border-[var(--status-warning)]/30'
                 }`}>
                   <div className="space-y-1 text-left w-full sm:w-auto">
                     <div className={`text-xs font-bold flex items-center gap-1.5 ${
                       jobPresentation.productionStatus === 'ready'
-                        ? 'text-[hsl(var(--status-success))]'
+                        ? 'text-[var(--status-success)]'
                         : jobPresentation.productionStatus === 'failed'
-                          ? 'text-[hsl(var(--status-danger))]'
-                          : 'text-[hsl(var(--status-warning))]'
+                          ? 'text-[var(--status-danger)]'
+                          : 'text-[var(--status-warning)]'
                     }`}>
                       <HugeiconsIcon
                         icon={jobPresentation.productionStatus === 'ready' ? CheckmarkCircle02Icon : AlertCircle}
@@ -617,12 +617,12 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
               )}
 
               {jobPresentation?.canRetryPostprocess && (
-                <div className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="min-w-0 w-full sm:w-auto">
-                    <div className="text-xs font-bold text-[hsl(var(--status-warning))]">
+                    <div className="text-xs font-bold text-[var(--status-warning)]">
                       {jobPresentation.productionStatus === 'failed' ? 'Production processing failed' : 'Production retry available'}
                     </div>
-                    <div className="text-[10px] text-[hsl(var(--status-warning))]/70 mt-0.5">The original inference output is preserved, so production processing can be retried without rerunning AI inference.</div>
+                    <div className="text-[10px] text-[var(--status-warning)]/70 mt-0.5">The original inference output is preserved, so production processing can be retried without rerunning AI inference.</div>
                   </div>
                   <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <button type="button" onClick={() => void handleRetryPostprocess()} disabled={retryingPostprocess} className="w-full sm:w-auto inline-flex justify-center items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-black disabled:opacity-50 cursor-pointer">
@@ -656,7 +656,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                   </div>
 
                   {isRawJsonOpen ? (
-                    <pre className="p-3 rounded-lg bg-[hsl(var(--surface-0))] text-[10px] font-mono text-[hsl(var(--status-success))] overflow-x-auto border border-border max-h-56">
+                    <pre className="p-3 rounded-lg bg-[hsl(var(--surface-0))] text-[10px] font-mono text-[var(--status-success)] overflow-x-auto border border-border max-h-56">
                       {JSON.stringify(selectedJob.parameters || selectedJob.inputs || {}, null, 2)}
                     </pre>
                   ) : (
@@ -696,7 +696,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
                     <div className="min-w-0 flex-1 text-xs">
                       <div className="font-bold text-white truncate">Input Reference</div>
                       <div className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono mt-0.5">
-                        Status: <span className="text-[hsl(var(--status-success))]">{selectedJob.status}</span>
+                        Status: <span className="text-[var(--status-success)]">{selectedJob.status}</span>
                       </div>
                     </div>
                   </div>

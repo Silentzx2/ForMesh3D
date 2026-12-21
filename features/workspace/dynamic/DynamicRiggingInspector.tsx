@@ -237,7 +237,7 @@ export const DynamicRiggingInspector: React.FC = () => {
             Armature Inspector
           </span>
           {isRealRig && (
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/25 flex items-center gap-0.5">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center gap-0.5">
               <Sparkles className="w-2.5 h-2.5" />
               <span>Real Bones</span>
             </span>
@@ -268,17 +268,17 @@ export const DynamicRiggingInspector: React.FC = () => {
       />
 
       {isRealRig && skinnedMeshCount === 0 && (
-        <div role="status" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
+        <div role="status" className="rounded-lg border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[var(--status-warning)]">
           Skeleton bones were found, but no skinned mesh is bound to them. Pose edits will not deform the model; use a saved rig artifact or run Auto Rigging.
         </div>
       )}
       {!isRealRig && (
-        <div role="status" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
+        <div role="status" className="rounded-lg border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[var(--status-warning)]">
           No skeleton is loaded in the viewport. Bone editing and pose presets are disabled.
         </div>
       )}
       {isRealRig && availableBones.length === 0 && (
-        <div role="alert" className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[hsl(var(--status-warning))]">
+        <div role="alert" className="rounded-lg border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2.5 py-2 text-[10px] leading-relaxed text-[var(--status-warning)]">
           A skeleton was detected, but its bone names do not match the supported aliases. Pose controls are unavailable for this rig.
         </div>
       )}

@@ -157,9 +157,9 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
               {/* Post-process Status */}
               <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded 
                 ${asset.postprocessStatus === 'completed' 
-                  ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]' 
+                  ? 'bg-[var(--status-success)]/20 text-[var(--status-success)]' 
                   : asset.postprocessStatus === 'failed' 
-                    ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]' 
+                    ? 'bg-[var(--status-danger)]/20 text-[var(--status-danger)]' 
                     : 'bg-[hsl(var(--surface-3))]/20 text-[hsl(var(--muted-foreground))]'}`}>
                 {asset.postprocessStatus ?? 'processing'}
               </div>
@@ -173,10 +173,10 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
               {printabilityStatus !== undefined && (
                 <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded 
                   ${printabilityStatus === 'pass' 
-                    ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]' 
+                    ? 'bg-[var(--status-success)]/20 text-[var(--status-success)]' 
                     : printabilityStatus === 'warn' 
-                      ? 'bg-[hsl(var(--status-warning))]/20 text-[hsl(var(--status-warning))]' 
-                      : 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]'}`}>
+                      ? 'bg-[var(--status-warning)]/20 text-[var(--status-warning)]' 
+                      : 'bg-[var(--status-danger)]/20 text-[var(--status-danger)]'}`}>
                   {printabilityStatus ?? 'unknown'}
                 </div>
               )}
@@ -184,7 +184,7 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
             {/* Production Ready Indicator */}
             <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded 
               ${isProductionReady 
-                ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]' 
+                ? 'bg-[var(--status-success)]/20 text-[var(--status-success)]' 
                 : 'bg-[hsl(var(--surface-3))]/20 text-[hsl(var(--muted-foreground))]'}`}>
                 {isProductionReady ? 'Ready' : 'Not Ready'}
               </div>
@@ -397,7 +397,7 @@ export const OutputsPage: React.FC = () => {
                   <div style={{ width: `${storageData.categories.mesh?.percent || 0}%` }} className="bg-[hsl(var(--primary))] h-full" />
                 </SimpleTooltip>
                 <SimpleTooltip label={`Texture: ${storageData.categories.texture?.percent || 0}%`}>
-                  <div style={{ width: `${storageData.categories.texture?.percent || 0}%` }} className="bg-[hsl(var(--status-warning))] h-full" />
+                  <div style={{ width: `${storageData.categories.texture?.percent || 0}%` }} className="bg-[var(--status-warning)] h-full" />
                 </SimpleTooltip>
                 <SimpleTooltip label={`Rigging: ${storageData.categories.rigging?.percent || 0}%`}>
                   <div style={{ width: `${storageData.categories.rigging?.percent || 0}%` }} className="bg-muted-foreground h-full" />
@@ -411,7 +411,7 @@ export const OutputsPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {[
                   { id: 'mesh', label: 'Mesh', color: 'bg-[hsl(var(--primary))]', data: storageData.categories.mesh },
-                  { id: 'texture', label: 'PBR Textures', color: 'bg-[hsl(var(--status-warning))]', data: storageData.categories.texture },
+                  { id: 'texture', label: 'PBR Textures', color: 'bg-[var(--status-warning)]', data: storageData.categories.texture },
                   { id: 'rigging', label: 'Rigging / Skeletons', color: 'bg-muted-foreground', data: storageData.categories.rigging },
                   { id: 'temp', label: 'Temp / Scratch', color: 'bg-[hsl(var(--surface-4))]', data: storageData.categories.temp },
                 ].map(cat => (
@@ -432,9 +432,9 @@ export const OutputsPage: React.FC = () => {
 
           {/* Cleanup Dialog / Confirmation Overlay */}
           {isCleanupOpen && (
-            <div className="p-4 rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 space-y-3 animate-in fade-in duration-150">
+            <div className="p-4 rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 space-y-3 animate-in fade-in duration-150">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-[hsl(var(--status-warning))] font-bold text-xs">
+                <div className="flex items-center gap-2 text-[var(--status-warning)] font-bold text-xs">
                   <HugeiconsIcon icon={TriangleAlertIcon} size={16} className="w-4 h-4 flex-shrink-0" />
                   <span>Clean Up Obsolete Intermediate Files</span>
                 </div>
@@ -448,7 +448,7 @@ export const OutputsPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] text-[hsl(var(--status-success))] bg-black/40 p-2.5 rounded-lg border border-[hsl(var(--status-success))]/20">
+              <div className="flex items-center gap-2 text-[11px] text-[var(--status-success)] bg-black/40 p-2.5 rounded-lg border border-[var(--status-success)]/20">
                 <HugeiconsIcon icon={ShieldCheckIcon} size={16} className="w-4 h-4 flex-shrink-0" />
                 <span>
                   <strong>Safety Guarantee:</strong> Source master models (<code className="font-mono text-white">source.glb</code>) and active asset lineage are strictly protected and will never be deleted.
@@ -483,7 +483,7 @@ export const OutputsPage: React.FC = () => {
                     type="button"
                     onClick={handleRunCleanup}
                     disabled={isCleaning}
-                    className="px-4 py-1.5 rounded-lg bg-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))] text-black font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-4 py-1.5 rounded-lg bg-[var(--status-warning)] hover:bg-[var(--status-warning)] text-black font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isCleaning ? (
                       <>

@@ -587,7 +587,7 @@ export const ExportModal: React.FC = () => {
                   <div className="space-y-1.5 rounded-lg border border-border bg-[hsl(var(--surface-1))] p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">Rigged skeleton naming</span>
-                      <span className="text-[10px] text-[hsl(var(--status-success))]">Skin included</span>
+                      <span className="text-[10px] text-[var(--status-success)]">Skin included</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {([
@@ -610,7 +610,7 @@ export const ExportModal: React.FC = () => {
                       ))}
                     </div>
                     {rigNeedsBind && (
-                      <p className="text-[10px] text-[hsl(var(--status-warning))]">
+                      <p className="text-[10px] text-[var(--status-warning)]">
                         Bones changed since last bind. Re-bind in Rig Mode to update skin weights.
                       </p>
                     )}
@@ -711,17 +711,17 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
             {rigGlbStale && (
-              <p className="text-[10px] text-[hsl(var(--status-warning))]" role="status">
+              <p className="text-[10px] text-[var(--status-warning)]" role="status">
                 Re-bind in Rig Mode to export the current bone positions.
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'single-glb' && (
-              <p className="text-[10px] text-[hsl(var(--status-success))]" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 GLB download started successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'single-glb' && (
-              <p className="text-[10px] text-[hsl(var(--status-danger))]" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}
@@ -948,12 +948,12 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'engine-package' && (
-              <p className="text-[10px] text-[hsl(var(--status-success))]" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 Engine package bundle downloaded successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'engine-package' && (
-              <p className="text-[10px] text-[hsl(var(--status-danger))]" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}
@@ -1061,12 +1061,12 @@ export const ExportModal: React.FC = () => {
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'workspace-archive' && (
-              <p className="text-[10px] text-[hsl(var(--status-success))]" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 Workspace archive download started successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'workspace-archive' && (
-              <p className="text-[10px] text-[hsl(var(--status-danger))]" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}

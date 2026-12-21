@@ -72,6 +72,7 @@ This file records concise implementation facts that are easy to lose during futu
 - Agent install (`scripts/install_agent.sh`, Manager option 11) always installs Qwen3-0.6B; it selects the CUDA llama.cpp build when an NVIDIA GPU is detected and the CPU build otherwise. `RuntimeManager` requests scheduler GPU admission first and retries on CPU when admission or GPU startup fails.
 - `AgentPanel.tsx` (prototype): threads load/save through `/api/v1/agent/conversations` (SQLite) and route as `/c/<hash>` with explicit thread/conversation/message status unions; chat streams through `useAgent.sendMessageStream`, attachments upload via normal image/mesh routes and render in a beUI `Card` above the gray user bubble using the mesh thumbnail endpoint, `Resend` sits below the user message and resumes it via `resend: true`, `StreamingResponse` adds copy, `ThinkingToggle` controls runtime thinking, and the 8k `ContextMeter` Compact calls the backend compaction route. Workflow `ToolApproval` remains a UI gate.
 - `components/agents/*` primitives (message, streaming response, scroller, prompt input, todo list, tool approval, agent activity, context meter, thinking toggle) are shared with other Agent UI; `image-generation.tsx` was removed with the mesh output stage.
+- CSS status tokens (`--status-danger`, `--status-success`, `--status-success-bright`, `--status-warning`) in `app/style.css` are hex values; reference them directly as `var(--status-*)`, never `hsl(var(--status-*))`.
 
 ## Documentation ownership
 

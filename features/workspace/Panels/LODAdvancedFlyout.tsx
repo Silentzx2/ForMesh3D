@@ -251,7 +251,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                     </div>
                   </div>
                   {fieldError && (
-                    <p id={errId} role="alert" className="pl-12 text-[10px] leading-snug text-[hsl(var(--status-danger))]">
+                    <p id={errId} role="alert" className="pl-12 text-[10px] leading-snug text-[var(--status-danger)]">
                       {fieldError}
                     </p>
                   )}
@@ -321,7 +321,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
             </div>
           </div>
           {maxErrorValidation && (
-            <p id="lod-max-error-msg" role="alert" className="text-[10px] leading-snug text-[hsl(var(--status-danger))]">
+            <p id="lod-max-error-msg" role="alert" className="text-[10px] leading-snug text-[var(--status-danger)]">
               {maxErrorValidation}
             </p>
           )}
@@ -428,7 +428,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
 
         {/* Locked Mandatory Preservation Notice */}
         <div className="rounded-lg border border-border bg-[hsl(var(--surface-2))] px-2.5 py-2 flex items-start gap-2">
-          <Lock className="w-3.5 h-3.5 text-[hsl(var(--status-success))] flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <Lock className="w-3.5 h-3.5 text-[var(--status-success)] flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-[hsl(var(--foreground))]">
               Mandatory asset preservation

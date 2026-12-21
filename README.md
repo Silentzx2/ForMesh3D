@@ -50,7 +50,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode (prototype)** | Dedicated `/workspace/agent` page and `/c/<conversation_id>` chat routes opened from the first rail item or the header **Agent** shortcut, backed by the local llama.cpp Agent runtime (`/api/v1/agent`): streaming chat, internal tool execution, thinking toggle, file attachments, SQLite-saved chat threads, workflow approval, plan checklist, and context meter. Prototype status: the runtime must be installed separately. |
+| **Agent mode (prototype)** | Local Qwen3-0.6B assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, 3D tool calls, attachments, SQLite history, and docs search. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -74,16 +74,16 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
 - **History rail:** recent chat threads stored in SQLite (`agent_conversations`), addressed by `/c/<conversation_id>` URLs, with new-chat and delete controls that remove the database record.
 - **Chat pane:** streams tokens over SSE (`POST /api/v1/agent/chat/stream`) from the local llama.cpp Agent runtime, with copyable responses, collapsible thinking output, starter prompts, an agent plan checklist, stop and new chat, and a `PromptInput` composer with context actions and `/` commands.
 - **Attachments and thinking:** drag-drop or pick an image/mesh to upload through the normal upload routes and attach its file/asset ID to the prompt; the header `ThinkingToggle` switches the runtime between off/on/auto.
-- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions; the streaming endpoint does not execute tool calls yet.
+- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions.
 - **Context meter:** header pill shows estimated context use against the 8k context budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** calls the backend conversation compaction route.
 - **Responsive behavior:** below `md` the history rail is hidden and the chat pane fills the view.
-- **Project knowledge retrieval:** `search_project_docs` indexes the complete `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md` text into a local SQLite FTS5 database. Setup builds the database; BM25-ranked, heading-aware chunks are retrieved on demand. No other project files, notes, or media are indexed.
+- **Project knowledge retrieval:** `search_project_docs` searches indexed ForMesh3D docs (SQLite FTS5 + BM25) on demand.
 
 <p align="center">
   <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />
 </p>
 
-**Prototype of Agent:** the Agent page and backend are a prototype. Chat threads and their UI messages are stored in SQLite and served by `/api/v1/agent/conversations`, streaming executes tool calls through backend services, and `ToolApproval` remains a UI gate for workflow prompts. Install the fixed Qwen3-0.6B llama.cpp runtime via `bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`; installation detects an NVIDIA GPU, requests scheduler GPU admission before offload, and falls back to CPU when GPU admission or startup is unavailable. Each new chat gets a hash URL (`/c/<conversation_id>`). The runtime starts lazily on the first chat request, is shared across API workers, and idle-unloads after 300 seconds. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
+**Prototype of Agent:** local Qwen3-0.6B llama.cpp runtime (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`), GPU-first with CPU fallback and 300s idle unload. Chat history and persona settings persist in SQLite (`/api/v1/agent/*`).
 
 ## Node Workflow Editor
 

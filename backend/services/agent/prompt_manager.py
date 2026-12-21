@@ -298,7 +298,10 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
 
     # Keywords for each tool category
     tool_keywords = {
-        "generate_mesh": ["generate", "create", "make", "new mesh", "from image", "text to 3d"],
+        "generate_mesh": [
+            "generate", "create", "make", "new mesh", "from image", "text to 3d",
+            "mesh gen", "3d model", "3d mesh", "convert", "bana do", "banado", "banao", "bana de", "banade", "gen kar",
+        ],
         "generate_texture": ["texture", "paint", "pbr", "material"],
         "retopology": ["retopo", "retopology", "quad", "clean topology", "low poly", "remesh"],
         "unwrap_uv": ["uv", "unwrap", "pack", "atlas"],
@@ -377,6 +380,15 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
         keywords = tool_keywords.get(name, [])
         if any(kw in message_lower for kw in keywords):
             relevant.append(tool)
+
+    if (
+        getattr(context, "active_image_file_id", None)
+        and not any(t["function"]["name"] == "generate_mesh" for t in relevant)
+        and not any(kw in message_lower for kw in ("texture", "paint", "pbr", "material"))
+    ):
+        gen_tool = next((t for t in TOOL_DEFINITIONS if t["function"]["name"] == "generate_mesh"), None)
+        if gen_tool:
+            relevant.append(gen_tool)
 
     return relevant
 

@@ -414,15 +414,15 @@ export function MeshOrientationModal() {
                 Rotate the mesh to the correct up-axis and forward-facing direction. The original mesh scale is preserved.
               </p>
               <div className="space-y-2 text-xs">
-                <div className="flex items-start gap-2 rounded-lg bg-[hsl(var(--status-success))]/10 border border-[hsl(var(--status-success))]/20 p-2.5">
-                  <Check className="w-3.5 h-3.5 text-[hsl(var(--status-success))] shrink-0 mt-0.5" />
-                  <span className="text-[hsl(var(--status-success))]/90">
+                <div className="flex items-start gap-2 rounded-lg bg-[var(--status-success)]/10 border border-[var(--status-success)]/20 p-2.5">
+                  <Check className="w-3.5 h-3.5 text-[var(--status-success)] shrink-0 mt-0.5" />
+                  <span className="text-[var(--status-success)]/90">
                     Upright, front-facing, feet/base aligned with the floor grid.
                   </span>
                 </div>
-                <div className="flex items-start gap-2 rounded-lg bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/20 p-2.5">
-                  <X className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] shrink-0 mt-0.5" />
-                  <span className="text-[hsl(var(--status-danger))]/90">
+                <div className="flex items-start gap-2 rounded-lg bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/20 p-2.5">
+                  <X className="w-3.5 h-3.5 text-[var(--status-danger)] shrink-0 mt-0.5" />
+                  <span className="text-[var(--status-danger)]/90">
                     Avoid lying flat, upside-down, or facing away from the camera.
                   </span>
                 </div>
@@ -470,7 +470,7 @@ export function MeshOrientationModal() {
 
             {loadError && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-4 text-center">
-                <AlertCircle className="w-5 h-5 text-[hsl(var(--status-warning))]" />
+                <AlertCircle className="w-5 h-5 text-[var(--status-warning)]" />
                 <p className="text-xs text-[hsl(var(--foreground))] max-w-xs">{loadError}</p>
               </div>
             )}

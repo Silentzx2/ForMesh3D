@@ -651,7 +651,7 @@ export const AnimationPanel: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         <ActiveMeshBar />
         {hasValidMesh && !hasRiggedMesh && (
-          <p role="status" className="text-xs text-[hsl(var(--status-warning))]">The selected mesh has no loaded skeleton. Run Auto Rigging and select the rigged asset before generating or applying motion.</p>
+          <p role="status" className="text-xs text-[var(--status-warning)]">The selected mesh has no loaded skeleton. Run Auto Rigging and select the rigged asset before generating or applying motion.</p>
         )}
 
         {/* Create Motion Card */}
@@ -803,7 +803,7 @@ export const AnimationPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCancel}
-                className="w-full h-7 rounded-lg bg-[hsl(var(--status-danger))] hover:brightness-90 border border-[hsl(var(--status-danger))] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-7 rounded-lg bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <HugeiconsIcon icon={Cancel} size={13} />
                 <span>Cancel</span>
@@ -929,7 +929,7 @@ export const AnimationPanel: React.FC = () => {
                 </div>
               )}
               {presetStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 text-xs text-[hsl(var(--status-danger))] space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{presetError || 'Unable to load presets.'}</p>
                   <button
                     type="button"
@@ -1009,7 +1009,7 @@ export const AnimationPanel: React.FC = () => {
                 </div>
               )}
               {savedStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 text-xs text-[hsl(var(--status-danger))] space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{savedError || 'Unable to read the My Presets library.'}</p>
                   <button
                     type="button"
@@ -1084,7 +1084,7 @@ export const AnimationPanel: React.FC = () => {
                             type="button"
                             onClick={(e) => void handleDeleteSaved(item.id, item.isServerUpload, e)}
                             aria-label={`Delete ${item.name}`}
-                            className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
+                            className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[var(--status-danger)] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1111,7 +1111,7 @@ export const AnimationPanel: React.FC = () => {
                 </div>
               )}
               {bundledStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 text-xs text-[hsl(var(--status-danger))] space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{bundledError || 'Unable to load bundled clips.'}</p>
                   <button
                     type="button"

@@ -495,7 +495,7 @@ export const RealModelPreviewCanvas: React.FC<RealModelPreviewCanvasProps> = ({
         <span>Orbit · Select in 3D</span>
       </div>
       {activeModel && (
-        <div className="absolute bottom-1.5 right-2 text-[8px] font-mono font-bold px-1.5 py-0.2 rounded bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/25 flex items-center gap-0.5 z-20 pointer-events-none">
+        <div className="absolute bottom-1.5 right-2 text-[8px] font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center gap-0.5 z-20 pointer-events-none">
           <HugeiconsIcon icon={SparklesIcon} size={8} />
           <span>Real Mesh</span>
         </div>

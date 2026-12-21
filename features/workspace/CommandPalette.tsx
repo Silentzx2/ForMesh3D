@@ -125,7 +125,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onSelect={() => runAction(() => selectAsset(asset.id))}
                 className="flex items-center gap-2 cursor-pointer"
               >
-                <HugeiconsIcon icon={StarIcon} size={16} className="h-3.5 w-3.5 text-[hsl(var(--status-warning))] shrink-0" />
+                <HugeiconsIcon icon={StarIcon} size={16} className="h-3.5 w-3.5 text-[var(--status-warning)] shrink-0" />
                 <span className="font-medium text-xs text-[hsl(var(--foreground))] truncate">{asset.name}</span>
                 <span className="ml-auto font-mono text-[10px] uppercase text-primary px-1.5 py-0.5 rounded bg-[hsl(var(--surface-3))]">
                   {asset.format}

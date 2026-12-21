@@ -23,7 +23,7 @@ const COLORS: Record<ProgressColor, { from: string; to: string; glow: string }> 
   purple: ACTIVE,
   blue: ACTIVE,
   cyan: ACTIVE,
-  green: { from: 'hsl(var(--status-success-bright))', to: 'hsl(var(--status-success-bright))', glow: 'hsl(var(--status-success-bright) / 0.3)' },
+  green: { from: 'var(--status-success-bright)', to: 'var(--status-success-bright)', glow: 'color-mix(in srgb, var(--status-success-bright) 30%, transparent)' },
   pink: ACTIVE,
   amber: ACTIVE,
 };
