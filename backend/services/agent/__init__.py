@@ -34,6 +34,7 @@ from .prompt_manager import (
     build_system_prompt,
     filter_relevant_tools,
     get_tool_definitions,
+    is_explicit_mesh_generation_request,
 )
 
 __all__ = [
@@ -79,4 +80,5 @@ __all__ = [
     "build_system_prompt",
     "filter_relevant_tools",
     "get_tool_definitions",
+    "is_explicit_mesh_generation_request",
 ]

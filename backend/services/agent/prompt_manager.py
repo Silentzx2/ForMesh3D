@@ -296,18 +296,18 @@ def is_explicit_mesh_generation_request(
     context: Optional[AgentContext] = None,
 ) -> bool:
     """Recognize explicit mesh-generation intent without treating image upload as consent."""
-    message = re.sub(r"\\s+", " ", (user_message or "").strip().lower())
+    message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
     if not message:
         return False
-    if re.search(r"\\b(how\\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\\s+to)\\b", message):
+    if re.search(r"\b(how\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\s+to)\b", message):
         return False
     patterns = (
-        r"\\b(?:generate|create|make|build|convert|turn|transform)\\b.{0,80}\\b(?:3d|mesh|model)\\b",
-        r"\\b(?:3d|mesh|model)\\b.{0,60}\\b(?:generate|create|make|build|convert)\\b",
-        r"\\b(?:make|create|build|generate)\\s+(?:it|this|that)\\b",
-        r"\\b(?:convert|turn)\\s+(?:it|this|that)\\s+into\\s+3d\\b",
-        r"\\b(?:iska|iski|iss|ye|ise)\\b.{0,50}\\b(?:model|mesh|3d|bana)\\b",
-        r"\\b(?:bana\\s+do|banado|banao|bana\\s+de|banade|model\\s+bana|mesh\\s+bana|gen\\s+kar|generate\\s+kar|create\\s+kar)\\b",
+        r"\b(?:generate|create|make|build|convert|turn|transform)\b.{0,80}\b(?:3d|mesh|model)\b",
+        r"\b(?:3d|mesh|model)\b.{0,60}\b(?:generate|create|make|build|convert)\b",
+        r"\b(?:make|create|build|generate)\s+(?:it|this|that)\b",
+        r"\b(?:convert|turn)\s+(?:it|this|that)\s+into\s+3d\b",
+        r"\b(?:iska|iski|iss|ye|ise)\b.{0,50}\b(?:model|mesh|3d|bana)\b",
+        r"\b(?:bana\s+do|banado|banao|bana\s+de|banade|model\s+bana|mesh\s+bana|gen\s+kar|generate\s+kar|create\s+kar)\b",
     )
     if any(re.search(pattern, message) for pattern in patterns):
         return True

@@ -227,6 +227,18 @@ class ConversationState:
         result_str = str(result)
         if len(result_str.encode("utf-8")) > self.max_tool_result_bytes:
             result_str = result_str[: self.max_tool_result_bytes // 2] + "\n...[truncated]..."
+        known_call = any(
+            message.get("role") == "assistant"
+            and any(call.get("id") == tool_call_id for call in message.get("tool_calls", []))
+            for message in self.messages
+        )
+        if not known_call:
+            raise ValueError(f"Tool result has no matching assistant call: {tool_call_id}")
+        if any(
+            message.get("role") == "tool" and message.get("tool_call_id") == tool_call_id
+            for message in self.messages
+        ):
+            raise ValueError(f"Duplicate tool result for call: {tool_call_id}")
         self.messages.append({
             "role": "tool",
             "tool_call_id": tool_call_id,
@@ -284,7 +296,9 @@ class ConversationState:
         result = []
         for msg in list(self.messages)[-limit:]:
             if msg["role"] in ("user", "assistant"):
-                result.append({"role": msg["role"], "content": msg["content"][:200]})
+                content = str(msg.get("content") or "")
+                if content:
+                    result.append({"role": msg["role"], "content": content[:200]})
         return result
 
     def _estimate_tokens(self, text: str) -> int:
@@ -319,6 +333,6 @@ class ConversationState:
         self.messages = deque(kept, maxlen=50)
 
         # Re-estimate tokens
-        self._token_estimate = sum(len(m.get("content", "")) // 4 for m in self.messages)
+        self._token_estimate = sum(len(str(m.get("content") or "")) // 4 for m in self.messages)
 
         return (old_count - len(self.messages)) * 50  # Rough estimate

@@ -120,14 +120,25 @@ class AgentOrchestrator:
                         final_message = "I couldn't produce a response for that request."
                     break
 
+                normalized_calls = [
+                    {
+                        **call,
+                        "arguments": self.normalize_tool_call(
+                            call.get("name", ""),
+                            call.get("arguments", {}),
+                            state,
+                        ),
+                    }
+                    for call in tool_calls_in_response
+                ]
                 state.add_assistant_tool_calls(
-                    tool_calls_in_response,
+                    normalized_calls,
                     self._extract_text(response) or None,
                 )
 
                 # Execute tool calls
                 round_tool_calls = await self._execute_tool_calls(
-                    tool_calls_in_response,
+                    normalized_calls,
                     state.context,
                     state,
                 )

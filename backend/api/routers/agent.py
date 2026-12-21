@@ -34,7 +34,11 @@ from services.agent.exceptions import (
     RuntimeUnavailableError,
 )
 from services.agent.schemas import AgentSettingsPayload
-from services.agent.prompt_manager import build_system_prompt, filter_relevant_tools
+from services.agent.prompt_manager import (
+    build_system_prompt,
+    filter_relevant_tools,
+    is_explicit_mesh_generation_request,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -356,16 +360,9 @@ async def agent_chat_stream(
 
             # Small local models can stall with "confirm?" text instead of calling generate_mesh
             # when the user explicitly attaches a reference image and asks to generate a mesh.
-            msg_lower = request.message.lower()
-            is_howto_question = any(kw in msg_lower for kw in ("how to", "how do", "kaise", "guide", "tutorial", "explain"))
-            wants_generate_mesh = (
-                bool(state.context and state.context.active_image_file_id)
-                and not is_howto_question
-                and any(kw in msg_lower for kw in (
-                    "generate", "mesh gen", "create mesh", "make mesh", "3d mesh", "3d model",
-                    "convert", "bana do", "banado", "banao", "bana de", "banade", "model bana", "gen kar",
-                ))
-            )
+            wants_generate_mesh = bool(
+                state.context and state.context.active_image_file_id
+            ) and is_explicit_mesh_generation_request(request.message, state.context)
             if wants_generate_mesh:
                 gen_args = orchestrator.normalize_tool_call("generate_mesh", {}, state)
                 gen_call_id = f"preflight_generate_mesh_{uuid.uuid4().hex[:8]}"
@@ -465,7 +462,11 @@ async def agent_chat_stream(
                         for tc in delta.get("tool_calls") or []:
                             idx = int(tc.get("index", 0))
                             entry = structured_calls.setdefault(
-                                idx, {"id": tc.get("id") or f"call_{idx}", "name": "", "arguments": ""}
+                                idx, {
+                                    "id": tc.get("id") or f"call_{round_num}_{idx}_{uuid.uuid4().hex[:8]}",
+                                    "name": "",
+                                    "arguments": "",
+                                }
                             )
                             func = tc.get("function") or {}
                             if tc.get("id"):
@@ -590,7 +591,7 @@ async def agent_chat_stream(
 
             final_text = "".join(full_text_parts).strip()
             final_thinking = "".join(full_thinking_parts).strip()
-            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text, all_tool_calls)
+            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text)
             yield sse({
                 "type": "done",
                 "conversation_id": conv_id,
