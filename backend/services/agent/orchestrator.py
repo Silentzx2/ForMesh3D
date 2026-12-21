@@ -263,9 +263,9 @@ class AgentOrchestrator:
             messages=[{"role": "system", "content": system_prompt}] + messages,
             tools=tools,
             tool_choice="auto",
-            temperature=0.7,
+            temperature=0.3,
             top_p=0.95,
-            max_tokens=2048,
+            max_tokens=4096,
         )
 
         return response
