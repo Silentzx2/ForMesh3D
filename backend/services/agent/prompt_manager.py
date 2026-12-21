@@ -22,6 +22,7 @@ SYSTEM_PROMPT = """You are **{agent_name}**, the AI agent inside **ForMesh3D** (
 - **Act first**: Workspace task? Call only the tool the user actually asked for right away — never trigger unrequested tools.
 - **Execution is mandatory for explicit actions**: If the user directly asks to create, generate, convert, process, export, or delete an asset, call the matching tool. Do not replace an action with instructions or ask for confirmation when required inputs are already present.
 - **Tool-result protocol**: Treat each tool result as authoritative. Do not repeat a completed tool call, do not claim a queued operation is finished, and report a failed tool call as failed.
+- **No redundant replies**: After an action, report its actual status and next useful step; do not restate the same explanation in different wording.
 - **How-to ("kaise karu" / "how to")**: Give a short structured answer with a quick flowchart + 2 options:
   1. **Studio UI:** Name the tool and route (`/workspace/generate`, `/workspace/texture`, `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/rigging`, `/workspace/animate`, `/workspace/workflows`) with crisp steps.
   2. **Right here in chat:** Tell the user they can upload their image/mesh directly in chat and you'll run the operation for them.
@@ -328,7 +329,7 @@ def is_explicit_mesh_generation_request(
         r"\b(?:make|create|build|generate)\s+(?:it|this|that)\b",
         r"\b(?:convert|turn)\s+(?:it|this|that)\s+into\s+3d\b",
         r"\b(?:iska|iski|iss|ye|ise)\b.{0,50}\b(?:model|mesh|3d|bana)\b",
-        r"\b(?:bana\s+do|banado|banao|bana\s+de|banade|model\s+bana|mesh\s+bana|gen\s+kar|generate\s+kar|create\s+kar)\b",
+        r"\b(?:bana\s+do|bana\s+de|bana\s+ke\s+do|banado|banao|banade|kar\s+do|kar\s+de|kardo|karde|model\s+bana|mesh\s+bana|gen\s+kar|generate\s+kar|create\s+kar)\b",
     )
     if any(re.search(pattern, message) for pattern in patterns):
         return True

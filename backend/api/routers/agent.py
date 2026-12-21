@@ -696,13 +696,17 @@ async def compact_conversation(
     conv_id = _ensure_valid_conversation_id(conversation_id)
     state = orchestrator.conversation_manager.get_or_create(conv_id)
     await state.turn_lock.acquire()
-    db = DatabaseManager()
+    db = None
     try:
+        db = DatabaseManager()
         _hydrate_conversation_state(state, db)
         tokens_saved = orchestrator.conversation_manager.compact(conv_id)
     finally:
-        db.close()
-        state.turn_lock.release()
+        try:
+            if db is not None:
+                db.close()
+        finally:
+            state.turn_lock.release()
     return {"conversation_id": conv_id, "tokens_saved": tokens_saved}
 
 
