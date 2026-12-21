@@ -76,7 +76,11 @@ class AgentOrchestrator:
         state = self.conversation_manager.get_or_create(request.conversation_id)
         request.conversation_id = state.conversation_id
         await state.turn_lock.acquire()
-        state.begin_turn()
+        try:
+            state.begin_turn()
+        except Exception:
+            state.turn_lock.release()
+            raise
 
         # Update context from request
         if request.context:
@@ -170,6 +174,9 @@ class AgentOrchestrator:
                 final_message = "I've reached the maximum number of tool calls for this request. Please try a simpler query or break it into multiple steps."
                 turn_state = "completed"
 
+        except asyncio.CancelledError:
+            turn_state = "cancelled"
+            raise
         except RuntimeUnavailableError as exc:
             turn_state = "error"
             final_message = f"Agent runtime is unavailable: {exc}"
@@ -186,7 +193,12 @@ class AgentOrchestrator:
         finally:
             # Decrement active requests and release the conversation turn on every exit.
             self.runtime_manager.decrement_active_requests()
-            state.finish_turn("failed" if turn_state == "error" else "completed")
+            terminal_status = (
+                "cancelled" if turn_state == "cancelled"
+                else "failed" if turn_state == "error"
+                else "completed"
+            )
+            state.finish_turn(terminal_status)
             state.turn_lock.release()
 
         self.conversation_manager.add_assistant_message(

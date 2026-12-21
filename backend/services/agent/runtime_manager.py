@@ -206,7 +206,7 @@ class RuntimeManager:
     def _transition_to(self, new_state: RuntimeState) -> None:
         """Validate and apply an explicit runtime lifecycle transition."""
         allowed = {
-            RuntimeState.UNLOADED: {RuntimeState.STARTING, RuntimeState.READY},
+            RuntimeState.UNLOADED: {RuntimeState.STARTING, RuntimeState.READY, RuntimeState.BUSY},
             RuntimeState.STARTING: {RuntimeState.READY, RuntimeState.BUSY, RuntimeState.FAILED, RuntimeState.STOPPING},
             RuntimeState.READY: {RuntimeState.BUSY, RuntimeState.UNLOADED, RuntimeState.STOPPING, RuntimeState.FAILED},
             RuntimeState.BUSY: {RuntimeState.READY, RuntimeState.UNLOADED, RuntimeState.STOPPING, RuntimeState.FAILED},
@@ -600,7 +600,10 @@ class RuntimeManager:
             return
 
         logger.info("Idle timeout reached (%ds), unloading runtime", self._config.lifecycle.idle_unload_seconds)
-        await self.stop()
+        try:
+            await self.stop()
+        except RuntimeUnavailableError:
+            logger.debug("Idle unload skipped because a request became active")
 
     async def stop(self, graceful: bool = True) -> None:
         """Serialize runtime shutdown and refuse to stop during active requests."""

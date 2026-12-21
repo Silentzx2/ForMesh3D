@@ -285,17 +285,6 @@ async def agent_chat_stream(
         state.finish_turn("failed")
         state.turn_lock.release()
         raise
-    try:
-        state.begin_turn()
-        db = DatabaseManager()
-        try:
-            _hydrate_conversation_state(state, db)
-        finally:
-            db.close()
-    except Exception:
-        state.finish_turn("failed")
-        state.turn_lock.release()
-        raise
     if request.context:
         state.update_context(request.context)
     if request.workspace_id:
