@@ -297,6 +297,18 @@ def is_how_to_question(user_message: str) -> bool:
     return bool(re.search(r"\b(how\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\s+to)\b", message))
 
 
+def is_information_request(user_message: str) -> bool:
+    """Detect explanatory questions that must not trigger mutating workspace tools."""
+    message = re.sub(r"\\s+", " ", (user_message or "").strip().lower())
+    return bool(
+        re.search(
+            r"^\\s*(?:what\\s+(?:is|are|does)|why\\b|explain\\b|tell\\s+me\\s+about\\b|meaning\\s+of\\b|difference\\s+between\\b|kya\\s+hai\\b|samjhao\\b|batao\\b)",
+            message,
+        )
+        or re.search(r"\\bhow\\s+does\\b|\\bwhat\\s+(?:is|are)\\b", message)
+    )
+
+
 def is_explicit_mesh_generation_request(
     user_message: str,
     context: Optional[AgentContext] = None,
@@ -305,7 +317,7 @@ def is_explicit_mesh_generation_request(
     message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
     if not message:
         return False
-    if is_how_to_question(message):
+    if is_how_to_question(message) or is_information_request(message):
         return False
     patterns = (
         r"\b(?:generate|create|make|build|convert|turn|transform)\b.{0,80}\b(?:3d|mesh|model)\b",
@@ -363,6 +375,13 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
             "about",
             "how it works",
             "how does",
+            "how to",
+            "how do",
+            "what are",
+            "explain",
+            "tell me about",
+            "meaning",
+            "difference between",
             "architecture",
             "setup",
             "install",
@@ -410,10 +429,14 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
     }
 
     relevant = []
-    how_to = is_how_to_question(user_message)
+    instructional = is_how_to_question(user_message)
+    informational = is_information_request(user_message)
+    read_only_tools = {"list_assets", "get_asset_info", "get_operation_status", "search_project_docs"}
     for tool in TOOL_DEFINITIONS:
         name = tool["function"]["name"]
-        if how_to and name != "search_project_docs":
+        if instructional and name != "search_project_docs":
+            continue
+        if informational and name not in read_only_tools:
             continue
         if name == "generate_mesh":
             if is_explicit_mesh_generation_request(user_message, context):
