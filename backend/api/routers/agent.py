@@ -695,8 +695,14 @@ async def compact_conversation(
     """Compact a conversation by summarizing older messages."""
     conv_id = _ensure_valid_conversation_id(conversation_id)
     state = orchestrator.conversation_manager.get_or_create(conv_id)
-    _hydrate_conversation_state(state, DatabaseManager())
-    tokens_saved = orchestrator.conversation_manager.compact(conv_id)
+    await state.turn_lock.acquire()
+    db = DatabaseManager()
+    try:
+        _hydrate_conversation_state(state, db)
+        tokens_saved = orchestrator.conversation_manager.compact(conv_id)
+    finally:
+        db.close()
+        state.turn_lock.release()
     return {"conversation_id": conv_id, "tokens_saved": tokens_saved}
 
 

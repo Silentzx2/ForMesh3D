@@ -294,8 +294,10 @@ def get_tool_definitions() -> List[Dict[str, Any]]:
 def is_how_to_question(user_message: str) -> bool:
     """Detect instructional questions so action tools are not exposed for how-to prompts."""
     message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
-    return bool(re.search(r"\b(how\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\s+to)\b", message))
-
+    return bool(
+        re.search(r"\bhow\s+(?:to|do|can)\b|\bkaise\b", message)
+        or re.match(r"^\s*(?:please\s+)?(?:guide|tutorial|explain|steps\s+to)\b", message)
+    )
 
 def is_information_request(user_message: str) -> bool:
     """Detect explanatory questions that must not trigger mutating workspace tools."""
@@ -305,7 +307,8 @@ def is_information_request(user_message: str) -> bool:
             r"^\s*(?:what\s+(?:is|are|does)|why\b|explain\b|tell\s+me\s+about\b|meaning\s+of\b|difference\s+between\b|kya\s+hai\b|samjhao\b|batao\b)",
             message,
         )
-        or re.search(r"\bhow\s+does\b|\bwhat\s+(?:is|are)\b", message)
+        or re.search(r"\bhow\s+(?:does|is|are)\b|\bwhat\s+(?:is|are)\b", message)
+        or re.match(r"^\s*(?:can you|could you)\s+(?:explain|tell me)\b", message)
     )
 
 

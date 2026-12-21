@@ -214,20 +214,24 @@ class AgentOrchestrator:
             logger.exception("Unexpected error in agent orchestrator")
 
         finally:
-            # Decrement active requests and release the conversation turn on every exit.
-            self.runtime_manager.decrement_active_requests()
-            terminal_status = (
-                "cancelled" if turn_state == "cancelled"
-                else "failed" if turn_state == "error"
-                else "completed"
-            )
-            state.finish_turn(terminal_status)
-            state.turn_lock.release()
-
-        self.conversation_manager.add_assistant_message(
-            request.conversation_id,
-            final_message,
-        )
+            # Persist the final assistant message before another turn can enter this conversation.
+            try:
+                if final_message:
+                    self.conversation_manager.add_assistant_message(
+                        request.conversation_id,
+                        final_message,
+                    )
+            finally:
+                try:
+                    self.runtime_manager.decrement_active_requests()
+                finally:
+                    terminal_status = (
+                        "cancelled" if turn_state == "cancelled"
+                        else "failed" if turn_state == "error"
+                        else "completed"
+                    )
+                    state.finish_turn(terminal_status)
+                    state.turn_lock.release()
 
         # Generate conversation ID if new
         conv_id = request.conversation_id or state.conversation_id
