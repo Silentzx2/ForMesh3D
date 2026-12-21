@@ -29,7 +29,7 @@ agent:
 
     # Model file location (set by setup script)
     # If empty, setup is expected to download it under <runtime_root>/models/
-    model_path: ".agent-runtime/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
+    model_path: ".agent-runtime/models/botpsy-0.8b-q8_0.gguf"
 
     # llama.cpp server additional CLI flags
     # --no-webui disables the built-in Llama Chat UI
@@ -38,24 +38,19 @@ agent:
     extra_args:
       - "--no-webui"
       - "--jinja"
-      - "--reasoning"
-      - "off"
-      - "--reasoning-budget"
-      - "0"
       - "--fit"
       - "off"
       - "--parallel"
       - "1"
 
   model:
-    id: "qwen3-0.6b-instruct"
-    file: "Qwen_Qwen3-0.6B-Q4_K_M.gguf"
+    id: "botpsy-0.8b-q8_0"
+    file: "botpsy-0.8b-q8_0.gguf"
     context_size: 8192
     # gpu_layers: 0 = CPU only, -1 = all, N = specific layer count
     gpu_layers: -1
-    # Thinking mode: "off" | "on" | "auto" (controlled via --reasoning flag)
-    # Can be overridden at runtime via API
-    thinking: "off"
+    # BotPsy is trained and evaluated in thinking mode; RuntimeProcess maps this to --reasoning on.
+    thinking: "on"
 
   lifecycle:
     lazy_load: true
