@@ -115,6 +115,7 @@ class AgentChatRequest(BaseModel):
 class ToolCall(BaseModel):
     """A single tool call made by the model."""
 
+    call_id: str = Field("", description="Model tool-call ID used to correlate the result")
     tool: str = Field(..., description="Registered tool name")
     arguments: Dict[str, Any] = Field(default_factory=dict, description="Tool arguments")
     status: str = Field(..., description="Execution status: completed | failed | pending")

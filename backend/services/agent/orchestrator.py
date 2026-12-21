@@ -72,8 +72,11 @@ class AgentOrchestrator:
 
     async def process_chat(self, request: AgentChatRequest) -> AgentChatResponse:
         """Process a single chat request through the full model/tool loop."""
-        # Get or create conversation state
+        # Get or create conversation state and serialize turns per conversation.
         state = self.conversation_manager.get_or_create(request.conversation_id)
+        request.conversation_id = state.conversation_id
+        await state.turn_lock.acquire()
+        state.begin_turn()
 
         # Update context from request
         if request.context:
@@ -111,9 +114,16 @@ class AgentOrchestrator:
                 tool_calls_in_response = self._extract_tool_calls(response)
 
                 if not tool_calls_in_response:
-                    # No tool calls - this is the final response
+                    # No tool calls - this is the final response.
                     final_message = self._extract_text(response)
+                    if not final_message:
+                        final_message = "I couldn't produce a response for that request."
                     break
+
+                state.add_assistant_tool_calls(
+                    tool_calls_in_response,
+                    self._extract_text(response) or None,
+                )
 
                 # Execute tool calls
                 round_tool_calls = await self._execute_tool_calls(
@@ -128,12 +138,14 @@ class AgentOrchestrator:
                     if tc.status == "completed":
                         self.conversation_manager.add_tool_result(
                             request.conversation_id,
+                            tc.call_id,
                             tc.tool,
-                            tc.operation_id or tc.error or "completed",
+                            tc.result_summary or tc.operation_id or "Tool request accepted",
                         )
                     else:
                         self.conversation_manager.add_tool_result(
                             request.conversation_id,
+                            tc.call_id,
                             tc.tool,
                             f"ERROR: {tc.error}",
                         )
@@ -161,14 +173,14 @@ class AgentOrchestrator:
             logger.exception("Unexpected error in agent orchestrator")
 
         finally:
-            # Decrement active requests
+            # Decrement active requests and release the conversation turn on every exit.
             self.runtime_manager.decrement_active_requests()
+            state.finish_turn("failed" if turn_state == "error" else "completed")
+            state.turn_lock.release()
 
-        # Add assistant message to history
         self.conversation_manager.add_assistant_message(
             request.conversation_id,
             final_message,
-            tool_calls,
         )
 
         # Generate conversation ID if new
@@ -228,7 +240,7 @@ class AgentOrchestrator:
                 except (TypeError, ValueError):
                     args = {}
                 result.append({
-                    "id": tc.get("id", ""),
+                    "id": tc.get("id") or f"call_{uuid.uuid4().hex}",
                     "name": func.get("name", ""),
                     "arguments": args if isinstance(args, dict) else {},
                 })
@@ -304,7 +316,9 @@ class AgentOrchestrator:
 
             logger.info("Executing tool: %s with args: %s", tool_name, arguments)
 
+            call_id = str(call_id or f"call_{uuid.uuid4().hex}")
             tool_call = ToolCall(
+                call_id=call_id,
                 tool=tool_name,
                 arguments=arguments,
                 status="pending",

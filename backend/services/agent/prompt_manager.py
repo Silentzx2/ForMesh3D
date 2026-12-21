@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, Optional
 
 from .schemas import AgentContext
@@ -19,6 +20,8 @@ SYSTEM_PROMPT = """You are **{agent_name}**, the AI agent inside **ForMesh3D** (
 
 ## Behavior
 - **Act first**: Workspace task? Call only the tool the user actually asked for right away — never trigger unrequested tools.
+- **Execution is mandatory for explicit actions**: If the user directly asks to create, generate, convert, process, export, or delete an asset, call the matching tool. Do not replace an action with instructions or ask for confirmation when required inputs are already present.
+- **Tool-result protocol**: Treat each tool result as authoritative. Do not repeat a completed tool call, do not claim a queued operation is finished, and report a failed tool call as failed.
 - **How-to ("kaise karu" / "how to")**: Give a short structured answer with a quick flowchart + 2 options:
   1. **Studio UI:** Name the tool and route (`/workspace/generate`, `/workspace/texture`, `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/rigging`, `/workspace/animate`, `/workspace/workflows`) with crisp steps.
   2. **Right here in chat:** Tell the user they can upload their image/mesh directly in chat and you'll run the operation for them.
@@ -288,6 +291,32 @@ def get_tool_definitions() -> List[Dict[str, Any]]:
     return TOOL_DEFINITIONS
 
 
+def is_explicit_mesh_generation_request(
+    user_message: str,
+    context: Optional[AgentContext] = None,
+) -> bool:
+    """Recognize explicit mesh-generation intent without treating image upload as consent."""
+    message = re.sub(r"\\s+", " ", (user_message or "").strip().lower())
+    if not message:
+        return False
+    if re.search(r"\\b(how\\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\\s+to)\\b", message):
+        return False
+    patterns = (
+        r"\\b(?:generate|create|make|build|convert|turn|transform)\\b.{0,80}\\b(?:3d|mesh|model)\\b",
+        r"\\b(?:3d|mesh|model)\\b.{0,60}\\b(?:generate|create|make|build|convert)\\b",
+        r"\\b(?:make|create|build|generate)\\s+(?:it|this|that)\\b",
+        r"\\b(?:convert|turn)\\s+(?:it|this|that)\\s+into\\s+3d\\b",
+        r"\\b(?:iska|iski|iss|ye|ise)\\b.{0,50}\\b(?:model|mesh|3d|bana)\\b",
+        r"\\b(?:bana\\s+do|banado|banao|bana\\s+de|banade|model\\s+bana|mesh\\s+bana|gen\\s+kar|generate\\s+kar|create\\s+kar)\\b",
+    )
+    if any(re.search(pattern, message) for pattern in patterns):
+        return True
+    return bool(
+        getattr(context, "active_image_file_id", None)
+        and re.fullmatch(r"(?:generate|make it|do it|go ahead|kar do|kardo|bana do|banado)", message)
+    )
+
+
 def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = None) -> List[Dict[str, Any]]:
     """Filter tools to only those relevant to the current request.
 
@@ -377,18 +406,13 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
     relevant = []
     for tool in TOOL_DEFINITIONS:
         name = tool["function"]["name"]
+        if name == "generate_mesh":
+            if is_explicit_mesh_generation_request(user_message, context):
+                relevant.append(tool)
+            continue
         keywords = tool_keywords.get(name, [])
         if any(kw in message_lower for kw in keywords):
             relevant.append(tool)
-
-    if (
-        getattr(context, "active_image_file_id", None)
-        and not any(t["function"]["name"] == "generate_mesh" for t in relevant)
-        and not any(kw in message_lower for kw in ("texture", "paint", "pbr", "material"))
-    ):
-        gen_tool = next((t for t in TOOL_DEFINITIONS if t["function"]["name"] == "generate_mesh"), None)
-        if gen_tool:
-            relevant.append(gen_tool)
 
     return relevant
 
