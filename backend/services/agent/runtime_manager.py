@@ -140,6 +140,9 @@ class RuntimeManager:
                 "pid": pid,
                 "port": port,
                 "thinking": self._config.model.thinking,
+                "model_id": self._config.model.id,
+                "model_file": self._config.model.file,
+                "model_path": self._config.runtime.model_path,
                 "requested_gpu_layers": self._requested_gpu_layers,
                 "device": self._requested_device,
             }),
@@ -163,6 +166,9 @@ class RuntimeManager:
             return None
         if (
             data.get("thinking") != self._config.model.thinking
+            or data.get("model_id") != self._config.model.id
+            or data.get("model_file") != self._config.model.file
+            or data.get("model_path") != self._config.runtime.model_path
             or data.get("requested_gpu_layers") != self._requested_gpu_layers
             or data.get("device") != self._requested_device
         ):
