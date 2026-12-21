@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install_agent.sh - Install native llama.cpp server + Qwen3-0.6B Agent model
+# install_agent.sh - Install native llama.cpp server + BotPsy-0.8B Agent model
 # Usage: bash scripts/install_agent.sh [--base|--cpu|--cuda] [--cuda-version 12.8|13.5]
 
 set -euo pipefail
@@ -132,11 +132,11 @@ if [[ "$COMPUTE_MODE" == "cuda" && "$LLAMA_CPP_OS" == "ubuntu" ]]; then
     esac
 fi
 
-# The Agent model is fixed to Qwen3-0.6B Q4_K_M.
+# The Agent model is fixed to BotPsy-0.8B Q8_0.
 # Model URLs and config
-QWEN_MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
-QWEN_MODEL_FILE="Qwen_Qwen3-0.6B-Q4_K_M.gguf"
-QWEN_MODEL_SIZE_MB=400
+BOTPSY_MODEL_URL="https://huggingface.co/qvac/BotPsy-0.8B-GGUFs/resolve/main/botpsy-0.8b-q8_0.gguf?download=true"
+BOTPSY_MODEL_FILE="botpsy-0.8b-q8_0.gguf"
+BOTPSY_MODEL_SIZE_MB=812
 
 # Determine which llama.cpp build to use
 if [[ "$COMPUTE_MODE" == "cuda" && -n "$LLAMA_CPP_CUDA_URL" ]]; then
@@ -278,17 +278,28 @@ main() {
     # Verify binary (RUNPATH $ORIGIN resolves libs from $BIN_DIR)
     verify_llama_server "$BIN_DIR/llama-server"
 
-    local model_url="$QWEN_MODEL_URL"
-    local model_file="$QWEN_MODEL_FILE"
-    local model_id="qwen3-0.6b-instruct"
+    local model_url="$BOTPSY_MODEL_URL"
+    local model_file="$BOTPSY_MODEL_FILE"
+    local model_id="botpsy-0.8b-q8_0"
     local model_sha256=""
-    local model_size_mb="$QWEN_MODEL_SIZE_MB"
-    local model_desc="Qwen3-0.6B Q4_K_M"
+    local model_size_mb="$BOTPSY_MODEL_SIZE_MB"
+    local model_desc="BotPsy-0.8B Q8_0"
 
-    # Download the fixed Agent model.
+    # Replace the previous fixed model only after the new checkpoint is present.
     local model_dest="$MODELS_DIR/$model_file"
+    if [[ -f "$model_dest" ]]; then
+        local existing_size
+        existing_size=$(stat -c%s "$model_dest" 2>/dev/null || stat -f%z "$model_dest" 2>/dev/null || echo 0)
+        if [[ "$existing_size" -lt 750000000 || "$existing_size" -gt 850000000 ]]; then
+            warn "Existing BotPsy checkpoint has an unexpected size; downloading it again."
+            rm -f "$model_dest"
+        fi
+    fi
     download_with_sha256 "$model_url" "$model_dest" "$model_sha256" "$model_desc"
-    rm -f "$MODELS_DIR/google_functiongemma-270m-it-q4_k_m.gguf"
+    local downloaded_size
+    downloaded_size=$(stat -c%s "$model_dest" 2>/dev/null || stat -f%z "$model_dest" 2>/dev/null || echo 0)
+    [[ "$downloaded_size" -ge 750000000 && "$downloaded_size" -le 850000000 ]] || fail "Downloaded BotPsy checkpoint has an unexpected size: ${downloaded_size} bytes"
+    rm -f "$MODELS_DIR/Qwen_Qwen3-0.6B-Q4_K_M.gguf" "$MODELS_DIR/google_functiongemma-270m-it-q4_k_m.gguf"
 
     # Write runtime manifest
     local manifest_file="$STATE_DIR/manifest.json"
