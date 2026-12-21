@@ -456,13 +456,49 @@ class ToolRegistry:
         if not tool:
             return False, f"Unknown tool: {name}"
 
-        # Basic required field validation
-        required = tool.parameters.get("required", [])
-        for field in required:
+        if not isinstance(arguments, dict):
+            return False, "Tool arguments must be a JSON object"
+
+        properties = tool.parameters.get("properties", {})
+        for field in tool.parameters.get("required", []):
             if field not in arguments:
                 return False, f"Missing required field: {field}"
 
-        # Type validation could be added here with jsonschema
+        expected_types = {
+            "object": dict,
+            "array": list,
+            "string": str,
+            "boolean": bool,
+        }
+        for field, value in arguments.items():
+            schema = properties.get(field)
+            if not isinstance(schema, dict):
+                continue
+            expected = schema.get("type")
+            if expected == "integer":
+                valid_type = isinstance(value, int) and not isinstance(value, bool)
+            elif expected == "number":
+                valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+            elif expected in expected_types:
+                valid_type = isinstance(value, expected_types[expected])
+            elif expected == "null":
+                valid_type = value is None
+            else:
+                valid_type = True
+            if not valid_type:
+                return False, f"Invalid type for {field}: expected {expected}"
+            if "enum" in schema and value not in schema["enum"]:
+                return False, f"Invalid value for {field}: expected one of {schema['enum']}"
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if schema.get("minimum") is not None and value < schema["minimum"]:
+                    return False, f"{field} must be at least {schema['minimum']}"
+                if schema.get("maximum") is not None and value > schema["maximum"]:
+                    return False, f"{field} must be at most {schema['maximum']}"
+            if isinstance(value, str):
+                if schema.get("minLength") is not None and len(value) < schema["minLength"]:
+                    return False, f"{field} is too short"
+                if schema.get("maxLength") is not None and len(value) > schema["maxLength"]:
+                    return False, f"{field} is too long"
         return True, None
 
 

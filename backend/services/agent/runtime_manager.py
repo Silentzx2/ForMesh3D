@@ -62,6 +62,7 @@ class RuntimeManager:
 
         self._state = RuntimeState.UNLOADED
         self._state_lock = threading.RLock()
+        self._lifecycle_lock = asyncio.Lock()
         self._runtime_process: Optional[RuntimeProcess] = None
         self._external_port: Optional[int] = None
         self._active_requests = 0
@@ -203,11 +204,21 @@ class RuntimeManager:
         self._on_state_change_callbacks.append(callback)
 
     def _transition_to(self, new_state: RuntimeState) -> None:
-        """Transition to a new state with logging and callbacks."""
+        """Validate and apply an explicit runtime lifecycle transition."""
+        allowed = {
+            RuntimeState.UNLOADED: {RuntimeState.STARTING, RuntimeState.READY},
+            RuntimeState.STARTING: {RuntimeState.READY, RuntimeState.BUSY, RuntimeState.FAILED, RuntimeState.STOPPING},
+            RuntimeState.READY: {RuntimeState.BUSY, RuntimeState.UNLOADED, RuntimeState.STOPPING, RuntimeState.FAILED},
+            RuntimeState.BUSY: {RuntimeState.READY, RuntimeState.UNLOADED, RuntimeState.STOPPING, RuntimeState.FAILED},
+            RuntimeState.STOPPING: {RuntimeState.UNLOADED, RuntimeState.FAILED},
+            RuntimeState.FAILED: {RuntimeState.STARTING, RuntimeState.READY, RuntimeState.BUSY, RuntimeState.STOPPING, RuntimeState.UNLOADED},
+        }
         with self._state_lock:
             old_state = self._state
             if old_state == new_state:
                 return
+            if new_state not in allowed.get(old_state, set()):
+                raise RuntimeError(f"Invalid Agent runtime transition: {old_state.value} -> {new_state.value}")
             self._state = new_state
             logger.info("Agent runtime state: %s -> %s", old_state, new_state)
 
@@ -225,19 +236,27 @@ class RuntimeManager:
             return self._epoch
 
     async def ensure_ready(self) -> None:
+        """Serialize runtime startup and recovery within this API process."""
+        async with self._lifecycle_lock:
+            await self._ensure_ready_locked()
+
+    async def _ensure_ready_locked(self) -> None:
         """Ensure a single shared runtime is ready across all workers."""
-        if self.state == RuntimeState.READY:
+        if self.state in (RuntimeState.READY, RuntimeState.BUSY):
             if self._runtime_process and self._runtime_process.is_running:
                 return
             if self._external_port:
                 shared_port = await self._probe_shared_runtime()
                 if shared_port:
                     self._external_port = shared_port
+                    target = RuntimeState.BUSY if self.active_requests > 0 else RuntimeState.READY
+                    if self.state != target:
+                        self._transition_to(target)
                     return
             with self._state_lock:
                 self._runtime_process = None
                 self._external_port = None
-                if self._state == RuntimeState.READY:
+                if self._state in (RuntimeState.READY, RuntimeState.BUSY):
                     self._transition_to(RuntimeState.UNLOADED)
 
         if self.state == RuntimeState.STARTING:
@@ -248,7 +267,8 @@ class RuntimeManager:
         shared_port = await self._probe_shared_runtime()
         if shared_port:
             self._external_port = shared_port
-            self._transition_to(RuntimeState.READY)
+            target = RuntimeState.BUSY if self.active_requests > 0 else RuntimeState.READY
+            self._transition_to(target)
             self._last_activity = time.monotonic()
             return
 
@@ -259,7 +279,8 @@ class RuntimeManager:
             shared_port = await self._probe_shared_runtime()
             if shared_port:
                 self._external_port = shared_port
-                self._transition_to(RuntimeState.READY)
+                target = RuntimeState.BUSY if self.active_requests > 0 else RuntimeState.READY
+                self._transition_to(target)
                 self._last_activity = time.monotonic()
                 return
 
@@ -318,7 +339,8 @@ class RuntimeManager:
                 else:
                     raise
 
-            self._transition_to(RuntimeState.READY)
+            target = RuntimeState.BUSY if self.active_requests > 0 else RuntimeState.READY
+            self._transition_to(target)
             self._last_activity = time.monotonic()
 
         except Exception as exc:
@@ -487,7 +509,7 @@ class RuntimeManager:
         """Wait for runtime to become ready."""
         start = time.monotonic()
         while time.monotonic() - start < timeout:
-            if self.state == RuntimeState.READY:
+            if self.state in (RuntimeState.READY, RuntimeState.BUSY):
                 return
             if self.state in (RuntimeState.FAILED, RuntimeState.UNLOADED):
                 raise RuntimeUnavailableError(
@@ -547,18 +569,11 @@ class RuntimeManager:
         self._idle_timer_task = asyncio.create_task(_idle_task())
 
     def _cancel_idle_timer(self) -> None:
-        """Cancel the pending idle unload task."""
-        if self._idle_timer_task and not self._idle_timer_task.done():
-            self._idle_timer_task.cancel()
-            # Await the cancelled task to avoid "Task was destroyed but it is pending" warning
-            try:
-                asyncio.get_event_loop().run_until_complete(self._idle_timer_task)
-            except asyncio.CancelledError:
-                pass
-            except RuntimeError:
-                # No event loop running
-                pass
-            self._idle_timer_task = None
+        """Cancel the pending idle unload task without blocking the running event loop."""
+        task = self._idle_timer_task
+        self._idle_timer_task = None
+        if task and not task.done():
+            task.cancel()
 
     async def _check_idle_unload(self, epoch: int) -> None:
         """Check if we should unload due to idle timeout.
@@ -588,7 +603,14 @@ class RuntimeManager:
         await self.stop()
 
     async def stop(self, graceful: bool = True) -> None:
-        """Stop the runtime gracefully."""
+        """Serialize runtime shutdown and refuse to stop during active requests."""
+        async with self._lifecycle_lock:
+            if self.active_requests > 0:
+                raise RuntimeUnavailableError("Cannot stop the Agent runtime while requests are active")
+            await self._stop_locked(graceful)
+
+    async def _stop_locked(self, graceful: bool = True) -> None:
+        """Stop the runtime gracefully while holding the lifecycle lock."""
         with self._state_lock:
             if self._state in (RuntimeState.UNLOADED, RuntimeState.STOPPING):
                 return
@@ -622,7 +644,8 @@ class RuntimeManager:
                 self._external_port = shared_port
                 runtime_loaded = True
                 if self.state == RuntimeState.UNLOADED:
-                    self._transition_to(RuntimeState.READY)
+                    target = RuntimeState.BUSY if self.active_requests > 0 else RuntimeState.READY
+                    self._transition_to(target)
         model_loaded = runtime_loaded and self.state in (RuntimeState.READY, RuntimeState.BUSY)
 
         return {

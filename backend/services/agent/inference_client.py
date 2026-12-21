@@ -191,9 +191,9 @@ class InferenceClient:
                         break
                     try:
                         chunk = json.loads(line[6:])
-                        yield chunk
-                    except json.JSONDecodeError:
-                        continue
+                    except json.JSONDecodeError as exc:
+                        raise ModelResponseError("Invalid JSON in Agent streaming response") from exc
+                    yield chunk
         except httpx.HTTPStatusError as exc:
             raise ModelResponseError(f"HTTP {exc.response.status_code}: {exc.response.text}") from exc
         except httpx.RequestError as exc:

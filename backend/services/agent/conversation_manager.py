@@ -201,8 +201,18 @@ class ConversationState:
     ) -> None:
         """Store a complete assistant tool-call message before executing any call."""
         formatted = []
+        existing_ids = {
+            str(call.get("id"))
+            for message in self.messages
+            for call in message.get("tool_calls", [])
+            if call.get("id")
+        }
         for index, call in enumerate(tool_calls):
             call_id = str(call.get("id") or call.get("call_id") or f"call_{uuid.uuid4().hex}_{index}")
+            if call_id in existing_ids:
+                call_id = f"{call_id}_{uuid.uuid4().hex[:8]}"
+                call["id"] = call_id
+            existing_ids.add(call_id)
             name = str(call.get("name") or call.get("tool") or "").strip()
             arguments = call.get("arguments")
             if not name or not isinstance(arguments, dict):

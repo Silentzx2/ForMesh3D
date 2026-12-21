@@ -274,12 +274,28 @@ async def agent_chat_stream(
     conv_id = request.conversation_id
     state = orchestrator.conversation_manager.get_or_create(conv_id)
     await state.turn_lock.acquire()
-    state.begin_turn()
-    db = DatabaseManager()
     try:
-        _hydrate_conversation_state(state, db)
-    finally:
-        db.close()
+        state.begin_turn()
+        db = DatabaseManager()
+        try:
+            _hydrate_conversation_state(state, db)
+        finally:
+            db.close()
+    except Exception:
+        state.finish_turn("failed")
+        state.turn_lock.release()
+        raise
+    try:
+        state.begin_turn()
+        db = DatabaseManager()
+        try:
+            _hydrate_conversation_state(state, db)
+        finally:
+            db.close()
+    except Exception:
+        state.finish_turn("failed")
+        state.turn_lock.release()
+        raise
     if request.context:
         state.update_context(request.context)
     if request.workspace_id:
@@ -734,6 +750,8 @@ async def toggle_thinking(
 
     # If runtime is running, we need to restart it for the flag to take effect
     # (llama.cpp reads --reasoning at startup)
+    if orchestrator.runtime_manager.active_requests > 0:
+        raise HTTPException(status_code=409, detail="Wait for the active Agent request to finish before changing thinking mode")
     if orchestrator.runtime_manager.state.value in ("ready", "busy"):
         logger.info("Thinking mode changed to %s; restarting runtime", request.thinking)
         await orchestrator.runtime_manager.stop()
