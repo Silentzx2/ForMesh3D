@@ -362,7 +362,7 @@ cmd_agent_install() {
       printf "\t ${WHITE}${BOLD}AGENT RUNTIME INSTALLER${NC}\n\n"
       printf "  Installs llama.cpp server + model for Agent feature.\n"
       printf "  Runtime lives at: ${CYAN}~/.agent-runtime/${NC}\n\n"
-      printf "  ${CYAN}[1]${NC}  Install Qwen3-0.6B Q4_K_M\n"
+      printf "  ${CYAN}[1]${NC}  Install BotPsy-0.8B Q8_0\n"
       printf "  ${CYAN}[2]${NC}  Show current install status\n"
       printf "  ${RED}[b]${NC}  Back\n\n"
 
@@ -373,7 +373,7 @@ cmd_agent_install() {
           1)
               echo
               local compute_mode; compute_mode="$(detect_agent_compute_mode)"
-              echo -e "${CYAN}[INFO]${NC} Installing Qwen3-0.6B Q4_K_M (${compute_mode^^}, GPU first with CPU fallback)..."
+              echo -e "${CYAN}[INFO]${NC} Installing BotPsy-0.8B Q8_0 (${compute_mode^^}, GPU first with CPU fallback)..."
               bash "$script" "--$compute_mode"
               pause
               ;;
@@ -388,9 +388,9 @@ cmd_agent_install() {
                   else
                       echo -e "  Binary: ${RED}missing${NC}"
                   fi
-                  if [[ -f "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" ]]; then
-                      echo -e "  Model (Qwen3): ${GREEN}present${NC} ($(du -h "$runtime_root/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf" | cut -f1))"
-                  fi
+                  if [[ -f "$runtime_root/models/botpsy-0.8b-q8_0.gguf" ]]; then
+                       echo -e "  Model (BotPsy Q8_0): ${GREEN}present${NC} ($(du -h "$runtime_root/models/botpsy-0.8b-q8_0.gguf" | cut -f1))"
+                   fi
                   if [[ -f "$runtime_root/state/manifest.json" ]]; then
                       cat "$runtime_root/state/manifest.json" | python3 -m json.tool 2>/dev/null || cat "$runtime_root/state/manifest.json"
                   fi
