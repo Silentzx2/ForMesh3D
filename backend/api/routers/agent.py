@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -18,6 +19,7 @@ from services.agent import (
     AgentChatRequest,
     AgentChatResponse,
     AgentConfig,
+    AgentContext,
     AgentOrchestrator,
     ConversationManager,
     InferenceClient,
@@ -141,18 +143,68 @@ def _ensure_valid_conversation_id(conversation_id: str) -> str:
 
 
 def _hydrate_conversation_state(state, db: DatabaseManager) -> None:
+    """Restore text, tool execution history, and attachment context from SQLite."""
     if state.messages:
         return
     saved = db.get_agent_conversation(state.conversation_id)
     if not saved:
         return
-    if not state.workspace_id and saved.get("workspace_id"):
-        state.workspace_id = saved["workspace_id"]
-    for msg in saved.get("messages") or []:
+    workspace_id = state.workspace_id or saved.get("workspace_id")
+    context_data: Dict[str, Any] = {"workspace_id": workspace_id}
+    for index, msg in enumerate(saved.get("messages") or []):
+        if not isinstance(msg, dict):
+            continue
         role = msg.get("from")
         content = str(msg.get("text") or "").strip()
+        attachment = msg.get("attachment")
+        if role == "user" and isinstance(attachment, dict):
+            if attachment.get("kind") == "image" and attachment.get("fileId"):
+                context_data["active_image_file_id"] = attachment["fileId"]
+                context_data["active_image_name"] = attachment.get("name")
+            elif attachment.get("kind") == "mesh" and attachment.get("assetId"):
+                context_data["active_asset_id"] = attachment["assetId"]
+
+        if role == "assistant":
+            stored_calls = msg.get("toolCalls")
+            replayable = []
+            if isinstance(stored_calls, list):
+                for call_index, item in enumerate(stored_calls):
+                    if not isinstance(item, dict) or item.get("status") not in ("completed", "failed"):
+                        continue
+                    tool_name = str(item.get("tool") or "").strip()
+                    arguments = item.get("arguments")
+                    if not tool_name or not isinstance(arguments, dict):
+                        continue
+                    call_id = str(item.get("call_id") or f"stored_{msg.get('id', index)}_{call_index}")
+                    replayable.append({
+                        "id": call_id,
+                        "name": tool_name,
+                        "arguments": arguments,
+                        "status": item["status"],
+                        "operation_id": item.get("operation_id"),
+                        "result_summary": item.get("result_summary"),
+                        "error": item.get("error"),
+                    })
+            if replayable:
+                state.add_assistant_tool_calls(replayable)
+                for item in replayable:
+                    result_payload = {
+                        "status": item["status"],
+                        "operation_id": item.get("operation_id"),
+                        "result_summary": item.get("result_summary"),
+                        "error": item.get("error"),
+                    }
+                    state.add_tool_result(
+                        item["id"],
+                        item["name"],
+                        json.dumps(result_payload, ensure_ascii=False),
+                    )
         if role in ("user", "assistant") and content:
             state.add_message(role, content)
+
+    if workspace_id or context_data.get("active_image_file_id") or context_data.get("active_asset_id"):
+        state.workspace_id = workspace_id
+        state.context = AgentContext(**context_data)
 
 
 @router.post(
@@ -180,7 +232,14 @@ async def agent_chat(
         if not request.conversation_id:
             request.conversation_id = str(uuid.uuid4())[:12]
 
-        # Process through orchestrator
+        # Restore persisted history before a non-streaming turn, matching the SSE path.
+        state = orchestrator.conversation_manager.get_or_create(request.conversation_id)
+        db = DatabaseManager()
+        try:
+            _hydrate_conversation_state(state, db)
+        finally:
+            db.close()
+
         response = await orchestrator.process_chat(request)
         return response
 
@@ -210,7 +269,13 @@ async def agent_chat_stream(
 
     conv_id = request.conversation_id
     state = orchestrator.conversation_manager.get_or_create(conv_id)
-    _hydrate_conversation_state(state, DatabaseManager())
+    await state.turn_lock.acquire()
+    state.begin_turn()
+    db = DatabaseManager()
+    try:
+        _hydrate_conversation_state(state, db)
+    finally:
+        db.close()
     if request.context:
         state.update_context(request.context)
     if request.workspace_id:
@@ -225,9 +290,6 @@ async def agent_chat_stream(
     else:
         orchestrator.conversation_manager.add_user_message(conv_id, request.message)
 
-    orchestrator.runtime_manager.mark_activity()
-    orchestrator.runtime_manager.increment_active_requests()
-
     def sse(payload: Dict[str, Any]) -> str:
         return f"data: {json.dumps(payload)}\n\n"
 
@@ -238,7 +300,12 @@ async def agent_chat_stream(
         turn_state = "completed"
         max_rounds = max(1, int(orchestrator.max_tool_rounds))
         executed_signatures: set[str] = set()
+        runtime_counted = False
+        terminal_state = "completed"
         try:
+            orchestrator.runtime_manager.mark_activity()
+            orchestrator.runtime_manager.increment_active_requests()
+            runtime_counted = True
             # Small local models frequently skip emitting tool_calls for doc/info questions.
             # Pre-run search_project_docs deterministically when the prompt matches docs keywords
             # so the model always answers from real indexed facts and shows the tool trace.
@@ -250,7 +317,11 @@ async def agent_chat_stream(
                 doc_args = {"query": request.message}
                 doc_sig = json.dumps({"tool": "search_project_docs", "arguments": doc_args}, sort_keys=True)
                 executed_signatures.add(doc_sig)
-                doc_call_id = "preflight_docs"
+                doc_call_id = f"preflight_docs_{uuid.uuid4().hex[:8]}"
+                orchestrator.conversation_manager.add_assistant_tool_calls(
+                    conv_id,
+                    [{"id": doc_call_id, "name": "search_project_docs", "arguments": doc_args}],
+                )
                 yield sse({
                     "type": "tool_call",
                     "id": doc_call_id,
@@ -271,7 +342,7 @@ async def agent_chat_stream(
                         else f"ERROR: {result.error}"
                     ) or "completed"
                     orchestrator.conversation_manager.add_tool_result(
-                        conv_id, result.tool, result_text
+                        conv_id, result.call_id, result.tool, result_text
                     )
                     yield sse({
                         "type": "tool_result",
@@ -297,7 +368,16 @@ async def agent_chat_stream(
             )
             if wants_generate_mesh:
                 gen_args = orchestrator.normalize_tool_call("generate_mesh", {}, state)
-                gen_call_id = "preflight_generate_mesh"
+                gen_call_id = f"preflight_generate_mesh_{uuid.uuid4().hex[:8]}"
+                gen_signature = json.dumps(
+                    {"tool": "generate_mesh", "arguments": gen_args},
+                    sort_keys=True,
+                )
+                executed_signatures.add(gen_signature)
+                orchestrator.conversation_manager.add_assistant_tool_calls(
+                    conv_id,
+                    [{"id": gen_call_id, "name": "generate_mesh", "arguments": gen_args}],
+                )
                 yield sse({
                     "type": "tool_call",
                     "id": gen_call_id,
@@ -318,7 +398,7 @@ async def agent_chat_stream(
                         else f"ERROR: {result.error}"
                     ) or result.operation_id or "queued"
                     orchestrator.conversation_manager.add_tool_result(
-                        conv_id, result.tool, result_text
+                        conv_id, result.call_id, result.tool, result_text
                     )
                     yield sse({
                         "type": "tool_result",
@@ -418,25 +498,46 @@ async def agent_chat_stream(
                             yield sse({"type": "token", "delta": clean_text})
                     break
 
+                if clean_text:
+                    full_text_parts.append(clean_text)
+                orchestrator.conversation_manager.add_assistant_tool_calls(
+                    conv_id, tool_calls, clean_text or None
+                )
                 stop_loop = False
                 for idx, tc in enumerate(tool_calls):
                     tool_name = tc.get("name", "")
                     args = orchestrator.normalize_tool_call(tool_name, tc.get("arguments", {}), state)
                     tc = {**tc, "arguments": args}
-                    if tool_name == "generate_mesh" and any(
-                        prev.tool == "generate_mesh" and prev.status == "completed"
-                        for prev in all_tool_calls
-                    ):
-                        stop_loop = True
-                        break
                     signature = json.dumps(
                         {"tool": tool_name, "arguments": args}, sort_keys=True, default=str
                     )
-                    if signature in executed_signatures:
+                    call_id = tc.get("id") or f"r{round_num}_{idx}_{uuid.uuid4().hex[:8]}"
+                    duplicate_generation = (
+                        tool_name == "generate_mesh"
+                        and any(prev.tool == "generate_mesh" for prev in all_tool_calls)
+                    )
+                    if signature in executed_signatures or duplicate_generation:
+                        duplicate = ToolCall(
+                            call_id=call_id,
+                            tool=tool_name,
+                            arguments=args,
+                            status="failed",
+                            error="Duplicate tool call blocked; the original request already ran in this turn.",
+                        )
+                        all_tool_calls.append(duplicate)
+                        orchestrator.conversation_manager.add_tool_result(
+                            conv_id, call_id, tool_name, f"ERROR: {duplicate.error}"
+                        )
+                        yield sse({
+                            "type": "tool_result",
+                            "id": call_id,
+                            "tool": tool_name,
+                            "status": "failed",
+                            "error": duplicate.error,
+                        })
                         stop_loop = True
                         break
                     executed_signatures.add(signature)
-                    call_id = tc.get("id") or f"r{round_num}_{idx}"
                     yield sse({
                         "type": "tool_call",
                         "id": call_id,
@@ -453,7 +554,7 @@ async def agent_chat_stream(
                             else f"ERROR: {result.error}"
                         ) or result.operation_id or "completed"
                         orchestrator.conversation_manager.add_tool_result(
-                            conv_id, result.tool, result_text
+                            conv_id, result.call_id, result.tool, result_text
                         )
                         yield sse({
                             "type": "tool_result",
@@ -475,7 +576,7 @@ async def agent_chat_stream(
 
             if not full_text_parts:
                 if all_tool_calls and all(tc.status == "completed" for tc in all_tool_calls):
-                    summary_text = "Done. " + "; ".join(
+                    summary_text = "The backend accepted the request. " + "; ".join(
                         f"{tc.tool}" + (f": {tc.result_summary}" if tc.result_summary else "")
                         for tc in all_tool_calls
                     )
@@ -498,7 +599,12 @@ async def agent_chat_stream(
                 "state": turn_state,
                 "tool_calls": [tc.model_dump() for tc in all_tool_calls],
             })
+        except asyncio.CancelledError:
+            terminal_state = "cancelled"
+            raise
         except Exception as exc:
+            terminal_state = "failed"
+            turn_state = "error"
             logger.exception("Agent stream chat error")
             yield sse({
                 "type": "error",
@@ -506,7 +612,11 @@ async def agent_chat_stream(
                 "detail": sanitize_error_message(str(exc)),
             })
         finally:
-            orchestrator.runtime_manager.decrement_active_requests()
+            if runtime_counted:
+                orchestrator.runtime_manager.decrement_active_requests()
+            state.finish_turn(terminal_state)
+            if state.turn_lock.locked():
+                state.turn_lock.release()
 
     return StreamingResponse(
         event_stream(),

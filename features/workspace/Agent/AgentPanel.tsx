@@ -1054,11 +1054,11 @@ export const AgentPanel: React.FC = () => {
               return { ...m, phase: evt.label };
             }
             if (evt.type === 'tool_call') {
-              toolCalls.push({ tool: evt.tool, arguments: evt.arguments, status: 'pending' });
+              toolCalls.push({ call_id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
               return { ...m, toolCalls, phase: `Running ${evt.tool}…` };
             }
             for (let i = toolCalls.length - 1; i >= 0; i--) {
-              if (toolCalls[i].tool === evt.tool && toolCalls[i].status === 'pending') {
+              if ((toolCalls[i].call_id ? toolCalls[i].call_id === evt.id : toolCalls[i].tool === evt.tool) && toolCalls[i].status === 'pending') {
                 toolCalls[i] = {
                   ...toolCalls[i],
                   status: evt.status,

@@ -227,6 +227,7 @@ export function useAgent(options: UseAgentOptions = {}) {
             onDelta(evt.delta);
           } else if (evt.type === 'tool_call') {
             streamedToolCalls.push({
+              call_id: evt.id,
               tool: evt.tool,
               arguments: evt.arguments,
               status: 'pending',
@@ -234,7 +235,7 @@ export function useAgent(options: UseAgentOptions = {}) {
             onToolEvent?.({ type: 'tool_call', id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
           } else if (evt.type === 'tool_result') {
             const match = [...streamedToolCalls].reverse().find(
-              (tc) => tc.tool === evt.tool && tc.status === 'pending',
+              (tc) => (tc.call_id ? tc.call_id === evt.id : tc.tool === evt.tool) && tc.status === 'pending',
             );
             if (match) {
               match.status = evt.status;

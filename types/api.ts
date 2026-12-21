@@ -664,6 +664,7 @@ export interface AgentChatRequest {
 }
 
 export interface AgentToolCall {
+  call_id?: string;
   tool: string;
   arguments: Record<string, any>;
   status: 'completed' | 'failed' | 'pending';
