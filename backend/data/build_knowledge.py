@@ -1,6 +1,6 @@
 """Build the local project-knowledge SQLite + FTS5 database.
 
-Only README.md, Docs/ARCHITECTURE.md, and Docs/api-documentation.md are indexed.
+Indexes the canonical maintained ForMesh3D documentation sources.
 The complete source text is retained in knowledge_documents; FTS5 searches
 heading-aware chunks so retrieval stays relevant and bounded.
 """
@@ -16,6 +16,10 @@ SOURCES = (
     ("README.md", "ForMesh3D README"),
     ("Docs/ARCHITECTURE.md", "ForMesh3D Architecture"),
     ("Docs/api-documentation.md", "ForMesh3D API Route Guide"),
+    ("Docs/PRD.md", "ForMesh3D Product Requirements"),
+    ("Docs/DESIGN.md", "ForMesh3D UI Design System"),
+    ("Docs/DECISIONS.md", "ForMesh3D Active Architecture Decisions"),
+    ("Docs/MEMORY.md", "ForMesh3D Project Memory"),
 )
 CHUNK_CHARS = 2200
 HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
@@ -60,7 +64,7 @@ def iter_markdown_chunks(document: str):
 
 
 def build_db(db_path: Path, project_root: Path | None = None) -> dict[str, int]:
-    """Build atomically from the three canonical Markdown documents."""
+    """Build atomically from the canonical maintained Markdown documents."""
     db_path = Path(db_path)
     root = Path(project_root) if project_root else Path(__file__).resolve().parents[2]
     db_path.parent.mkdir(parents=True, exist_ok=True)
