@@ -169,8 +169,8 @@ class ModelConfig(BaseModel):
     file: str = "botpsy-0.8b-q8_0.gguf"
     context_size: int = 8192
     gpu_layers: int = 0
-    # Thinking mode: "off" | "on" | "auto"
-    thinking: str = "off"
+    # BotPsy requires thinking mode for its trained tool-use behavior.
+    thinking: str = "on"
 
 
 class LifecycleConfig(BaseModel):
