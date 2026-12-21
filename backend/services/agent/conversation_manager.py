@@ -211,7 +211,7 @@ class ConversationState:
             call_id = str(call.get("id") or call.get("call_id") or f"call_{uuid.uuid4().hex}_{index}")
             if call_id in existing_ids:
                 call_id = f"{call_id}_{uuid.uuid4().hex[:8]}"
-                call["id"] = call_id
+            call["id"] = call_id
             existing_ids.add(call_id)
             name = str(call.get("name") or call.get("tool") or "").strip()
             arguments = call.get("arguments")
