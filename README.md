@@ -50,7 +50,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode (prototype)** | Local Qwen3-0.6B assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, 3D tool calls, attachments, SQLite history, and docs search. |
+| **Agent mode (Alpha — not production-ready)** | Experimental local Qwen3-0.6B assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, 3D tool calls, attachments, SQLite history, and docs search. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -67,7 +67,7 @@
 | **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
 | **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
 
-## Agent page and mode
+## Agent page and mode (Alpha — not production-ready)
 
 Open Agent from the first item in the left tool rail or the **Agent** shortcut in the top header (`/workspace/agent`).
 
@@ -83,7 +83,7 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
   <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />
 </p>
 
-**Prototype of Agent:** local Qwen3-0.6B llama.cpp runtime (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`), GPU-first with CPU fallback and 300s idle unload. Chat history and persona settings persist in SQLite (`/api/v1/agent/*`).
+**Alpha status — not production-ready:** the Agent uses a local Qwen3-0.6B llama.cpp runtime (`bash scripts/setup.sh --agent` or `bash scripts/install_agent.sh`), GPU-first with CPU fallback and 300s idle unload. The backend now preserves structured tool-call/result IDs, serializes turns per conversation in-process, restores persisted attachment/tool history, validates tool argument types, blocks duplicate calls within a turn, and handles cancellation/runtime lifecycle transitions. These changes have not yet passed CI or end-to-end validation; do not deploy the Agent as a production-critical automation service.
 
 ## Node Workflow Editor
 
