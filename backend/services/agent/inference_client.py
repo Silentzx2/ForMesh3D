@@ -99,9 +99,9 @@ class InferenceClient:
         messages: List[Dict[str, Any]],
         tools: Optional[List[Dict]] = None,
         tool_choice: Optional[str] = "auto",
-        temperature: float = 0.7,
+        temperature: float = 0.3,
         top_p: float = 0.95,
-        max_tokens: int = 2048,
+        max_tokens: int = 4096,
         stream: bool = False,
     ) -> Dict[str, Any]:
         """Send a chat completion request."""
@@ -115,8 +115,8 @@ class InferenceClient:
             "temperature": temperature,
             "top_p": top_p,
             "max_tokens": max_tokens,
-            "repeat_penalty": 1.08,
-            "presence_penalty": 0.4,
+            "top_k": 20,
+            "presence_penalty": 1.5,
             "stream": stream,
         }
 
@@ -128,9 +128,9 @@ class InferenceClient:
         # Set thinking mode for Qwen3
         thinking = getattr(self.model_config, "thinking", "off")
         if thinking != "off":
-            payload["extra_body"] = {"enable_thinking": thinking == "on"}
-        elif "extra_body" not in payload:
-            payload["extra_body"] = {"enable_thinking": False}
+            payload["chat_template_kwargs"] = {"enable_thinking": thinking == "on"}
+        elif thinking == "off":
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
 
         start = time.monotonic()
         try:
@@ -151,9 +151,9 @@ class InferenceClient:
         messages: List[Dict[str, Any]],
         tools: Optional[List[Dict]] = None,
         tool_choice: Optional[str] = "auto",
-        temperature: float = 0.7,
+        temperature: float = 0.3,
         top_p: float = 0.95,
-        max_tokens: int = 2048,
+        max_tokens: int = 4096,
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Send a streaming chat completion request."""
         await self.runtime_manager.ensure_ready()
@@ -165,8 +165,8 @@ class InferenceClient:
             "temperature": temperature,
             "top_p": top_p,
             "max_tokens": max_tokens,
-            "repeat_penalty": 1.08,
-            "presence_penalty": 0.4,
+            "top_k": 20,
+            "presence_penalty": 1.5,
             "stream": True,
         }
 
@@ -177,9 +177,9 @@ class InferenceClient:
 
         thinking = getattr(self.model_config, "thinking", "off")
         if thinking != "off":
-            payload["extra_body"] = {"enable_thinking": thinking == "on"}
-        elif "extra_body" not in payload:
-            payload["extra_body"] = {"enable_thinking": False}
+            payload["chat_template_kwargs"] = {"enable_thinking": thinking == "on"}
+        elif thinking == "off":
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
 
         try:
             async with client.stream("POST", "/v1/chat/completions", json=payload) as resp:
