@@ -52,7 +52,7 @@ class AgentContext(BaseModel):
         None, ge=0.0, le=1.5, description="Sampling temperature override"
     )
     max_tokens: Optional[int] = Field(
-        None, ge=128, le=2048, description="Max response tokens override"
+        None, ge=128, le=8192, description="Max response tokens override"
     )
 
     @field_validator("active_image_name")
@@ -165,8 +165,8 @@ class ModelConfig(BaseModel):
 
     model_config = ConfigDict(protected_namespaces=("settings_",))
 
-    id: str = "qwen3-0.6b-instruct"
-    file: str = "qwen3-0.6b-q8_0.gguf"
+    id: str = "botpsy-0.8b-q8_0"
+    file: str = "botpsy-0.8b-q8_0.gguf"
     context_size: int = 8192
     gpu_layers: int = 0
     # Thinking mode: "off" | "on" | "auto"
@@ -224,8 +224,8 @@ class AgentSettingsPayload(BaseModel):
     avatarUrl: Optional[str] = Field(None, max_length=65536)
     tone: str = Field("chill", pattern=r"^(chill|concise|technical)$")
     customInstructions: str = Field("", max_length=500)
-    temperature: float = Field(0.7, ge=0.0, le=1.5)
-    maxTokens: int = Field(512, ge=128, le=2048)
+    temperature: float = Field(0.3, ge=0.0, le=1.5)
+    maxTokens: int = Field(4096, ge=128, le=8192)
 
     @field_validator("name")
     @classmethod
