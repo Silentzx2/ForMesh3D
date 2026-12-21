@@ -283,6 +283,51 @@ async def agent_chat_stream(
                         "error": result.error,
                     })
 
+            # Small local models can stall with "confirm?" text instead of calling generate_mesh
+            # when the user explicitly attaches a reference image and asks to generate a mesh.
+            msg_lower = request.message.lower()
+            is_howto_question = any(kw in msg_lower for kw in ("how to", "how do", "kaise", "guide", "tutorial", "explain"))
+            wants_generate_mesh = (
+                bool(state.context and state.context.active_image_file_id)
+                and not is_howto_question
+                and any(kw in msg_lower for kw in ("generate", "mesh gen", "create mesh", "make mesh", "3d mesh", "bana do", "banado", "banao"))
+            )
+            if wants_generate_mesh:
+                gen_args = orchestrator.normalize_tool_call("generate_mesh", {}, state)
+                gen_call_id = "preflight_generate_mesh"
+                yield sse({
+                    "type": "tool_call",
+                    "id": gen_call_id,
+                    "tool": "generate_mesh",
+                    "arguments": gen_args,
+                    "status": "pending",
+                })
+                executed_gen = await orchestrator._execute_tool_calls(
+                    [{"id": gen_call_id, "name": "generate_mesh", "arguments": gen_args}],
+                    state.context,
+                    state,
+                )
+                for result in executed_gen:
+                    all_tool_calls.append(result)
+                    result_text = (
+                        result.result_summary
+                        if result.status == "completed"
+                        else f"ERROR: {result.error}"
+                    ) or result.operation_id or "queued"
+                    orchestrator.conversation_manager.add_tool_result(
+                        conv_id, result.tool, result_text
+                    )
+                    yield sse({
+                        "type": "tool_result",
+                        "id": gen_call_id,
+                        "tool": result.tool,
+                        "status": result.status,
+                        "operation_id": result.operation_id,
+                        "result_summary": result.result_summary,
+                        "error": result.error,
+                    })
+                initial_tools = [t for t in initial_tools if t.get("function", {}).get("name") != "generate_mesh"]
+
             for round_num in range(max_rounds):
                 if round_num > 0:
                     yield sse({

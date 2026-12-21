@@ -263,21 +263,22 @@ class AgentOrchestrator:
             # Workspace ownership is server context, never model-invented text.
             args["workspace_id"] = workspace_id
 
-        if tool_name == "generate_mesh":
+        if tool_name in ("generate_mesh", "generate_texture"):
             image_file_id = getattr(context, "active_image_file_id", None) if context else None
             if image_file_id:
                 args["image_file_id"] = image_file_id
             if "image_asset_id" in args and not args.get("image_file_id"):
                 args["image_file_id"] = args.pop("image_asset_id")
-            model_id = str(args.get("model_id") or "").strip()
-            if model_id and model_id not in _known_model_ids():
-                args.pop("model_id", None)
-            if "parameters" in args and not isinstance(args.get("parameters"), dict):
-                args.pop("parameters", None)
-            image_name = getattr(context, "active_image_name", None) if context else None
-            prompt = str(args.get("prompt") or "").strip()
-            if prompt and (prompt == image_name or prompt.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
-                args.pop("prompt", None)
+            if tool_name == "generate_mesh":
+                model_id = str(args.get("model_id") or "").strip()
+                if model_id and model_id not in _known_model_ids():
+                    args.pop("model_id", None)
+                if "parameters" in args and not isinstance(args.get("parameters"), dict):
+                    args.pop("parameters", None)
+                image_name = getattr(context, "active_image_name", None) if context else None
+                prompt = str(args.get("prompt") or "").strip()
+                if prompt and (prompt == image_name or prompt.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
+                    args.pop("prompt", None)
 
         if tool_name in ("retopology", "unwrap_uv", "generate_lod", "generate_collision", "auto_rig", "export_engine_pack", "export_mesh") and not args.get("source_asset_id") and not args.get("asset_id"):
             active_asset_id = getattr(context, "active_asset_id", None) if context else None

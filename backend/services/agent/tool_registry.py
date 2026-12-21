@@ -60,6 +60,49 @@ class ToolRegistry:
 
         self.register(
             ToolDefinition(
+                name="generate_texture",
+                description="Generate PBR textures for an existing workspace mesh from a reference image or text prompt",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
+                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
+                        "text_prompt": {"type": "string", "description": "Text description for painting"},
+                        "texture_resolution": {"type": "integer", "description": "Texture resolution (default 1024)"},
+                        "output_format": {"type": "string", "description": "Output format (default glb)"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="generation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="segment_mesh",
+                description="Run semantic mesh segmentation on a workspace mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
+                        "num_parts": {"type": "integer", "minimum": 2, "maximum": 32},
+                        "output_format": {"type": "string", "description": "Output format (default glb)"},
+                        "save_individual_parts": {"type": "boolean"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="mesh_processing",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
                 name="retopology",
                 description="Create quad-dominant retopology from a high-poly mesh",
                 parameters={

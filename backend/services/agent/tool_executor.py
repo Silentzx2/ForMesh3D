@@ -110,6 +110,10 @@ class ToolExecutor:
         # Map tool names to API endpoints
         if tool_name == "generate_mesh":
             return await self._generate_mesh(client, arguments)
+        elif tool_name == "generate_texture":
+            return await self._generate_texture(client, arguments)
+        elif tool_name == "segment_mesh":
+            return await self._segment_mesh(client, arguments)
         elif tool_name == "retopology":
             return await self._retopology(client, arguments)
         elif tool_name == "unwrap_uv":
@@ -179,6 +183,40 @@ class ToolExecutor:
             payload["model_parameters"] = args["parameters"]
 
         resp = await client.post("/api/v1/generate", json=payload)
+        resp.raise_for_status()
+        return resp.json()
+
+    async def _generate_texture(self, client: httpx.AsyncClient, args: Dict) -> Dict:
+        payload: Dict[str, Any] = {
+            "workspace_id": args["workspace_id"],
+            "texture_resolution": args.get("texture_resolution", 1024),
+            "output_format": args.get("output_format", "glb"),
+        }
+        if args.get("mesh_file_id"):
+            payload["mesh_file_id"] = args["mesh_file_id"]
+        if args.get("image_file_id"):
+            payload["image_file_id"] = args["image_file_id"]
+        elif args.get("text_prompt"):
+            payload["text_prompt"] = args["text_prompt"]
+        else:
+            raise ToolExecutionError(
+                "generate_texture",
+                "Either image_file_id or text_prompt is required for texture generation",
+            )
+        resp = await client.post("/api/v1/texture", json=payload)
+        resp.raise_for_status()
+        return resp.json()
+
+    async def _segment_mesh(self, client: httpx.AsyncClient, args: Dict) -> Dict:
+        payload: Dict[str, Any] = {
+            "workspace_id": args["workspace_id"],
+            "num_parts": args.get("num_parts", 8),
+            "output_format": args.get("output_format", "glb"),
+            "save_individual_parts": args.get("save_individual_parts", False),
+        }
+        if args.get("mesh_file_id"):
+            payload["mesh_file_id"] = args["mesh_file_id"]
+        resp = await client.post("/api/v1/segment", json=payload)
         resp.raise_for_status()
         return resp.json()
 
