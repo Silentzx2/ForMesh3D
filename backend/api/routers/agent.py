@@ -433,12 +433,13 @@ async def agent_chat_stream(
                 req_temp = (
                     state.context.temperature
                     if state.context and state.context.temperature is not None
-                    else 0.7
+                    else 0.3
                 )
-                req_max_tokens = (
+                req_max_tokens = max(
+                    2048,
                     state.context.max_tokens
                     if state.context and state.context.max_tokens is not None
-                    else 512
+                    else 4096,
                 )
                 stream = orchestrator.inference_client.chat_completion_stream(
                     messages=[{"role": "system", "content": system_prompt}] + messages,
@@ -787,7 +788,17 @@ async def get_thinking(
 )
 async def get_agent_settings():
     data = DatabaseManager().get_agent_settings()
-    return AgentSettingsPayload(**data) if data else AgentSettingsPayload()
+    if not data:
+        return AgentSettingsPayload()
+    # Existing persisted settings may predate BotPsy's 2,048-token minimum.
+    # Normalize them on read so legacy rows remain compatible with the new model.
+    normalized = dict(data)
+    try:
+        stored_max_tokens = int(normalized.get("maxTokens", 4096))
+    except (TypeError, ValueError):
+        stored_max_tokens = 4096
+    normalized["maxTokens"] = max(2048, min(8192, stored_max_tokens))
+    return AgentSettingsPayload(**normalized)
 
 
 @router.put(
