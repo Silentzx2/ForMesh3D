@@ -126,7 +126,7 @@ Usage: bash scripts/setup.sh [--base | --cpu | --cuda] [--non-interactive] [--co
 Default: base setup (core application dependencies; no PyTorch or CUDA model stack)
   --cpu    Install CPU PyTorch for lightweight CPU development
   --cuda   Install the CUDA 12.4 / PyTorch 2.6.0 model stack and compatible wheels
-  --agent  Install native llama.cpp runtime + Qwen3-0.6B GGUF for Agent feature
+  --agent  Install native llama.cpp runtime + BotPsy-0.8B Q8_0 GGUF for Agent feature
 HELP
       exit 0
       ;;
@@ -559,7 +559,7 @@ build_agent_knowledge() {
 build_agent_knowledge
 
 if [[ "${INSTALL_AGENT:-0}" == "1" ]]; then
-  section "Agent Runtime (llama.cpp + Qwen3-0.6B)"
+  section "Agent Runtime (llama.cpp + BotPsy-0.8B Q8_0)"
   bash "$SCRIPT_DIR/install_agent.sh" "--${INSTALL_MODE}"
 fi
 
