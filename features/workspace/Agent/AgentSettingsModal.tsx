@@ -36,8 +36,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentPersonaSettings = {
   avatarUrl: null,
   tone: 'chill',
   customInstructions: '',
-  temperature: 0.7,
-  maxTokens: 512,
+  temperature: 0.3,
+  maxTokens: 4096,
 };
 
 const STORAGE_KEY = 'formesh3d-agent-settings';
@@ -62,8 +62,8 @@ export function loadAgentSettings(): AgentPersonaSettings {
       avatarUrl: validAvatar,
       tone: parsed.tone === 'concise' || parsed.tone === 'technical' || parsed.tone === 'chill' ? parsed.tone : 'chill',
       customInstructions: typeof parsed.customInstructions === 'string' ? parsed.customInstructions.slice(0, 500) : '',
-      temperature: typeof parsed.temperature === 'number' ? Math.min(1.5, Math.max(0, parsed.temperature)) : 0.7,
-      maxTokens: typeof parsed.maxTokens === 'number' ? Math.min(2048, Math.max(128, Math.round(parsed.maxTokens))) : 512,
+      temperature: typeof parsed.temperature === 'number' ? Math.min(1.5, Math.max(0, parsed.temperature)) : 0.3,
+      maxTokens: typeof parsed.maxTokens === 'number' ? Math.min(8192, Math.max(2048, Math.round(parsed.maxTokens))) : 4096,
     };
   } catch {
     return DEFAULT_AGENT_SETTINGS;
@@ -383,9 +383,9 @@ export function AgentSettingsPage({
                 </div>
                 <Slider
                   value={[settings.maxTokens]}
-                  min={128}
-                  max={2048}
-                  step={64}
+                  min={2048}
+                  max={8192}
+                  step={256}
                   onValueChange={([val]) => update({ maxTokens: val })}
                 />
               </div>
