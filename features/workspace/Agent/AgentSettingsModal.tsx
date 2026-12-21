@@ -163,8 +163,8 @@ export function AgentSettingsPage({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto w-full max-w-2xl space-y-6">
+    <div className="flex h-full w-full flex-col overflow-y-auto bg-[hsl(var(--surface-0))] px-4 py-6 sm:px-8">
+      <div className="mx-auto w-full max-w-2xl space-y-6 rounded-2xl border border-border bg-[hsl(var(--surface-1))] p-5 shadow-[0_8px_28px_rgba(0,0,0,0.45)] sm:p-6">
         <div className="flex items-center justify-between border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <button
@@ -199,9 +199,9 @@ export function AgentSettingsPage({
         </div>
 
         <Tabs defaultValue="persona" className="w-full">
-          <TabsList className="grid w-full max-w-sm grid-cols-2 bg-[hsl(var(--surface-0))]">
-            <TabsTrigger value="persona" className="text-xs">Persona &amp; Avatar</TabsTrigger>
-            <TabsTrigger value="internal" className="text-xs">Model &amp; Internal</TabsTrigger>
+          <TabsList className="grid w-full max-w-sm grid-cols-2 border border-border bg-[hsl(var(--surface-2))] p-1">
+            <TabsTrigger value="persona" className="text-xs data-[state=active]:bg-[hsl(var(--foreground))] data-[state=active]:text-[hsl(var(--background))]">Persona &amp; Avatar</TabsTrigger>
+            <TabsTrigger value="internal" className="text-xs data-[state=active]:bg-[hsl(var(--foreground))] data-[state=active]:text-[hsl(var(--background))]">Model &amp; Internal</TabsTrigger>
           </TabsList>
 
           <TabsContent value="persona" className="mt-5 space-y-5">

@@ -239,6 +239,50 @@ async def agent_chat_stream(
         max_rounds = max(1, int(orchestrator.max_tool_rounds))
         executed_signatures: set[str] = set()
         try:
+            # Small local models frequently skip emitting tool_calls for doc/info questions.
+            # Pre-run search_project_docs deterministically when the prompt matches docs keywords
+            # so the model always answers from real indexed facts and shows the tool trace.
+            initial_tools = filter_relevant_tools(request.message, state.context)
+            preflight_docs_ran = any(
+                t.get("function", {}).get("name") == "search_project_docs" for t in initial_tools
+            )
+            if preflight_docs_ran:
+                doc_args = {"query": request.message}
+                doc_sig = json.dumps({"tool": "search_project_docs", "arguments": doc_args}, sort_keys=True)
+                executed_signatures.add(doc_sig)
+                doc_call_id = "preflight_docs"
+                yield sse({
+                    "type": "tool_call",
+                    "id": doc_call_id,
+                    "tool": "search_project_docs",
+                    "arguments": doc_args,
+                    "status": "pending",
+                })
+                executed_docs = await orchestrator._execute_tool_calls(
+                    [{"id": doc_call_id, "name": "search_project_docs", "arguments": doc_args}],
+                    state.context,
+                    state,
+                )
+                for result in executed_docs:
+                    all_tool_calls.append(result)
+                    result_text = (
+                        result.result_summary
+                        if result.status == "completed"
+                        else f"ERROR: {result.error}"
+                    ) or "completed"
+                    orchestrator.conversation_manager.add_tool_result(
+                        conv_id, result.tool, result_text
+                    )
+                    yield sse({
+                        "type": "tool_result",
+                        "id": doc_call_id,
+                        "tool": result.tool,
+                        "status": result.status,
+                        "operation_id": result.operation_id,
+                        "result_summary": result.result_summary,
+                        "error": result.error,
+                    })
+
             for round_num in range(max_rounds):
                 if round_num > 0:
                     yield sse({
@@ -247,7 +291,11 @@ async def agent_chat_stream(
                     })
                 system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
                 messages = state.get_messages_for_model()
-                tools = filter_relevant_tools(request.message, state.context)
+                tools = (
+                    [t for t in initial_tools if t.get("function", {}).get("name") != "search_project_docs"]
+                    if preflight_docs_ran
+                    else initial_tools
+                )
 
                 streamed_content: list[str] = []
                 streamed_live = False

@@ -352,6 +352,9 @@ class AgentOrchestrator:
         """Build a short, human-readable summary from a real tool result."""
         if not isinstance(result, dict):
             return str(result)[:200] if result is not None else None
+        if isinstance(result.get("excerpts"), str) and result["excerpts"].strip():
+            # Preserve full retrieved documentation excerpts for RAG answers.
+            return result["excerpts"][:4500]
         parts: List[str] = []
         for key in ("status", "execution_status", "message"):
             if result.get(key):

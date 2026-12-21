@@ -1530,27 +1530,36 @@ export const AgentPanel: React.FC = () => {
           )}
         </div>
 
-        <div className="shrink-0 border-t border-border p-2">
+        <div className="shrink-0 border-t border-border bg-[hsl(var(--surface-1))] p-2.5">
           <button
             type="button"
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-label="Agent settings"
             aria-pressed={settingsOpen}
-            className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+            className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
               settingsOpen
-                ? 'bg-[hsl(var(--surface-3))] font-medium text-[hsl(var(--foreground))]'
-                : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))]/60 hover:text-[hsl(var(--foreground))]'
+                ? 'border-[hsl(var(--brand-yellow))]/70 bg-[hsl(var(--surface-3))] font-medium text-[hsl(var(--foreground))]'
+                : 'border-border bg-[hsl(var(--surface-2))] font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
             }`}
           >
             <img
               src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
               alt={agentSettings.name || 'Hina'}
-              className="h-6 w-6 shrink-0 rounded-full border border-border object-cover"
+              className="h-7 w-7 shrink-0 rounded-full border border-border object-cover"
             />
-            <span className="min-w-0 flex-1 truncate text-left">
-              {agentSettings.name || 'Hina'}
-            </span>
-            <Settings2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
+            <div className="min-w-0 flex-1 text-left">
+              <span className="block truncate leading-tight">
+                {agentSettings.name || 'Hina'}
+              </span>
+              <span className="block text-[10px] font-normal leading-tight text-[hsl(var(--muted-foreground))]">
+                Agent settings
+              </span>
+            </div>
+            <Settings2
+              className={`h-4 w-4 shrink-0 ${
+                settingsOpen ? 'text-[hsl(var(--brand-yellow))]' : 'text-[hsl(var(--muted-foreground))]'
+              }`}
+            />
           </button>
         </div>
       </aside>
