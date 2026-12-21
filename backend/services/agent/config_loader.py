@@ -106,7 +106,15 @@ def _apply_env_overrides(data: Dict[str, Any]) -> Dict[str, Any]:
     if val := os.getenv("P3D_AGENT_GPU_LAYERS"):
         model["gpu_layers"] = int(val)
     if val := os.getenv("P3D_AGENT_THINKING"):
-        model["thinking"] = val.lower() in ("true", "1", "yes", "on")
+        thinking_value = val.strip().lower()
+        if thinking_value in {"true", "1", "yes", "on"}:
+            model["thinking"] = "on"
+        elif thinking_value in {"false", "0", "no", "off"}:
+            model["thinking"] = "off"
+        elif thinking_value == "auto":
+            model["thinking"] = "auto"
+        else:
+            raise ConfigurationError("P3D_AGENT_THINKING must be on, off, or auto")
 
     # Lifecycle overrides
     lifecycle = data.setdefault("lifecycle", {})
