@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -490,6 +491,8 @@ class ToolRegistry:
             if "enum" in schema and value not in schema["enum"]:
                 return False, f"Invalid value for {field}: expected one of {schema['enum']}"
             if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if not math.isfinite(value):
+                    return False, f"{field} must be a finite number"
                 if schema.get("minimum") is not None and value < schema["minimum"]:
                     return False, f"{field} must be at least {schema['minimum']}"
                 if schema.get("maximum") is not None and value > schema["maximum"]:

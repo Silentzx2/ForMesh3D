@@ -291,6 +291,12 @@ def get_tool_definitions() -> List[Dict[str, Any]]:
     return TOOL_DEFINITIONS
 
 
+def is_how_to_question(user_message: str) -> bool:
+    """Detect instructional questions so action tools are not exposed for how-to prompts."""
+    message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
+    return bool(re.search(r"\b(how\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\s+to)\b", message))
+
+
 def is_explicit_mesh_generation_request(
     user_message: str,
     context: Optional[AgentContext] = None,
@@ -299,7 +305,7 @@ def is_explicit_mesh_generation_request(
     message = re.sub(r"\s+", " ", (user_message or "").strip().lower())
     if not message:
         return False
-    if re.search(r"\b(how\s+(?:to|do|can)|kaise|guide|tutorial|explain|steps\s+to)\b", message):
+    if is_how_to_question(message):
         return False
     patterns = (
         r"\b(?:generate|create|make|build|convert|turn|transform)\b.{0,80}\b(?:3d|mesh|model)\b",
@@ -404,8 +410,11 @@ def filter_relevant_tools(user_message: str, context: Optional[AgentContext] = N
     }
 
     relevant = []
+    how_to = is_how_to_question(user_message)
     for tool in TOOL_DEFINITIONS:
         name = tool["function"]["name"]
+        if how_to and name != "search_project_docs":
+            continue
         if name == "generate_mesh":
             if is_explicit_mesh_generation_request(user_message, context):
                 relevant.append(tool)

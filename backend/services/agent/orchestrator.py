@@ -102,6 +102,7 @@ class AgentOrchestrator:
         active_count = self.runtime_manager.increment_active_requests()
 
         tool_calls: List[ToolCall] = []
+        executed_signatures: set[str] = set()
         final_message = ""
         turn_state = "completed"
 
@@ -140,12 +141,34 @@ class AgentOrchestrator:
                     self._extract_text(response) or None,
                 )
 
-                # Execute tool calls
-                round_tool_calls = await self._execute_tool_calls(
-                    normalized_calls,
-                    state.context,
-                    state,
-                )
+                # Execute each call once, preserving model order and returning a result for duplicates.
+                round_tool_calls: List[ToolCall] = []
+                for call in normalized_calls:
+                    tool_name = str(call.get("name") or "")
+                    arguments = call.get("arguments", {})
+                    signature = json.dumps(
+                        {"tool": tool_name, "arguments": arguments},
+                        sort_keys=True,
+                        default=str,
+                    )
+                    call_id = str(call.get("id") or f"call_{uuid.uuid4().hex}")
+                    duplicate_generation = (
+                        tool_name == "generate_mesh"
+                        and any(item.tool == "generate_mesh" for item in tool_calls + round_tool_calls)
+                    )
+                    if signature in executed_signatures or duplicate_generation:
+                        round_tool_calls.append(ToolCall(
+                            call_id=call_id,
+                            tool=tool_name,
+                            arguments=arguments,
+                            status="failed",
+                            error="Duplicate tool call blocked; the original request already ran in this turn.",
+                        ))
+                        continue
+                    executed_signatures.add(signature)
+                    round_tool_calls.extend(
+                        await self._execute_tool_calls([call], state.context, state)
+                    )
                 tool_calls.extend(round_tool_calls)
 
                 # Add tool results to conversation
