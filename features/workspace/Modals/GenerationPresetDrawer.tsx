@@ -266,7 +266,7 @@ export function GenerationPresetDrawer() {
             <button type="button" disabled={!selected} onClick={loadSelected} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] disabled:opacity-40">Load selected</button>
             <button type="button" disabled={!generationSettings.aiModel || !name.trim()} onClick={savePreset} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-[hsl(var(--primary-foreground))] disabled:opacity-40">{selected ? 'Update selected' : 'Save new preset'}</button>
             <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-              <AlertDialogTrigger asChild><button type="button" disabled={!selected} className="rounded-lg border border-[hsl(var(--status-danger))]/30 px-3 py-2 text-xs font-semibold text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 disabled:opacity-40">Delete</button></AlertDialogTrigger>
+              <AlertDialogTrigger asChild><button type="button" disabled={!selected} className="rounded-lg border border-[var(--status-danger)]/30 px-3 py-2 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10 disabled:opacity-40">Delete</button></AlertDialogTrigger>
               <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete preset?</AlertDialogTitle><AlertDialogDescription>Delete “{selected?.name}” from this browser?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={deleteSelected}>Delete preset</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
             </AlertDialog>
             <button type="button" onClick={() => importInput.current?.click()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))]">Import JSON</button>
@@ -276,7 +276,7 @@ export function GenerationPresetDrawer() {
             <button type="button" disabled={!presets.length} onClick={() => exportProfiles(true)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] disabled:opacity-40">Export library</button>
             <button type="button" disabled={queueing} onClick={runCurrent} className="rounded-lg border border-primary/40 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/10 disabled:opacity-40">{queueing ? 'Queueing…' : 'Run current settings'}</button>
           </div>
-          {status && <p role={status.type === 'error' ? 'alert' : 'status'} className={'text-[11px] ' + (status.type === 'error' ? 'text-[hsl(var(--status-danger))]' : 'text-[hsl(var(--status-success))]')}>{status.message}</p>}
+          {status && <p role={status.type === 'error' ? 'alert' : 'status'} className={'text-[11px] ' + (status.type === 'error' ? 'text-[var(--status-danger)]' : 'text-[var(--status-success)]')}>{status.message}</p>}
         </div>
       </div>
     </details>

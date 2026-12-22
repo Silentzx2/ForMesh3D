@@ -14,7 +14,7 @@ import {
   Download,
 } from '@/components/icons/hugeicons-components';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 export const DynamicAnimationInspector: React.FC = () => {
   const { currentAsset } = useWorkspaceAssets();
@@ -76,18 +76,18 @@ export const DynamicAnimationInspector: React.FC = () => {
   const statusBadge = (() => {
     switch (clipState) {
       case 'playing':
-        return { label: 'Playing', cls: 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border-[hsl(var(--status-success))]/30' };
+        return { label: 'Playing', cls: 'bg-[var(--status-success)]/15 text-[var(--status-success)] border-[var(--status-success)]/30' };
       case 'paused':
       case 'ready':
         return { label: 'Ready', cls: 'bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] border-[hsl(var(--primary))]/30' };
       case 'loading_clip':
       case 'validating_clip':
       case 'binding_clip':
-        return { label: 'Loading', cls: 'bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border-[hsl(var(--status-warning))]/30' };
+        return { label: 'Loading', cls: 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border-[var(--status-warning)]/30' };
       case 'exporting':
         return { label: 'Exporting', cls: 'bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] border-[hsl(var(--primary))]/30' };
       case 'clip_error':
-        return { label: 'Error', cls: 'bg-[hsl(var(--status-danger))]/15 text-[hsl(var(--status-danger))] border-[hsl(var(--status-danger))]/30' };
+        return { label: 'Error', cls: 'bg-[var(--status-danger)]/15 text-[var(--status-danger)] border-[var(--status-danger)]/30' };
       default:
         return { label: 'Idle', cls: 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] border-border' };
     }
@@ -124,7 +124,7 @@ export const DynamicAnimationInspector: React.FC = () => {
 
       {/* Error State Banner */}
       {clipState === 'clip_error' && clipError && (
-        <div role="alert" className="p-2.5 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] space-y-1.5">
+        <div role="alert" className="p-2.5 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-[var(--status-danger)] space-y-1.5">
           <p className="text-[11px] leading-snug">{clipError}</p>
           <button
             type="button"
@@ -264,7 +264,7 @@ export const DynamicAnimationInspector: React.FC = () => {
           <span>{isExporting ? 'Exporting Motion Clip...' : 'Export Motion Clip (.GLB)'}</span>
         </button>
         {exportError && (
-          <div role="alert" className="text-[11px] text-[hsl(var(--status-danger))]">{exportError}</div>
+          <div role="alert" className="text-[11px] text-[var(--status-danger)]">{exportError}</div>
         )}
       </div>
     </div>

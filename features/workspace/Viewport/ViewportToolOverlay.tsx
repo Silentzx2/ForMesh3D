@@ -11,7 +11,7 @@ import {
   useWorkspaceExecution,
 } from '../store/WorkspaceContext';
 import { normalizeModelAsset } from '../types';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -1370,8 +1370,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                           ))}
                         </div>
                       ) : categoryQuery.isError && !categoryQuery.isFetching ? (
-                        <div role="alert" className="rounded-lg border border-[hsl(var(--status-danger))]/20 bg-[hsl(var(--status-danger))]/[0.05] p-3 text-center space-y-2">
-                          <p className="text-[10px] text-[hsl(var(--status-danger))]">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
+                        <div role="alert" className="rounded-lg border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/[0.05] p-3 text-center space-y-2">
+                          <p className="text-[10px] text-[var(--status-danger)]">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
                           <button
                             type="button"
                             onClick={() => { void categoryQuery.refetch(); }}

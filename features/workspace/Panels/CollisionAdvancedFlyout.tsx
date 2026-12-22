@@ -250,7 +250,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
               <span
                 className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide flex-shrink-0 ${
                   isCustom
-                    ? 'bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30'
+                    ? 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
                     : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-[hsl(var(--border))]'
                 }`}
               >
@@ -415,13 +415,13 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                         </Select.Portal>
                       </Select.Root>
                       {showWarning && (
-                        <div className="flex items-start gap-1.5 rounded-md border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2 py-1.5 text-[11px] text-[hsl(var(--status-warning))] leading-snug">
+                        <div className="flex items-start gap-1.5 rounded-md border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2 py-1.5 text-[11px] text-[var(--status-warning)] leading-snug">
                           <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                           <span>{field.warning}</span>
                         </div>
                       )}
                       {field.key === 'preprocess_mode' && strVal === 'off' && preprocessOffBlocked && (
-                        <p role="alert" className="text-[11px] text-[hsl(var(--status-danger))] leading-tight">
+                        <p role="alert" className="text-[11px] text-[var(--status-danger)] leading-tight">
                           Preprocess mode &apos;off&apos; cannot be used on open or non-manifold source geometry. Switch to Auto or Force Manifold.
                         </p>
                       )}
@@ -520,7 +520,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                     />
 
                     {errorMsg && (
-                      <p role="alert" className="text-[11px] text-[hsl(var(--status-danger))] leading-tight">
+                      <p role="alert" className="text-[11px] text-[var(--status-danger)] leading-tight">
                         {errorMsg}
                       </p>
                     )}

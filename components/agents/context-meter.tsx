@@ -51,13 +51,15 @@ export interface ContextMeterProps
   compacting?: boolean;
   side?: "top" | "bottom";
   align?: "start" | "end";
+  compact?: boolean;
+  panelClassName?: string;
 }
 
 type Level = "normal" | "warning" | "danger";
 
 const LEVEL_TEXT: Record<Level, string> = {
   normal: "text-primary",
-  warning: "text-[hsl(var(--status-warning))]",
+  warning: "text-[var(--status-warning)]",
   danger: "text-destructive",
 };
 
@@ -98,21 +100,22 @@ function AnimatedNumber({
   return <span className={cn("tabular-nums", className)}>{formatTokens(Math.round(display))}</span>;
 }
 
-function Ring({ progress, level }: { progress: MotionValue<number>; level: Level }) {
+function Ring({ progress, level, size = RING }: { progress: MotionValue<number>; level: Level; size?: number }) {
   const arcOpacity = useTransform(progress, (value) => (value > 0.001 ? 1 : 0));
+  const r = (size - STROKE) / 2;
   return (
     <svg
-      width={RING}
-      height={RING}
-      viewBox={`0 0 ${RING} ${RING}`}
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
       aria-hidden="true"
       className={cn("shrink-0 -rotate-90 transition-colors duration-200", LEVEL_TEXT[level])}
     >
-      <circle cx={RING / 2} cy={RING / 2} r={R} fill="none" stroke="currentColor" strokeWidth={STROKE} className="opacity-20" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={STROKE} className="opacity-20" />
       <motion.circle
-        cx={RING / 2}
-        cy={RING / 2}
-        r={R}
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
         fill="none"
         stroke="currentColor"
         strokeWidth={STROKE}
@@ -132,6 +135,8 @@ export function ContextMeter({
   compacting = false,
   side = "top",
   align = "start",
+  compact = false,
+  panelClassName,
   className,
   ...props
 }: ContextMeterProps) {
@@ -190,17 +195,18 @@ export function ContextMeter({
   });
   const morph = reduce || instant ? INSTANT : MORPH_OPEN;
   const fold = reduce || instant ? INSTANT : MORPH_CLOSE;
+  const rowClass = compact ? "flex h-6 items-center gap-0.5 px-1 text-[10px] font-medium" : ROW;
   const anchor = cn("absolute", side === "top" ? "bottom-0" : "top-0", align === "start" ? "left-0" : "right-0");
   const pillContent = (
     <>
-      <Ring progress={progress} level={level} />
-      <span className="w-[4ch] text-right tabular-nums">{percent}%</span>
+      <Ring progress={progress} level={level} size={compact ? 13 : RING} />
+      <span className="tabular-nums">{percent}%</span>
     </>
   );
 
   return (
     <div ref={rootRef} className={cn("relative inline-flex", className)} {...props}>
-      <div aria-hidden inert className={cn(ROW, "invisible rounded-full border border-transparent")}>
+      <div aria-hidden inert className={cn(rowClass, "invisible rounded-full border border-transparent")}>
         {pillContent}
       </div>
 
@@ -221,9 +227,9 @@ export function ContextMeter({
             transition={fold}
             style={{ borderRadius: PILL_RADIUS }}
             className={cn(
-              ROW,
+              rowClass,
               anchor,
-              "z-10 border border-border bg-background text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "z-10 bg-transparent text-[hsl(var(--muted-foreground))] outline-none transition-colors hover:text-[hsl(var(--foreground))] focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
             )}
           >
             <motion.span layout="position" className="flex items-center gap-1.5">
@@ -238,7 +244,8 @@ export function ContextMeter({
             style={{ borderRadius: PANEL_RADIUS }}
             className={cn(
               anchor,
-              "pointer-events-none z-30 w-72 max-w-[calc(100vw-2rem)] overflow-hidden border border-border bg-background text-foreground shadow-[0_12px_32px_var(--overlay-black-55)]",
+              "pointer-events-auto z-40 w-72 max-w-[calc(100vw-2rem)] overflow-hidden border border-border bg-background text-foreground shadow-[0_12px_32px_var(--overlay-black-55)]",
+              panelClassName,
             )}
           >
             <div id={panelId} className={cn("flex", side === "top" ? "flex-col-reverse" : "flex-col")}>

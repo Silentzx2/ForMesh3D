@@ -559,18 +559,18 @@ export const LODPanel: React.FC = () => {
 
         {/* No source / unpersisted / runtime unavailable / unsupported alerts */}
         {!isInitialLoading && hasValidMesh && !isPersistedSource && !isMeshUploading && (
-          <div role="status" className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-warning))]">
+          <div role="status" className="rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2.5 py-2 text-[11px] text-[var(--status-warning)]">
             Save or upload this mesh into a workspace before generating persisted LOD levels.
           </div>
         )}
 
         {!isInitialLoading && profileUnavailable && (
-          <div role="alert" className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[hsl(var(--status-danger))]">
-              <XCircle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
+          <div role="alert" className="rounded-xl border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-danger)]">
+              <XCircle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0" />
               <span>LOD capability unavailable</span>
             </div>
-            <p className="text-[11px] text-[hsl(var(--status-danger))]/80">
+            <p className="text-[11px] text-[var(--status-danger)]/80">
               Could not load LOD profiles from the backend worker.
             </p>
             <Button
@@ -586,12 +586,12 @@ export const LODPanel: React.FC = () => {
         )}
 
         {!isInitialLoading && isPersistedSource && capabilityQuery.data && !capabilityQuery.data.supported && (
-          <div role="alert" className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[hsl(var(--status-danger))]">
-              <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
+          <div role="alert" className="rounded-xl border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-2.5 py-2 space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-danger)]">
+              <AlertTriangle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0" />
               <span>Unsupported static LOD input</span>
             </div>
-            <p className="text-[11px] leading-snug text-[hsl(var(--status-danger))]/90">
+            <p className="text-[11px] leading-snug text-[var(--status-danger)]/90">
               {capabilityQuery.data.reason || 'This mesh cannot be processed by the static LOD pipeline.'}
             </p>
           </div>
@@ -709,7 +709,7 @@ export const LODPanel: React.FC = () => {
             {/* Locked Preservation Strip */}
             <div className="rounded-xl border border-border bg-[hsl(var(--surface-2))] px-2.5 py-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <ShieldCheck className="w-3.5 h-3.5 text-[hsl(var(--status-success))] flex-shrink-0" aria-hidden="true" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--status-success)] flex-shrink-0" aria-hidden="true" />
                 <span className="text-[11px] text-[hsl(var(--foreground))] truncate">
                   UVs, materials &amp; transforms locked on
                 </span>
@@ -723,7 +723,7 @@ export const LODPanel: React.FC = () => {
                   variant="ghost"
                   size="icon"
                   aria-label="Mandatory preservation details"
-                  className="h-5 w-5 rounded-full text-[hsl(var(--status-success))] flex-shrink-0"
+                  className="h-5 w-5 rounded-full text-[var(--status-success)] flex-shrink-0"
                 >
                   <Lock className="w-3 h-3" />
                 </Button>
@@ -778,7 +778,7 @@ export const LODPanel: React.FC = () => {
 
         {/* Cross-source / failure / submission feedback */}
         {isTaskForDifferentSource && (
-          <div role="status" className="rounded-xl border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-warning))]">
+          <div role="status" className="rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2.5 py-2 text-[11px] text-[var(--status-warning)]">
             LOD generation is currently active for another mesh in this workspace.
           </div>
         )}
@@ -790,9 +790,9 @@ export const LODPanel: React.FC = () => {
             (activeTask?.status === 'failed' || activeTask?.status === 'cancelled'))) && (
           <div
             role="alert"
-            className="rounded-xl border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-danger))] flex items-start gap-1.5"
+            className="rounded-xl border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-2.5 py-2 text-[11px] text-[var(--status-danger)] flex items-start gap-1.5"
           >
-            <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0 mt-0.5" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0 mt-0.5" />
             <span className="min-w-0 break-words">
               {submitError ||
                 activeTask?.errorMessage ||
@@ -811,12 +811,12 @@ export const LODPanel: React.FC = () => {
                 Triangle Budget Ladder
               </span>
               {latestOperation.qa_status === 'warn' || latestOperation.warnings.length > 0 ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border border-[hsl(var(--status-warning))]/30">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30">
                   <AlertTriangle className="w-2.5 h-2.5" />
                   Warnings
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border border-[hsl(var(--status-success))]/30">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/30">
                   <CheckCircle2 className="w-2.5 h-2.5" />
                   Validated
                 </span>
@@ -824,7 +824,7 @@ export const LODPanel: React.FC = () => {
             </div>
 
             {latestOperation.warnings.length > 0 && (
-              <div className="rounded-lg border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2 py-1.5 text-[10px] text-[hsl(var(--status-warning))] space-y-0.5">
+              <div className="rounded-lg border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2 py-1.5 text-[10px] text-[var(--status-warning)] space-y-0.5">
                 {latestOperation.warnings.map((w, i) => (
                   <p key={i} className="leading-snug">
                     {w}
@@ -909,10 +909,10 @@ export const LODPanel: React.FC = () => {
                         <span
                           className={
                             lvl.qa_status === 'fail'
-                              ? 'text-[hsl(var(--status-danger))]'
+                              ? 'text-[var(--status-danger)]'
                               : lvl.qa_status === 'warn'
-                              ? 'text-[hsl(var(--status-warning))]'
-                              : 'text-[hsl(var(--status-success))]'
+                              ? 'text-[var(--status-warning)]'
+                              : 'text-[var(--status-success)]'
                           }
                         >
                           {lvl.qa_status}

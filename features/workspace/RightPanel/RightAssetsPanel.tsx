@@ -9,7 +9,7 @@ import { AssetDeleteModal } from '../components/AssetDeleteModal';
 import type { ModelAsset } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/motion/pagination';
@@ -451,9 +451,9 @@ export const RightAssetsPanel: React.FC = () => {
                                   setActiveMenuAssetId(null);
                                   toast.success(`Removed from "${prevCol}"`);
                                 }}
-                                className="w-full text-left px-2.5 py-1 text-[hsl(var(--status-warning))] hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer text-[11px]"
+                                className="w-full text-left px-2.5 py-1 text-[var(--status-warning)] hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 cursor-pointer text-[11px]"
                               >
-                                <HugeiconsIcon icon={FolderOpenIcon} size={14} className="w-3 h-3 text-[hsl(var(--status-warning))]" />
+                                <HugeiconsIcon icon={FolderOpenIcon} size={14} className="w-3 h-3 text-[var(--status-warning)]" />
                                 <span>Remove from Group</span>
                               </button>
                               <div className="border-t border-border my-1" />
@@ -513,7 +513,7 @@ export const RightAssetsPanel: React.FC = () => {
                              setActiveMenuAssetId(null);
                              openDeleteModal(asset);
                            }}
-                           className="w-full text-left px-2.5 py-1.5 text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 flex items-center gap-1.5 cursor-pointer"
+                           className="w-full text-left px-2.5 py-1.5 text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10 flex items-center gap-1.5 cursor-pointer"
                          >
                            <HugeiconsIcon icon={Trash2} size={16} className="w-3 h-3" />
                            <span>Delete</span>

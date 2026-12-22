@@ -27,7 +27,7 @@ import { ActionSwapBlurIcon, ActionSwapBlurText } from '@/components/motion/acti
 import {
   HelpCircleIcon,
 } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
@@ -475,6 +475,12 @@ export const GeneratePanel: React.FC = () => {
       toast.error('Please upload or select an image first');
       return;
     }
+    const seed = generationSettings.seed;
+    if (typeof seed === 'number') {
+      toast.info(`Generating with seed: ${seed}...`);
+    } else {
+      toast.info('Generating 3D model...');
+    }
     try {
       await generate3DModel();
     } catch (err: any) {
@@ -739,15 +745,15 @@ export const GeneratePanel: React.FC = () => {
         )}
         {/* Image upload error surface — reachable when backend image upload fails */}
         {imageUploadProgress.error && (
-          <div className="p-2 rounded-xl bg-[hsl(var(--status-danger))]/10 border border-[hsl(var(--status-danger))]/30 space-y-1.5 animate-in fade-in">
+          <div className="p-2 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 space-y-1.5 animate-in fade-in">
             <div className="flex items-center justify-between text-[10px]">
               <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                <div className="w-2.5 h-2.5 border-2 border-[hsl(var(--status-danger))] rounded-full animate-pulse flex-shrink-0" />
-                <span className="font-semibold text-[hsl(var(--status-danger))] truncate text-[10px]">
+                <div className="w-2.5 h-2.5 border-2 border-[var(--status-danger)] rounded-full animate-pulse flex-shrink-0" />
+                <span className="font-semibold text-[var(--status-danger)] truncate text-[10px]">
                   Image upload failed
                 </span>
               </div>
-              <span className="font-mono font-bold text-[hsl(var(--status-danger))] text-[10px] flex-shrink-0">
+              <span className="font-mono font-bold text-[var(--status-danger)] text-[10px] flex-shrink-0">
                 Error
               </span>
             </div>
@@ -757,7 +763,7 @@ export const GeneratePanel: React.FC = () => {
                 style={{ width: '100%' }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--status-danger))] font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[var(--status-danger)] font-mono">
               <span>{imageUploadProgress.error}</span>
             </div>
           </div>
@@ -1030,11 +1036,11 @@ export const GeneratePanel: React.FC = () => {
                     modelDetails[m.id]?.capabilities?.native_target as NativeTargetSpec | undefined,
                   );
                   const capabilityColors: Record<NativeTargetCapability, string> = {
-                    NATIVE_EXACT_TARGET: 'text-[hsl(var(--status-success))]',
-                    NATIVE_TARGET_APPROXIMATE: 'text-[hsl(var(--status-success))]',
-                    NATIVE_MAX_LIMIT: 'text-[hsl(var(--status-warning))]',
+                    NATIVE_EXACT_TARGET: 'text-[var(--status-success)]',
+                    NATIVE_TARGET_APPROXIMATE: 'text-[var(--status-success)]',
+                    NATIVE_MAX_LIMIT: 'text-[var(--status-warning)]',
                     NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--primary))]',
-                    UNSUPPORTED: 'text-[hsl(var(--status-danger))]',
+                    UNSUPPORTED: 'text-[var(--status-danger)]',
                     UNVERIFIED: 'text-[hsl(var(--muted-foreground))]',
                   };
                   const capabilityLabels: Record<NativeTargetCapability, string> = {
@@ -1117,7 +1123,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-[hsl(var(--status-danger))]/80 border border-border hover:bg-[hsl(var(--status-danger))] text-white shadow-lg shadow-[hsl(var(--status-danger))/0.3]/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color,filter] cursor-pointer bg-[var(--status-danger)] border border-[var(--status-danger)] hover:brightness-90 text-white shadow-lg active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>
@@ -1131,7 +1137,7 @@ export const GeneratePanel: React.FC = () => {
               onClick={handleGenerate}
               className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
-                  ? 'bg-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))] text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
+                  ? 'bg-[var(--status-warning)] hover:bg-[var(--status-warning)] text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                   : 'studio-cta-primary active:scale-[0.98]'
               } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
             >

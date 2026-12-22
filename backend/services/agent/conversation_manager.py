@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import uuid
 from collections import deque
@@ -75,6 +77,17 @@ class ConversationManager:
         state = self.get_or_create(conversation_id)
         state.add_message("user", content)
 
+    def resume_user_message(self, conversation_id: str, content: str) -> None:
+        """Reuse an existing user message (dropping later replies) or append it."""
+        state = self.get_or_create(conversation_id)
+        messages = list(state.messages)
+        for index in range(len(messages) - 1, -1, -1):
+            if messages[index].get("role") == "user" and messages[index].get("content") == content:
+                state.messages = deque(messages[: index + 1], maxlen=state.messages.maxlen)
+                state._token_estimate = sum(len(str(m.get("content", ""))) // 4 for m in state.messages)
+                return
+        state.add_message("user", content)
+
     def add_assistant_message(
         self,
         conversation_id: str,
@@ -85,15 +98,24 @@ class ConversationManager:
         state = self.get_or_create(conversation_id)
         state.add_message("assistant", content, tool_calls)
 
+    def add_assistant_tool_calls(
+        self,
+        conversation_id: str,
+        tool_calls: List[Dict[str, Any]],
+        content: Optional[str] = None,
+    ) -> None:
+        """Append the model's assistant tool-call message using the OpenAI protocol."""
+        self.get_or_create(conversation_id).add_assistant_tool_calls(tool_calls, content)
+
     def add_tool_result(
         self,
         conversation_id: str,
+        tool_call_id: str,
         tool_name: str,
         result: Any,
     ) -> None:
-        """Add a tool result to history."""
-        state = self.get_or_create(conversation_id)
-        state.add_tool_result(tool_name, result)
+        """Append a result linked to the exact assistant tool call."""
+        self.get_or_create(conversation_id).add_tool_result(tool_call_id, tool_name, result)
 
     def compact(self, conversation_id: str) -> int:
         """Compact conversation history by summarizing older messages.
@@ -117,6 +139,9 @@ class ConversationState:
         self.conversation_id = conversation_id
         self.max_history_tokens = max_history_tokens
         self.max_tool_result_bytes = max_tool_result_bytes
+        self.turn_lock = asyncio.Lock()
+        self.turn_status = "idle"
+        self.active_turn_id: Optional[str] = None
 
         self.workspace_id: Optional[str] = None
         self.context: Optional[AgentContext] = None
@@ -127,10 +152,39 @@ class ConversationState:
         # Track approximate token count
         self._token_estimate = 0
 
+    def begin_turn(self) -> str:
+        """Enter the running state. Call only while holding turn_lock."""
+        if self.turn_status == "running":
+            raise RuntimeError("Conversation already has an active turn")
+        turn_id = uuid.uuid4().hex
+        self.turn_status = "running"
+        self.active_turn_id = turn_id
+        return turn_id
+
+    def finish_turn(self, status: str) -> None:
+        """Move a running turn to one terminal state."""
+        if status not in {"completed", "failed", "cancelled"}:
+            raise ValueError(f"Invalid terminal turn state: {status}")
+        if self.turn_status != "running":
+            return
+        self.turn_status = status
+        self.active_turn_id = None
+
     def update_context(self, context: AgentContext) -> None:
+        workspace_id = getattr(context, "workspace_id", None) or self.workspace_id
+        if workspace_id and not getattr(context, "workspace_id", None):
+            context.workspace_id = workspace_id
+        previous = self.context
+        if previous:
+            if not context.active_image_file_id and previous.active_image_file_id:
+                context.active_image_file_id = previous.active_image_file_id
+                if not context.active_image_name:
+                    context.active_image_name = previous.active_image_name
+            if not context.active_asset_id and previous.active_asset_id:
+                context.active_asset_id = previous.active_asset_id
         self.context = context
-        if context.workspace_id:
-            self.workspace_id = context.workspace_id
+        if workspace_id:
+            self.workspace_id = workspace_id
 
     def add_message(
         self,
@@ -148,37 +202,111 @@ class ConversationState:
         self.messages.append(msg)
         self._estimate_tokens(content)
 
-    def add_tool_result(self, tool_name: str, result: Any) -> None:
-        """Add a tool result as a tool message."""
-        # Truncate large results
+    def add_assistant_tool_calls(
+        self,
+        tool_calls: List[Dict[str, Any]],
+        content: Optional[str] = None,
+    ) -> None:
+        """Store a complete assistant tool-call message before executing any call."""
+        formatted = []
+        existing_ids = {
+            str(call.get("id"))
+            for message in self.messages
+            for call in message.get("tool_calls", [])
+            if call.get("id")
+        }
+        for index, call in enumerate(tool_calls):
+            call_id = str(call.get("id") or call.get("call_id") or f"call_{uuid.uuid4().hex}_{index}")
+            if call_id in existing_ids:
+                call_id = f"{call_id}_{uuid.uuid4().hex[:8]}"
+            call["id"] = call_id
+            existing_ids.add(call_id)
+            name = str(call.get("name") or call.get("tool") or "").strip()
+            arguments = call.get("arguments")
+            if not name or not isinstance(arguments, dict):
+                raise ValueError("Tool calls require a name and object arguments")
+            formatted.append({
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "arguments": json.dumps(arguments, ensure_ascii=False, separators=(",", ":")),
+                },
+            })
+        if not formatted:
+            return
+        self.messages.append({"role": "assistant", "content": content, "tool_calls": formatted})
+        self._estimate_tokens(content or "")
+
+    def add_tool_result(self, tool_call_id: str, tool_name: str, result: Any) -> None:
+        """Store a tool result linked to its exact assistant tool call ID."""
+        if not tool_call_id or not tool_name:
+            raise ValueError("Tool result requires tool_call_id and tool name")
         result_str = str(result)
         if len(result_str.encode("utf-8")) > self.max_tool_result_bytes:
             result_str = result_str[: self.max_tool_result_bytes // 2] + "\n...[truncated]..."
-
-        self.messages.append(
-            {
-                "role": "tool",
-                "content": result_str,
-                "name": tool_name,
-            }
+        known_call = any(
+            message.get("role") == "assistant"
+            and any(call.get("id") == tool_call_id for call in message.get("tool_calls", []))
+            for message in self.messages
         )
+        if not known_call:
+            raise ValueError(f"Tool result has no matching assistant call: {tool_call_id}")
+        if any(
+            message.get("role") == "tool" and message.get("tool_call_id") == tool_call_id
+            for message in self.messages
+        ):
+            raise ValueError(f"Duplicate tool result for call: {tool_call_id}")
+        self.messages.append({
+            "role": "tool",
+            "tool_call_id": tool_call_id,
+            "name": tool_name,
+            "content": result_str,
+        })
         self._estimate_tokens(result_str)
 
-    def get_messages_for_model(self) -> List[Dict[str, str]]:
-        """Get messages formatted for the model (user/assistant only)."""
-        result = []
-        for msg in self.messages:
-            if msg["role"] in ("user", "assistant"):
-                result.append({"role": msg["role"], "content": msg["content"]})
-            elif msg["role"] == "tool":
-                # Tool results go as tool messages
-                result.append(
-                    {
+    def get_messages_for_model(self) -> List[Dict[str, Any]]:
+        """Return a protocol-valid transcript without orphaned tool calls/results."""
+        messages = list(self.messages)
+        result_ids = {
+            str(msg.get("tool_call_id"))
+            for msg in messages
+            if msg.get("role") == "tool" and msg.get("tool_call_id")
+        }
+        valid_call_ids = set()
+        for msg in messages:
+            if msg.get("role") != "assistant" or not msg.get("tool_calls"):
+                continue
+            call_ids = [str(call.get("id") or "") for call in msg["tool_calls"]]
+            if call_ids and all(call_id and call_id in result_ids for call_id in call_ids):
+                valid_call_ids.update(call_ids)
+
+        result: List[Dict[str, Any]] = []
+        for msg in messages:
+            role = msg.get("role")
+            if role == "tool":
+                call_id = str(msg.get("tool_call_id") or "")
+                if call_id in valid_call_ids:
+                    result.append({
                         "role": "tool",
-                        "content": msg["content"],
-                        "tool_call_id": msg.get("tool_call_id", "unknown"),
-                    }
-                )
+                        "tool_call_id": call_id,
+                        "name": msg.get("name", "tool"),
+                        "content": msg.get("content", ""),
+                    })
+                continue
+            if role not in ("user", "assistant"):
+                continue
+            if msg.get("tool_calls"):
+                call_ids = [str(call.get("id") or "") for call in msg["tool_calls"]]
+                if not call_ids or not all(call_id in valid_call_ids for call_id in call_ids):
+                    continue
+                result.append({
+                    "role": "assistant",
+                    "content": msg.get("content"),
+                    "tool_calls": msg["tool_calls"],
+                })
+            else:
+                result.append({"role": role, "content": msg.get("content", "")})
         return result
 
     def get_recent_history(self, limit: int = 6) -> List[Dict[str, str]]:
@@ -186,7 +314,9 @@ class ConversationState:
         result = []
         for msg in list(self.messages)[-limit:]:
             if msg["role"] in ("user", "assistant"):
-                result.append({"role": msg["role"], "content": msg["content"][:200]})
+                content = str(msg.get("content") or "")
+                if content:
+                    result.append({"role": msg["role"], "content": content[:200]})
         return result
 
     def _estimate_tokens(self, text: str) -> int:
@@ -221,6 +351,6 @@ class ConversationState:
         self.messages = deque(kept, maxlen=50)
 
         # Re-estimate tokens
-        self._token_estimate = sum(len(m.get("content", "")) // 4 for m in self.messages)
+        self._token_estimate = sum(len(str(m.get("content") or "")) // 4 for m in self.messages)
 
         return (old_count - len(self.messages)) * 50  # Rough estimate

@@ -15,7 +15,7 @@ import {
   Sparkles,
   StudioCube,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { ActiveMeshBar, JobProgressBar, JobProgressStage, isValidMeshAsset } from '../components';
 import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
@@ -231,7 +231,7 @@ export const RefinePanel: React.FC = () => {
                 )}
               </select>
               {refineModels.length === 0 && (
-                <p className="text-[11px] text-[hsl(var(--status-warning))]/90 text-center mt-1">
+                <p className="text-[11px] text-[var(--status-warning)]/90 text-center mt-1">
                   Hi3D weights not detected in pretrained/ (Hi3D, dinov2-large, clip-vit-large-patch14).
                 </p>
               )}
@@ -263,7 +263,7 @@ export const RefinePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-[hsl(var(--status-danger))]/80 border border-border hover:bg-[hsl(var(--status-danger))] text-white shadow-lg shadow-[hsl(var(--status-danger))/0.3]/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color,filter] cursor-pointer bg-[var(--status-danger)] border border-[var(--status-danger)] hover:brightness-90 text-white shadow-lg active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight refinement">
               <span>Cancel Refinement</span>
@@ -289,7 +289,7 @@ export const RefinePanel: React.FC = () => {
               disabled={!canRefine}
               onClick={() => void handleRefine()}
               className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
-                isFailed ? 'bg-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))] text-black' : 'studio-cta-primary'
+                isFailed ? 'bg-[var(--status-warning)] hover:bg-[var(--status-warning)] text-black' : 'studio-cta-primary'
               }`}
             >
               {isFailed ? <RotateCw className="w-4 h-4 text-black" /> : <Sparkles className="w-4 h-4 fill-current text-black" />}

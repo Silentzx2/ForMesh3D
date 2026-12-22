@@ -115,18 +115,13 @@ while [[ $# -gt 0 ]]; do
     --auto|--gpu|--skip-cuda|-auto|-y|--yes)
       fail "$1 is obsolete. Use --cuda, --cpu, or the default base mode; use --non-interactive for unattended setup."
       ;;
-    --agent)
-      INSTALL_AGENT=1
-      shift
-      ;;
     -h|--help)
       cat <<'HELP'
-Usage: bash scripts/setup.sh [--base | --cpu | --cuda] [--non-interactive] [--conda | --venv] [--agent]
+Usage: bash scripts/setup.sh [--base | --cpu | --cuda] [--non-interactive] [--conda | --venv]
 
 Default: base setup (core application dependencies; no PyTorch or CUDA model stack)
   --cpu    Install CPU PyTorch for lightweight CPU development
   --cuda   Install the CUDA 12.4 / PyTorch 2.6.0 model stack and compatible wheels
-  --agent  Install native llama.cpp runtime + Qwen3-0.6B GGUF for Agent feature
 HELP
       exit 0
       ;;
@@ -541,9 +536,21 @@ fi
 install_frontend_deps
 install_backend
 
-if [[ "${INSTALL_AGENT:-0}" == "1" ]]; then
-  section "Agent Runtime (llama.cpp + Qwen3-0.6B)"
-  bash "$SCRIPT_DIR/install_agent.sh" "${INSTALL_MODE}" "${NONINTERACTIVE_MODE}" "${ENV_MANAGER}"
-fi
+build_agent_knowledge() {
+  section "Building Agent Project Knowledge"
+  # The backend installer persists the exact selected interpreter to .env.
+  if [[ -f "$PROJECT_ROOT/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$PROJECT_ROOT/.env"
+    set +a
+  fi
+  local knowledge_python="${PYTHON_EXEC:-python3}"
+  [[ -x "$knowledge_python" ]] || fail "Knowledge builder Python is not executable: $knowledge_python"
+  "$knowledge_python" "$PROJECT_ROOT/backend/data/build_knowledge.py"
+  log "Indexed README.md, Docs/ARCHITECTURE.md, and Docs/api-documentation.md."
+}
+
+build_agent_knowledge
 
 summary

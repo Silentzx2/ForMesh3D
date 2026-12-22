@@ -22,7 +22,7 @@ import {
   Download,
   Film,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 export const AnimationPlayerBar: React.FC = () => {
   const { currentAsset, workspaceId, addAsset } = useWorkspaceAssets();
@@ -167,9 +167,9 @@ export const AnimationPlayerBar: React.FC = () => {
       <div
         id="viewport-animation-player"
         role="alert"
-        className="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--status-danger))]/40 shadow-lg text-xs text-[hsl(var(--status-danger))] max-w-md"
+        className="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--status-danger)]/40 shadow-lg text-xs text-[var(--status-danger)] max-w-md"
       >
-        <Film className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] shrink-0" />
+        <Film className="w-3.5 h-3.5 text-[var(--status-danger)] shrink-0" />
         <span className="truncate">{clipError || 'Failed to bind motion clip.'}</span>
         <button
           type="button"

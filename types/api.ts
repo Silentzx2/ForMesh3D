@@ -648,17 +648,32 @@ export interface AgentChatRequest {
   message: string;
   conversation_id?: string;
   workspace_id?: string;
+  resend?: boolean;
   context?: {
+    workspace_id?: string;
     active_asset_id?: string;
+    active_image_file_id?: string;
+    active_image_name?: string;
     active_tool?: string;
+    agent_name?: string;
+    agent_tone?: 'chill' | 'concise' | 'technical';
+    custom_instructions?: string;
+    reasoning_effort?: string;
   };
 }
 
 export interface AgentToolCall {
+  call_id?: string;
   tool: string;
   arguments: Record<string, any>;
   status: 'completed' | 'failed' | 'pending';
   operation_id?: string;
+  job_id?: string;
+  workspace_id?: string;
+  asset_id?: string;
+  route_path?: string;
+  thumbnail_url?: string;
+  result_summary?: string;
   error?: string;
 }
 
@@ -669,24 +684,41 @@ export interface AgentChatResponse {
   tool_calls: AgentToolCall[];
 }
 
+export interface AgentConversationSummary {
+  conversation_id: string;
+  title: string;
+  workspace_id?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AgentConversation extends AgentConversationSummary {
+  messages: Array<Record<string, unknown>>;
+}
+
+export interface AgentConversationUpsertRequest {
+  title: string;
+  workspace_id?: string;
+  messages: Array<Record<string, unknown>>;
+}
+
 export interface AgentHealthResponse {
-  status: 'unloaded' | 'starting' | 'ready' | 'busy' | 'stopping' | 'failed';
+  status: 'ready' | 'unconfigured';
   runtime_loaded: boolean;
   model_loaded: boolean;
   uptime_seconds?: number;
   idle_seconds?: number;
-  active_requests: number;
+  active_requests?: number;
 }
 
-export type AgentThinkingMode = 'off' | 'on' | 'auto';
-
-export interface AgentThinkingToggleRequest {
-  thinking: AgentThinkingMode;
-}
-
-export interface AgentThinkingToggleResponse {
-  thinking: AgentThinkingMode;
-  message: string;
+export interface AgentModelOptions {
+  modelId: string;
+  contextSize?: number | null;
+  maxOutputTokens?: number | null;
+  supportsReasoning?: boolean | null;
+  effortOptions: string[];
+  defaultEffort: string;
+  configured: boolean;
 }
 
 // Error Types

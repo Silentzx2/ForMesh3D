@@ -19,7 +19,7 @@ import {
   MarkerType,
   type OnConnectStart,
 } from '@xyflow/react';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useQueryClient } from '@tanstack/react-query';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -2413,7 +2413,7 @@ const START_Y = 120;
                         {selectedNode.data.nodeType === 'image_input' ? (
                           <ImageIcon className="w-4 h-4 text-[hsl(var(--primary))]" />
                         ) : (
-                          <Upload className="w-4 h-4 text-[hsl(var(--status-warning))]" />
+                          <Upload className="w-4 h-4 text-[var(--status-warning)]" />
                         )}
                         <span>
                           {isUploadingInput
@@ -2455,7 +2455,7 @@ const START_Y = 120;
                           <span
                             className={
                               isConnected
-                                ? 'text-[hsl(var(--status-success))]'
+                                ? 'text-[var(--status-success)]'
                                 : port.required
                                   ? 'text-[hsl(var(--destructive))]'
                                   : 'text-[hsl(var(--muted-foreground))]'

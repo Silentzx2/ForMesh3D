@@ -1,6 +1,6 @@
 # Product Requirements
 
-> Last reviewed: 2026-12-17
+> Last reviewed: 2026-12-22
 > Runtime authority: current code, `backend/config/models.yaml`, and the live API schema.
 
 ## 1. Product
@@ -25,7 +25,7 @@ The product prioritizes persistent workspace assets, explicit operation state, a
 | Surface | Current capability |
 |---|---|
 | Generate | Image-to-3D using the enabled and runtime-ready model adapters in the model catalog. |
-| Agent | Dedicated `/workspace/agent` page and top-header shortcut. Browser-local chat/plan surface with prompt models, context actions, `/` commands, a workflow tool-approval gate, mesh output stage, camera triad, download/delete controls, and the context meter. No backend agent API exists yet; state is not persisted. |
+| Agent (Beta) | Dedicated `/workspace/agent` page and `/c/<hash>` chat routes backed by `/api/v1/agent` and a hosted OpenAI-compatible API. Streams chat responses, executes bounded tool calls, accepts image/mesh attachments, persists chat threads and settings in SQLite, and includes plan, workflow approval gate, project-document retrieval, and a provider-metadata-driven context meter. Agent mode is in active beta; provider/tool behavior and UX may change. |
 | MCP connection | Studio header **Connect** control generates/rotates one personal Bearer token and copies the `mcp.json` configuration for the public Studio `/mcp` endpoint. The client must restart/reload after configuration changes. |
 | Texture | Image-guided AI texture generation and painting. PBR map generation from a high-poly mesh lives in Bake. |
 | Retopology | TriFlow AI retopology. |
@@ -71,7 +71,7 @@ Unless explicitly implemented and documented, do not assume:
 - Automatic checkpoint download on first use.
 - Guaranteed inference quality from registry enablement alone.
 - Automatic CPU fallback when the scheduler cannot satisfy a GPU resource plan.
-- Backend-owned Agent execution, chat history persistence, or autonomous tool invocation beyond the current browser-local Agent preview.
+- Production-ready guarantees for Agent mode. Agent is currently Beta; hosted-provider behavior, tool-calling quality, and supported workflows remain subject to validation.
 
 ## 7. Acceptance principles
 

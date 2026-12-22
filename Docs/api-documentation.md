@@ -13,7 +13,7 @@ Both FastAPI entrypoints mount:
 
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, and workflow routers under `/api/v1`.
+- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, workflow, and Agent routers under `/api/v1`.
 
 The direct system aliases are intentional compatibility routes. The frontend's canonical system paths use `/api/v1/system`.
 
@@ -124,7 +124,7 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - An endpoint without a current frontend caller is not automatically dead: scripts and external clients may rely on it.
 - Use verified IDs and backend download/thumbnail routes. Do not construct storage paths from client input.
 - The generated OpenAPI schema is the final authority for exact contracts.
-- The Agent page/mode (`/workspace/agent`) is currently UI-only: there is no `/agent` route group or backend agent API. Chat, plan, mesh output stage, context meter, and download/delete actions are browser-local preview state and simulate download/delete with timers/toasts; do not describe them as persisted workspace operations or wire them to storage paths.
+- The Agent page/mode (`/workspace/agent` and `/c/<conversation_id>`) uses the `/api/v1/agent` route group (all routes require the configured API key dependency): `POST /chat`, `POST /chat/stream` (SSE `activity`/`thinking`/`token`/`tool_call`/`tool_result`/`done`/`error` events), `GET /health`, `GET /model-options`, `GET /settings`, `PUT /settings`, `GET /conversations`, `GET /conversations/{conversation_id}`, `PUT /conversations/{conversation_id}` (upsert title/workspace/messages), `DELETE /conversations/{conversation_id}` (removes the SQLite row and in-memory state), and `POST /conversations/{conversation_id}/compact`. Request `resend: true` reuses the matching existing user message (dropping later replies) instead of duplicating it. The provider is a hosted OpenAI-compatible HTTPS API: `AGENT_API_KEY` stays server-side, endpoint URL/model/persona/reasoning effort persist in SQLite `agent_settings`, and `GET /model-options` resolves context window, output limits, reasoning support, and effort choices from cached provider `/models` metadata. Model history preserves standard assistant tool calls and matching tool results; completed tool-call metadata and user attachments are reconstructed from persisted UI messages. Duplicate tool calls are blocked within a turn, and tool arguments receive backend type/range/enum validation. Conversation turn locks are process-local, not distributed across multiple API workers. Do not describe Agent output as a persisted workspace operation. The internal `search_project_docs` Agent tool searches only the complete README, architecture, and API route guide stored in `backend/data/agent_knowledge.db`; setup generates this database with SQLite FTS5, and retrieval uses ranked Markdown section chunks. This is an Agent tool, not a public HTTP route.
 
 
 ## MCP endpoint

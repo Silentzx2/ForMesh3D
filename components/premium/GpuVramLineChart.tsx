@@ -200,7 +200,7 @@ export function GpuVramLineChart({
         <div className="flex items-center justify-between border-b border-[hsl(var(--border))] pb-1 mb-1">
           <span className="text-[hsl(var(--muted-foreground))] font-sans font-semibold text-[11px]">{label}</span>
           <span className="text-[10px] text-[hsl(var(--chart-vram))] flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--status-success-bright))] animate-pulse" /> Live
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-success-bright)] animate-pulse" /> Live
           </span>
         </div>
 
@@ -259,7 +259,7 @@ export function GpuVramLineChart({
                 <h3 className="text-xs lg:text-sm font-bold text-[hsl(var(--foreground))] flex items-center gap-2">
                   <span>GPU & VRAM Real-Time Telemetry</span>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[hsl(var(--surface-2))] text-[hsl(var(--chart-vram))] border border-[hsl(var(--border))]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[hsl(var(--status-success-bright))] animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-success-bright)] animate-pulse" />
                     {isLive ? 'STREAMING' : 'PAUSED'}
                   </span>
                 </h3>

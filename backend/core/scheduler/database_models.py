@@ -97,6 +97,41 @@ class JSONType(TypeDecorator):
         return value
 
 
+class AgentConversationModel(Base):
+    """SQLite-authoritative Agent chat thread stored with its UI messages."""
+
+    __tablename__ = "agent_conversations"
+
+    conversation_id = Column(String(128), primary_key=True)
+    title = Column(String(255), nullable=False, default="New chat")
+    workspace_id = Column(String(128), nullable=True)
+    messages_json = Column(JSONType, nullable=False, default=list)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    def to_dict(self, include_messages: bool = True) -> Dict[str, Any]:
+        data: Dict[str, Any] = {
+            "conversation_id": self.conversation_id,
+            "title": self.title,
+            "workspace_id": self.workspace_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+        if include_messages:
+            data["messages"] = self.messages_json or []
+        return data
+
+
+class AgentSettingsModel(Base):
+    """SQLite-authoritative Agent persona and runtime preferences."""
+
+    __tablename__ = "agent_settings"
+
+    id = Column(String(64), primary_key=True, default="default")
+    settings_json = Column(JSONType, nullable=False, default=dict)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class JobModel(Base):
     """SQLAlchemy model for persisting job requests."""
 

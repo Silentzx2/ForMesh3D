@@ -26,6 +26,10 @@ class SchedulerAdapter:
         self._settings = settings or get_settings()
         self._mode = "single_worker" if scheduler else "multi_worker"
 
+    @property
+    def gpu_monitor(self):
+        return getattr(self._scheduler, "gpu_monitor", None)
+
     def _available_model_groups(self) -> Dict[str, list[str]]:
         """Derive only schedulable feature groups from the canonical settings."""
         return {

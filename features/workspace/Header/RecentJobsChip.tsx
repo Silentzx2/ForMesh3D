@@ -15,11 +15,11 @@ import {
 } from '@hugeicons/core-free-icons';
 
 const STATUS_CONFIG = {
-  completed: { icon: CheckmarkCircle01Icon, color: 'text-[hsl(var(--status-success))]', label: 'Completed' },
+  completed: { icon: CheckmarkCircle01Icon, color: 'text-[var(--status-success)]', label: 'Completed' },
   generating: { icon: LoaderCircle, color: 'text-primary', label: 'Running' },
   processing: { icon: LoaderCircle, color: 'text-primary', label: 'Running' },
   queued: { icon: Clock, color: 'text-primary', label: 'Queued' },
-  failed: { icon: AlertCircle, color: 'text-[hsl(var(--status-danger))]', label: 'Failed' },
+  failed: { icon: AlertCircle, color: 'text-[var(--status-danger)]', label: 'Failed' },
   cancelled: { icon: AlertCircle, color: 'text-[hsl(var(--muted-foreground))]', label: 'Cancelled' },
 } as const;
 
@@ -171,7 +171,7 @@ export function RecentJobsChip() {
             </span>
             <span className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
               completed > 0
-                ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] border-[hsl(var(--status-success))]/30'
+                ? 'bg-[var(--status-success)]/20 text-[var(--status-success)] border-[var(--status-success)]/30'
                 : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border'
             }`}>
               <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} className="w-2.5 h-2.5" />
@@ -179,7 +179,7 @@ export function RecentJobsChip() {
             </span>
             <span className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
               failed > 0
-                ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] border-[hsl(var(--status-danger))]/30'
+                ? 'bg-[var(--status-danger)]/20 text-[var(--status-danger)] border-[var(--status-danger)]/30'
                 : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border'
             }`}>
               <HugeiconsIcon icon={AlertCircle} size={12} className="w-2.5 h-2.5" />
@@ -210,7 +210,7 @@ export function RecentJobsChip() {
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className={`w-2 h-2 rounded-full ${
-                        isRun ? 'bg-primary animate-pulse' : isDone ? 'bg-[hsl(var(--status-success))]' : 'bg-rose-400'
+                        isRun ? 'bg-primary animate-pulse' : isDone ? 'bg-[var(--status-success)]' : 'bg-rose-400'
                       }`} />
                       <span className="font-mono text-[9px] text-white truncate">{shortId}...</span>
                       <span className={`ml-auto text-[9px] font-bold capitalize ${cfg.color}`}>

@@ -62,3 +62,12 @@ tests/
 coverage/
 .coverage
 .pytest_cache/
+
+# Inputs required by the setup-time Agent knowledge index builder.
+# Keep generated databases and other backend data excluded.
+!README.md
+!Docs/
+!Docs/*.md
+!backend/data/
+backend/data/*
+!backend/data/build_knowledge.py

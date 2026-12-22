@@ -96,8 +96,8 @@ export const QualityBadge: React.FC<QualityBadgeProps> = React.memo(({
   const { status, triangles, nonManifoldEdges, holes, featureEdgeRetention, warnings, passedGate } = computed;
   const badgeConfig = {
     Sharp: { label: 'Sharp', icon: SparklesIcon, style: 'bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] border-[hsl(var(--primary))]/30', dotStyle: 'bg-[hsl(var(--primary))]' },
-    Clean: { label: 'Clean', icon: CheckIcon, style: 'bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))] border-[hsl(var(--status-success))]/30', dotStyle: 'bg-[hsl(var(--status-success))]' },
-    'Needs Review': { label: 'Needs Review', icon: TriangleAlertIcon, style: 'bg-[hsl(var(--status-warning))]/15 text-[hsl(var(--status-warning))] border-[hsl(var(--status-warning))]/30', dotStyle: 'bg-[hsl(var(--status-warning))]' },
+    Clean: { label: 'Clean', icon: CheckIcon, style: 'bg-[var(--status-success)]/15 text-[var(--status-success)] border-[var(--status-success)]/30', dotStyle: 'bg-[var(--status-success)]' },
+    'Needs Review': { label: 'Needs Review', icon: TriangleAlertIcon, style: 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border-[var(--status-warning)]/30', dotStyle: 'bg-[var(--status-warning)]' },
     'Not Assessed': { label: 'Not assessed', icon: null, style: 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border', dotStyle: 'bg-[hsl(var(--surface-4))]' },
   }[status];
   const metricDisplay = (value: number | null | undefined) => value == null ? 'Not reported' : value.toLocaleString();
@@ -112,12 +112,12 @@ export const QualityBadge: React.FC<QualityBadgeProps> = React.memo(({
       </div>
       <div className="space-y-1">
         <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Triangles</span><span className="font-mono text-white font-bold">{metricDisplay(triangles)}</span></div>
-        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Non-Manifold Edges</span><span className={`font-mono font-bold ${nonManifoldEdges == null ? 'text-[hsl(var(--muted-foreground))]' : nonManifoldEdges > 0 ? 'text-[hsl(var(--status-warning))]' : 'text-[hsl(var(--status-success))]'}`}>{metricDisplay(nonManifoldEdges)}</span></div>
-        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Holes</span><span className={`font-mono font-bold ${holes == null ? 'text-[hsl(var(--muted-foreground))]' : holes > 0 ? 'text-[hsl(var(--status-warning))]' : 'text-[hsl(var(--status-success))]'}`}>{metricDisplay(holes)}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Non-Manifold Edges</span><span className={`font-mono font-bold ${nonManifoldEdges == null ? 'text-[hsl(var(--muted-foreground))]' : nonManifoldEdges > 0 ? 'text-[var(--status-warning)]' : 'text-[var(--status-success)]'}`}>{metricDisplay(nonManifoldEdges)}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Holes</span><span className={`font-mono font-bold ${holes == null ? 'text-[hsl(var(--muted-foreground))]' : holes > 0 ? 'text-[var(--status-warning)]' : 'text-[var(--status-success)]'}`}>{metricDisplay(holes)}</span></div>
         <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Feature Edge Retention</span><span className="font-mono text-[hsl(var(--primary))] font-bold">{retentionDisplay}</span></div>
         <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>QA Gate</span><span className="font-mono text-white font-bold">{gateDisplay}</span></div>
       </div>
-      {warnings.length > 0 && <div className="pt-1 border-t border-border text-[9px] text-[hsl(var(--status-warning))]/90 leading-tight">{warnings[0]}</div>}
+      {warnings.length > 0 && <div className="pt-1 border-t border-border text-[9px] text-[var(--status-warning)]/90 leading-tight">{warnings[0]}</div>}
     </div>
   );
   return (

@@ -5,7 +5,7 @@ import { Box, Sparkles } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, FolderOpenIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useWorkspaceAssets, useWorkspaceTool } from '../store/WorkspaceContext';
 import type { ModelAsset } from '../types';
 import { useMeshAssetUpload, type MeshAssetUploadState } from '@/hooks/useMeshAssetUpload';
@@ -157,7 +157,7 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
               <button
                 type="button"
                 onClick={cancelUpload}
-                className="px-2 py-0.5 rounded-md bg-[hsl(var(--status-danger))]/15 hover:bg-[hsl(var(--status-danger))]/25 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] hover:text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
+                className="px-2 py-0.5 rounded-md bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
                 aria-label="Cancel mesh upload"
               >
                 <HugeiconsIcon icon={Cancel} size={11} />
@@ -325,13 +325,13 @@ export const ActiveMeshBar: React.FC<ActiveMeshBarProps> = ({
       {uploadState.status === 'error' && uploadState.error && (
         <div
           role="alert"
-          className="px-2.5 py-1.5 border-t border-[hsl(var(--status-danger))]/20 bg-[hsl(var(--status-danger))]/10 text-[11px] text-[hsl(var(--status-danger))] flex items-center justify-between gap-2 rounded-b-xl"
+          className="px-2.5 py-1.5 border-t border-[var(--status-danger)]/20 bg-[var(--status-danger)]/10 text-[11px] text-[var(--status-danger)] flex items-center justify-between gap-2 rounded-b-xl"
         >
           <span className="truncate">{uploadState.error}</span>
           <button
             type="button"
             onClick={resetUpload}
-            className="text-[hsl(var(--status-danger))] hover:text-white flex-shrink-0 cursor-pointer"
+            className="text-[var(--status-danger)] hover:text-white flex-shrink-0 cursor-pointer"
             aria-label="Dismiss upload error"
           >
             ✕

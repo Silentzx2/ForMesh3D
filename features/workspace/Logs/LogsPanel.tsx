@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiClient } from "@/services/apiClient";
 import { LOG_VIEW_INITIAL_TAIL, LOG_VIEW_MAX_LINES } from "@/constants/logs";
-import { toast } from "sonner";
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 
 type ConnStatus = "CONNECTING" | "STREAMING" | "PAUSED" | "DISCONNECTED" | "ERROR";

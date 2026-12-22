@@ -209,7 +209,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             />
             <span
               className={`hidden sm:inline transition-colors duration-200 ${
-                systemStats.status === 'online' ? 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--status-success))]' : 'text-[hsl(var(--status-danger))]'
+                systemStats.status === 'online' ? 'text-[hsl(var(--muted-foreground))] group-hover:text-[var(--status-success)]' : 'text-[var(--status-danger)]'
               }`}
             >
               {systemStats.status === 'online' ? 'FastAPI Online' : 'FastAPI Offline'}

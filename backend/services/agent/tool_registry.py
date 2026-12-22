@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -45,7 +46,7 @@ class ToolRegistry:
                     "type": "object",
                     "properties": {
                         "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "image_asset_id": {"type": "string", "description": "Reference image asset ID"},
+                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
                         "prompt": {"type": "string", "description": "Text prompt for generation"},
                         "model_id": {"type": "string", "description": "Model to use (optional)"},
                         "parameters": {"type": "object", "description": "Model-specific parameters"},
@@ -55,6 +56,49 @@ class ToolRegistry:
                 handler=None,  # Set by tool_executor
                 requires_workspace=True,
                 category="generation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_texture",
+                description="Generate PBR textures for an existing workspace mesh from a reference image or text prompt",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
+                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
+                        "text_prompt": {"type": "string", "description": "Text description for painting"},
+                        "texture_resolution": {"type": "integer", "description": "Texture resolution (default 1024)"},
+                        "output_format": {"type": "string", "description": "Output format (default glb)"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="generation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="segment_mesh",
+                description="Run semantic mesh segmentation on a workspace mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
+                        "num_parts": {"type": "integer", "minimum": 2, "maximum": 32},
+                        "output_format": {"type": "string", "description": "Output format (default glb)"},
+                        "save_individual_parts": {"type": "boolean"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="mesh_processing",
             )
         )
 
@@ -324,6 +368,224 @@ class ToolRegistry:
             )
         )
 
+        self.register(
+            ToolDefinition(
+                name="search_project_docs",
+                description="Search ForMesh3D docs for owner, architecture, features, setup, or how it works",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "Search query or topic"},
+                    },
+                    "required": ["query"],
+                },
+                handler=None,
+                requires_workspace=False,
+                requires_asset=False,
+                category="docs",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_operation_status",
+                description="Check status, progress and result of a running workspace operation",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "operation_id": {"type": "string", "description": "Operation ID returned by a previous tool"},
+                    },
+                    "required": ["workspace_id", "operation_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="workspace",
+            )
+        )
+
+        # Refinement
+        self.register(
+            ToolDefinition(
+                name="refine_mesh",
+                description="Refine an existing 3D mesh using a reference image",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Workspace ID"},
+                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
+                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional if workspace has active mesh)"},
+                        "model_preference": {"type": "string", "description": "Model ID (optional)"},
+                        "resolution": {"type": "integer", "enum": [512, 1024, 1536]},
+                        "output_format": {"type": "string", "enum": ["glb", "obj"]},
+                    },
+                    "required": ["workspace_id", "image_file_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="mesh_processing",
+            )
+        )
+
+        # Uploads & Storage
+        self.register(
+            ToolDefinition(
+                name="list_uploads",
+                description="List uploaded images and meshes in backend storage with file IDs, names, types, and sizes",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "file_type": {"type": "string", "description": "Optional filter: image or mesh"},
+                    },
+                },
+                handler=None,
+                requires_workspace=False,
+                category="uploads",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_upload_metadata",
+                description="Get metadata for a specific uploaded image or mesh file ID",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "file_id": {"type": "string", "description": "Uploaded file ID"},
+                    },
+                    "required": ["file_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="uploads",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="delete_upload",
+                description="Permanently delete an uploaded file from storage by file ID",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "file_id": {"type": "string", "description": "Uploaded file ID"},
+                    },
+                    "required": ["file_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                destructive=True,
+                category="uploads",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_storage_breakdown",
+                description="Get storage usage breakdown by category",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="system",
+            )
+        )
+
+        # Models, System & Jobs
+        self.register(
+            ToolDefinition(
+                name="list_available_models",
+                description="List enabled and available 3D models across features",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="system",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_system_stats",
+                description="Get live GPU, VRAM, CPU, RAM, and scheduler queue status",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="system",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_jobs",
+                description="List recent jobs and their statuses from job history",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                    },
+                },
+                handler=None,
+                requires_workspace=False,
+                category="jobs",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="cancel_job",
+                description="Cancel a queued or running job by its job ID",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "job_id": {"type": "string", "description": "Canonical scheduler job ID"},
+                    },
+                    "required": ["job_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                destructive=True,
+                category="jobs",
+            )
+        )
+
+        # Workflows & Motion Discovery
+        self.register(
+            ToolDefinition(
+                name="list_workflows",
+                description="List saved node workflow definitions",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_motion_presets",
+                description="List bundled motion/animation presets",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="animation",
+            )
+        )
+        self.register(
+            ToolDefinition(
+                name="get_model_parameters",
+                description="Get the parameter schema for a specific model (types, defaults, constraints). Call list_available_models first to see available model IDs.",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "model_id": {"type": "string", "description": "Canonical model ID from list_available_models"},
+                    },
+                    "required": ["model_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="system",
+            )
+        )
+
     def register(self, tool: ToolDefinition) -> None:
         """Register a tool definition."""
         if tool.name in self._tools:
@@ -377,13 +639,51 @@ class ToolRegistry:
         if not tool:
             return False, f"Unknown tool: {name}"
 
-        # Basic required field validation
-        required = tool.parameters.get("required", [])
-        for field in required:
+        if not isinstance(arguments, dict):
+            return False, "Tool arguments must be a JSON object"
+
+        properties = tool.parameters.get("properties", {})
+        for field in tool.parameters.get("required", []):
             if field not in arguments:
                 return False, f"Missing required field: {field}"
 
-        # Type validation could be added here with jsonschema
+        expected_types = {
+            "object": dict,
+            "array": list,
+            "string": str,
+            "boolean": bool,
+        }
+        for field, value in arguments.items():
+            schema = properties.get(field)
+            if not isinstance(schema, dict):
+                continue
+            expected = schema.get("type")
+            if expected == "integer":
+                valid_type = isinstance(value, int) and not isinstance(value, bool)
+            elif expected == "number":
+                valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+            elif expected in expected_types:
+                valid_type = isinstance(value, expected_types[expected])
+            elif expected == "null":
+                valid_type = value is None
+            else:
+                valid_type = True
+            if not valid_type:
+                return False, f"Invalid type for {field}: expected {expected}"
+            if "enum" in schema and value not in schema["enum"]:
+                return False, f"Invalid value for {field}: expected one of {schema['enum']}"
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if not math.isfinite(value):
+                    return False, f"{field} must be a finite number"
+                if schema.get("minimum") is not None and value < schema["minimum"]:
+                    return False, f"{field} must be at least {schema['minimum']}"
+                if schema.get("maximum") is not None and value > schema["maximum"]:
+                    return False, f"{field} must be at most {schema['maximum']}"
+            if isinstance(value, str):
+                if schema.get("minLength") is not None and len(value) < schema["minLength"]:
+                    return False, f"{field} is too short"
+                if schema.get("maxLength") is not None and len(value) > schema["maxLength"]:
+                    return False, f"{field} is too long"
         return True, None
 
 

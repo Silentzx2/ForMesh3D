@@ -97,7 +97,7 @@ export const NotificationCenter: React.FC = () => {
         >
           <AnimatedBellIcon size={16} className="w-3 h-3 md:w-4 md:h-4" isAnimated />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[12px] h-3 px-0.5 bg-primary text-black font-black text-[8px] rounded-full flex items-center justify-center leading-none shadow-[0_0_6px_var(--primary)/0.6] animate-pulse">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[12px] h-3 px-0.5 bg-[hsl(var(--brand-yellow))] text-black font-black text-[8px] rounded-full flex items-center justify-center leading-none animate-pulse">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
@@ -114,7 +114,7 @@ export const NotificationCenter: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="font-bold text-white text-xs">Activity Center</span>
               {unreadCount > 0 && (
-                <span className="text-[10px] font-mono bg-primary/20 text-primary px-1.5 py-0.5 rounded-full font-bold">
+                <span className="text-[10px] font-mono bg-[hsl(var(--brand-yellow))]/20 text-[hsl(var(--brand-yellow))] px-1.5 py-0.5 rounded-full font-bold">
                   {unreadCount} new
                 </span>
               )}
@@ -127,7 +127,7 @@ export const NotificationCenter: React.FC = () => {
                   className="px-2 py-1 rounded-lg text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors cursor-pointer flex items-center gap-1"
                 >
                   <SimpleTooltip label="Mark all as read">
-                    <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-[hsl(var(--status-success))]" />
+                    <HugeiconsIcon icon={CheckIcon} size={12} className="w-3 h-3 text-[var(--status-success)]" />
                     <span>Mark read</span>
                   </SimpleTooltip>
                 </button>
@@ -136,7 +136,7 @@ export const NotificationCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleClearHistory}
-                  className="p-1 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10 transition-colors cursor-pointer"
                 >
                   <SimpleTooltip label="Clear history">
                     <HugeiconsIcon icon={Trash2} size={14} className="w-3.5 h-3.5" />
@@ -174,9 +174,9 @@ export const NotificationCenter: React.FC = () => {
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
                             isCompleted
-                              ? 'bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))]'
+                              ? 'bg-[var(--status-success)]/20 text-[var(--status-success)]'
                               : isFailed
-                              ? 'bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))]'
+                              ? 'bg-[var(--status-danger)]/20 text-[var(--status-danger)]'
                               : 'bg-primary/20 text-primary'
                           }`}
                         >
@@ -230,7 +230,7 @@ export const NotificationCenter: React.FC = () => {
                         <a
                           href={item.assetUrl}
                           download
-                          className="text-[10px] text-[hsl(var(--status-success))] hover:underline font-semibold flex items-center gap-0.5"
+                          className="text-[10px] text-[var(--status-success)] hover:underline font-semibold flex items-center gap-0.5"
                         >
                           <HugeiconsIcon icon={DownloadIcon} size={10} className="w-2.5 h-2.5" />
                           <span>Download</span>

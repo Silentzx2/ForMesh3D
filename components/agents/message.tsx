@@ -105,7 +105,7 @@ export function MessageAvatar({
       data-slot="message-avatar"
       aria-hidden={placeholder || undefined}
       className={cn(
-        "grid size-6 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-[hsl(var(--surface-3))] text-[11px] font-medium text-[hsl(var(--foreground))] [&_svg]:size-3",
+        "grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-[hsl(var(--surface-3))] text-[11px] font-medium text-[hsl(var(--foreground))] [&_svg]:size-4",
         placeholder && "invisible",
         className,
       )}
@@ -224,7 +224,7 @@ export function MessageBubbleContent({
         variant === "outline" && "border border-border bg-[hsl(var(--surface-1))]",
         variant === "ghost" && "w-full max-w-none rounded-none px-0 py-0",
         variant === "danger" &&
-          "border border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/10 text-[hsl(var(--status-danger))]",
+          "border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 text-[var(--status-danger)]",
         className,
       )}
       {...props}

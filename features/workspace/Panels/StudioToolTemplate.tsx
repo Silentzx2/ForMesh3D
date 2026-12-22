@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { useWorkspaceAssets, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { uploadMeshAsset } from '../types';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   UploadIcon,
@@ -207,7 +207,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
                 key={idx}
                 className="p-2.5 rounded-xl bg-black/30 border border-border flex items-center gap-2"
               >
-                <div className="w-5 h-5 rounded-full bg-[hsl(var(--status-danger))]/20 text-[hsl(var(--status-danger))] flex items-center justify-center flex-shrink-0">
+                <div className="w-5 h-5 rounded-full bg-[var(--status-danger)]/20 text-[var(--status-danger)] flex items-center justify-center flex-shrink-0">
                   <HugeiconsIcon icon={AlertCircle} size={12} />
                 </div>
                 <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-medium truncate">{c.label}</span>
@@ -229,7 +229,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
                 key={idx}
                 className="p-2.5 rounded-xl bg-black/30 border border-border flex items-center gap-2"
               >
-                <div className="w-5 h-5 rounded-full bg-[hsl(var(--status-success))]/20 text-[hsl(var(--status-success))] flex items-center justify-center flex-shrink-0">
+                <div className="w-5 h-5 rounded-full bg-[var(--status-success)]/20 text-[var(--status-success)] flex items-center justify-center flex-shrink-0">
                   <HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} />
                 </div>
                 <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-medium truncate">{c.label}</span>
@@ -243,7 +243,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
       {currentAsset && (
         <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border flex items-center justify-between text-xs">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[hsl(var(--status-success))] flex-shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-[var(--status-success)] flex-shrink-0" />
             <span className="text-white font-medium truncate">{currentAsset.name}</span>
           </div>
           <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono">

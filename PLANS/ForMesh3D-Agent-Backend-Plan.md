@@ -1,3 +1,5 @@
+> **Superseded (2026-12-22):** The local llama.cpp runtime described in this historical plan was removed. The shipped Agent uses a hosted OpenAI-compatible HTTPS API only, with model/context metadata resolved from the provider and configuration persisted in SQLite `agent_settings`. See `Docs/ARCHITECTURE.md`, `Docs/api-documentation.md`, and `Docs/DECISIONS.md` for the current contract.
+
 # ForMesh3D Agent Backend Implementation Plan
 
 **Status:** Proposed implementation plan  

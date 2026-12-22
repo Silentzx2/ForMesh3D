@@ -504,11 +504,11 @@ export const CollisionPanel: React.FC = () => {
                 <Skeleton className="h-3 w-1/2" />
               </div>
             ) : isUnsupported ? (
-              <div className="flex items-start gap-2 text-[hsl(var(--status-danger))]">
-                <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-[hsl(var(--status-danger))]" />
+              <div className="flex items-start gap-2 text-[var(--status-danger)]">
+                <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-[var(--status-danger)]" />
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-semibold">Unsupported Source Mesh</div>
-                  <p className="text-[11px] text-[hsl(var(--status-danger))]/90 leading-snug break-words">
+                  <p className="text-[11px] text-[var(--status-danger)]/90 leading-snug break-words">
                     {capability?.reason || 'This asset cannot be used for static collision generation.'}
                   </p>
                 </div>
@@ -546,7 +546,7 @@ export const CollisionPanel: React.FC = () => {
                     </div>
                     <div
                       className={`font-mono text-[11px] font-semibold ${
-                        capability.source.watertight ? 'text-[hsl(var(--status-success))]' : 'text-[hsl(var(--status-warning))]'
+                        capability.source.watertight ? 'text-[var(--status-success)]' : 'text-[var(--status-warning)]'
                       }`}
                     >
                       {capability.source.watertight ? 'Closed' : 'Open'}
@@ -554,8 +554,8 @@ export const CollisionPanel: React.FC = () => {
                   </div>
                 </div>
                 {Array.isArray(capability.source.warnings) && capability.source.warnings.length > 0 && (
-                  <div className="flex items-start gap-1.5 rounded-md border border-[hsl(var(--status-warning))]/30 bg-[hsl(var(--status-warning))]/10 px-2 py-1.5 text-[10px] text-[hsl(var(--status-warning))] leading-snug">
-                    <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5 text-[hsl(var(--status-warning))]" />
+                  <div className="flex items-start gap-1.5 rounded-md border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2 py-1.5 text-[10px] text-[var(--status-warning)] leading-snug">
+                    <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5 text-[var(--status-warning)]" />
                     <span>{capability.source.warnings[0]}</span>
                   </div>
                 )}
@@ -628,7 +628,7 @@ export const CollisionPanel: React.FC = () => {
                     Decomposition Quality
                   </span>
                   {isCustom && (
-                    <span className="px-1.5 py-0.5 rounded bg-[hsl(var(--status-warning))]/15 border border-[hsl(var(--status-warning))]/35 text-[10px] font-semibold text-[hsl(var(--status-warning))] uppercase tracking-wide flex-shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--status-warning)]/15 border border-[var(--status-warning)]/35 text-[10px] font-semibold text-[var(--status-warning)] uppercase tracking-wide flex-shrink-0">
                       Custom
                     </span>
                   )}
@@ -745,7 +745,7 @@ export const CollisionPanel: React.FC = () => {
                 size="sm"
                 disabled={isCancelling}
                 onClick={handleCancel}
-                className="w-full h-8 text-xs gap-1.5 border-[hsl(var(--status-danger))]/35 text-[hsl(var(--status-danger))] hover:bg-[hsl(var(--status-danger))]/10 whitespace-normal"
+                className="w-full h-8 text-xs gap-1.5 border border-[var(--status-danger)] bg-[var(--status-danger)] text-white hover:brightness-90 whitespace-normal"
               >
                 <X className="w-3.5 h-3.5 flex-shrink-0" />
                 <span>{isCancelling ? 'Cancelling...' : 'Cancel Generation'}</span>
@@ -772,9 +772,9 @@ export const CollisionPanel: React.FC = () => {
           {(submitError || latestFailedOp?.error?.message) && (
             <div
               role="alert"
-              className="rounded-lg border border-[hsl(var(--status-danger))]/35 bg-[hsl(var(--status-danger))]/10 px-2.5 py-2 text-[11px] text-[hsl(var(--status-danger))] flex items-start gap-1.5 leading-snug"
+              className="rounded-lg border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 px-2.5 py-2 text-[11px] text-[var(--status-danger)] flex items-start gap-1.5 leading-snug"
             >
-              <XCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-[hsl(var(--status-danger))]" />
+              <XCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-[var(--status-danger)]" />
               <span className="break-words">
                 {submitError || latestFailedOp?.error?.message}
                 {latestCompletedOp?.artifact?.version
@@ -790,11 +790,11 @@ export const CollisionPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {latestCompletedOp.qa_status === 'warn' ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-[hsl(var(--status-warning))] flex-shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-[var(--status-warning)] flex-shrink-0" />
                   ) : latestCompletedOp.qa_status === 'fail' ? (
-                    <XCircle className="w-3.5 h-3.5 text-[hsl(var(--status-danger))] flex-shrink-0" />
+                    <XCircle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[hsl(var(--status-success))] flex-shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success)] flex-shrink-0" />
                   )}
                   <span className="text-xs font-semibold text-[hsl(var(--foreground))] truncate">
                     {latestCompletedOp.qa_status === 'warn'
@@ -855,7 +855,7 @@ export const CollisionPanel: React.FC = () => {
 
               {Array.isArray(latestCompletedOp.warnings) &&
                 latestCompletedOp.warnings.length > 0 && (
-                  <div className="rounded-md border border-[hsl(var(--status-warning))]/25 bg-[hsl(var(--status-warning))]/10 px-2 py-1 text-[10px] text-[hsl(var(--status-warning))] leading-snug">
+                  <div className="rounded-md border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2 py-1 text-[10px] text-[var(--status-warning)] leading-snug">
                     {latestCompletedOp.warnings[0]}
                   </div>
                 )}
@@ -929,7 +929,7 @@ export const CollisionPanel: React.FC = () => {
                 )}
 
                 {collisionOverlayError && isOverlayShowingForThisAsset && (
-                  <p role="alert" className="text-[10px] text-[hsl(var(--status-danger))]">
+                  <p role="alert" className="text-[10px] text-[var(--status-danger)]">
                     Overlay error: {collisionOverlayError}
                   </p>
                 )}

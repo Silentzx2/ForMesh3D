@@ -2,9 +2,8 @@
 
 This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
-## Release v2.0.1
+## Repository validation
 
-- Application/package release version: `2.0.1`.
 - All repository test files and test-only CI jobs were removed at the owner's explicit direction. Remaining CI performs TypeScript checking, Python compilation, and shell syntax validation only. Do not describe these checks as regression-test coverage.
 
 ## Model registry and parameter schemas
@@ -65,12 +64,14 @@ This file records concise implementation facts that are easy to lose during futu
 
 ## Agent page and mode
 
-- `/workspace/agent` is a known workspace view route (`features/workspace/lib/workspaceRouteContract.ts`), listed first in `TOOL_ITEMS` (`features/workspace/Navigation/LeftNavigation.tsx`) and reachable from `features/workspace/Header/AgentHeaderButton.tsx` via `navigateToMain('agent')`.
+- `/workspace/agent` is a known workspace view route and saved chats use `/c/<conversation_id>` (served by `app/c/[conversationId]/page.tsx` and parsed by `features/workspace/lib/workspaceRouteContract.ts`); Agent is listed first in `TOOL_ITEMS` (`features/workspace/Navigation/LeftNavigation.tsx`) and reachable from `features/workspace/Header/AgentHeaderButton.tsx` via `navigateToMain('agent')`.
 - `features/workspace/WorkspaceShell.tsx` lazily mounts `AgentPanel` on first visit and keeps it mounted (hidden, not unmounted) afterward, while pausing the shared `MeshViewer`.
-- `AgentPanel.tsx` is a browser-local interactive preview: chat, starter prompts, collapsible plan, workflow `ToolApproval`, `PromptInput` models/actions/commands, loading shimmer/progress, and reset live in React state only; no backend agent API, SQLite persistence, or model execution is wired.
-- The mesh output stage uses `components/agents/image-generation.tsx`, shows the standalone `CameraTriad` when complete, and its animated `DownloadButton`/`DeleteButton` (`components/motion/`) currently run simulated timers/toasts rather than backend downloads or workspace deletion.
-- `components/agents/context-meter.tsx` adapts the beUI context meter using a 32k estimated token limit and 4-chars-per-token heuristic; it is display-only estimation and Compact trims local message state.
-- `components/agents/*` primitives (message, scroller, prompt input, todo list, tool approval, agent activity, image generation) are shared with other Agent UI.
+- Backend: `backend/api/routers/agent.py` mounts `/api/v1/agent` on both FastAPI entrypoints. `POST /chat/stream` streams SSE `activity`/`thinking`/`token`/`tool_call`/`tool_result`/`done`/`error` events, executes tool calls in a bounded multi-round loop (normalizing server workspace/image context and rejecting invented model IDs), and accepts `resend: true` to resume the existing user message without duplication; also `/chat`, `/health`, `/model-options`, `/settings` (GET/PUT SQLite `agent_settings`), `/conversations` CRUD (`GET`/`GET`/`PUT`/`DELETE`, SQLite `agent_conversations` table via `DatabaseManager`), and `/conversations/{id}/compact`.
+- Hosted inference: `backend/services/agent/` (`InferenceClient`, `ConversationManager`, `ToolExecutor`, `Orchestrator`, `hosted_config`) calls a hosted OpenAI-compatible HTTPS API only. `AGENT_API_KEY` stays server-side; endpoint/model/persona/effort persist in SQLite via explicit Save. Context window, max output tokens, reasoning support, and effort options resolve from provider `/models` metadata with caching; context window is enforced by truncating history per turn. Per-round tool filtering adapts the tool set to the current conversation state. `reasoning_effort` is omitted entirely when effort is `off` (provider-dependent). `backend/config/agent.yaml` holds only timeouts/tool-round/history limits.
+- Agent setup: no local installer or runtime is needed; configure `AGENT_API_KEY` in server `.env` and endpoint/model in Agent Settings (defaults from `AGENT_API_BASE_URL`/`AGENT_MODEL`). Setup still builds `backend/data/agent_knowledge.db`.
+- `AgentPanel.tsx`: threads load/save through `/api/v1/agent/conversations` (SQLite) and route as `/c/<hash>` with explicit thread/conversation/message status unions; chat streams through `useAgent.sendMessageStream`, attachments upload via normal image/mesh routes and render in a beUI `Card` above the gray user bubble using the mesh thumbnail endpoint, `Resend` sits below the user message and resumes it via `resend: true`, `StreamingResponse` adds copy, reasoning effort is the only generation control, and `ContextMeter` appears only when model metadata provides `contextSize`; Compact calls the backend compaction route. Workflow `ToolApproval` remains a UI gate.
+- `components/agents/*` primitives (message, streaming response, scroller, prompt input, todo list, tool approval, agent activity, context meter) are shared with other Agent UI; `ThinkingToggle` and `image-generation.tsx` were removed.
+- CSS status tokens (`--status-danger`, `--status-success`, `--status-success-bright`, `--status-warning`) in `app/style.css` are hex values; reference them directly as `var(--status-*)`, never `hsl(var(--status-*))`.
 
 ## Documentation ownership
 

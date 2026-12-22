@@ -31,6 +31,8 @@ export interface AgentProgressProps {
   running?: boolean;
   /** Classes merged onto the root element. */
   className?: string;
+  /** Render only the elapsed timer, without the activity label or grid. */
+  timerOnly?: boolean;
 }
 
 function formatElapsed(totalSeconds: number) {
@@ -45,10 +47,12 @@ function ElapsedTimer({
   elapsedSeconds,
   initialSeconds,
   running,
+  className,
 }: {
   elapsedSeconds?: number;
   initialSeconds: number;
   running: boolean;
+  className?: string;
 }) {
   const [internalSeconds, setInternalSeconds] = useState(initialSeconds);
 
@@ -66,7 +70,7 @@ function ElapsedTimer({
   return (
     <span
       aria-hidden="true"
-      className="tabular-nums text-muted-foreground/70"
+      className={cn("tabular-nums", className ?? "text-muted-foreground/70")}
     >
       {formatElapsed(elapsedSeconds ?? internalSeconds)}
     </span>
@@ -79,7 +83,25 @@ export function AgentProgress({
   initialSeconds = 0,
   running = true,
   className,
+  timerOnly = false,
 }: AgentProgressProps) {
+  if (timerOnly) {
+    return (
+      <span
+        role="status"
+        aria-label="In progress"
+        className={cn("font-mono text-sm font-semibold tabular-nums", className)}
+      >
+        <ElapsedTimer
+          elapsedSeconds={elapsedSeconds}
+          initialSeconds={initialSeconds}
+          running={running}
+          className="text-foreground"
+        />
+      </span>
+    );
+  }
+
   return (
     <>
       <style>{AGENT_GRID_KEYFRAMES}</style>

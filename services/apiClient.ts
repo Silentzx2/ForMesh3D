@@ -39,9 +39,11 @@ import {
   MotionGenerationRequest,
   AgentChatRequest,
   AgentChatResponse,
+  AgentConversation,
+  AgentConversationSummary,
+  AgentConversationUpsertRequest,
   AgentHealthResponse,
-  AgentThinkingToggleRequest,
-  AgentThinkingToggleResponse,
+  AgentModelOptions,
 } from '@/types/api';
 
 export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
@@ -1251,8 +1253,11 @@ class ApiClient {
   }
 
   // Agent Endpoints
-  async agentChat(request: AgentChatRequest): Promise<AgentChatResponse> {
-    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request);
+  async agentChat(request: AgentChatRequest, options?: { signal?: AbortSignal }): Promise<AgentChatResponse> {
+    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request, {
+      signal: options?.signal,
+      timeout: 120_000,
+    });
     return response.data;
   }
 
@@ -1261,8 +1266,34 @@ class ApiClient {
     return response.data;
   }
 
+  async getAgentModelOptions(): Promise<AgentModelOptions> {
+    const response = await this.client.get<AgentModelOptions>('/api/v1/agent/model-options');
+    return response.data;
+  }
+
   async compactAgentConversation(conversationId: string): Promise<{ conversation_id: string; tokens_saved: number }> {
     const response = await this.client.post(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}/compact`);
+    return response.data;
+  }
+
+  async listAgentConversations(): Promise<{ conversations: AgentConversationSummary[] }> {
+    const response = await this.client.get('/api/v1/agent/conversations');
+    return response.data;
+  }
+
+  async getAgentConversation(conversationId: string): Promise<AgentConversation> {
+    const response = await this.client.get(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
+    return response.data;
+  }
+
+  async upsertAgentConversation(
+    conversationId: string,
+    payload: AgentConversationUpsertRequest,
+  ): Promise<AgentConversationSummary> {
+    const response = await this.client.put(
+      `/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`,
+      payload,
+    );
     return response.data;
   }
 
@@ -1271,15 +1302,6 @@ class ApiClient {
     return response.data;
   }
 
-  async toggleAgentThinking(request: AgentThinkingToggleRequest): Promise<AgentThinkingToggleResponse> {
-    const response = await this.client.post<AgentThinkingToggleResponse>('/api/v1/agent/thinking', request);
-    return response.data;
-  }
-
-  async getAgentThinking(): Promise<AgentThinkingToggleResponse> {
-    const response = await this.client.get<AgentThinkingToggleResponse>('/api/v1/agent/thinking');
-    return response.data;
-  }
 }
 
 // Create singleton instance

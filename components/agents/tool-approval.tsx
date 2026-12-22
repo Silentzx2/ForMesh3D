@@ -55,9 +55,9 @@ function getStatusBadgeClass(status: ToolApprovalStatus) {
     return "border-border bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))]";
   }
   if (status === "approved" || status === "complete") {
-    return "border-[hsl(var(--status-success))]/30 bg-[hsl(var(--status-success))]/15 text-[hsl(var(--status-success))]";
+    return "border-[var(--status-success)]/30 bg-[var(--status-success)]/15 text-[var(--status-success)]";
   }
-  return "border-[hsl(var(--status-danger))]/30 bg-[hsl(var(--status-danger))]/15 text-[hsl(var(--status-danger))]";
+  return "border-[var(--status-danger)]/30 bg-[var(--status-danger)]/15 text-[var(--status-danger)]";
 }
 
 const STATUS_LABEL: Record<ToolApprovalStatus, string> = {
@@ -109,7 +109,7 @@ export function ToolApproval({
           className={cn(
             "mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))]",
             pending && "text-[hsl(var(--brand-yellow))]",
-            error && "text-[hsl(var(--status-danger))]",
+            error && "text-[var(--status-danger)]",
           )}
         >
           {busy ? (
@@ -119,7 +119,7 @@ export function ToolApproval({
           ) : status === "denied" ? (
             <X className="size-3.5" />
           ) : status === "approved" || status === "complete" ? (
-            <Check className="size-3.5 text-[hsl(var(--status-success))]" />
+            <Check className="size-3.5 text-[var(--status-success)]" />
           ) : (
             <ShieldCheck className="size-3.5" />
           )}

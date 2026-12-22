@@ -45,7 +45,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   incomplete: {
     label: 'Needs input',
-    badgeClass: 'text-[hsl(var(--status-warning))] bg-[hsl(var(--status-warning))]/10 border-[hsl(var(--status-warning))]/30',
+    badgeClass: 'text-[var(--status-warning)] bg-[var(--status-warning)]/10 border-[var(--status-warning)]/30',
   },
   invalid: {
     label: 'Invalid',
@@ -57,7 +57,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   unavailable: {
     label: 'Unavailable',
-    badgeClass: 'text-[hsl(var(--status-warning))] bg-[hsl(var(--status-warning))]/15 border-[hsl(var(--status-warning))]/35',
+    badgeClass: 'text-[var(--status-warning)] bg-[var(--status-warning)]/15 border-[var(--status-warning)]/35',
   },
   running: {
     label: 'Running',
@@ -65,7 +65,7 @@ const STATUS_META: Record<WorkflowNodeStatus, { label: string; badgeClass: strin
   },
   completed: {
     label: 'Done',
-    badgeClass: 'text-[hsl(var(--status-success))] bg-[hsl(var(--status-success))]/15 border-[hsl(var(--status-success))]/35',
+    badgeClass: 'text-[var(--status-success)] bg-[var(--status-success)]/15 border-[var(--status-success)]/35',
   },
   failed: {
     label: 'Failed',
@@ -125,9 +125,9 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         : selected
           ? 'border-[hsl(var(--primary))] shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_10px_28px_var(--overlay-black-55)]'
           : effectiveStatus === 'unavailable'
-            ? 'border-[hsl(var(--status-warning))]/60'
+            ? 'border-[var(--status-warning)]/60'
             : effectiveStatus === 'completed'
-              ? 'border-[hsl(var(--status-success))]/50'
+              ? 'border-[var(--status-success)]/50'
               : 'border-[hsl(var(--border))] hover:border-border';
 
   const fileExt =
@@ -157,7 +157,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
             </span>
           )}
           {effectiveStatus === 'completed' && (
-            <CheckCircle2 className="w-3.5 h-3.5 text-[hsl(var(--status-success))]" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success)]" />
           )}
           {(effectiveStatus === 'uploading' || effectiveStatus === 'running') && (
             <Loader2 className="w-3.5 h-3.5 text-[hsl(var(--primary))] motion-safe:animate-spin" />
@@ -203,7 +203,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         {spec?.supportsModelSelection && (
           <div className="text-[11px] font-medium truncate">
             {selectedModel ? (
-              <span className={isUnavailable ? 'text-[hsl(var(--status-warning))]' : 'text-[hsl(var(--foreground))]'}>
+              <span className={isUnavailable ? 'text-[var(--status-warning)]' : 'text-[hsl(var(--foreground))]'}>
                 {selectedModel.name}
                 {isUnavailable ? ' (Unavailable)' : ''}
               </span>
@@ -222,7 +222,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
         {isOutputMesh && (
           <div className="nodrag nopan space-y-1.5">
             {data.outputAssetId ? (
-              <div className="rounded-lg overflow-hidden border border-[hsl(var(--status-success))]/35 bg-[var(--panel-preview-bg)]">
+              <div className="rounded-lg overflow-hidden border border-[var(--status-success)]/35 bg-[var(--panel-preview-bg)]">
                 {showPreview && (
                   <div className="h-24 w-full flex items-center justify-center bg-[radial-gradient(var(--overlay-white-07)_1px,transparent_1px)] [background-size:12px_12px] p-1">
                     <img
@@ -235,7 +235,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 )}
                 <div className="p-2 flex items-center justify-between gap-2 bg-black/50">
                   <div className="min-w-0">
-                    <div className="text-[10.5px] font-medium text-[hsl(var(--status-success))] truncate">
+                    <div className="text-[10.5px] font-medium text-[var(--status-success)] truncate">
                       {String(data.parameters?.label || 'Final Output')}
                     </div>
                     <div className="text-[9.5px] font-mono text-[hsl(var(--muted-foreground))] truncate">
@@ -369,7 +369,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                     {data.nodeType === 'image_input' ? (
                       <ImageIcon className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
                     ) : (
-                      <Box className="w-3.5 h-3.5 text-[hsl(var(--status-warning))]" />
+                      <Box className="w-3.5 h-3.5 text-[var(--status-warning)]" />
                     )}
                   </div>
                   <div className="min-w-0">
@@ -414,7 +414,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 ) : data.nodeType === 'image_input' ? (
                   <ImageIcon className="w-4 h-4 text-[hsl(var(--primary))]" />
                 ) : (
-                  <Box className="w-4 h-4 text-[hsl(var(--status-warning))]" />
+                  <Box className="w-4 h-4 text-[var(--status-warning)]" />
                 )}
                 <span className="text-[11px] font-medium">
                   {effectiveStatus === 'uploading'

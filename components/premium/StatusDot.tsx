@@ -17,9 +17,9 @@ interface StatusDotProps {
 
 const STATUS_CONFIG: Record<StatusState, { color: string; glow: string; labelColor: string }> = {
   online: {
-    color: 'hsl(var(--status-success-bright))',
-    glow: '0 0 6px hsl(var(--status-success-bright)/0.6), 0 0 14px hsl(var(--status-success-bright)/0.25)',
-    labelColor: 'text-[hsl(var(--status-success-bright))]',
+    color: 'var(--status-success-bright)',
+    glow: '0 0 6px color-mix(in srgb, var(--status-success-bright) 60%, transparent), 0 0 14px color-mix(in srgb, var(--status-success-bright) 25%, transparent)',
+    labelColor: 'text-[var(--status-success-bright)]',
   },
   offline: {
     color: 'hsl(var(--destructive))',

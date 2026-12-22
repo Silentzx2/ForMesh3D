@@ -75,6 +75,12 @@ COPY scripts/ ./scripts/
 COPY backend/scripts/ ./backend/scripts/
 COPY manager.sh ./
 
+# setup.sh builds the Agent knowledge index before the full source tree is copied.
+# These sources must be present in the early dependency layer.
+COPY README.md ./README.md
+COPY Docs/ ./Docs/
+COPY backend/data/build_knowledge.py ./backend/data/build_knowledge.py
+
 # Install mode is declared before source acquisition so base/CPU images stay lightweight.
 ARG SETUP_MODE=cuda
 ARG THIRDPARTY_REPO=https://github.com/Silentzx2/ForMesh3D-ThirdParty.git

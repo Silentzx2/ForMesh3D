@@ -22,9 +22,6 @@
   </a>
 </p>
 
-<p align="center">
-  <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
-</p>
 
 <p align="center">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-181818?logo=next.js&logoColor=F5C542" />
@@ -50,7 +47,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode** | Dedicated `/workspace/agent` page opened from the first rail item or the header **Agent** shortcut, with chat/plan, prompt commands, workflow approval, context meter, and mesh output stage. Currently a browser-local interactive preview without backend agent execution. |
+| **Agent mode (Beta)** | Hosted OpenAI-compatible assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, reasoning-effort control, 3D tool calls, attachments, SQLite history, and docs search. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -67,21 +64,26 @@
 | **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
 | **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
 
-## Agent page and mode
+## Agent page and mode — Beta
+
+> **Beta status:** Agent mode is in active beta. Tool selection, hosted-provider compatibility, and generated responses may change as the feature is validated. Keep the backend API key server-side and verify consequential tool results in the workspace.
+
 
 Open Agent from the first item in the left tool rail or the **Agent** shortcut in the top header (`/workspace/agent`).
 
-- **Chat pane:** conversation with starter prompts, an agent plan checklist, loading shimmer/progress, stop and reset (`New`), and a `PromptInput` composer with agent models, context actions, and `/` commands.
-- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions before the output stage runs.
-- **Context meter:** header pill shows estimated context use against a 32k-token budget and expands to a system prompt / conversation / agent plan breakdown; **Compact** trims older messages.
-- **Mesh output stage:** right pane previews the meshing lifecycle, shows the standalone camera orientation triad when complete, and exposes animated download/delete controls.
-- **Responsive behavior:** below `md` only the chat pane is shown full width.
+- **History rail:** recent chat threads stored in SQLite (`agent_conversations`), addressed by `/c/<conversation_id>` URLs, with new-chat and delete controls that remove the database record.
+- **Chat pane:** streams tokens over SSE (`POST /api/v1/agent/chat/stream`) from the hosted OpenAI-compatible Agent API, with copyable responses, collapsible reasoning output, starter prompts, an agent plan checklist, stop and new chat, and a `PromptInput` composer with context actions and `/` commands.
+- **Attachments and reasoning effort:** drag-drop or pick an image/mesh to upload through the normal upload routes and attach its file/asset ID to the prompt; reasoning effort (`off`/`auto`/`low`/`medium`/`high`) is the only generation control, available in Agent Settings and the composer.
+- **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions.
+- **Context meter:** when the hosted provider reports a context window for the active model, the header pill shows estimated context use against that metadata-derived limit and expands to a system prompt / conversation / agent plan breakdown; **Compact** calls the backend conversation compaction route.
+- **Responsive behavior:** below `md` the history rail is hidden and the chat pane fills the view.
+- **Project knowledge retrieval:** `search_project_docs` searches indexed ForMesh3D docs (SQLite FTS5 + BM25) on demand.
 
 <p align="center">
-  <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and mesh output stage" width="100%" />
+  <img src="assets/agent-panel-screenshot.png" alt="ForMesh3D Agent panel chat, plan, and context meter" width="100%" />
 </p>
 
-The Agent surface is currently a client-side interactive preview: chat, plan, output preview, download/delete, and context counts are local state and are not persisted to SQLite or executed through backend model/job APIs. The shared viewport stays mounted and paused behind full-page views, and the Agent view stays mounted after its first visit so switching views does not remount WebGL or lose chat state.
+**Hosted API setup:** the Agent uses only a hosted OpenAI-compatible HTTPS API. Configure the endpoint URL and model ID in **Agent Settings** (persisted in SQLite via explicit **Save**) and set `AGENT_API_KEY` in the server `.env` (never sent to the browser). Context window, output limits, and reasoning support are resolved dynamically from the provider's model metadata and cached; sampling parameters are not exposed or hardcoded. Responses depend on the configured hosted model and its tool-calling quality. CI covers static checks only; live hosted inference is verified only when a valid key is configured.
 
 ## Node Workflow Editor
 
@@ -245,7 +247,7 @@ ForMesh3D/
 
 Frontend CI is defined in `.github/workflows/frontend-ci.yml` and runs the frozen Bun install and TypeScript type-check (`bun run tsc --noEmit`). Backend CI is defined in `.github/workflows/backend-runtime-ci.yml` and performs Python compilation and shell syntax validation.
 
-The v2.0.0 release removes repository test files and automated test jobs at the owner's direction. CI therefore provides static validation only; it does not certify runtime behavior, GPU inference, model quality, or performance. Validate those separately on the intended host with the required checkpoints, CUDA/PyTorch stack, and target hardware.
+Repository test files and automated test jobs were removed at the owner's direction. CI therefore provides static validation only; it does not certify runtime behavior, GPU inference, model quality, or performance. Validate those separately on the intended host with the required checkpoints, CUDA/PyTorch stack, and target hardware.
 
 ## Documentation
 

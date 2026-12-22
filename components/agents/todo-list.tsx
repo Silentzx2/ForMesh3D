@@ -57,8 +57,8 @@ function TodoStatusIcon({
       className={cn(
         "mx-0.5 size-4 shrink-0 overflow-visible text-[hsl(var(--muted-foreground))]",
         status === "in-progress" && "text-[hsl(var(--brand-yellow))]",
-        status === "completed" && "text-[hsl(var(--status-success))]",
-        status === "cancelled" && "text-[hsl(var(--status-danger))]",
+        status === "completed" && "text-[var(--status-success)]",
+        status === "cancelled" && "text-[var(--status-danger)]",
       )}
     >
       <circle
@@ -177,7 +177,7 @@ export function TodoList({
           className={cn(
             "grid size-5 shrink-0 place-items-center",
             allComplete
-              ? "text-[hsl(var(--status-success))]"
+              ? "text-[var(--status-success)]"
               : "text-[hsl(var(--muted-foreground))]",
           )}
         >
@@ -190,7 +190,7 @@ export function TodoList({
           className={cn(
             "shrink-0 font-mono text-[11px] font-medium tabular-nums",
             allComplete
-              ? "text-[hsl(var(--status-success))]"
+              ? "text-[var(--status-success)]"
               : "text-[hsl(var(--muted-foreground))]",
           )}
         >

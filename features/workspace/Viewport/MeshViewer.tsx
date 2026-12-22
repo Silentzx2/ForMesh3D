@@ -27,7 +27,6 @@ import { useRigStore, buildRigTree, createBoneId, type RigBone } from '@/stores/
 import { buildBoneSegments, computeSkinWeightsAsync } from '../rig/skinWeights';
 import { getApiClient } from '@/services/apiClient';
 import { resolveCssColor } from '@/lib/utils';
-import { AgentProgress } from '@/components/agents/loading-states/agent-progress';
 import { collectMeshStats } from './meshStats';
 import { loadGLBWithProgress } from '../lib/glbCache';
 import {
@@ -53,7 +52,7 @@ import {
 } from './meshOrientation';
 import { VIEWPORT_EVENTS, dispatchCameraQuaternionSync, type MeshOrientationAxis, type CameraPresetKey } from './viewportEvents';
 
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { HugeiconsIcon } from '@hugeicons/react';
 import { RefreshCw, SparklesIcon, AlertCircle } from '@hugeicons/core-free-icons';
 
@@ -712,18 +711,9 @@ const ViewportOverlays = React.memo(function ViewportOverlays({
         </div>
       )}
 
-      {isActivelyGenerating && (
-        <div className="absolute bottom-4 left-4 md:left-6 z-20 pointer-events-none rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-1.5 shadow-lg">
-          <AgentProgress
-            key={activeTask?.id ?? 'active-gen'}
-            label={executionStep || (executionStatus === 'queued' ? 'Queued' : 'Generating')}
-          />
-        </div>
-      )}
-
       {/* Error Card — retry button */}
       {viewportStatus === 'error' && (
-        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[hsl(var(--status-danger))]/30 text-[hsl(var(--status-danger))] shadow-xl  text-xs leading-relaxed">
+        <div role="alert" className="absolute top-16 bottom-auto left-1/2 -translate-x-1/2 z-30 px-4 py-3 rounded-xl bg-red-950/90 border border-[var(--status-danger)]/30 text-[var(--status-danger)] shadow-xl  text-xs leading-relaxed">
           <div className="flex items-start gap-2">
             <span>{loadError ?? 'Failed to load 3D model'}</span>
           </div>
