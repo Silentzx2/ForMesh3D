@@ -18,6 +18,7 @@ export type TodoItemStatus =
   | "pending"
   | "in-progress"
   | "completed"
+  | "failed"
   | "cancelled";
 
 export interface TodoItem {
@@ -58,7 +59,7 @@ function TodoStatusIcon({
         "mx-0.5 size-4 shrink-0 overflow-visible text-[hsl(var(--muted-foreground))]",
         status === "in-progress" && "text-[hsl(var(--brand-yellow))]",
         status === "completed" && "text-[var(--status-success)]",
-        status === "cancelled" && "text-[var(--status-danger)]",
+        (status === "cancelled" || status === "failed") && "text-[var(--status-danger)]",
       )}
     >
       <circle
@@ -109,7 +110,7 @@ function TodoStatusIcon({
           strokeLinejoin="round"
         />
       )}
-      {status === "cancelled" && (
+      {(status === "cancelled" || status === "failed") && (
         <path
           d="M8.5 8.5 15.5 15.5M15.5 8.5 8.5 15.5"
           fill="none"
@@ -237,7 +238,7 @@ export function TodoList({
                           status === "pending" && "text-[hsl(var(--muted-foreground))]/70",
                           status === "in-progress" && "text-[hsl(var(--foreground))] font-medium",
                           status === "completed" && "text-[hsl(var(--muted-foreground))]/60 line-through",
-                          status === "cancelled" && "text-[hsl(var(--muted-foreground))]/55",
+                          (status === "cancelled" || status === "failed") && "text-[hsl(var(--muted-foreground))]/55",
                         )}
                       >
                         {item.title}

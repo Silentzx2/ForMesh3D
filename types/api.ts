@@ -309,9 +309,13 @@ export interface FileMetadata {
   filename: string;
   file_type: 'image' | 'mesh';
   file_size_mb: number;
+  file_size_bytes?: number;
   upload_time: string;
-  expires_at: string;
+  expires_at: string | null;
   is_available: boolean;
+  workspace_id?: string | null;
+  asset_id?: string | null;
+  thumbnail_url?: string | null;
 }
 
 // Mesh Generation Types - UPDATED
@@ -647,6 +651,7 @@ export interface SystemStats {
 export interface AgentChatRequest {
   message: string;
   conversation_id?: string;
+  request_id?: string;
   workspace_id?: string;
   resend?: boolean;
   context?: {
@@ -666,7 +671,8 @@ export interface AgentToolCall {
   call_id?: string;
   tool: string;
   arguments: Record<string, any>;
-  status: 'completed' | 'failed' | 'pending';
+  status: 'completed' | 'failed' | 'pending' | 'cancelled';
+  approval_id?: string;
   operation_id?: string;
   job_id?: string;
   workspace_id?: string;
@@ -684,12 +690,25 @@ export interface AgentChatResponse {
   tool_calls: AgentToolCall[];
 }
 
+export interface AgentToolApprovalStatus {
+  approval_id: string;
+  conversation_id: string;
+  call_id: string;
+  workspace_id?: string | null;
+  tool: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'denied' | 'expired' | 'unknown';
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+  expires_at?: string | null;
+}
+
 export interface AgentConversationSummary {
   conversation_id: string;
   title: string;
   workspace_id?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  version?: number;
 }
 
 export interface AgentConversation extends AgentConversationSummary {
@@ -699,6 +718,7 @@ export interface AgentConversation extends AgentConversationSummary {
 export interface AgentConversationUpsertRequest {
   title: string;
   workspace_id?: string;
+  expected_version?: number;
   messages: Array<Record<string, unknown>>;
 }
 

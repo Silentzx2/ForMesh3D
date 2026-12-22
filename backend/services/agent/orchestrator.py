@@ -109,6 +109,7 @@ class AgentOrchestrator:
         # Get or create conversation state and serialize turns per conversation.
         state = self.conversation_manager.get_or_create(request.conversation_id)
         request.conversation_id = state.conversation_id
+        request.request_id = request.request_id or uuid.uuid4().hex
         await state.turn_lock.acquire()
         try:
             state.begin_turn()
@@ -118,13 +119,9 @@ class AgentOrchestrator:
 
         # Update context from request
         if request.context:
-            state.update_context(request.context)
-        if request.workspace_id:
-            state.workspace_id = request.workspace_id
-            if state.context:
-                state.context.workspace_id = request.workspace_id
-            else:
-                state.context = AgentContext(workspace_id=request.workspace_id)
+            state.update_context(request.context, request.workspace_id)
+        elif request.workspace_id:
+            state.set_workspace(request.workspace_id)
 
         if request.resend:
             self.conversation_manager.resume_user_message(request.conversation_id, request.message)
@@ -217,7 +214,9 @@ class AgentOrchestrator:
                         continue
                     executed_signatures.add(signature)
                     round_tool_calls.extend(
-                        await self._execute_tool_calls([call], state.context, state)
+                        await self._execute_tool_calls(
+                            [call], state.context, state, request_id=request.request_id
+                        )
                     )
                 tool_calls.extend(round_tool_calls)
 
@@ -333,7 +332,7 @@ class AgentOrchestrator:
         system_prompt = build_system_prompt(
             state.context,
             state.get_recent_history(6),
-            has_tools=bool(tools),
+            available_tools=tools,
         )
 
         return await self.inference_client.chat_completion(
@@ -500,6 +499,8 @@ class AgentOrchestrator:
         tool_calls: List[Dict[str, Any]],
         context: Optional[AgentContext],
         state=None,
+        approval_id: Optional[str] = None,
+        request_id: Optional[str] = None,
     ) -> List[ToolCall]:
         """Execute multiple tool calls sequentially."""
         results = []
@@ -509,7 +510,7 @@ class AgentOrchestrator:
             arguments = tc.get("arguments", {})
             call_id = tc.get("id", "")
 
-            logger.info("Executing tool: %s with args: %s", tool_name, arguments)
+            logger.info("Executing Agent tool: %s", tool_name)
 
             call_id = str(call_id or f"call_{uuid.uuid4().hex}")
             tool_call = ToolCall(
@@ -520,11 +521,18 @@ class AgentOrchestrator:
             )
 
             try:
-                result = await self.tool_executor.execute(tool_name, arguments, context)
+                result = await self.tool_executor.execute(
+                    tool_name, arguments, context,
+                    approval_id=approval_id,
+                    conversation_id=getattr(state, "conversation_id", None),
+                    request_id=request_id,
+                )
 
                 tool_call.status = "completed"
                 tool_call.operation_id = self._extract_operation_id(result)
                 self._extract_result_links(tool_call, result)
+                if not tool_call.workspace_id and context and context.workspace_id:
+                    tool_call.workspace_id = context.workspace_id
                 tool_call.result_summary = self._summarize_result(result)
 
                 logger.info("Tool %s completed: %s", tool_name, tool_call.operation_id)
@@ -554,9 +562,10 @@ class AgentOrchestrator:
         return results
 
     def _extract_operation_id(self, result: Any) -> Optional[str]:
-        """Extract operation_id or job_id from tool result."""
+        """Extract only the canonical workspace operation ID from a tool result."""
         if isinstance(result, dict):
-            return result.get("operation_id") or result.get("job_id") or result.get("id")
+            operation_id = result.get("operation_id")
+            return operation_id if isinstance(operation_id, str) and operation_id.strip() else None
         return None
 
     def _extract_result_links(self, tool_call: ToolCall, result: Any) -> None:
@@ -567,6 +576,10 @@ class AgentOrchestrator:
             value = result.get(field)
             if isinstance(value, str) and value.strip():
                 setattr(tool_call, field, value.strip())
+        if not tool_call.workspace_id:
+            workspace_id = tool_call.arguments.get("workspace_id")
+            if isinstance(workspace_id, str) and workspace_id.strip():
+                tool_call.workspace_id = workspace_id.strip()
         route_path = tool_call.route_path
         if route_path and not route_path.startswith("/workspace/"):
             tool_call.route_path = None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -14,9 +16,16 @@ import httpx
 from .tool_registry import ToolRegistry, get_tool_registry
 from .schemas import AgentContext, ToolCall
 from .exceptions import ToolNotFoundError, ToolValidationError, ToolExecutionError
+from core.scheduler.database_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,128}$")
+_IDEMPOTENT_TOOL_NAMES = {
+    "generate_mesh", "generate_texture", "segment_mesh", "retopology",
+    "unwrap_uv", "generate_lod", "generate_collision", "bake_textures",
+    "auto_rig", "generate_motion", "refine_mesh", "delete_asset",
+    "delete_upload", "cancel_job", "export_mesh", "export_engine_pack", "archive_workspace",
+}
 
 
 def _safe_id(tool_name: str, field: str, value: Any) -> str:
@@ -64,11 +73,64 @@ class ToolExecutor:
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
+    async def _validate_workspace_assets(
+        self,
+        client: httpx.AsyncClient,
+        tool_name: str,
+        workspace_id: str,
+        arguments: Dict[str, Any],
+    ) -> None:
+        """Reject asset IDs that do not belong to the active workspace."""
+        asset_ids = [
+            str(arguments[key]).strip()
+            for key in ("source_asset_id", "asset_id", "high_asset_id", "low_asset_id", "rigged_asset_id")
+            if arguments.get(key)
+        ]
+        if not asset_ids:
+            raise ToolValidationError(tool_name, "A workspace asset ID is required")
+
+        response = await client.get(f"/api/v1/system/workspace/{_safe_id(tool_name, 'workspace_id', workspace_id)}")
+        response.raise_for_status()
+        workspace_data = response.json()
+        assets = workspace_data.get("assets") if isinstance(workspace_data, dict) else None
+        valid_ids = {
+            str(asset.get("asset_id") or asset.get("id"))
+            for asset in (assets or [])
+            if isinstance(asset, dict) and (asset.get("asset_id") or asset.get("id"))
+        }
+        invalid_ids = [asset_id for asset_id in asset_ids if asset_id not in valid_ids]
+        if invalid_ids:
+            raise ToolValidationError(tool_name, "One or more asset IDs do not belong to the active workspace")
+
+    async def _validate_upload_scope(
+        self,
+        client: httpx.AsyncClient,
+        tool_name: str,
+        file_id: str,
+        workspace_id: str,
+        expected_type: str,
+    ) -> None:
+        """Validate upload type and workspace before passing a file ID downstream."""
+        safe_file_id = _safe_id(tool_name, "file_id", file_id)
+        response = await client.get(f"/api/v1/file-upload/metadata/{safe_file_id}")
+        response.raise_for_status()
+        metadata = response.json()
+        if metadata.get("file_type") != expected_type:
+            raise ToolValidationError(tool_name, f"Expected an uploaded {expected_type} file")
+        file_workspace = metadata.get("workspace_id")
+        if file_workspace != workspace_id:
+            raise ToolValidationError(tool_name, "Uploaded file does not belong to the active workspace")
+        if metadata.get("is_available") is False:
+            raise ToolValidationError(tool_name, "Uploaded file is no longer available")
+
     async def execute(
         self,
         tool_name: str,
         arguments: Dict[str, Any],
         context: Optional[AgentContext] = None,
+        approval_id: Optional[str] = None,
+        conversation_id: Optional[str] = None,
+        request_id: Optional[str] = None,
     ) -> Any:
         """Execute a tool by name with arguments.
 
@@ -84,32 +146,113 @@ class ToolExecutor:
         if not valid:
             raise ToolValidationError(tool_name, error)
 
-        # Check workspace authorization
-        if tool.requires_workspace:
-            workspace_id = arguments.get("workspace_id")
-            if not workspace_id:
-                raise ToolValidationError(tool_name, "workspace_id is required")
-            # Authorization is enforced by backend via API key
+        workspace_id = arguments.get("workspace_id")
+        if tool.requires_workspace and not workspace_id:
+            raise ToolValidationError(tool_name, "workspace_id is required")
+        if tool.requires_workspace and context and context.workspace_id and workspace_id != context.workspace_id:
+            raise ToolValidationError(tool_name, "workspace_id does not match the active Agent workspace")
 
-        # Check asset authorization
-        if tool.requires_asset:
-            asset_id = arguments.get("source_asset_id") or arguments.get("asset_id") or arguments.get("high_asset_id") or arguments.get("low_asset_id")
-            if not asset_id:
-                raise ToolValidationError(tool_name, "asset_id is required")
+        if tool.destructive:
+            if not approval_id or not conversation_id:
+                raise ToolValidationError(tool_name, "Explicit one-time approval is required")
+            encoded = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            db = DatabaseManager()
+            try:
+                approval = db.consume_agent_tool_approval(
+                    approval_id=approval_id,
+                    conversation_id=conversation_id,
+                    tool_name=tool_name,
+                    workspace_id=workspace_id or (context.workspace_id if context else None),
+                    arguments_hash=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+                )
+            finally:
+                db.close()
+            if not approval:
+                raise ToolValidationError(tool_name, "Approval is expired, mismatched, or already used")
 
-        # Execute the tool
+        invocation_key = None
+        if tool_name in _IDEMPOTENT_TOOL_NAMES and request_id and conversation_id:
+            encoded = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            db = DatabaseManager()
+            try:
+                invocation = db.begin_agent_tool_invocation(
+                    conversation_id=conversation_id,
+                    request_id=request_id,
+                    tool_name=tool_name,
+                    arguments_hash=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+                )
+            finally:
+                db.close()
+            if invocation["status"] == "completed":
+                return invocation.get("result")
+            if invocation["status"] == "failed":
+                raise ToolExecutionError(tool_name, invocation.get("error") or "Previous invocation failed")
+            if invocation["status"] != "started":
+                raise ToolExecutionError(
+                    tool_name,
+                    "This exact tool invocation is already running or has an uncertain outcome; check its operation before retrying.",
+                )
+            invocation_key = invocation["key"]
+
         try:
+            client = await self._get_client()
+            if tool.requires_asset:
+                await self._validate_workspace_assets(client, tool_name, workspace_id, arguments)
             result = await self._dispatch_tool(tool_name, arguments)
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(invocation_key, "completed", result=result if isinstance(result, dict) else {"value": result})
+                finally:
+                    db.close()
             return result
+        except asyncio.CancelledError:
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(
+                        invocation_key,
+                        "failed",
+                        error="Tool invocation was interrupted; backend outcome may be unknown. Inspect workspace operations before retrying.",
+                    )
+                finally:
+                    db.close()
+            raise
+        except ToolValidationError as exc:
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(invocation_key, "failed", error=str(exc))
+                finally:
+                    db.close()
+            raise
         except httpx.HTTPStatusError as exc:
-            raise ToolExecutionError(
-                tool_name,
-                f"API error {exc.response.status_code}: {exc.response.text[:500]}"
-            ) from exc
+            message = f"API error {exc.response.status_code}: {exc.response.text[:500]}"
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(invocation_key, "failed", error=message)
+                finally:
+                    db.close()
+            raise ToolExecutionError(tool_name, message) from exc
         except httpx.RequestError as exc:
-            raise ToolExecutionError(tool_name, f"Request failed: {exc}") from exc
+            message = f"Request failed: {exc}"
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(invocation_key, "failed", error=message)
+                finally:
+                    db.close()
+            raise ToolExecutionError(tool_name, message) from exc
         except Exception as exc:
-            raise ToolExecutionError(tool_name, f"Execution failed: {exc}") from exc
+            message = f"Execution failed: {exc}"
+            if invocation_key:
+                db = DatabaseManager()
+                try:
+                    db.finish_agent_tool_invocation(invocation_key, "failed", error=message)
+                finally:
+                    db.close()
+            raise ToolExecutionError(tool_name, message) from exc
 
     async def _dispatch_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
         """Dispatch to the appropriate backend endpoint."""
@@ -196,6 +339,9 @@ class ToolExecutor:
 
         # Handle image input - prefer file_id from upload
         if "image_file_id" in args:
+            await self._validate_upload_scope(
+                client, "generate_mesh", args["image_file_id"], args["workspace_id"], "image"
+            )
             payload["image_file_id"] = args["image_file_id"]
         elif "image_base64" in args:
             payload["image_base64"] = args["image_base64"]
@@ -225,8 +371,14 @@ class ToolExecutor:
             "output_format": args.get("output_format", "glb"),
         }
         if args.get("mesh_file_id"):
+            await self._validate_upload_scope(
+                client, "generate_texture", args["mesh_file_id"], args["workspace_id"], "mesh"
+            )
             payload["mesh_file_id"] = args["mesh_file_id"]
         if args.get("image_file_id"):
+            await self._validate_upload_scope(
+                client, "generate_texture", args["image_file_id"], args["workspace_id"], "image"
+            )
             payload["image_file_id"] = args["image_file_id"]
         elif args.get("text_prompt"):
             payload["text_prompt"] = args["text_prompt"]
@@ -247,6 +399,9 @@ class ToolExecutor:
             "save_individual_parts": args.get("save_individual_parts", False),
         }
         if args.get("mesh_file_id"):
+            await self._validate_upload_scope(
+                client, "segment_mesh", args["mesh_file_id"], args["workspace_id"], "mesh"
+            )
             payload["mesh_file_id"] = args["mesh_file_id"]
         resp = await client.post("/api/v1/segment", json=payload)
         resp.raise_for_status()
@@ -508,6 +663,12 @@ class ToolExecutor:
         resp = await client.get("/api/v1/file-upload/list", params=params)
         resp.raise_for_status()
         files = resp.json()
+        workspace_id = str(args.get("workspace_id") or "").strip()
+        if workspace_id and isinstance(files, list):
+            files = [
+                item for item in files
+                if isinstance(item, dict) and item.get("workspace_id") == workspace_id
+            ]
         return {"count": len(files) if isinstance(files, list) else 0, "files": files}
 
     async def _get_upload_metadata(self, client: httpx.AsyncClient, args: Dict) -> Dict:
@@ -518,6 +679,12 @@ class ToolExecutor:
 
     async def _delete_upload(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         file_id = _safe_id("delete_upload", "file_id", args["file_id"])
+        workspace_id = _safe_id("delete_upload", "workspace_id", args["workspace_id"])
+        metadata_resp = await client.get(f"/api/v1/file-upload/metadata/{file_id}")
+        metadata_resp.raise_for_status()
+        metadata = metadata_resp.json()
+        if metadata.get("workspace_id") != workspace_id:
+            raise ToolValidationError("delete_upload", "Upload does not belong to the active workspace")
         resp = await client.delete(f"/api/v1/file-upload/{file_id}")
         resp.raise_for_status()
         return resp.json()
@@ -552,6 +719,19 @@ class ToolExecutor:
 
     async def _cancel_job(self, client: httpx.AsyncClient, args: Dict) -> Dict:
         job_id = _safe_id("cancel_job", "job_id", args["job_id"])
+        workspace_id = _safe_id("cancel_job", "workspace_id", args["workspace_id"])
+        status_resp = await client.get(f"/api/v1/system/jobs/{job_id}")
+        status_resp.raise_for_status()
+        job = status_resp.json()
+        metadata = job.get("metadata") if isinstance(job.get("metadata"), dict) else {}
+        inputs = job.get("inputs") if isinstance(job.get("inputs"), dict) else {}
+        job_workspace_id = (
+            job.get("workspace_id")
+            or metadata.get("workspace_id")
+            or inputs.get("workspace_id")
+        )
+        if job_workspace_id != workspace_id:
+            raise ToolValidationError("cancel_job", "Job does not belong to the active workspace")
         resp = await client.post(f"/api/v1/system/jobs/{job_id}/cancel")
         resp.raise_for_status()
         return resp.json()

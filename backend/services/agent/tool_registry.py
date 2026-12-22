@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -21,6 +22,91 @@ class ToolDefinition:
     requires_asset: bool = False
     destructive: bool = False
     category: str = "general"
+
+
+def _validate_schema_value(value: Any, schema: Dict[str, Any], path: str) -> Optional[str]:
+    """Validate nested tool arguments against the JSON Schema subset used by the registry."""
+    expected = schema.get("type")
+    type_checks = {
+        "object": lambda item: isinstance(item, dict),
+        "array": lambda item: isinstance(item, list),
+        "string": lambda item: isinstance(item, str),
+        "boolean": lambda item: isinstance(item, bool),
+        "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
+        "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool) and math.isfinite(item),
+        "null": lambda item: item is None,
+    }
+    if isinstance(expected, list):
+        if not any(_validate_schema_value(value, {"type": item}, path) is None for item in expected):
+            return f"{path} has an invalid type; expected one of {expected}"
+    elif expected in type_checks and not type_checks[expected](value):
+        return f"{path} has an invalid type; expected {expected}"
+
+    if "enum" in schema and value not in schema["enum"]:
+        return f"{path} must be one of {schema['enum']}"
+    if "const" in schema and value != schema["const"]:
+        return f"{path} must equal the declared constant"
+
+    if isinstance(value, str):
+        if schema.get("minLength") is not None and len(value) < schema["minLength"]:
+            return f"{path} is shorter than {schema['minLength']} characters"
+        if schema.get("maxLength") is not None and len(value) > schema["maxLength"]:
+            return f"{path} exceeds {schema['maxLength']} characters"
+        if schema.get("pattern") and re.search(schema["pattern"], value) is None:
+            return f"{path} does not match the required format"
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if not math.isfinite(value):
+            return f"{path} must be finite"
+        if schema.get("minimum") is not None and value < schema["minimum"]:
+            return f"{path} must be at least {schema['minimum']}"
+        if schema.get("maximum") is not None and value > schema["maximum"]:
+            return f"{path} must be at most {schema['maximum']}"
+        if schema.get("exclusiveMinimum") is not None and value <= schema["exclusiveMinimum"]:
+            return f"{path} must be greater than {schema['exclusiveMinimum']}"
+        if schema.get("exclusiveMaximum") is not None and value >= schema["exclusiveMaximum"]:
+            return f"{path} must be less than {schema['exclusiveMaximum']}"
+
+    if isinstance(value, dict):
+        properties = schema.get("properties") or {}
+        for required in schema.get("required") or []:
+            if required not in value:
+                return f"{path}.{required} is required"
+        for key, item in value.items():
+            child_schema = properties.get(key)
+            if child_schema is None:
+                additional = schema.get("additionalProperties", True)
+                if additional is False:
+                    return f"{path}.{key} is not allowed"
+                if isinstance(additional, dict):
+                    error = _validate_schema_value(item, additional, f"{path}.{key}")
+                    if error:
+                        return error
+                continue
+            error = _validate_schema_value(item, child_schema, f"{path}.{key}")
+            if error:
+                return error
+
+    if isinstance(value, list):
+        if schema.get("minItems") is not None and len(value) < schema["minItems"]:
+            return f"{path} must contain at least {schema['minItems']} items"
+        if schema.get("maxItems") is not None and len(value) > schema["maxItems"]:
+            return f"{path} must contain at most {schema['maxItems']} items"
+        if schema.get("uniqueItems") and len({json_key(item) for item in value}) != len(value):
+            return f"{path} must contain unique items"
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for index, item in enumerate(value):
+                error = _validate_schema_value(item, item_schema, f"{path}[{index}]")
+                if error:
+                    return error
+    return None
+
+
+def json_key(value: Any) -> str:
+    """Stable JSON representation used for uniqueItems validation."""
+    import json
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
 class ToolRegistry:
@@ -431,15 +517,17 @@ class ToolRegistry:
         self.register(
             ToolDefinition(
                 name="list_uploads",
-                description="List uploaded images and meshes in backend storage with file IDs, names, types, and sizes",
+                description="List uploaded images and meshes belonging to the active workspace",
                 parameters={
                     "type": "object",
                     "properties": {
                         "file_type": {"type": "string", "description": "Optional filter: image or mesh"},
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
                     },
+                    "required": ["workspace_id"],
                 },
                 handler=None,
-                requires_workspace=False,
+                requires_workspace=True,
                 category="uploads",
             )
         )
@@ -469,11 +557,12 @@ class ToolRegistry:
                     "type": "object",
                     "properties": {
                         "file_id": {"type": "string", "description": "Uploaded file ID"},
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
                     },
-                    "required": ["file_id"],
+                    "required": ["file_id", "workspace_id"],
                 },
                 handler=None,
-                requires_workspace=False,
+                requires_workspace=True,
                 destructive=True,
                 category="uploads",
             )
@@ -537,11 +626,12 @@ class ToolRegistry:
                     "type": "object",
                     "properties": {
                         "job_id": {"type": "string", "description": "Canonical scheduler job ID"},
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
                     },
-                    "required": ["job_id"],
+                    "required": ["job_id", "workspace_id"],
                 },
                 handler=None,
-                requires_workspace=False,
+                requires_workspace=True,
                 destructive=True,
                 category="jobs",
             )
@@ -590,6 +680,8 @@ class ToolRegistry:
         """Register a tool definition."""
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
+        if tool.parameters.get("type") == "object":
+            tool.parameters.setdefault("additionalProperties", False)
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> Optional[ToolDefinition]:
@@ -630,61 +722,14 @@ class ToolRegistry:
         ]
 
     def validate_tool_call(self, name: str, arguments: Dict[str, Any]) -> tuple[bool, Optional[str]]:
-        """Validate tool arguments against the schema.
-
-        Returns:
-            Tuple of (is_valid, error_message)
-        """
+        """Validate tool arguments recursively against the registered JSON Schema."""
         tool = self.get(name)
         if not tool:
             return False, f"Unknown tool: {name}"
-
         if not isinstance(arguments, dict):
             return False, "Tool arguments must be a JSON object"
-
-        properties = tool.parameters.get("properties", {})
-        for field in tool.parameters.get("required", []):
-            if field not in arguments:
-                return False, f"Missing required field: {field}"
-
-        expected_types = {
-            "object": dict,
-            "array": list,
-            "string": str,
-            "boolean": bool,
-        }
-        for field, value in arguments.items():
-            schema = properties.get(field)
-            if not isinstance(schema, dict):
-                continue
-            expected = schema.get("type")
-            if expected == "integer":
-                valid_type = isinstance(value, int) and not isinstance(value, bool)
-            elif expected == "number":
-                valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
-            elif expected in expected_types:
-                valid_type = isinstance(value, expected_types[expected])
-            elif expected == "null":
-                valid_type = value is None
-            else:
-                valid_type = True
-            if not valid_type:
-                return False, f"Invalid type for {field}: expected {expected}"
-            if "enum" in schema and value not in schema["enum"]:
-                return False, f"Invalid value for {field}: expected one of {schema['enum']}"
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
-                if not math.isfinite(value):
-                    return False, f"{field} must be a finite number"
-                if schema.get("minimum") is not None and value < schema["minimum"]:
-                    return False, f"{field} must be at least {schema['minimum']}"
-                if schema.get("maximum") is not None and value > schema["maximum"]:
-                    return False, f"{field} must be at most {schema['maximum']}"
-            if isinstance(value, str):
-                if schema.get("minLength") is not None and len(value) < schema["minLength"]:
-                    return False, f"{field} is too short"
-                if schema.get("maxLength") is not None and len(value) > schema["maxLength"]:
-                    return False, f"{field} is too long"
-        return True, None
+        error = _validate_schema_value(arguments, tool.parameters, "arguments")
+        return (False, error) if error else (True, None)
 
 
 # Global registry instance

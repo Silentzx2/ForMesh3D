@@ -150,8 +150,11 @@ export function AgentActivity({
     open,
     defaultOpen,
     onOpenChange,
-    decide: (previous, next) =>
-      previous === "working" && next === "complete" ? !collapseOnComplete : undefined,
+    decide: (previous, next) => {
+      if (previous !== "working") return undefined;
+      if (next === "failed" || next === "cancelled") return true;
+      return next === "complete" ? !collapseOnComplete : undefined;
+    },
   });
   const working = status === "working";
   const expanded = working || currentOpen;
@@ -185,7 +188,11 @@ export function AgentActivity({
   };
 
   const liveLabel = activeLabel ?? getActiveLabel(contentType, t);
-  const completedSummary = summary ?? getSummary(contentType, items, duration, t);
+  const completedSummary = summary ?? (
+    status === "failed" ? "Agent run failed"
+      : status === "cancelled" ? "Agent run cancelled"
+        : getSummary(contentType, items, duration, t)
+  );
   const maskImage = capped
     ? working
       ? "linear-gradient(to bottom, transparent, black 12px)"

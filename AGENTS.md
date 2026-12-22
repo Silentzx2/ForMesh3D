@@ -74,6 +74,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 - **Errors & Tracebacks**: Find root cause, fix once in shared code, report in 1-2 sentences.
 - **Unclear Issues**: Reproduce first; ask 1 clarifying question if unable (never guess-fix).
 - **Scope & Features**: Reuse existing code, build simplest version, strictly respect requested scope.
+- **Agent chat viewer boundary**: Agent chat is conversational/workflow-only. Never add, mount, navigate to, or automatically open a 3D viewer/viewport there as an initiative; navigate to the existing workspace viewer only when the user explicitly requests it.
 - **Model Fixes & Hardware**: Fix inside adapter or patcher/<model>/; keep sm >= 80 native; isolate pre-Ampere workarounds.
 - **Audits & Removals**: Audits run Section D (file+line only); full removals follow Section C.
 - **Repository Tasks**: For GitHub changes, inspect the target branch and working tree first, preserve unrelated changes, use one focused commit when requested, and verify the remote branch points to the pushed commit.

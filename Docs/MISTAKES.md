@@ -3,7 +3,6 @@ Record only durable lessons (policy/permission violations, user corrections/bans
 Format (append at bottom, max 1-2 lines, keep <= 80 lines total by merging duplicates without dropping USER-BAN entries):
 `- [YYYY-MM-DD] [MISTAKE|USER-BAN] <durable rule> -> <prevention / correct action>`
 ## Durable lessons
-
 - [2026-12-02] [MISTAKE] UI action gates must use synchronous locks and authoritative terminal state, not render-scheduled or advisory flags -> prevent duplicate submissions and stale-state actions/downloads.
 - [2026-12-02] [MISTAKE] Workspace filesystem access must not rely on caller-supplied paths or IDs alone -> enforce configured authentication and validate the authoritative SQLite workspace record before accessing storage; release DB resources.
 - [2026-12-02] [MISTAKE] Task trackers must represent active work, not completed implementation history -> move completed work to the changelog and keep active limitations explicit.
@@ -78,3 +77,4 @@ Format (append at bottom, max 1-2 lines, keep <= 80 lines total by merging dupli
 - [2026-12-18] [USER-BAN] Chat resend must resume the existing user message (dropping later replies) rather than sending a duplicate user message -> reuse the message, keep the action below it, and pass `resend: true` to the backend.
 - [2026-12-18] [USER-BAN] Never report generation success at queue submission and never use non-red Cancel CTAs -> success only on completion; use solid --status-danger for every cancel action.
 - [2026-12-22] [MISTAKE] Reasoning-only/empty hosted-model turns must not be replaced with a canned persona greeting -> retry once for a final answer without tool markup, then return an honest error; ground normal answers in docs/tools.
+- [2026-12-22] [USER-BAN] Do not introduce or automatically open a 3D viewer/viewport inside Agent chat -> keep Agent chat conversational; navigate to the existing workspace viewer only when explicitly requested. Validate every attached file against the active workspace and never mix image/mesh references from different workspaces.

@@ -44,6 +44,8 @@ import {
   AgentConversationUpsertRequest,
   AgentHealthResponse,
   AgentModelOptions,
+  AgentToolApprovalStatus,
+  FileMetadata,
 } from '@/types/api';
 
 export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
@@ -779,9 +781,15 @@ class ApiClient {
   }
 
   // NEW File Upload Endpoints
-  async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void, signal?: AbortSignal): Promise<FileUploadResponse> {
+  async uploadImageFile(
+    file: File,
+    onProgress?: (loadedBytes: number, totalBytes?: number) => void,
+    signal?: AbortSignal,
+    workspaceId?: string,
+  ): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
+    if (workspaceId) formData.append('workspace_id', workspaceId);
 
     const response = await this.client.post<FileUploadResponse>(
       '/api/v1/file-upload/image',
@@ -1301,6 +1309,20 @@ class ApiClient {
     const response = await this.client.delete(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
     return response.data;
   }
+  async getAgentToolApprovalStatus(approvalId: string): Promise<AgentToolApprovalStatus> {
+    const response = await this.client.get<AgentToolApprovalStatus>(
+      `/api/v1/agent/tool-approvals/${encodeURIComponent(approvalId)}`,
+    );
+    return response.data;
+  }
+
+  async listAgentAvailableUploads(limit = 50): Promise<FileMetadata[]> {
+    const response = await this.client.get<FileMetadata[]>('/api/v1/file-upload/list', {
+      params: { limit },
+    });
+    return response.data;
+  }
+
 
 }
 

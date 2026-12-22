@@ -132,6 +132,77 @@ class AgentSettingsModel(Base):
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class AgentToolApprovalModel(Base):
+    """One-time, argument-bound approval for a destructive Agent tool call."""
+
+    __tablename__ = "agent_tool_approvals"
+
+    approval_id = Column(String(64), primary_key=True)
+    conversation_id = Column(String(128), nullable=False, index=True)
+    request_id = Column(String(128), nullable=False, index=True)
+    call_id = Column(String(128), nullable=False)
+    workspace_id = Column(String(128), nullable=True, index=True)
+    tool_name = Column(String(128), nullable=False)
+    arguments_json = Column(JSONType, nullable=False)
+    arguments_hash = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="pending", index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    consumed_at = Column(DateTime, nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "approval_id": self.approval_id,
+            "conversation_id": self.conversation_id,
+            "request_id": self.request_id,
+            "call_id": self.call_id,
+            "workspace_id": self.workspace_id,
+            "tool_name": self.tool_name,
+            "arguments": self.arguments_json or {},
+            "arguments_hash": self.arguments_hash,
+            "status": self.status,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "consumed_at": self.consumed_at.isoformat() if self.consumed_at else None,
+        }
+
+
+class AgentConversationLeaseModel(Base):
+    """Cross-worker SQLite lease preventing concurrent turns on one conversation."""
+
+    __tablename__ = "agent_conversation_leases"
+
+    conversation_id = Column(String(128), primary_key=True)
+    owner_token = Column(String(64), nullable=True, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+
+class AgentConversationRevisionModel(Base):
+    """Optimistic concurrency version for persisted Agent conversation snapshots."""
+
+    __tablename__ = "agent_conversation_revisions"
+
+    conversation_id = Column(String(128), primary_key=True)
+    version = Column(Integer, nullable=False, default=0)
+
+
+class AgentToolInvocationModel(Base):
+    """Durable at-most-once record for mutating Agent tool invocations."""
+
+    __tablename__ = "agent_tool_invocations"
+
+    invocation_key = Column(String(64), primary_key=True)
+    conversation_id = Column(String(128), nullable=False, index=True)
+    request_id = Column(String(128), nullable=False, index=True)
+    tool_name = Column(String(128), nullable=False)
+    arguments_hash = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="running", index=True)
+    result_json = Column(JSONType, nullable=True)
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
 class JobModel(Base):
     """SQLAlchemy model for persisting job requests."""
 

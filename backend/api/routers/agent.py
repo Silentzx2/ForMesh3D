@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
+import hashlib
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -40,6 +43,7 @@ from services.agent.schemas import (
     resolve_reasoning_effort,
 )
 from services.agent.orchestrator import strip_and_extract_xml_tool_calls
+from services.agent.tool_registry import get_tool_registry
 from services.agent.prompt_manager import (
     build_system_prompt,
     filter_relevant_tools,
@@ -99,6 +103,7 @@ class HealthResponse(BaseModel):
 class AgentConversationUpsert(BaseModel):
     title: str = Field("New chat", max_length=255)
     workspace_id: Optional[str] = Field(None, max_length=128)
+    expected_version: Optional[int] = Field(None, ge=0)
     messages: List[Dict[str, Any]] = Field(default_factory=list, max_length=500)
 
 
@@ -149,34 +154,60 @@ def _ensure_valid_conversation_id(conversation_id: str) -> str:
     return clean
 
 
-def _hydrate_conversation_state(state, db: DatabaseManager) -> None:
-    """Restore text, tool execution history, and attachment context from SQLite."""
-    if state.messages:
-        return
+def _hydrate_conversation_state(
+    state,
+    db: DatabaseManager,
+    pending_user_message_id: Optional[str] = None,
+) -> None:
+    """Reload the latest SQLite transcript before every turn, including across workers."""
+    state.messages.clear()
+    state._token_estimate = 0
+    state.workspace_id = None
+    state.context = None
     saved = db.get_agent_conversation(state.conversation_id)
     if not saved:
         return
     workspace_id = state.workspace_id or saved.get("workspace_id")
     context_data: Dict[str, Any] = {"workspace_id": workspace_id}
-    for index, msg in enumerate(saved.get("messages") or []):
+    saved_messages = list(saved.get("messages") or [])
+    if (
+        pending_user_message_id
+        and saved_messages
+        and isinstance(saved_messages[-1], dict)
+        and saved_messages[-1].get("id") == pending_user_message_id
+    ):
+        saved_messages.pop()
+    for index, msg in enumerate(saved_messages):
         if not isinstance(msg, dict):
             continue
         role = msg.get("from")
         content = str(msg.get("text") or "").strip()
-        attachment = msg.get("attachment")
-        if role == "user" and isinstance(attachment, dict):
-            if attachment.get("kind") == "image" and attachment.get("fileId"):
-                context_data["active_image_file_id"] = attachment["fileId"]
-                context_data["active_image_name"] = attachment.get("name")
-            elif attachment.get("kind") == "mesh" and attachment.get("assetId"):
-                context_data["active_asset_id"] = attachment["assetId"]
+        attachments = msg.get("attachments")
+        if not isinstance(attachments, list):
+            legacy_attachment = msg.get("attachment")
+            attachments = [legacy_attachment] if isinstance(legacy_attachment, dict) else []
+        if role == "user":
+            for attachment in attachments:
+                if not isinstance(attachment, dict):
+                    continue
+                attachment_workspace = attachment.get("workspaceId")
+                if attachment_workspace and workspace_id and attachment_workspace != workspace_id:
+                    continue
+                if attachment_workspace and not workspace_id:
+                    workspace_id = attachment_workspace
+                    context_data["workspace_id"] = attachment_workspace
+                if attachment.get("kind") == "image" and attachment.get("fileId"):
+                    context_data["active_image_file_id"] = attachment["fileId"]
+                    context_data["active_image_name"] = attachment.get("name")
+                elif attachment.get("kind") == "mesh" and attachment.get("assetId"):
+                    context_data["active_asset_id"] = attachment["assetId"]
 
         if role == "assistant":
             stored_calls = msg.get("toolCalls")
             replayable = []
             if isinstance(stored_calls, list):
                 for call_index, item in enumerate(stored_calls):
-                    if not isinstance(item, dict) or item.get("status") not in ("completed", "failed"):
+                    if not isinstance(item, dict) or item.get("status") not in ("completed", "failed", "cancelled"):
                         continue
                     tool_name = str(item.get("tool") or "").strip()
                     arguments = item.get("arguments")
@@ -224,6 +255,7 @@ def _hydrate_conversation_state(state, db: DatabaseManager) -> None:
         state.context = AgentContext(**context_data)
 
 
+
 @router.post(
     "/chat",
     response_model=AgentChatResponse,
@@ -248,18 +280,28 @@ async def agent_chat(
         # Generate conversation ID if not provided
         if not request.conversation_id:
             request.conversation_id = str(uuid.uuid4())[:12]
+        if not request.request_id:
+            request.request_id = uuid.uuid4().hex
 
-        # Restore persisted history before a non-streaming turn, matching the SSE path.
         state = orchestrator.conversation_manager.get_or_create(request.conversation_id)
+        lease_owner = uuid.uuid4().hex
         db = DatabaseManager()
+        lease_acquired = False
         try:
-            _hydrate_conversation_state(state, db)
+            lease_acquired = db.acquire_agent_conversation_lease(
+                request.conversation_id, lease_owner, ttl_seconds=1800
+            )
+            if not lease_acquired:
+                raise HTTPException(status_code=409, detail="This conversation already has an active turn")
+            _hydrate_conversation_state(state, db, request.request_id)
+            return await orchestrator.process_chat(request)
         finally:
+            if lease_acquired:
+                db.release_agent_conversation_lease(request.conversation_id, lease_owner)
             db.close()
 
-        response = await orchestrator.process_chat(request)
-        return response
-
+    except HTTPException:
+        raise
     except RuntimeUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AgentError as exc:
@@ -281,26 +323,34 @@ async def agent_chat_stream(
     """Stream tokens over Server-Sent Events (SSE) for low-latency Agent chat."""
     if not request.conversation_id:
         request.conversation_id = str(uuid.uuid4())[:12]
+    if not request.request_id:
+        request.request_id = uuid.uuid4().hex
 
     conv_id = request.conversation_id
     state = orchestrator.conversation_manager.get_or_create(conv_id)
+    lease_db = DatabaseManager()
     await state.turn_lock.acquire()
+    lease_owner = uuid.uuid4().hex
+    try:
+        lease_acquired = lease_db.acquire_agent_conversation_lease(
+            conv_id, lease_owner, ttl_seconds=1800
+        )
+    except Exception:
+        lease_db.close()
+        state.turn_lock.release()
+        raise
+    if not lease_acquired:
+        lease_db.close()
+        state.turn_lock.release()
+        raise HTTPException(status_code=409, detail="This conversation already has an active turn")
     try:
         state.begin_turn()
-        db = DatabaseManager()
-        try:
-            _hydrate_conversation_state(state, db)
-            settings_data = db.get_agent_settings()
-        finally:
-            db.close()
+        _hydrate_conversation_state(state, lease_db, request.request_id)
+        settings_data = lease_db.get_agent_settings()
         if request.context:
-            state.update_context(request.context)
-        if request.workspace_id:
-            state.workspace_id = request.workspace_id
-            if state.context:
-                state.context.workspace_id = request.workspace_id
-            else:
-                state.context = AgentContext(workspace_id=request.workspace_id)
+            state.update_context(request.context, request.workspace_id)
+        elif request.workspace_id:
+            state.set_workspace(request.workspace_id)
         hosted_config = resolve_hosted_config(settings_data)
         if not hosted_config.get("configured"):
             raise HTTPException(
@@ -316,7 +366,11 @@ async def agent_chat_stream(
             orchestrator.conversation_manager.add_user_message(conv_id, request.message)
     except Exception:
         state.finish_turn("failed")
-        state.turn_lock.release()
+        if state.turn_lock.locked():
+            state.turn_lock.release()
+        if lease_acquired:
+            lease_db.release_agent_conversation_lease(conv_id, lease_owner)
+        lease_db.close()
         raise
 
     def sse(payload: Dict[str, Any]) -> str:
@@ -342,7 +396,7 @@ async def agent_chat_stream(
                 system_prompt = build_system_prompt(
                     state.context,
                     state.get_recent_history(6),
-                    has_tools=bool(tools),
+                    available_tools=tools,
                 )
                 messages = state.get_messages_for_model()
 
@@ -486,7 +540,45 @@ async def agent_chat_stream(
                         "arguments": args,
                         "status": "pending",
                     })
-                    executed = await orchestrator._execute_tool_calls([tc], state.context, state)
+                    definition = get_tool_registry().get(tool_name)
+                    if definition and definition.destructive:
+                        valid, _ = get_tool_registry().validate_tool_call(tool_name, args)
+                        if valid:
+                            db = DatabaseManager()
+                            try:
+                                approval = db.create_agent_tool_approval(
+                                    conversation_id=conv_id,
+                                    request_id=request.request_id,
+                                    call_id=call_id,
+                                    workspace_id=args.get("workspace_id") or state.workspace_id,
+                                    tool_name=tool_name,
+                                    arguments=args,
+                                )
+                            finally:
+                                db.close()
+                            all_tool_calls.append(ToolCall(
+                                call_id=call_id,
+                                tool=tool_name,
+                                arguments=args,
+                                status="pending",
+                                approval_id=approval["approval_id"],
+                            ))
+                            turn_state = "tool_calling"
+                            yield sse({
+                                "type": "approval_required",
+                                "id": call_id,
+                                "approval_id": approval["approval_id"],
+                                "conversation_id": conv_id,
+                                "workspace_id": approval["workspace_id"],
+                                "tool": tool_name,
+                                "arguments": args,
+                                "expires_at": approval["expires_at"],
+                            })
+                            stop_loop = True
+                            break
+                    executed = await orchestrator._execute_tool_calls(
+                        [tc], state.context, state, request_id=request.request_id
+                    )
                     for result in executed:
                         all_tool_calls.append(result)
                         result_text = (
@@ -522,7 +614,11 @@ async def agent_chat_stream(
 
             if not full_text_parts:
                 action_calls = [tc for tc in all_tool_calls if tc.tool != "search_project_docs"]
-                if action_calls and all(tc.status == "completed" for tc in action_calls):
+                pending_approvals = [tc for tc in action_calls if tc.status == "pending"]
+                if pending_approvals:
+                    summary_text = "Review the requested action and approve it once to continue."
+                    turn_state = "tool_calling"
+                elif action_calls and all(tc.status == "completed" for tc in action_calls):
                     summary_text = "Done. " + "; ".join(
                         f"{tc.tool}" + (f": {tc.result_summary}" if tc.result_summary else "")
                         for tc in action_calls
@@ -581,12 +677,153 @@ async def agent_chat_stream(
             state.finish_turn(terminal_state)
             if state.turn_lock.locked():
                 state.turn_lock.release()
+            if lease_acquired:
+                lease_db.release_agent_conversation_lease(conv_id, lease_owner)
+            lease_db.close()
 
     return StreamingResponse(
         event_stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get(
+    "/tool-approvals/{approval_id}",
+    summary="Reconcile the authoritative state of a one-time Agent tool approval",
+    dependencies=[Depends(verify_api_key)],
+)
+async def get_agent_tool_approval_status(approval_id: str):
+    if not re.fullmatch(r"ap_[a-f0-9]{32}", approval_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid approval identifier")
+    db = DatabaseManager()
+    try:
+        approval = db.get_agent_tool_approval(approval_id)
+        if not approval:
+            raise HTTPException(status_code=404, detail="Approval not found")
+        status = str(approval.get("status") or "unknown")
+        expires_at = approval.get("expires_at")
+        if status == "pending" and expires_at:
+            try:
+                if datetime.fromisoformat(expires_at) <= datetime.utcnow():
+                    status = "expired"
+            except (TypeError, ValueError):
+                logger.warning("Invalid expiry timestamp for Agent approval %s", approval_id)
+                status = "unknown"
+        invocation = None
+        if status == "consumed":
+            encoded = json.dumps(
+                approval.get("arguments") or {},
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+            invocation = db.get_agent_tool_invocation(
+                conversation_id=approval["conversation_id"],
+                request_id=approval["request_id"],
+                tool_name=approval["tool_name"],
+                arguments_hash=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+            )
+            if invocation:
+                status = invocation.get("status", "unknown")
+                if status == "running":
+                    try:
+                        updated_at = datetime.fromisoformat(invocation["updated_at"])
+                        if datetime.utcnow() - updated_at > timedelta(seconds=60):
+                            status = "unknown"
+                    except (KeyError, TypeError, ValueError):
+                        status = "unknown"
+            else:
+                consumed_at = approval.get("consumed_at")
+                try:
+                    age = datetime.utcnow() - datetime.fromisoformat(consumed_at) if consumed_at else timedelta.max
+                    status = "unknown" if age > timedelta(seconds=30) else "running"
+                except (TypeError, ValueError):
+                    status = "unknown"
+        return {
+            "approval_id": approval_id,
+            "conversation_id": approval["conversation_id"],
+            "call_id": approval["call_id"],
+            "workspace_id": approval.get("workspace_id"),
+            "tool": approval["tool_name"],
+            "status": status,
+            "result": invocation.get("result") if invocation else None,
+            "error": invocation.get("error") if invocation else None,
+            "expires_at": expires_at,
+        }
+    finally:
+        db.close()
+
+
+
+@router.post(
+    "/tool-approvals/{approval_id}/execute",
+    response_model=ToolCall,
+    summary="Execute one destructive Agent tool call after explicit approval",
+    dependencies=[Depends(verify_api_key)],
+)
+async def execute_agent_tool_approval(
+    approval_id: str,
+    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+):
+    """Atomically consume an exact pending approval and execute its stored arguments."""
+    if not re.fullmatch(r"ap_[a-f0-9]{32}", approval_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid approval identifier")
+    db = DatabaseManager()
+    try:
+        approval = db.get_agent_tool_approval(approval_id)
+    finally:
+        db.close()
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    if approval["status"] != "pending":
+        raise HTTPException(status_code=409, detail="Approval is no longer pending")
+    conversation_id = approval["conversation_id"]
+    lease_owner = uuid.uuid4().hex
+    lease_db = DatabaseManager()
+    try:
+        if not lease_db.acquire_agent_conversation_lease(
+            conversation_id, lease_owner, ttl_seconds=1800
+        ):
+            raise HTTPException(status_code=409, detail="This conversation already has an active turn")
+        state = orchestrator.conversation_manager.get_or_create(conversation_id)
+        context = AgentContext(workspace_id=approval.get("workspace_id"))
+        results = await orchestrator._execute_tool_calls(
+            [{
+                "id": approval["call_id"],
+                "name": approval["tool_name"],
+                "arguments": approval["arguments"],
+            }],
+            context,
+            state,
+            approval_id=approval_id,
+            request_id=approval["request_id"],
+        )
+        return results[0]
+    finally:
+        lease_db.release_agent_conversation_lease(conversation_id, lease_owner)
+        lease_db.close()
+
+
+@router.post(
+    "/tool-approvals/{approval_id}/deny",
+    summary="Deny one pending destructive Agent tool call",
+    dependencies=[Depends(verify_api_key)],
+)
+async def deny_agent_tool_approval(approval_id: str):
+    if not re.fullmatch(r"ap_[a-f0-9]{32}", approval_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid approval identifier")
+    db = DatabaseManager()
+    try:
+        approval = db.get_agent_tool_approval(approval_id)
+        if not approval:
+            raise HTTPException(status_code=404, detail="Approval not found")
+        denied = db.deny_agent_tool_approval(approval_id, approval["conversation_id"])
+    finally:
+        db.close()
+    if not denied:
+        raise HTTPException(status_code=409, detail="Approval expired or already handled")
+    return {"approval_id": approval_id, "status": "denied"}
 
 
 @router.get(
@@ -636,12 +873,26 @@ async def get_agent_conversation(conversation_id: str):
 )
 async def upsert_agent_conversation(conversation_id: str, payload: AgentConversationUpsert):
     conv_id = _ensure_valid_conversation_id(conversation_id)
-    return DatabaseManager().upsert_agent_conversation(
-        conv_id,
-        payload.title,
-        payload.messages,
-        payload.workspace_id,
-    )
+    db = DatabaseManager()
+    lease_owner = uuid.uuid4().hex
+    lease_acquired = False
+    try:
+        lease_acquired = db.acquire_agent_conversation_lease(conv_id, lease_owner, ttl_seconds=1800)
+        if not lease_acquired:
+            raise HTTPException(status_code=409, detail="This conversation has an active turn")
+        return db.upsert_agent_conversation(
+            conv_id,
+            payload.title,
+            payload.messages,
+            payload.workspace_id,
+            payload.expected_version,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        if lease_acquired:
+            db.release_agent_conversation_lease(conv_id, lease_owner)
+        db.close()
 
 
 @router.post(
@@ -657,17 +908,20 @@ async def compact_conversation(
     conv_id = _ensure_valid_conversation_id(conversation_id)
     state = orchestrator.conversation_manager.get_or_create(conv_id)
     await state.turn_lock.acquire()
-    db = None
+    db = DatabaseManager()
+    lease_owner = uuid.uuid4().hex
+    lease_acquired = False
     try:
-        db = DatabaseManager()
+        lease_acquired = db.acquire_agent_conversation_lease(conv_id, lease_owner, ttl_seconds=1800)
+        if not lease_acquired:
+            raise HTTPException(status_code=409, detail="This conversation already has an active turn")
         _hydrate_conversation_state(state, db)
         tokens_saved = orchestrator.conversation_manager.compact(conv_id)
     finally:
-        try:
-            if db is not None:
-                db.close()
-        finally:
-            state.turn_lock.release()
+        if lease_acquired:
+            db.release_agent_conversation_lease(conv_id, lease_owner)
+        db.close()
+        state.turn_lock.release()
     return {"conversation_id": conv_id, "tokens_saved": tokens_saved}
 
 
@@ -682,9 +936,24 @@ async def delete_conversation(
 ):
     """Delete a conversation and its persisted history."""
     conv_id = _ensure_valid_conversation_id(conversation_id)
-    deleted_memory = orchestrator.conversation_manager.delete(conv_id)
-    deleted_db = DatabaseManager().delete_agent_conversation(conv_id)
-    return {"conversation_id": conv_id, "deleted": bool(deleted_memory or deleted_db)}
+    state = orchestrator.conversation_manager.get_or_create(conv_id)
+    await state.turn_lock.acquire()
+    db = DatabaseManager()
+    lease_owner = uuid.uuid4().hex
+    lease_acquired = False
+    try:
+        lease_acquired = db.acquire_agent_conversation_lease(conv_id, lease_owner, ttl_seconds=1800)
+        if not lease_acquired:
+            raise HTTPException(status_code=409, detail="This conversation has an active turn")
+        deleted_memory = orchestrator.conversation_manager.delete(conv_id)
+        deleted_db = db.delete_agent_conversation(conv_id)
+        return {"conversation_id": conv_id, "deleted": bool(deleted_memory or deleted_db)}
+    finally:
+        if lease_acquired:
+            db.release_agent_conversation_lease(conv_id, lease_owner)
+        db.close()
+        if state.turn_lock.locked():
+            state.turn_lock.release()
 
 
 @router.get(

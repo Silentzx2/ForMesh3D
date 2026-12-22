@@ -24,6 +24,10 @@ from .database_models import (
     Base,
     AgentConversationModel,
     AgentSettingsModel,
+    AgentToolApprovalModel,
+    AgentConversationLeaseModel,
+    AgentConversationRevisionModel,
+    AgentToolInvocationModel,
     JobModel,
     JobStatus,
     ExecutionStatus,
@@ -1917,16 +1921,97 @@ class DatabaseManager:
             session.commit()
             return bool(updated)
 
+    def acquire_agent_conversation_lease(
+        self,
+        conversation_id: str,
+        owner_token: str,
+        ttl_seconds: int = 300,
+    ) -> bool:
+        """Acquire a cross-process conversation lease using one atomic SQLite update."""
+        if not self.database_url.startswith("sqlite"):
+            raise RuntimeError("Agent conversation leases require the configured SQLite authority")
+        now = datetime.utcnow()
+        expires = now + timedelta(seconds=max(30, min(ttl_seconds, 1800)))
+        now_value = now.isoformat(sep=" ")
+        expires_value = expires.isoformat(sep=" ")
+        with self.get_session() as session:
+            session.execute(
+                text(
+                    "INSERT OR IGNORE INTO agent_conversation_leases "
+                    "(conversation_id, owner_token, expires_at) VALUES (:conversation_id, NULL, :expires_at)"
+                ),
+                {"conversation_id": conversation_id, "expires_at": now_value},
+            )
+            changed = session.execute(
+                text(
+                    "UPDATE agent_conversation_leases SET owner_token = :owner_token, expires_at = :expires_at "
+                    "WHERE conversation_id = :conversation_id "
+                    "AND (owner_token IS NULL OR expires_at <= :now OR owner_token = :owner_token)"
+                ),
+                {
+                    "conversation_id": conversation_id,
+                    "owner_token": owner_token,
+                    "expires_at": expires_value,
+                    "now": now_value,
+                },
+            ).rowcount
+            session.commit()
+            return changed == 1
+
+    def release_agent_conversation_lease(self, conversation_id: str, owner_token: str) -> bool:
+        """Release only the lease owned by this exact request."""
+        with self.get_session() as session:
+            changed = session.execute(
+                text(
+                    "UPDATE agent_conversation_leases SET owner_token = NULL, expires_at = :now "
+                    "WHERE conversation_id = :conversation_id AND owner_token = :owner_token"
+                ),
+                {
+                    "conversation_id": conversation_id,
+                    "owner_token": owner_token,
+                    "now": datetime.utcnow().isoformat(sep=" "),
+                },
+            ).rowcount
+            session.commit()
+            return changed == 1
+
     def upsert_agent_conversation(
         self,
         conversation_id: str,
         title: str,
         messages: list,
         workspace_id: Optional[str] = None,
+        expected_version: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Create or update a persisted Agent chat thread."""
+        """Create or update a persisted Agent thread with optimistic concurrency."""
         now = datetime.utcnow()
         with self.get_session() as session:
+            session.execute(
+                text(
+                    "INSERT OR IGNORE INTO agent_conversation_revisions "
+                    "(conversation_id, version) VALUES (:conversation_id, 0)"
+                ),
+                {"conversation_id": conversation_id},
+            )
+            revision = session.query(AgentConversationRevisionModel).filter_by(
+                conversation_id=conversation_id
+            ).first()
+            if revision is None:
+                raise RuntimeError("Conversation revision record could not be initialized")
+            current_version = int(revision.version)
+            if expected_version is not None and expected_version != current_version:
+                session.rollback()
+                raise ValueError(
+                    f"Conversation version conflict: expected {expected_version}, current {current_version}"
+                )
+            changed = (
+                session.query(AgentConversationRevisionModel)
+                .filter_by(conversation_id=conversation_id, version=current_version)
+                .update({"version": current_version + 1}, synchronize_session=False)
+            )
+            if changed != 1:
+                session.rollback()
+                raise ValueError("Conversation changed during save; reload before retrying")
             row = session.query(AgentConversationModel).filter_by(
                 conversation_id=conversation_id
             ).first()
@@ -1948,6 +2033,7 @@ class DatabaseManager:
             session.commit()
             session.refresh(row)
             result = row.to_dict(include_messages=False)
+            result["version"] = current_version + 1
             session.expunge(row)
             return result
 
@@ -1959,6 +2045,10 @@ class DatabaseManager:
             if row is None:
                 return None
             result = row.to_dict(include_messages=True)
+            revision = session.query(AgentConversationRevisionModel).filter_by(
+                conversation_id=conversation_id
+            ).first()
+            result["version"] = int(revision.version) if revision else 0
             session.expunge(row)
             return result
 
@@ -1969,7 +2059,13 @@ class DatabaseManager:
                 .order_by(AgentConversationModel.updated_at.desc())
                 .all()
             )
+            revisions = {
+                item.conversation_id: int(item.version)
+                for item in session.query(AgentConversationRevisionModel).all()
+            }
             result = [row.to_dict(include_messages=False) for row in rows]
+            for item in result:
+                item["version"] = revisions.get(item["conversation_id"], 0)
             for row in rows:
                 session.expunge(row)
             return result
@@ -1981,9 +2077,205 @@ class DatabaseManager:
             ).first()
             if row is None:
                 return False
+            session.query(AgentToolApprovalModel).filter_by(
+                conversation_id=conversation_id
+            ).delete(synchronize_session=False)
+            session.query(AgentToolInvocationModel).filter_by(
+                conversation_id=conversation_id
+            ).delete(synchronize_session=False)
+            session.query(AgentConversationRevisionModel).filter_by(
+                conversation_id=conversation_id
+            ).delete(synchronize_session=False)
             session.delete(row)
             session.commit()
             return True
+
+    def create_agent_tool_approval(
+        self,
+        conversation_id: str,
+        request_id: str,
+        call_id: str,
+        workspace_id: Optional[str],
+        tool_name: str,
+        arguments: Dict[str, Any],
+        ttl_seconds: int = 180,
+    ) -> Dict[str, Any]:
+        """Persist a short-lived approval bound to one exact destructive invocation."""
+        import uuid
+
+        now = datetime.utcnow()
+        encoded = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        row = AgentToolApprovalModel(
+            approval_id=f"ap_{uuid.uuid4().hex}",
+            conversation_id=conversation_id,
+            request_id=request_id,
+            call_id=call_id,
+            workspace_id=workspace_id,
+            tool_name=tool_name,
+            arguments_json=arguments,
+            arguments_hash=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+            status="pending",
+            created_at=now,
+            expires_at=now + timedelta(seconds=max(30, min(ttl_seconds, 600))),
+        )
+        with self.get_session() as session:
+            session.add(row)
+            session.commit()
+            session.refresh(row)
+            result = row.to_dict()
+            session.expunge(row)
+            return result
+
+    def begin_agent_tool_invocation(
+        self,
+        conversation_id: str,
+        request_id: str,
+        tool_name: str,
+        arguments_hash: str,
+    ) -> Dict[str, Any]:
+        """Claim one mutating tool invocation; retries return its durable prior state."""
+        key_source = f"{conversation_id}:{request_id}:{tool_name}:{arguments_hash}"
+        invocation_key = hashlib.sha256(key_source.encode("utf-8")).hexdigest()
+        now = datetime.utcnow()
+        with self.get_session() as session:
+            inserted = session.execute(
+                text(
+                    "INSERT OR IGNORE INTO agent_tool_invocations "
+                    "(invocation_key, conversation_id, request_id, tool_name, arguments_hash, status, "
+                    "result_json, error, created_at, updated_at) "
+                    "VALUES (:key, :conversation_id, :request_id, :tool_name, :arguments_hash, "
+                    "'running', NULL, NULL, :now, :now)"
+                ),
+                {
+                    "key": invocation_key,
+                    "conversation_id": conversation_id,
+                    "request_id": request_id,
+                    "tool_name": tool_name,
+                    "arguments_hash": arguments_hash,
+                    "now": now.isoformat(sep=" "),
+                },
+            ).rowcount
+            session.commit()
+            if inserted == 1:
+                return {"key": invocation_key, "status": "started"}
+            row = session.query(AgentToolInvocationModel).filter_by(
+                invocation_key=invocation_key
+            ).first()
+            if not row:
+                raise RuntimeError("Could not read durable Agent invocation state")
+            return {
+                "key": invocation_key,
+                "status": row.status,
+                "result": row.result_json,
+                "error": row.error,
+            }
+
+    def finish_agent_tool_invocation(
+        self,
+        invocation_key: str,
+        status: str,
+        result: Optional[Dict[str, Any]] = None,
+        error: Optional[str] = None,
+    ) -> bool:
+        if status not in {"completed", "failed"}:
+            raise ValueError("Invalid Agent invocation terminal status")
+        with self.get_session() as session:
+            changed = (
+                session.query(AgentToolInvocationModel)
+                .filter_by(invocation_key=invocation_key, status="running")
+                .update(
+                    {
+                        "status": status,
+                        "result_json": result,
+                        "error": error,
+                        "updated_at": datetime.utcnow(),
+                    },
+                    synchronize_session=False,
+                )
+            )
+            session.commit()
+            return bool(changed)
+
+    def get_agent_tool_approval(self, approval_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_session() as session:
+            row = session.query(AgentToolApprovalModel).filter_by(
+                approval_id=approval_id
+            ).first()
+            return row.to_dict() if row else None
+
+    def get_agent_tool_invocation(
+        self,
+        conversation_id: str,
+        request_id: str,
+        tool_name: str,
+        arguments_hash: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Read the durable result for one exact Agent invocation."""
+        key_source = f"{conversation_id}:{request_id}:{tool_name}:{arguments_hash}"
+        invocation_key = hashlib.sha256(key_source.encode("utf-8")).hexdigest()
+        with self.get_session() as session:
+            row = session.query(AgentToolInvocationModel).filter_by(
+                invocation_key=invocation_key
+            ).first()
+            if row is None:
+                return None
+            return {
+                "status": row.status,
+                "result": row.result_json,
+                "error": row.error,
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+            }
+
+    def consume_agent_tool_approval(
+        self,
+        approval_id: str,
+        conversation_id: str,
+        tool_name: str,
+        workspace_id: Optional[str],
+        arguments_hash: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Atomically consume a matching, unexpired approval exactly once."""
+        now = datetime.utcnow()
+        with self.get_session() as session:
+            changed = (
+                session.query(AgentToolApprovalModel)
+                .filter(
+                    AgentToolApprovalModel.approval_id == approval_id,
+                    AgentToolApprovalModel.conversation_id == conversation_id,
+                    AgentToolApprovalModel.tool_name == tool_name,
+                    AgentToolApprovalModel.workspace_id == workspace_id,
+                    AgentToolApprovalModel.arguments_hash == arguments_hash,
+                    AgentToolApprovalModel.status == "pending",
+                    AgentToolApprovalModel.expires_at > now,
+                )
+                .update(
+                    {"status": "consumed", "consumed_at": now},
+                    synchronize_session=False,
+                )
+            )
+            if changed != 1:
+                session.rollback()
+                return None
+            session.commit()
+            row = session.query(AgentToolApprovalModel).filter_by(
+                approval_id=approval_id
+            ).first()
+            return row.to_dict() if row else None
+
+    def deny_agent_tool_approval(self, approval_id: str, conversation_id: str) -> bool:
+        with self.get_session() as session:
+            changed = (
+                session.query(AgentToolApprovalModel)
+                .filter(
+                    AgentToolApprovalModel.approval_id == approval_id,
+                    AgentToolApprovalModel.conversation_id == conversation_id,
+                    AgentToolApprovalModel.status == "pending",
+                    AgentToolApprovalModel.expires_at > datetime.utcnow(),
+                )
+                .update({"status": "denied"}, synchronize_session=False)
+            )
+            session.commit()
+            return bool(changed)
 
     def get_agent_settings(self) -> Dict[str, Any]:
         with self.get_session() as session:

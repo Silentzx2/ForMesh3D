@@ -57,9 +57,9 @@ class ConversationManager:
 
         # Update context from request
         if request.context:
-            state.update_context(request.context)
-        if request.workspace_id:
-            state.workspace_id = request.workspace_id
+            state.update_context(request.context, request.workspace_id)
+        elif request.workspace_id:
+            state.set_workspace(request.workspace_id)
 
         # Build messages
         messages = state.get_messages_for_model()
@@ -68,7 +68,11 @@ class ConversationManager:
         tools = filter_relevant_tools(request.message, state.context)
 
         # Build system prompt
-        system_prompt = build_system_prompt(state.context, state.get_recent_history(6))
+        system_prompt = build_system_prompt(
+            state.context,
+            state.get_recent_history(6),
+            available_tools=tools,
+        )
 
         return system_prompt, messages, tools
 
@@ -170,21 +174,50 @@ class ConversationState:
         self.turn_status = status
         self.active_turn_id = None
 
-    def update_context(self, context: AgentContext) -> None:
-        workspace_id = getattr(context, "workspace_id", None) or self.workspace_id
-        if workspace_id and not getattr(context, "workspace_id", None):
-            context.workspace_id = workspace_id
+    def set_workspace(self, workspace_id: str) -> None:
+        """Switch workspace and clear references that belong to the previous one."""
+        if self.workspace_id and self.workspace_id != workspace_id and self.context:
+            self.context.active_asset_id = None
+            self.context.active_image_file_id = None
+            self.context.active_image_name = None
+        self.workspace_id = workspace_id
+        if self.context:
+            self.context.workspace_id = workspace_id
+        else:
+            self.context = AgentContext(workspace_id=workspace_id)
+
+    def update_context(self, context: AgentContext, workspace_id: Optional[str] = None) -> None:
+        """Merge omitted context fields only within the same workspace."""
         previous = self.context
-        if previous:
-            if not context.active_image_file_id and previous.active_image_file_id:
+        next_workspace_id = context.workspace_id or workspace_id or self.workspace_id
+        previous_workspace_id = self.workspace_id or (previous.workspace_id if previous else None)
+        workspace_changed = bool(
+            previous_workspace_id and next_workspace_id
+            and previous_workspace_id != next_workspace_id
+        )
+        provided = getattr(context, "model_fields_set", set())
+
+        if previous and not workspace_changed:
+            if "active_image_file_id" not in provided:
                 context.active_image_file_id = previous.active_image_file_id
-                if not context.active_image_name:
+                if "active_image_name" not in provided:
                     context.active_image_name = previous.active_image_name
-            if not context.active_asset_id and previous.active_asset_id:
+            elif context.active_image_file_id is None and "active_image_name" not in provided:
+                context.active_image_name = None
+            if "active_asset_id" not in provided:
                 context.active_asset_id = previous.active_asset_id
+        elif workspace_changed:
+            if "active_image_file_id" not in provided:
+                context.active_image_file_id = None
+            if "active_image_name" not in provided:
+                context.active_image_name = None
+            if "active_asset_id" not in provided:
+                context.active_asset_id = None
+
+        context.workspace_id = next_workspace_id
         self.context = context
-        if workspace_id:
-            self.workspace_id = workspace_id
+        if next_workspace_id:
+            self.workspace_id = next_workspace_id
 
     def add_message(
         self,

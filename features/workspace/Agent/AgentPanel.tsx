@@ -31,6 +31,8 @@ import { AgentActivity } from '@/components/agents/agent-activity';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/motion/card';
 import { StreamingResponse } from '@/components/agents/streaming-response';
 import { ToolResult, ToolResultOutput } from '@/components/agents/tool-result';
+import { AgentOperationResult } from '@/components/agents/operation-result';
+import { AgentJobResult } from '@/components/agents/job-result';
 import { Drawer } from '@/components/motion/drawer';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import { RightAssetsPanel } from '../RightPanel/RightAssetsPanel';
@@ -49,7 +51,7 @@ import {
   type AgentPersonaSettings,
 } from './AgentSettingsModal';
 import { StudioSelect } from '@/components/ui/studio-select';
-import type { AgentModelOptions, AgentToolCall } from '@/types/api';
+import type { AgentModelOptions, AgentToolCall, AgentToolApprovalStatus, FileMetadata } from '@/types/api';
 
 import {
   Alert,
@@ -68,6 +70,14 @@ interface ChatAttachment {
   workspaceId?: string;
   previewUrl?: string;
   thumbnailUrl?: string;
+}
+
+interface AgentAttachmentDraft extends ChatAttachment {
+  localId: string;
+  size: number;
+  status: 'uploading' | 'verifying' | 'ready' | 'error';
+  progress: number;
+  error?: string;
 }
 
 function attachmentPreviewSrc(attachment: ChatAttachment): string | undefined {
@@ -203,46 +213,17 @@ function transitionAttachment(
   return null;
 }
 
-/** Agent turn mutex - proper async lock instead of boolean flag */
-class AgentTurnLock {
-  private lock: Promise<void> | null = null;
-  private resolve: (() => void) | null = null;
-  private isLocked = false;
-
-  /** Try to acquire the lock. Returns a release function if acquired, null if busy. */
-  tryAcquire(): (() => void) | null {
-    if (this.isLocked) return null;
-    this.isLocked = true;
-    this.lock = new Promise<void>((resolve) => { this.resolve = resolve; });
-    return () => this.release();
-  }
-
-  /** Acquire the lock, waiting if necessary. Returns a release function. */
-  async acquire(): Promise<() => void> {
-    if (this.isLocked && this.lock) {
-      await this.lock;
-    }
-    return this.tryAcquire()!;
-  }
-
-  /** Release the lock */
-  private release(): void {
-    this.isLocked = false;
-    if (this.resolve) {
-      this.resolve();
-      this.resolve = null;
-      this.lock = null;
-    }
-  }
-
-  /** Check if currently locked */
-  get locked(): boolean {
-    return this.isLocked;
-  }
+interface PendingAgentApproval {
+  prompt: string;
+  status: ToolApprovalStatus;
+  messageId?: string;
+  approvalId?: string;
+  callId?: string;
+  conversationId?: string;
+  workspaceId?: string;
+  tool?: string;
+  arguments?: Record<string, unknown>;
 }
-
-// Single instance for the component lifetime
-const agentTurnLock = new AgentTurnLock();
 
 interface ChatMessage {
   id: string;
@@ -252,6 +233,7 @@ interface ChatMessage {
   timestamp: string;
   toolCalls?: AgentToolCall[];
   attachment?: ChatAttachment;
+  attachments?: ChatAttachment[];
   phase?: string;
   duration?: number;
   status?: MessageStatus;
@@ -265,6 +247,135 @@ function summarizeArgs(args: Record<string, unknown> | undefined): string {
     .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
     .join(' ')
     .slice(0, 120);
+}
+
+interface AgentOption {
+  id: string;
+  label: string;
+  description?: string;
+  selected?: boolean;
+}
+
+interface AgentOptionsPayload {
+  title: string;
+  description?: string;
+  multi_select: boolean;
+  options: AgentOption[];
+}
+
+function parseAgentOptions(source: string): { text: string; options?: AgentOptionsPayload } {
+  const start = source.indexOf('<agent-options>');
+  if (start < 0) return { text: source };
+  const end = source.indexOf('</agent-options>', start);
+  if (end < 0) return { text: source + "\n\nThe Agent returned an incomplete options block. Its full response is preserved; ask it to restate the choices in plain text." };
+  const raw = source.slice(start + '<agent-options>'.length, end).trim();
+  const text = (source.slice(0, start) + source.slice(end + '</agent-options>'.length)).trim();
+  try {
+    const value = JSON.parse(raw) as Partial<AgentOptionsPayload>;
+    if (typeof value.title !== 'string' || !value.title.trim() || !Array.isArray(value.options) || typeof value.multi_select !== 'boolean') {
+      return { text: `${text}${text ? '\n\n' : ''}The Agent's choices could not be rendered. Ask it to list them in text.` };
+    }
+    const seenIds = new Set<string>();
+    const options = value.options
+      .filter((item): item is AgentOption =>
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        /^[a-zA-Z0-9_-]{1,48}$/.test(item.id) &&
+        typeof item.label === 'string' &&
+        item.label.length > 0 &&
+        item.label.length <= 100 &&
+        !seenIds.has(item.id) &&
+        Boolean(seenIds.add(item.id))
+      )
+      .slice(0, 6);
+    if (options.length === 0) {
+      return { text: `${text}${text ? '\n\n' : ''}The Agent returned no usable choices. Ask it to list them in text.` };
+    }
+    return {
+      text,
+      options: {
+        title: value.title.slice(0, 100),
+        description: typeof value.description === 'string' ? value.description.slice(0, 240) : undefined,
+        multi_select: value.multi_select,
+        options,
+      },
+    };
+  } catch {
+    return { text: `${text}${text ? '\n\n' : ''}The Agent's choices could not be rendered. Ask it to list them in text.` };
+  }
+}
+
+function AgentOptionSelection({
+  payload,
+  onSubmit,
+}: {
+  payload: AgentOptionsPayload;
+  onSubmit: (selection: string) => Promise<boolean>;
+}) {
+  const [selected, setSelected] = useState<string[]>(
+    () => payload.options.filter((option) => option.selected).map((option) => option.id),
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const toggle = (id: string) => {
+    setSelected((current) => payload.multi_select
+      ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+      : [id]);
+  };
+
+  return (
+    <section className="mt-3 rounded-xl border border-border bg-[hsl(var(--surface-1))] p-3" aria-label="Agent workflow options">
+      <div className="text-xs font-semibold text-[hsl(var(--foreground))]">{payload.title}</div>
+      {payload.description ? <p className="mt-1 text-[11px] text-[hsl(var(--muted-foreground))]">{payload.description}</p> : null}
+      <div className="mt-2 space-y-1.5">
+        {payload.options.map((option) => {
+          const checked = selected.includes(option.id);
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role={payload.multi_select ? "checkbox" : "radio"}
+              aria-checked={checked}
+              disabled={submitted || submitting}
+              onClick={() => toggle(option.id)}
+              className="flex w-full items-start gap-2 rounded-lg border border-border bg-[hsl(var(--surface-2))] p-2 text-left transition-colors hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+            >
+              <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))] text-black' : 'border-border'}`}>
+                {checked ? <CheckCircle2 className="size-3" /> : null}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-medium text-[hsl(var(--foreground))]">{option.label}</span>
+                {option.description ? <span className="mt-0.5 block text-[10px] text-[hsl(var(--muted-foreground))]">{option.description}</span> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        disabled={submitted || submitting || (!payload.multi_select && selected.length === 0)}
+        onClick={() => {
+          const chosen = payload.options.filter((option) => selected.includes(option.id));
+          const skipped = payload.options.filter((option) => !selected.includes(option.id));
+          const selection = `My workflow selection: selected [${chosen.map((item) => `${item.id}: ${item.label}`).join('; ') || 'none'}]; not selected [${skipped.map((item) => item.id).join(', ') || 'none'}]. Continue using only selected optional steps.`;
+          setSubmitting(true);
+          setSubmitError(null);
+          void onSubmit(selection).then((accepted) => {
+            if (accepted) setSubmitted(true);
+            else setSubmitError('The turn was not started or the conversation could not be saved. You can try again.');
+          }).catch((error: unknown) => {
+            setSubmitError(error instanceof Error ? error.message : 'The selection could not be submitted.');
+          }).finally(() => setSubmitting(false));
+        }}
+        className="mt-3 rounded-full bg-[hsl(var(--brand-yellow))] px-3 py-1.5 text-[11px] font-semibold text-black transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {submitting ? 'Starting…' : submitted ? 'Submitted' : 'Confirm selection'}
+      </button>
+      {submitError ? <p className="mt-2 text-[11px] text-[var(--status-danger)]" role="alert">{submitError}</p> : null}
+    </section>
+  );
 }
 
 const ATTACHMENT_NOTE_RE = /^\[Attached (image|3D mesh): (.+?)(?: \((file_id|asset_id): ([^)]+)\))?\]\n?/;
@@ -290,6 +401,7 @@ interface ThreadSummary {
   title: string;
   updatedAt: number;
   workspaceId?: string;
+  version?: number;
 }
 
 function generateConversationId(): string {
@@ -318,6 +430,7 @@ function summaryToThread(summary: {
   title: string;
   workspace_id?: string | null;
   updated_at?: string | null;
+  version?: number;
 }): ThreadSummary {
   const parsed = summary.updated_at ? Date.parse(summary.updated_at) : Number.NaN;
   return {
@@ -325,6 +438,7 @@ function summaryToThread(summary: {
     title: summary.title || 'New chat',
     updatedAt: Number.isFinite(parsed) ? parsed : Date.now(),
     workspaceId: summary.workspace_id ?? undefined,
+    version: typeof summary.version === 'number' ? summary.version : 0,
   };
 }
 
@@ -342,11 +456,19 @@ function normalizeStoredMessages(raw: unknown): ChatMessage[] {
       record.attachment && typeof record.attachment === 'object'
         ? (record.attachment as ChatAttachment)
         : undefined;
-    if (from === 'user' && !attachment) {
+    const attachments = Array.isArray(record.attachments)
+      ? record.attachments.filter((item): item is ChatAttachment =>
+          Boolean(item) && typeof item === 'object' &&
+          ((item as ChatAttachment).kind === 'image' || (item as ChatAttachment).kind === 'mesh') &&
+          typeof (item as ChatAttachment).name === 'string',
+        )
+      : attachment ? [attachment] : [];
+    if (from === 'user' && attachments.length === 0) {
       const split = splitAttachmentNote(text);
       if (split.attachment) {
         text = split.text;
         attachment = split.attachment;
+        attachments.push(split.attachment);
       }
     }
     messages.push({
@@ -357,6 +479,7 @@ function normalizeStoredMessages(raw: unknown): ChatMessage[] {
       timestamp: typeof record.timestamp === 'string' ? record.timestamp : '',
       toolCalls: Array.isArray(record.toolCalls) ? (record.toolCalls as AgentToolCall[]) : undefined,
       attachment,
+      attachments: attachments.length > 0 ? attachments : undefined,
       phase: typeof record.phase === 'string' ? record.phase : undefined,
       duration: typeof record.duration === 'number' ? record.duration : undefined,
       status: from === 'assistant' ? 'complete' : undefined,
@@ -550,7 +673,13 @@ type GeneratedMeshJobPayload = {
   result?: { asset_id?: string; error?: string; workspace_id?: string } | null;
 };
 
-function GeneratedMeshCard({ toolCall }: { toolCall: AgentToolCall }) {
+function GeneratedMeshCard({
+  toolCall,
+  onStatusChange,
+}: {
+  toolCall: AgentToolCall;
+  onStatusChange: (invocationId: string, status: "completed" | "failed" | "cancelled", detail?: string) => void;
+}) {
   const router = useRouter();
   const jobId = toolCall.job_id;
   const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(toolCall.thumbnail_url);
@@ -583,10 +712,17 @@ function GeneratedMeshCard({ toolCall }: { toolCall: AgentToolCall }) {
         const resolvedAsset = raw.active_mesh_asset_id || raw.active_mesh_asset?.asset_id || raw.result?.asset_id;
         if (status === 'completed') {
           setThumbnailUrl(`/api/v1/system/jobs/${encodeURIComponent(String(resolvedAsset || jobId))}/thumbnail`);
+          onStatusChange(toolCall.call_id || jobId, 'completed', 'Generation completed');
           return;
         }
         if (['failed', 'cancelled', 'error', 'interrupted'].includes(status)) {
-          setError(raw.error || raw.result?.error || `Generation ${status}`);
+          const detail = raw.error || raw.result?.error || `Generation ${status}`;
+          setError(detail);
+          onStatusChange(
+            toolCall.call_id || jobId,
+            status === 'cancelled' ? 'cancelled' : 'failed',
+            detail,
+          );
           return;
         }
         timer = setTimeout(() => { void poll(); }, 2500);
@@ -597,6 +733,7 @@ function GeneratedMeshCard({ toolCall }: { toolCall: AgentToolCall }) {
           : undefined;
         if (status === 404) {
           setError('Mesh job was not found.');
+          onStatusChange(toolCall.call_id || jobId, 'failed', 'Mesh job was not found.');
           return;
         }
         timer = setTimeout(() => { void poll(); }, 4000);
@@ -608,7 +745,7 @@ function GeneratedMeshCard({ toolCall }: { toolCall: AgentToolCall }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [jobId, thumbnailUrl, error, toolCall.status]);
+  }, [jobId, thumbnailUrl, error, toolCall.status, toolCall.call_id, onStatusChange]);
 
   const handleOpen = useCallback(async () => {
     if (isOpening) return;
@@ -680,12 +817,21 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
   onRetry,
   agentName,
   agentAvatarUrl,
+  onOperationStatusChange,
+  onSubmitOptions,
 }: {
   msg: ChatMessage;
   onRetry?: () => void;
   agentName?: string;
   agentAvatarUrl?: string | null;
+  onOperationStatusChange: (
+    invocationId: string,
+    status: "completed" | "failed" | "cancelled",
+    detail?: string,
+  ) => void;
+  onSubmitOptions: (selection: string) => Promise<boolean>;
 }) {
+  const parsedOptions = parseAgentOptions(msg.text);
   return (
     <Message from={msg.from} className="group/msg" animateIn>
       <MessageAvatar>
@@ -708,32 +854,25 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
             {msg.timestamp}
           </span>
         </MessageHeader>
-        {msg.from === 'user' && msg.attachment ? (
-          <div className="mb-2 w-[260px] max-w-full">
-            <Card
-              size="compact"
-              className="gap-0 overflow-hidden border-border bg-[hsl(var(--surface-2))] py-0 text-[hsl(var(--foreground))] shadow-sm"
-            >
-              <div className="flex max-h-48 w-full items-center justify-center bg-[hsl(var(--surface-1))] p-2">
-                {attachmentPreviewSrc(msg.attachment) ? (
-                  <img
-                    src={attachmentPreviewSrc(msg.attachment)}
-                    alt={msg.attachment.name}
-                    className="max-h-44 w-full rounded-lg object-contain"
-                  />
-                ) : (
-                  <Box className="h-12 w-12 text-[hsl(var(--brand-yellow))]" />
-                )}
+        {msg.from === 'user' && (msg.attachments?.length || msg.attachment) ? (
+          <div className="mb-2 flex max-w-full flex-wrap gap-2">
+            {(msg.attachments?.length ? msg.attachments : msg.attachment ? [msg.attachment] : []).map((attachment, index) => (
+              <div key={`${attachment.kind}-${attachment.fileId || attachment.assetId || index}`} className="w-[220px] max-w-full">
+                <Card size="compact" className="gap-0 overflow-hidden border-border bg-[hsl(var(--surface-2))] py-0 text-[hsl(var(--foreground))] shadow-sm">
+                  <div className="flex h-28 w-full items-center justify-center bg-[hsl(var(--surface-1))] p-2">
+                    {attachmentPreviewSrc(attachment) ? (
+                      <img src={attachmentPreviewSrc(attachment)} alt={attachment.name} className="max-h-24 w-full rounded-lg object-contain" />
+                    ) : <Box className="h-12 w-12 text-[hsl(var(--brand-yellow))]" />}
+                  </div>
+                  <CardHeader className="gap-0.5 border-t border-border px-3 py-2">
+                    <CardTitle as="div" className="truncate text-[11px] font-medium">{attachment.name}</CardTitle>
+                    <CardDescription className="text-[10px] text-[hsl(var(--muted-foreground))]">
+                      {attachment.kind === 'image' ? 'Reference image' : 'Reference 3D mesh'}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
               </div>
-              <CardHeader className="gap-0.5 border-t border-border px-3 py-2">
-                <CardTitle as="div" className="truncate text-[11px] font-medium">
-                  {msg.attachment.name}
-                </CardTitle>
-                <CardDescription className="text-[10px] text-[hsl(var(--muted-foreground))]">
-                  {msg.attachment.kind === 'image' ? 'Reference image' : 'Reference 3D mesh'}
-                </CardDescription>
-              </CardHeader>
-            </Card>
+            ))}
           </div>
         ) : null}
         <MessageBubble variant={msg.from === 'user' ? 'solid' : 'soft'} animateIn>
@@ -780,17 +919,31 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                       status:
                         tc.status === 'pending'
                           ? ('active' as const)
-                          : ('complete' as const),
+                          : tc.status === 'failed' || tc.error
+                            ? ('failed' as const)
+                            : tc.status === 'cancelled'
+                              ? ('cancelled' as const)
+                              : ('complete' as const),
                       meta:
                         tc.status === 'pending'
                           ? 'running'
-                          : tc.error
-                            ? `failed: ${tc.error}`
-                            : tc.result_summary || tc.operation_id || 'done',
+                          : tc.status === 'cancelled'
+                            ? 'cancelled'
+                            : tc.error
+                              ? `failed: ${tc.error}`
+                              : tc.result_summary || tc.operation_id || 'done',
                     };
                   }),
                 ]}
-                status={msg.status === 'streaming' && !msg.text ? 'working' : 'complete'}
+                status={
+                  msg.status === 'streaming' || Boolean(msg.toolCalls?.some((call) => call.status === 'pending'))
+                    ? 'working'
+                    : msg.status === 'error' || msg.toolCalls?.some((call) => call.status === 'failed' || call.error)
+                      ? 'failed'
+                      : msg.status === 'cancelled' || msg.toolCalls?.some((call) => call.status === 'cancelled')
+                        ? 'cancelled'
+                        : 'complete'
+                }
                 activeLabel={msg.phase || 'Thinking…'}
                 duration={msg.duration ?? 1}
                 collapseOnComplete={true}
@@ -799,8 +952,32 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
             {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 ? (
               <div className="mb-2 space-y-1.5">
                 {msg.toolCalls.map((tc, index) => {
-                  if (tc.tool === 'generate_mesh' && tc.status !== 'failed' && !tc.error) {
-                    return <GeneratedMeshCard key={`${msg.id}-mesh-${index}`} toolCall={tc} />;
+                  if (tc.tool === 'generate_mesh' && tc.job_id && tc.status !== 'failed' && !tc.error) {
+                    return <GeneratedMeshCard key={`${msg.id}-mesh-${index}`} toolCall={tc} onStatusChange={onOperationStatusChange} />;
+                  }
+                  if (tc.operation_id && tc.workspace_id) {
+                    return (
+                      <AgentOperationResult
+                        key={`${msg.id}-operation-${index}`}
+                        operationId={tc.operation_id}
+                        workspaceId={tc.workspace_id}
+                        tool={tc.tool}
+                        invocationId={tc.call_id}
+                        onStatusChange={onOperationStatusChange}
+                      />
+                    );
+                  }
+                  if (tc.job_id) {
+                    return (
+                      <AgentJobResult
+                        key={`${msg.id}-job-${index}`}
+                        jobId={tc.job_id}
+                        workspaceId={tc.workspace_id}
+                        tool={tc.tool}
+                        invocationId={tc.call_id}
+                        onStatusChange={onOperationStatusChange}
+                      />
+                    );
                   }
                   const outputText = tc.error
                     ? `Error: ${tc.error}`
@@ -809,9 +986,11 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                   const resultStatus =
                     tc.status === 'pending'
                       ? 'running'
-                      : tc.status === 'failed' || tc.error
-                        ? 'error'
-                        : 'success';
+                      : tc.status === 'cancelled'
+                        ? 'cancelled'
+                        : tc.status === 'failed' || tc.error
+                          ? 'error'
+                          : 'success';
                   return (
                     <ToolResult
                       key={`${msg.id}-tr-${index}`}
@@ -835,7 +1014,7 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
             {msg.from === 'assistant' && msg.id !== 'welcome-1' ? (
               <StreamingResponse
                 status={msg.status === 'streaming' ? 'streaming' : 'complete'}
-                copyText={msg.text}
+                copyText={parsedOptions.text}
               >
                 <div className="space-y-2 text-[13px] leading-relaxed [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-[13px] [&_h2]:font-semibold [&_h3]:text-[13px] [&_h3]:font-medium [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-[hsl(var(--surface-3))] [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[hsl(var(--surface-0))] [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:underline [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1">
                   <ReactMarkdown
@@ -902,8 +1081,11 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                       },
                     }}
                   >
-                    {msg.text}
+                    {parsedOptions.text}
                   </ReactMarkdown>
+                  {parsedOptions.options && msg.status !== 'streaming' ? (
+                    <AgentOptionSelection payload={parsedOptions.options} onSubmit={onSubmitOptions} />
+                  ) : null}
                 </div>
               </StreamingResponse>
             ) : (
@@ -984,6 +1166,7 @@ export const AgentPanel: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setModelOptions(null);
     void getApiClient()
       .getAgentModelOptions()
       .then((options) => {
@@ -1038,7 +1221,19 @@ export const AgentPanel: React.FC = () => {
   const messagesRef = useRef<ChatMessage[]>(INITIAL_MESSAGES);
   const loadedConversationIdRef = useRef<string | null>(null);
   const pendingSaveRef = useRef<Promise<boolean> | null>(null);
+  const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const deletedConversationIdsRef = useRef<Set<string>>(new Set());
+  const conversationVersionsRef = useRef<Map<string, number>>(new Map());
+  const activeConversationIdRef = useRef<string | null>(routeConversationId);
+  const activeWorkspaceIdRef = useRef<string | undefined>(workspaceId ?? undefined);
+
+  useEffect(() => {
+    const conversationChanged = activeConversationIdRef.current !== routeConversationId;
+    const workspaceChanged = activeWorkspaceIdRef.current !== (workspaceId ?? undefined);
+    if (conversationChanged) activeConversationIdRef.current = routeConversationId;
+    if (workspaceChanged) activeWorkspaceIdRef.current = workspaceId ?? undefined;
+    if ((conversationChanged || workspaceChanged) && isResponding) stopGeneration();
+  }, [routeConversationId, workspaceId, isResponding, stopGeneration]);
 
   const replaceMessages = useCallback((next: ChatMessage[]) => {
     messagesRef.current = next;
@@ -1070,7 +1265,14 @@ export const AgentPanel: React.FC = () => {
       .listAgentConversations()
       .then((res) => {
         if (cancelled) return;
-        setThreads((res.conversations ?? []).map(summaryToThread));
+        const conversations = res.conversations ?? [];
+        for (const conversation of conversations) {
+          conversationVersionsRef.current.set(
+            conversation.conversation_id,
+            typeof conversation.version === 'number' ? conversation.version : 0,
+          );
+        }
+        setThreads(conversations.map(summaryToThread));
         setThreadsStatus('ready');
       })
       .catch((err: unknown) => {
@@ -1110,6 +1312,10 @@ export const AgentPanel: React.FC = () => {
       .then((conversation) => {
         if (cancelled) return;
         loadedConversationIdRef.current = conversation.conversation_id;
+        conversationVersionsRef.current.set(
+          conversation.conversation_id,
+          typeof conversation.version === 'number' ? conversation.version : 0,
+        );
         replaceMessages(normalizeStoredMessages(conversation.messages));
         const summary = summaryToThread(conversation);
         setThreads((prev) => {
@@ -1145,18 +1351,29 @@ export const AgentPanel: React.FC = () => {
         return Promise.resolve(false);
       }
       const title = titleForMessages(nextMessages);
+      const attachmentWorkspaceId = nextMessages
+        .flatMap((message) => message.attachments ?? (message.attachment ? [message.attachment] : []))
+        .map((attachment) => attachment.workspaceId)
+        .find((id): id is string => Boolean(id));
       const serialized = nextMessages.map((message) => ({
         ...message,
         status: message.status === 'streaming' ? ('complete' as const) : message.status,
         phase: undefined,
       }));
-      const savePromise = getApiClient()
-        .upsertAgentConversation(conversationId, {
-          title,
-          workspace_id: workspaceId ?? undefined,
-          messages: serialized as unknown as Array<Record<string, unknown>>,
-        })
-        .then((saved) => {
+      const savePromise = saveQueueRef.current.catch(() => false).then(async () => {
+        if (deletedConversationIdsRef.current.has(conversationId)) return false;
+        try {
+          const expectedVersion = conversationVersionsRef.current.get(conversationId) ?? 0;
+          const saved = await getApiClient().upsertAgentConversation(conversationId, {
+            title,
+            workspace_id: workspaceId || attachmentWorkspaceId || undefined,
+            expected_version: expectedVersion,
+            messages: serialized as unknown as Array<Record<string, unknown>>,
+          });
+          if (typeof saved.version === 'number') {
+            conversationVersionsRef.current.set(conversationId, saved.version);
+          }
+          if (deletedConversationIdsRef.current.has(conversationId)) return false;
           const summary = summaryToThread(saved);
           setThreads((prev) => {
             const exists = prev.some((thread) => thread.id === summary.id);
@@ -1166,11 +1383,12 @@ export const AgentPanel: React.FC = () => {
             return next.sort((a, b) => b.updatedAt - a.updatedAt);
           });
           return true;
-        })
-        .catch((err: unknown) => {
+        } catch (err: unknown) {
           toast.error(err instanceof Error ? `Failed to save chat: ${err.message}` : 'Failed to save chat');
           return false;
-        });
+        }
+      });
+      saveQueueRef.current = savePromise;
       pendingSaveRef.current = savePromise;
       return savePromise;
     },
@@ -1178,41 +1396,228 @@ export const AgentPanel: React.FC = () => {
   );
 
   const [todos, setTodos] = useState<TodoItem[]>([]);
-  const [pendingApproval, setPendingApproval] = useState<{
-    prompt: string;
-    status: ToolApprovalStatus;
-    messageId?: string;
-  } | null>(null);
+  const handleOperationStatusChange = useCallback((
+    invocationId: string,
+    status: "completed" | "failed" | "cancelled",
+    detail?: string,
+  ) => {
+    if (!messagesRef.current.some((message) => message.toolCalls?.some((call) => (call.call_id || call.operation_id) === invocationId))) {
+      return;
+    }
+    setTodos((previous) => previous.map((item) =>
+      item.id === invocationId ? { ...item, status, detail: detail || item.detail } : item
+    ));
+    const nextMessages = messagesRef.current.map((message) => ({
+      ...message,
+      toolCalls: message.toolCalls?.map((call) => (call.call_id || call.operation_id) === invocationId
+        ? {
+            ...call,
+            status,
+            ...(status === "failed" ? { error: detail || call.error || "Operation failed." } : {}),
+            ...(status === "cancelled" ? { error: detail || call.error } : {}),
+            ...(status === "completed" ? { error: undefined } : {}),
+          }
+        : call),
+    }));
+    updateMessages(nextMessages);
+    if (routeConversationId) void persistConversation(routeConversationId, nextMessages);
+  }, [routeConversationId, persistConversation, updateMessages]);
+  const [pendingApproval, setPendingApproval] = useState<PendingAgentApproval | null>(null);
+
+  useEffect(() => {
+    if (pendingApproval?.conversationId && pendingApproval.conversationId !== routeConversationId) {
+      setPendingApproval(null);
+    }
+  }, [routeConversationId, pendingApproval?.conversationId]);
+
+  const applyApprovalSnapshot = useCallback((
+    current: PendingAgentApproval,
+    snapshot: AgentToolApprovalStatus,
+  ) => {
+    const activeConversationId = routeConversationId;
+    const callId = current.callId || snapshot.call_id;
+    const hasPendingMessage = Boolean(current.messageId) && messagesRef.current.some((message) =>
+      message.id === current.messageId && message.toolCalls?.some((call) => call.call_id === callId),
+    );
+    if (!hasPendingMessage || (current.conversationId && activeConversationId && current.conversationId !== activeConversationId)) {
+      return;
+    }
+    if (snapshot.status === 'pending') {
+      setPendingApproval((previous) => previous?.approvalId === current.approvalId
+        ? { ...current, status: 'pending', prompt: 'The server confirms this approval is still pending. You may approve once or deny it.' }
+        : previous);
+      return;
+    }
+    if (snapshot.status === 'running') {
+      setPendingApproval((previous) => previous?.approvalId === current.approvalId
+        ? { ...current, status: 'running', prompt: 'Approval was consumed. The server is still resolving the exact tool invocation.' }
+        : previous);
+      return;
+    }
+    if (snapshot.status === 'unknown') {
+      setPendingApproval((previous) => previous?.approvalId === current.approvalId
+        ? { ...current, status: 'error', prompt: 'The server could not determine the approval outcome. Check status again before taking any action.' }
+        : previous);
+      return;
+    }
+
+    const completed = snapshot.status === 'completed';
+    const result = snapshot.result && typeof snapshot.result === 'object' ? snapshot.result : {};
+    const resultString = (key: string) => typeof result[key] === 'string' ? result[key] as string : undefined;
+    const error = snapshot.error || (
+      snapshot.status === 'denied' ? 'Denied by user'
+        : snapshot.status === 'expired' ? 'Approval expired before execution'
+          : 'Approved tool execution failed'
+    );
+    const operationId = resultString('operation_id');
+    const jobId = resultString('job_id');
+    const resultSummary = resultString('result_summary') || resultString('message');
+    const resultStatus = resultString('status') || resultString('state') || '';
+    const operationRunning = completed && Boolean(operationId || jobId) &&
+      /\b(?:queued|running|processing|pending)\b/i.test(`${resultStatus} ${resultSummary || ''}`);
+    const nextMessages = messagesRef.current.map((message) => message.id !== current.messageId
+      ? message
+      : {
+          ...message,
+          phase: completed ? 'Approved action accepted' : 'Approved action did not complete',
+          toolCalls: (message.toolCalls || []).map((call) => call.call_id !== callId
+            ? call
+            : {
+                ...call,
+                status: completed ? 'completed' as const : 'failed' as const,
+                operation_id: operationId || call.operation_id,
+                job_id: jobId || call.job_id,
+                workspace_id: resultString('workspace_id') || snapshot.workspace_id || call.workspace_id,
+                asset_id: resultString('asset_id') || call.asset_id,
+                route_path: resultString('route_path') || call.route_path,
+                thumbnail_url: resultString('thumbnail_url') || call.thumbnail_url,
+                result_summary: resultSummary || (operationRunning ? 'Operation queued; waiting for its terminal status.' : completed ? 'Action accepted by the backend.' : undefined),
+                error: completed ? undefined : error,
+              }),
+        });
+    updateMessages(nextMessages);
+    const conversationId = current.conversationId || routeConversationId;
+    if (conversationId) void persistConversation(conversationId, nextMessages);
+    setTodos((previous) => previous.map((item) => item.id === callId
+      ? {
+          ...item,
+          status: completed ? operationRunning ? 'in-progress' : 'completed' : 'failed',
+          detail: completed ? resultSummary || (operationRunning ? 'Operation queued; waiting for its terminal status.' : 'Action accepted.') : error,
+        }
+      : item));
+    setPendingApproval((previous) => previous?.approvalId === current.approvalId
+      ? {
+          ...current,
+          status: completed ? 'complete' : snapshot.status === 'denied' ? 'denied' : 'error',
+          prompt: completed ? resultString('result_summary') || 'Action accepted. Its operation may continue in the workspace.' : error,
+        }
+      : previous);
+  }, [persistConversation, routeConversationId, updateMessages]);
+
+  const reconcileApprovalStatus = useCallback(async (current?: PendingAgentApproval) => {
+    const target = current || pendingApproval;
+    if (!target?.approvalId) return;
+    setPendingApproval((previous) => previous?.approvalId === target.approvalId
+      ? { ...previous, status: 'running', prompt: 'Checking authoritative approval and invocation status…' }
+      : previous);
+    try {
+      const snapshot = await getApiClient().getAgentToolApprovalStatus(target.approvalId);
+      applyApprovalSnapshot(target, snapshot);
+    } catch (error: unknown) {
+      setPendingApproval((previous) => previous?.approvalId === target.approvalId
+        ? {
+            ...previous,
+            status: 'error',
+            prompt: error instanceof Error
+              ? `Could not verify approval status: ${error.message}. Check status again before retrying.`
+              : 'Could not verify approval status. Check status again before retrying.',
+          }
+        : previous);
+    }
+  }, [applyApprovalSnapshot, pendingApproval]);
+
+  useEffect(() => {
+    const current = pendingApproval;
+    if (!current?.approvalId || current.status !== 'running') return;
+    let active = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const snapshot = await getApiClient().getAgentToolApprovalStatus(current.approvalId!);
+        if (!active) return;
+        applyApprovalSnapshot(current, snapshot);
+        if (snapshot.status === 'running') timer = window.setTimeout(poll, 2500);
+      } catch {
+        if (active) timer = window.setTimeout(poll, 3500);
+      }
+    };
+    timer = window.setTimeout(poll, 1200);
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [pendingApproval?.approvalId, pendingApproval?.status, applyApprovalSnapshot]);
+
+  useEffect(() => {
+    if (pendingApproval || !routeConversationId || loadedConversationIdRef.current !== routeConversationId) return;
+    for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
+      const message = messages[messageIndex];
+      const pendingCall = message.toolCalls?.find(
+        (call) => call.status === 'pending' && Boolean(call.approval_id),
+      );
+      if (!pendingCall?.approval_id) continue;
+      const restored: PendingAgentApproval = {
+        prompt: "Restoring one-time approval status from the server…",
+        status: 'running',
+        messageId: message.id,
+        approvalId: pendingCall.approval_id,
+        callId: pendingCall.call_id,
+        conversationId: routeConversationId,
+        workspaceId: pendingCall.arguments?.workspace_id as string | undefined,
+        tool: pendingCall.tool,
+        arguments: pendingCall.arguments,
+      };
+      setPendingApproval(restored);
+      void reconcileApprovalStatus(restored);
+      return;
+    }
+  }, [messages, pendingApproval, routeConversationId, reconcileApprovalStatus]);
   const [showSetupWarning, setShowSetupWarning] = useState(false);
   const [isCompacting, setIsCompacting] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [attachedFile, setAttachedFile] = useState<{
-    kind: 'image' | 'mesh';
-    name: string;
-    size: number;
-    status: 'uploading' | 'verifying' | 'ready' | 'error';
-    progress: number;
-    fileId?: string;
-    assetId?: string;
-    workspaceId?: string;
-    previewUrl?: string;
-    thumbnailUrl?: string;
-    error?: string;
-  } | null>(null);
+  const [attachedFiles, setAttachedFiles] = useState<AgentAttachmentDraft[]>([]);
+  const [uploadPickerOpen, setUploadPickerOpen] = useState(false);
+  const [existingUploads, setExistingUploads] = useState<FileMetadata[]>([]);
+  const [uploadPickerLoading, setUploadPickerLoading] = useState(false);
+  const [uploadPickerError, setUploadPickerError] = useState<string | null>(null);
 
   const compactTimerRef = useRef<number | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const meshInputRef = useRef<HTMLInputElement | null>(null);
-  const uploadAbortRef = useRef<AbortController | null>(null);
+  const uploadAbortRefs = useRef<Map<string, AbortController>>(new Map());
+  const uploadKindRef = useRef<Map<'image' | 'mesh', string>>(new Map());
+  const previewUrlsRef = useRef<Set<string>>(new Set());
 
-  const clearAttachedFile = useCallback(() => {
-    if (uploadAbortRef.current) {
-      uploadAbortRef.current.abort();
-      uploadAbortRef.current = null;
-    }
-    setAttachedFile((prev) => {
-      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-      return null;
+  const clearAttachedFiles = useCallback(() => {
+    for (const controller of uploadAbortRefs.current.values()) controller.abort();
+    uploadAbortRefs.current.clear();
+    uploadKindRef.current.clear();
+    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+    previewUrlsRef.current.clear();
+    setAttachedFiles([]);
+  }, []);
+
+  const removeAttachedFile = useCallback((localId: string) => {
+    uploadAbortRefs.current.get(localId)?.abort();
+    uploadAbortRefs.current.delete(localId);
+    setAttachedFiles((previous) => {
+      const removed = previous.find((item) => item.localId === localId);
+      if (removed && uploadKindRef.current.get(removed.kind) === localId) uploadKindRef.current.delete(removed.kind);
+      if (removed?.previewUrl) {
+        URL.revokeObjectURL(removed.previewUrl);
+        previewUrlsRef.current.delete(removed.previewUrl);
+      }
+      return previous.filter((item) => item.localId !== localId);
     });
   }, []);
 
@@ -1220,94 +1625,203 @@ export const AgentPanel: React.FC = () => {
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp'].includes(ext);
     const isMesh = ['glb', 'gltf', 'obj', 'ply', 'fbx', 'stl'].includes(ext);
-
     if (!isImage && !isMesh) {
       toast.error('Unsupported file. Drop an image (PNG/JPG/WEBP) or 3D mesh (GLB/OBJ/FBX/STL).');
       return;
     }
 
-    if (uploadAbortRef.current) {
-      uploadAbortRef.current.abort();
+    const kind = isImage ? 'image' : 'mesh';
+    const activeUploadId = uploadKindRef.current.get(kind);
+    if (activeUploadId) {
+      uploadAbortRefs.current.get(activeUploadId)?.abort();
+      uploadAbortRefs.current.delete(activeUploadId);
+      uploadKindRef.current.delete(kind);
     }
-    const controller = new AbortController();
-    uploadAbortRef.current = controller;
+    const otherWorkspaceId = attachedFiles.find((item) => item.kind !== kind)?.workspaceId;
+    if (workspaceId && otherWorkspaceId && workspaceId !== otherWorkspaceId) {
+      toast.error('The attached image and mesh must belong to the active workspace.');
+      return;
+    }
+    const targetWorkspaceId = workspaceId || otherWorkspaceId;
+    for (const previous of attachedFiles.filter((item) => item.kind === kind)) {
+      uploadAbortRefs.current.get(previous.localId)?.abort();
+      uploadAbortRefs.current.delete(previous.localId);
+      if (previous.previewUrl) {
+        URL.revokeObjectURL(previous.previewUrl);
+        previewUrlsRef.current.delete(previous.previewUrl);
+      }
+    }
 
+    const localId = `agent-upload-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const controller = new AbortController();
+    uploadAbortRefs.current.set(localId, controller);
+    uploadKindRef.current.set(kind, localId);
     const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
-    setAttachedFile((prev) => {
-      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-      return {
-        kind: isImage ? 'image' : 'mesh',
-        name: file.name,
-        size: file.size,
-        status: 'uploading',
-        progress: 0,
-        previewUrl,
-      };
+    if (previewUrl) previewUrlsRef.current.add(previewUrl);
+    const draft: AgentAttachmentDraft = {
+      localId, kind, name: file.name, size: file.size,
+      status: 'uploading', progress: 0, previewUrl, workspaceId: targetWorkspaceId,
+    };
+    setAttachedFiles((previous) => {
+      for (const replaced of previous.filter((item) => item.kind === kind)) {
+        if (replaced.previewUrl) {
+          URL.revokeObjectURL(replaced.previewUrl);
+          previewUrlsRef.current.delete(replaced.previewUrl);
+        }
+      }
+      return [...previous.filter((item) => item.kind !== kind), draft];
     });
 
     const onProgress = (loaded: number, total?: number) => {
-      const denom = total && total > 0 ? total : file.size || 1;
-      const pct = Math.min(99, Math.max(0, Math.round((loaded / denom) * 100)));
-      setAttachedFile((prev) =>
-        prev && prev.status === 'uploading' ? { ...prev, progress: Math.max(prev.progress, pct) } : prev,
-      );
+      const denominator = total && total > 0 ? total : file.size || 1;
+      const progress = Math.min(99, Math.max(0, Math.round((loaded / denominator) * 100)));
+      setAttachedFiles((previous) => previous.map((item) =>
+        item.localId === localId && item.status === 'uploading'
+          ? { ...item, progress: Math.max(item.progress, progress) }
+          : item,
+      ));
     };
 
     try {
       if (isImage) {
-        const res = await getApiClient().uploadImageFile(file, onProgress, controller.signal);
+        const result = await getApiClient().uploadImageFile(file, onProgress, controller.signal, targetWorkspaceId);
         if (controller.signal.aborted) return;
-        setAttachedFile((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: 'ready',
-                progress: 100,
-                fileId: res.file_id,
-                assetId: res.asset_id,
-                workspaceId: res.workspace_id,
-                thumbnailUrl: res.thumbnail_url,
-              }
-            : prev,
-        );
+        setAttachedFiles((previous) => previous.map((item) => item.localId === localId
+          ? {
+              ...item, status: 'ready', progress: 100,
+              fileId: result.file_id, assetId: result.asset_id,
+              workspaceId: result.workspace_id || workspaceId || undefined,
+              thumbnailUrl: result.thumbnail_url,
+            }
+          : item));
         toast.success(`Attached image: ${file.name}`);
       } else {
         const asset = await uploadMeshAsset(file, {
           onProgress,
-          onStage: (stage) => {
-            setAttachedFile((prev) => (prev ? { ...prev, status: stage } : prev));
-          },
+          onStage: (stage) => setAttachedFiles((previous) => previous.map((item) =>
+            item.localId === localId ? { ...item, status: stage } : item,
+          )),
           signal: controller.signal,
+          workspaceId: targetWorkspaceId,
         });
         if (controller.signal.aborted) return;
         void refreshAssets();
-        setAttachedFile((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: 'ready',
-                progress: 100,
-                fileId: asset.fileId,
-                assetId: asset.asset_id || asset.id,
-                workspaceId: asset.workspace_id,
-                thumbnailUrl: asset.thumbnail || `/api/v1/file-upload/thumbnail/${encodeURIComponent(asset.fileId || asset.asset_id || asset.id)}`,
-              }
-            : prev,
-        );
+        setAttachedFiles((previous) => previous.map((item) => item.localId === localId
+          ? {
+              ...item, status: 'ready', progress: 100,
+              fileId: asset.fileId, assetId: asset.asset_id || asset.id,
+              workspaceId: asset.workspace_id,
+              thumbnailUrl: asset.thumbnail || `/api/v1/file-upload/thumbnail/${encodeURIComponent(asset.fileId || asset.asset_id || asset.id)}`,
+            }
+          : item));
       }
-    } catch (err: unknown) {
-      if (controller.signal.aborted || (err instanceof Error && err.name === 'CanceledError')) {
-        return;
-      }
-      const message = err instanceof Error ? err.message : 'Failed to attach file';
-      setAttachedFile((prev) => (prev ? { ...prev, status: 'error', error: message } : prev));
+    } catch (error: unknown) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'CanceledError')) return;
+      const message = error instanceof Error ? error.message : 'Failed to attach file';
+      setAttachedFiles((previous) => previous.map((item) =>
+        item.localId === localId ? { ...item, status: 'error', error: message } : item,
+      ));
       toast.error(message);
     } finally {
-      if (uploadAbortRef.current === controller) {
-        uploadAbortRef.current = null;
+      if (uploadAbortRefs.current.get(localId) === controller) uploadAbortRefs.current.delete(localId);
+      if (uploadKindRef.current.get(kind) === localId) uploadKindRef.current.delete(kind);
+    }
+  }, [attachedFiles, refreshAssets, workspaceId]);
+
+  const loadExistingUploads = useCallback(async () => {
+    setUploadPickerLoading(true);
+    setUploadPickerError(null);
+    try {
+      const response = await getApiClient().listAgentAvailableUploads(50);
+      setExistingUploads(response.filter((item) =>
+        item.is_available && Boolean(item.workspace_id) && (!workspaceId || item.workspace_id === workspaceId),
+      ));
+      setUploadPickerOpen(true);
+    } catch (error: unknown) {
+      setUploadPickerError(error instanceof Error ? error.message : 'Could not load workspace uploads.');
+      setUploadPickerOpen(true);
+    } finally {
+      setUploadPickerLoading(false);
+    }
+  }, [workspaceId]);
+
+  const selectExistingUpload = useCallback((item: FileMetadata) => {
+    const kind = item.file_type;
+    const otherAttachment = attachedFiles.find((draft) => draft.kind !== kind);
+    if (!item.workspace_id) {
+      toast.error('This upload has no verified workspace association and cannot be attached to Agent chat.');
+      return;
+    }
+    if (kind === 'mesh' && !item.asset_id) {
+      toast.error('This mesh upload has no verified asset ID and cannot be attached to Agent chat.');
+      return;
+    }
+    if (workspaceId && item.workspace_id !== workspaceId) {
+      toast.error('This upload does not belong to the active workspace.');
+      return;
+    }
+    if (otherAttachment?.workspaceId && item.workspace_id !== otherAttachment.workspaceId) {
+      toast.error('The attached image and mesh must belong to the same workspace.');
+      return;
+    }
+    const localId = `existing-${item.file_id}`;
+    const activeUploadId = uploadKindRef.current.get(kind);
+    if (activeUploadId) {
+      uploadAbortRefs.current.get(activeUploadId)?.abort();
+      uploadAbortRefs.current.delete(activeUploadId);
+      uploadKindRef.current.delete(kind);
+    }
+    for (const previous of attachedFiles.filter((draft) => draft.kind === kind)) {
+      uploadAbortRefs.current.get(previous.localId)?.abort();
+      uploadAbortRefs.current.delete(previous.localId);
+      if (previous.previewUrl) {
+        URL.revokeObjectURL(previous.previewUrl);
+        previewUrlsRef.current.delete(previous.previewUrl);
       }
     }
-  }, [refreshAssets]);
+    setAttachedFiles((previous) => {
+      for (const replaced of previous.filter((draft) => draft.kind === kind)) {
+        if (replaced.previewUrl) {
+          URL.revokeObjectURL(replaced.previewUrl);
+          previewUrlsRef.current.delete(replaced.previewUrl);
+        }
+      }
+      return [
+      ...previous.filter((draft) => draft.kind !== kind),
+      {
+        localId, kind, name: item.filename,
+        size: item.file_size_bytes ?? Math.round(item.file_size_mb * 1024 * 1024),
+        status: 'ready', progress: 100,
+        fileId: item.file_id,
+        assetId: item.asset_id || undefined,
+        workspaceId: item.workspace_id || workspaceId || undefined,
+        thumbnailUrl: item.thumbnail_url || undefined,
+      },
+      ];
+    });
+    setUploadPickerOpen(false);
+  }, [attachedFiles, workspaceId]);
+
+  useEffect(() => {
+    if (attachedFiles.some((item) => item.workspaceId && workspaceId && item.workspaceId !== workspaceId)) {
+      clearAttachedFiles();
+    }
+  }, [attachedFiles, workspaceId, clearAttachedFiles]);
+
+  useEffect(() => {
+    clearAttachedFiles();
+    setUploadPickerOpen(false);
+    setExistingUploads([]);
+  }, [routeConversationId, workspaceId, clearAttachedFiles]);
+
+  useEffect(() => () => {
+    for (const controller of uploadAbortRefs.current.values()) controller.abort();
+    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+    uploadAbortRefs.current.clear();
+    uploadKindRef.current.clear();
+    previewUrlsRef.current.clear();
+    if (compactTimerRef.current !== null) window.clearTimeout(compactTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (isUnconfigured) {
@@ -1315,50 +1829,82 @@ export const AgentPanel: React.FC = () => {
     }
   }, [isUnconfigured]);
 
-  useEffect(() => () => {
-    if (compactTimerRef.current !== null) window.clearTimeout(compactTimerRef.current);
-    if (uploadAbortRef.current) uploadAbortRef.current.abort();
-  }, []);
+  useEffect(() => {
+    if (isUnconfigured) setShowSetupWarning(true);
+  }, [isUnconfigured]);
 
-  const handleSend = useCallback(async (prompt: string, skipApproval = false, resendMessageId?: string) => {
-    if (isResponding) return;
+  const handleSend = useCallback(async (prompt: string, skipApproval = false, resendMessageId?: string): Promise<boolean> => {
+    if (isResponding || (conversationStatus !== 'draft' && conversationStatus !== 'ready')) return false;
+    const routeIdAtStart = routeConversationId;
+    const turnWorkspaceIdAtStart = workspaceId ?? undefined;
 
     const resendTarget = resendMessageId
       ? messagesRef.current.find((m) => m.id === resendMessageId && m.from === 'user')
       : undefined;
 
     if (!resendTarget) {
-      if (attachedFile && (attachedFile.status === 'uploading' || attachedFile.status === 'verifying')) {
-        toast.info('Please wait for the file upload to finish.');
-        return;
+      if (attachedFiles.some((item) => item.status === 'uploading' || item.status === 'verifying')) {
+        toast.info('Please wait for all attachments to finish uploading.');
+        return false;
       }
-      if (attachedFile?.status === 'error') {
-        toast.error('Remove or retry the failed attachment before sending.');
-        return;
+      if (attachedFiles.some((item) => item.status === 'error')) {
+        toast.error('Remove or retry failed attachments before sending.');
+        return false;
       }
     }
 
     if (isUnconfigured) {
       toast.warning('Agent provider not configured. Open Agent settings to configure the hosted API endpoint and model.');
       setShowSetupWarning(true);
-      return;
+      return false;
     }
 
     if (pendingSaveRef.current) {
       await pendingSaveRef.current;
     }
+    if (
+      activeConversationIdRef.current !== routeIdAtStart ||
+      activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart
+    ) {
+      return false;
+    }
 
-    const pendingAttachment = resendTarget ? (resendTarget.attachment ?? null) : attachedFile;
+    const previousMessages = messagesRef.current;
+    const previousTodos = todos;
+    const pendingAttachments: ChatAttachment[] = resendTarget
+      ? (resendTarget.attachments ?? (resendTarget.attachment ? [resendTarget.attachment] : []))
+      : attachedFiles;
+    const pendingImages = pendingAttachments.filter((item) => item.kind === 'image');
+    const pendingMeshes = pendingAttachments.filter((item) => item.kind === 'mesh');
+    if (pendingImages.length > 1 || pendingMeshes.length > 1) {
+      toast.error('Agent chat supports one reference image and one reference mesh per turn. Remove duplicate references before resending.');
+      return false;
+    }
+    const pendingImage = pendingImages[0];
+    const pendingMesh = pendingMeshes[0];
+    const attachmentWorkspaceIds = new Set(
+      pendingAttachments.map((item) => item.workspaceId).filter((id): id is string => Boolean(id)),
+    );
+    if (
+      pendingAttachments.length > 1 &&
+      (attachmentWorkspaceIds.size !== 1 || pendingAttachments.some((item) => !item.workspaceId))
+    ) {
+      toast.error('The attached image and mesh must be available in the same workspace. Remove one or select matching workspace uploads.');
+      return false;
+    }
+    if (workspaceId && pendingAttachments.some((item) => item.workspaceId && item.workspaceId !== workspaceId)) {
+      toast.error('An attachment belongs to a different workspace. Remove it or switch to its workspace.');
+      return false;
+    }
     const displayPrompt = resendTarget
       ? resendTarget.text
       : prompt.trim() || (
-          pendingAttachment
-            ? pendingAttachment.kind === 'image'
-              ? 'Generate a 3D mesh from this image'
-              : 'Use the attached 3D mesh'
-            : ''
+          pendingImage && pendingMesh ? 'Use the attached reference image and 3D mesh'
+            : pendingImage ? 'Generate a 3D mesh from this image'
+              : pendingMesh ? 'Use the attached 3D mesh'
+                : ''
         );
-    if (!displayPrompt) return;
+    if (!displayPrompt) return false;
 
     let conversationId = routeConversationId;
     let targetMessageId = resendTarget?.id;
@@ -1366,12 +1912,13 @@ export const AgentPanel: React.FC = () => {
 
     if (resendTarget) {
       const index = messagesRef.current.findIndex((m) => m.id === resendTarget.id);
-      if (index < 0) return;
+      if (index < 0) return false;
       nextMessages = messagesRef.current.slice(0, index + 1);
       updateMessages(() => nextMessages);
       setTodos([]);
       if (!conversationId) {
         conversationId = generateConversationId();
+        activeConversationIdRef.current = conversationId;
         navigateToConversation(conversationId);
       }
     } else {
@@ -1383,58 +1930,94 @@ export const AgentPanel: React.FC = () => {
         text: displayPrompt,
         timestamp: formatTime(new Date()),
         status: 'complete',
-        attachment: pendingAttachment
-          ? {
-              kind: pendingAttachment.kind,
-              name: pendingAttachment.name,
-              fileId: pendingAttachment.fileId,
-              assetId: pendingAttachment.assetId,
-              workspaceId: pendingAttachment.workspaceId,
-              previewUrl: pendingAttachment.previewUrl,
-              thumbnailUrl: pendingAttachment.thumbnailUrl,
-            }
-          : undefined,
+        attachments: pendingAttachments.map((item) => ({
+          kind: item.kind,
+          name: item.name,
+          fileId: item.fileId,
+          assetId: item.assetId,
+          workspaceId: item.workspaceId,
+          thumbnailUrl: item.thumbnailUrl,
+        })),
+        attachment: pendingAttachments.length === 1 ? {
+          kind: pendingAttachments[0].kind,
+          name: pendingAttachments[0].name,
+          fileId: pendingAttachments[0].fileId,
+          assetId: pendingAttachments[0].assetId,
+          workspaceId: pendingAttachments[0].workspaceId,
+          thumbnailUrl: pendingAttachments[0].thumbnailUrl,
+        } : undefined,
       };
       if (!conversationId) {
         conversationId = generateConversationId();
+        activeConversationIdRef.current = conversationId;
         nextMessages = [...INITIAL_MESSAGES, userMsg];
         navigateToConversation(conversationId);
       } else {
         nextMessages = [...messagesRef.current, userMsg];
       }
       updateMessages(() => nextMessages);
-      if (attachedFile) clearAttachedFile();
     }
 
     const activeConversationId = conversationId;
+    activeConversationIdRef.current = activeConversationId;
+    activeWorkspaceIdRef.current = turnWorkspaceIdAtStart;
     loadedConversationIdRef.current = activeConversationId;
     setConversationId(activeConversationId);
     setConversationStatus(s => transitionConversation(s, 'ready') ?? s);
     setConversationError(null);
 
     const saved = await persistConversation(activeConversationId, nextMessages);
-    if (!saved) return;
+    if (!saved) {
+      if (activeConversationIdRef.current === activeConversationId) {
+        updateMessages(previousMessages);
+        setTodos(previousTodos);
+        setConversationStatus('error');
+        setConversationError('The chat save could not be confirmed. Reload this conversation before sending again.');
+      }
+      return false;
+    }
+    if (
+      activeConversationIdRef.current !== activeConversationId ||
+      activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart
+    ) {
+      const rollbackSaved = await persistConversation(activeConversationId, previousMessages);
+      if (!rollbackSaved) {
+        toast.error('Could not roll back the unsent message after the workspace or conversation changed. Reload the previous chat before retrying.');
+      }
+      return false;
+    }
+    if (!resendTarget && attachedFiles.length > 0) clearAttachedFiles();
 
     if (!skipApproval && /workflow|\/workflow/i.test(displayPrompt)) {
-      setPendingApproval({ prompt: displayPrompt, status: 'pending', messageId: targetMessageId });
-      return;
+      setPendingApproval({
+        prompt: displayPrompt,
+        status: 'pending',
+        messageId: targetMessageId,
+        conversationId: activeConversationId,
+        workspaceId: pendingImage?.workspaceId || pendingMesh?.workspaceId || workspaceId || undefined,
+      });
+      return true;
     }
 
     setPendingApproval(null);
 
     const activeAssetId =
-      pendingAttachment?.assetId || currentAsset?.asset_id || currentAsset?.id || selectedAssetId || undefined;
+      pendingMesh?.assetId || (!pendingImage
+        ? currentAsset?.asset_id || currentAsset?.id || selectedAssetId || undefined
+        : undefined);
     const streamMsgId = `assistant-${Date.now()}`;
 
-    void sendMessageStream(
+    let streamStarted = false;
+    const streamPromise = sendMessageStream(
       displayPrompt,
       {
         conversationId: activeConversationId,
-        workspaceId: pendingAttachment?.workspaceId || workspaceId || undefined,
+        requestId: targetMessageId,
+        workspaceId: pendingImage?.workspaceId || pendingMesh?.workspaceId || workspaceId || undefined,
         activeAssetId,
         activeTool,
-        activeImageFileId: pendingAttachment?.kind === 'image' ? pendingAttachment.fileId : undefined,
-        activeImageName: pendingAttachment?.kind === 'image' ? pendingAttachment.name : undefined,
+        activeImageFileId: pendingImage?.fileId,
+        activeImageName: pendingImage?.name,
         resend: Boolean(resendTarget),
         agentName: agentSettings.name,
         agentTone: agentSettings.tone,
@@ -1442,6 +2025,7 @@ export const AgentPanel: React.FC = () => {
         reasoningEffort: sessionEffort ?? agentSettings.reasoningEffort,
       },
       (delta) => {
+        if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
         updateMessages((prev) => {
           if (!prev.some((m) => m.id === streamMsgId)) {
             return [
@@ -1461,6 +2045,7 @@ export const AgentPanel: React.FC = () => {
         });
       },
       (thinkingDelta) => {
+        if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
         updateMessages((prev) => {
           if (!prev.some((m) => m.id === streamMsgId)) {
             return [
@@ -1481,25 +2066,43 @@ export const AgentPanel: React.FC = () => {
         });
       },
       (evt: AgentToolEvent) => {
+        if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
         if (evt.type === 'activity') {
-          setTodos((prev) => [
-            ...prev,
-            { id: evt.id, title: evt.label, status: 'in-progress' },
-          ]);
+          setTodos((prev) => {
+            const activity = { id: 'agent-activity', title: evt.label, status: 'in-progress' as const };
+            return prev.some((item) => item.id === activity.id)
+              ? prev.map((item) => item.id === activity.id ? activity : item)
+              : [...prev, activity];
+          });
         } else if (evt.type === 'tool_call') {
-          setTodos((prev) => [
-            ...prev.map((item) =>
-              item.status === 'in-progress' ? { ...item, status: 'completed' as const } : item,
-            ),
-            { id: evt.id, title: evt.tool, status: 'in-progress' as const },
-          ]);
+          setTodos((prev) => {
+            const withoutActivity = prev.filter((item) => item.id !== 'agent-activity');
+            if (withoutActivity.some((item) => item.id === evt.id)) return withoutActivity;
+            return [...withoutActivity, { id: evt.id, title: evt.tool, status: 'in-progress' as const }];
+          });
+        } else if (evt.type === 'approval_required') {
+          setPendingApproval({
+            prompt: "This destructive action will run only after your approval. Approval expires automatically.",
+            status: 'pending',
+            messageId: streamMsgId,
+            approvalId: evt.approval_id,
+            callId: evt.id,
+            conversationId: evt.conversation_id,
+            workspaceId: evt.workspace_id,
+            tool: evt.tool,
+            arguments: evt.arguments,
+          });
+          setTodos((prev) => prev.map((item) =>
+            item.id === evt.id ? { ...item, detail: 'Waiting for explicit approval' } : item
+          ));
         } else {
+          const stillRunning = /\b(?:queued|running|processing)\b/i.test(evt.result_summary || '');
           setTodos((prev) =>
             prev.map((item) =>
               item.id === evt.id
                 ? {
                     ...item,
-                    status: evt.status === 'completed' ? 'completed' : 'cancelled',
+                    status: evt.status === 'failed' ? 'failed' : evt.status === 'cancelled' ? 'cancelled' : stillRunning ? 'in-progress' : 'completed',
                     detail: evt.error || evt.result_summary || evt.operation_id,
                   }
                 : item,
@@ -1530,6 +2133,15 @@ export const AgentPanel: React.FC = () => {
               toolCalls.push({ call_id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
               return { ...m, toolCalls, phase: `Running ${evt.tool}…` };
             }
+            if (evt.type === 'approval_required') {
+              for (let i = toolCalls.length - 1; i >= 0; i--) {
+                if (toolCalls[i].call_id === evt.id) {
+                  toolCalls[i] = { ...toolCalls[i], approval_id: evt.approval_id };
+                  break;
+                }
+              }
+              return { ...m, toolCalls, phase: 'Waiting for your approval…' };
+            }
             for (let i = toolCalls.length - 1; i >= 0; i--) {
               if ((toolCalls[i].call_id ? toolCalls[i].call_id === evt.id : toolCalls[i].tool === evt.tool) && toolCalls[i].status === 'pending') {
                 toolCalls[i] = {
@@ -1551,8 +2163,21 @@ export const AgentPanel: React.FC = () => {
           });
         });
       },
-    )
-      .then((result) => {
+      () => { streamStarted = true; },
+    );
+    if (!streamStarted) {
+      updateMessages(previousMessages);
+      setTodos(previousTodos);
+      const rollbackSaved = await persistConversation(activeConversationId, previousMessages);
+      if (!rollbackSaved) {
+        setConversationStatus('error');
+        setConversationError('The turn was not started and the chat rollback could not be confirmed. Reload this conversation before retrying.');
+      }
+      toast.info('Another Agent turn is already active. The unsent message was rolled back.');
+      return false;
+    }
+    void streamPromise.then((result) => {
+        if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
         if (!result) {
           updateMessages((prev) =>
             prev.map((m) =>
@@ -1567,10 +2192,16 @@ export const AgentPanel: React.FC = () => {
         if (response.tool_calls && response.tool_calls.length > 0) {
           setTodos(
             response.tool_calls.map((tc, index) => ({
-              id: tc.operation_id || `${tc.tool}-${index}`,
+              id: tc.call_id || tc.operation_id || `${tc.tool}-${index}`,
               title: tc.tool,
-              status: tc.status === 'completed' ? 'completed' : 'cancelled',
-              detail: tc.error || tc.operation_id,
+              status: tc.status === 'pending' || /\b(?:queued|running|processing)\b/i.test(tc.result_summary || '')
+                ? 'in-progress'
+                : tc.status === 'failed'
+                  ? 'failed'
+                  : tc.status === 'cancelled'
+                    ? 'cancelled'
+                    : 'completed',
+              detail: tc.error || tc.result_summary || tc.operation_id,
             })),
           );
           if (response.tool_calls.some((tc) => tc.status === 'completed')) {
@@ -1611,6 +2242,7 @@ export const AgentPanel: React.FC = () => {
         void persistConversation(activeConversationId, messagesRef.current);
       })
       .catch((err: unknown) => {
+        if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
         const message = err instanceof Error ? err.message : 'Agent request failed';
         toast.error(message);
         updateMessages((prev) => {
@@ -1634,10 +2266,14 @@ export const AgentPanel: React.FC = () => {
         });
         void persistConversation(activeConversationId, messagesRef.current);
       });
+    return true;
   }, [
     isResponding,
     isUnconfigured,
-    attachedFile,
+    conversationStatus,
+    workspaceId,
+    todos,
+    attachedFiles,
     agentSettings,
     sessionEffort,
     routeConversationId,
@@ -1651,22 +2287,78 @@ export const AgentPanel: React.FC = () => {
     persistConversation,
     navigateToConversation,
     setConversationId,
-    clearAttachedFile,
+    clearAttachedFiles,
+    attachedFiles,
   ]);
 
   const handleStop = useCallback(() => {
+    const activeCalls = messagesRef.current
+      .flatMap((message) => message.toolCalls || [])
+      .filter((call) =>
+        Boolean(call.operation_id || call.job_id) &&
+        call.status !== 'failed' &&
+        call.status !== 'cancelled' &&
+        (call.status === 'pending' || /\b(?:queued|running|processing)\b/i.test(call.result_summary || '')),
+      );
     stopGeneration();
-    setTodos((prev) =>
-      prev.map((item) =>
-        item.status === 'in-progress' ? { ...item, status: 'cancelled' } : item,
-      ),
+    updateMessages((previous) =>
+      previous.map((message) => (message.status === 'streaming'
+        ? { ...message, status: 'cancelled', phase: 'Response stopped; cancelling accepted work…' }
+        : message)),
     );
-    updateMessages((prev) =>
-      prev.map((m) => (m.status === 'streaming' ? { ...m, status: 'cancelled', phase: undefined } : m)),
-    );
-    if (routeConversationId) {
-      void persistConversation(routeConversationId, messagesRef.current);
+    if (activeCalls.length === 0) {
+      setTodos((previous) => previous.map((item) =>
+        item.status === 'in-progress'
+          ? { ...item, detail: 'Response stopped; no cancellable job ID was available.' }
+          : item
+      ));
+      toast.info('Agent response stopped. No accepted job was available to cancel.');
+      if (routeConversationId) void persistConversation(routeConversationId, messagesRef.current);
+      return;
     }
+
+    void Promise.allSettled(activeCalls.map(async (call) => {
+      const result = call.operation_id
+        ? await getApiClient().post<{ success?: boolean; operation_id?: string; status?: string }>(
+            `/api/v1/system/workspace/operations/${encodeURIComponent(call.operation_id)}/cancel`,
+            {},
+          )
+        : await getApiClient().cancelGenerationJob(call.job_id!);
+      const cancelled = (result as { cancelled?: boolean; status?: string }).cancelled === true ||
+        String((result as { status?: string }).status || '').toLowerCase() === 'cancelled';
+      if (!cancelled) throw new Error(`Cancellation was not confirmed for ${call.operation_id || call.job_id}`);
+      return { call, result };
+    })).then((outcomes) => {
+      const succeeded: AgentToolCall[] = [];
+      let failedCount = 0;
+      for (const outcome of outcomes) {
+        if (outcome.status === 'fulfilled') {
+          succeeded.push(outcome.value.call);
+        } else {
+          failedCount += 1;
+        }
+      }
+      const nextMessages = messagesRef.current.map((message) => ({
+        ...message,
+        toolCalls: message.toolCalls?.map((call) => succeeded.some((done) => done.call_id === call.call_id)
+          ? { ...call, status: 'cancelled' as const, result_summary: 'Cancelled by user' }
+          : call),
+      }));
+      updateMessages(nextMessages);
+      if (routeConversationId) void persistConversation(routeConversationId, nextMessages);
+      setTodos((previous) => previous.map((item) =>
+        succeeded.some((done) => done.call_id === item.id)
+          ? { ...item, status: 'cancelled', detail: 'Cancellation confirmed by backend' }
+          : failedCount > 0 && item.status === 'in-progress'
+            ? { ...item, detail: 'Cancellation not confirmed; check operation status.' }
+            : item
+      ));
+      if (failedCount > 0) {
+        toast.error(`Stopped the response, but ${failedCount} job cancellation(s) were not confirmed.`);
+      } else {
+        toast.info(`Agent response stopped; cancelled ${succeeded.length} active operation(s).`);
+      }
+    });
   }, [stopGeneration, updateMessages, persistConversation, routeConversationId]);
 
   const handleCompact = useCallback(() => {
@@ -1712,6 +2404,7 @@ export const AgentPanel: React.FC = () => {
   const handleDeleteThread = useCallback(
     async (thread: ThreadSummary) => {
       deletedConversationIdsRef.current.add(thread.id);
+      conversationVersionsRef.current.delete(thread.id);
       if (thread.id === routeConversationId && isResponding) stopGeneration();
       try {
         if (pendingSaveRef.current) await pendingSaveRef.current;
@@ -1761,7 +2454,7 @@ export const AgentPanel: React.FC = () => {
 
   const canCompose = conversationStatus === 'draft' || conversationStatus === 'ready';
   const isEmpty = canCompose && messages.length <= 1 && !isResponding && !pendingApproval;
-  const effortOptions = modelOptions?.effortOptions ?? ['off', 'auto', 'low', 'medium', 'high'];
+  const effortOptions = modelOptions?.effortOptions ?? [];
   const preferredEffort = sessionEffort ?? agentSettings.reasoningEffort;
   const effectiveEffort = effortOptions.includes(preferredEffort)
     ? preferredEffort
@@ -1770,92 +2463,83 @@ export const AgentPanel: React.FC = () => {
 
   const composer = (
     <div className="space-y-2">
-      <AnimatePresence>
-        {attachedFile ? (
-          <motion.div
-            key="attached-file-pill"
-            initial={{ opacity: 0, y: 6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.97 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative inline-flex max-w-full flex-col overflow-hidden rounded-xl border bg-[hsl(var(--surface-2))] text-xs shadow-sm ${
-              attachedFile.status === 'error'
-                ? 'border-[hsl(var(--destructive))]/60'
-                : 'border-border'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 px-2.5 py-1.5">
-              {attachedFile.previewUrl || attachedFile.thumbnailUrl ? (
-                <img
-                  src={attachedFile.previewUrl || attachedFile.thumbnailUrl}
-                  alt={attachedFile.name}
-                  className="h-7 w-7 shrink-0 rounded-md object-contain ring-1 ring-white/10"
-                />
-              ) : (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--surface-3))]">
-                  <Box className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="max-w-[220px] truncate font-medium text-[hsl(var(--foreground))]">
-                  {attachedFile.name}
-                </p>
-                <p className="flex items-center gap-1.5 text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
-                  {attachedFile.status === 'uploading' && (
-                    <>
-                      <Loader2 className="h-2.5 w-2.5 animate-spin text-[hsl(var(--brand-yellow))]" />
-                      <span>Uploading {attachedFile.progress}%</span>
-                    </>
-                  )}
-                  {attachedFile.status === 'verifying' && (
-                    <>
-                      <Loader2 className="h-2.5 w-2.5 animate-spin text-[hsl(var(--brand-yellow))]" />
-                      <span>Verifying…</span>
-                    </>
-                  )}
-                  {attachedFile.status === 'ready' && (
-                    <>
-                      <CheckCircle2 className="h-2.5 w-2.5 text-emerald-400" />
-                      <span>Ready</span>
-                    </>
-                  )}
-                  {attachedFile.status === 'error' && (
-                    <span className="text-[hsl(var(--destructive))]">
-                      {attachedFile.error || 'Upload failed'}
-                    </span>
-                  )}
-                  <span>·</span>
-                  <span>
-                    {attachedFile.size >= 1048576
-                      ? `${(attachedFile.size / 1048576).toFixed(1)} MB`
-                      : `${Math.max(1, Math.round(attachedFile.size / 1024))} KB`}
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={clearAttachedFile}
-                aria-label="Remove attachment"
-                className="rounded-md p-1 text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => { if (uploadPickerOpen) setUploadPickerOpen(false); else void loadExistingUploads(); }}
+          disabled={uploadPickerLoading || isResponding}
+          aria-expanded={uploadPickerOpen}
+          aria-controls="agent-existing-uploads"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-[10px] font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] disabled:opacity-50"
+        >
+          <FolderOpen className="size-3" />
+          {uploadPickerLoading ? 'Loading uploads…' : 'Use existing upload'}
+        </button>
+      </div>
+      {uploadPickerOpen ? (
+        <div id="agent-existing-uploads" role="dialog" aria-label="Select an existing workspace upload" className="max-h-56 overflow-y-auto rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2">
+          {uploadPickerError ? (
+            <div className="space-y-2 p-2 text-[11px] text-[var(--status-danger)]" role="alert">
+              <p>{uploadPickerError}</p>
+              <button type="button" onClick={() => void loadExistingUploads()} className="rounded-md border border-border px-2 py-1 text-[hsl(var(--foreground))]">Retry</button>
             </div>
-            {(attachedFile.status === 'uploading' || attachedFile.status === 'verifying') && (
-              <div className="px-2.5 pb-2">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]">
-                  <motion.div
-                    className={`h-full rounded-full bg-[hsl(var(--brand-yellow))] ${
-                      attachedFile.status === 'verifying' || attachedFile.progress === 0 ? 'animate-pulse' : ''
-                    }`}
-                    initial={{ width: '8%' }}
-                    animate={{ width: `${Math.max(8, attachedFile.progress)}%` }}
-                    transition={{ duration: 0.15, ease: 'easeOut' }}
-                  />
+          ) : existingUploads.length === 0 ? (
+            <p className="p-2 text-[11px] text-[hsl(var(--muted-foreground))]">No available uploads in this workspace.</p>
+          ) : (
+            <div role="group" aria-label="Available uploads" className="space-y-1">
+              {existingUploads.map((item) => (
+                <button
+                  key={item.file_id}
+                  type="button"
+                  aria-pressed={attachedFiles.some((draft) => draft.fileId === item.file_id)}
+                  onClick={() => selectExistingUpload(item)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {item.thumbnail_url ? <img src={item.thumbnail_url} alt="" className="size-8 shrink-0 rounded object-contain" /> : <Box className="size-5 shrink-0 text-[hsl(var(--brand-yellow))]" />}
+                  <span className="min-w-0 flex-1 truncate text-[11px] font-medium">{item.filename}</span>
+                  <span className="shrink-0 text-[10px] text-[hsl(var(--muted-foreground))]">{item.file_type}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+      <AnimatePresence>
+        {attachedFiles.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {attachedFiles.map((attachedFile) => (
+              <motion.div
+                key={attachedFile.localId}
+                initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className={`relative inline-flex max-w-full flex-col overflow-hidden rounded-xl border bg-[hsl(var(--surface-2))] text-xs shadow-sm ${attachedFile.status === 'error' ? 'border-[hsl(var(--destructive))]/60' : 'border-border'}`}
+              >
+                <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+                  {attachedFile.previewUrl || attachedFile.thumbnailUrl ? (
+                    <img src={attachedFile.previewUrl || attachedFile.thumbnailUrl} alt={attachedFile.name} className="h-7 w-7 shrink-0 rounded-md object-contain ring-1 ring-white/10" />
+                  ) : <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[hsl(var(--surface-3))]"><Box className="h-4 w-4 text-[hsl(var(--brand-yellow))]" /></div>}
+                  <div className="min-w-0 flex-1">
+                    <p className="max-w-[220px] truncate font-medium text-[hsl(var(--foreground))]">{attachedFile.name}</p>
+                    <p className="flex items-center gap-1.5 text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
+                      {attachedFile.status === 'uploading' ? <><Loader2 className="size-2.5 animate-spin text-[hsl(var(--brand-yellow))]" /><span>Uploading {attachedFile.progress}%</span></> : null}
+                      {attachedFile.status === 'verifying' ? <><Loader2 className="size-2.5 animate-spin text-[hsl(var(--brand-yellow))]" /><span>Verifying…</span></> : null}
+                      {attachedFile.status === 'ready' ? <><CheckCircle2 className="size-2.5 text-emerald-400" /><span>Ready</span></> : null}
+                      {attachedFile.status === 'error' ? <span className="text-[hsl(var(--destructive))]">{attachedFile.error || 'Upload failed'}</span> : null}
+                      <span>·</span><span>{attachedFile.size >= 1048576 ? `${(attachedFile.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(attachedFile.size / 1024))} KB`}</span>
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => removeAttachedFile(attachedFile.localId)} aria-label={`Remove ${attachedFile.name}`} className="rounded-md p-1 text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))]">
+                    <X className="size-3.5" />
+                  </button>
                 </div>
-              </div>
-            )}
-          </motion.div>
+                {(attachedFile.status === 'uploading' || attachedFile.status === 'verifying') ? (
+                  <div className="px-2.5 pb-2"><div className="h-1.5 w-full overflow-hidden rounded-full bg-[hsl(var(--surface-3))]"><motion.div className="h-full rounded-full bg-[hsl(var(--brand-yellow))]" initial={{ width: '8%' }} animate={{ width: `${Math.max(8, attachedFile.progress)}%` }} transition={{ duration: 0.15, ease: 'easeOut' }} /></div></div>
+                ) : null}
+              </motion.div>
+            ))}
+          </div>
         ) : null}
       </AnimatePresence>
       <PromptInput
@@ -2086,8 +2770,23 @@ export const AgentPanel: React.FC = () => {
           if (settingsOpen) return;
           e.preventDefault();
           setIsDraggingFile(false);
-          const file = e.dataTransfer?.files?.[0];
-          if (file) void handleAttachFile(file);
+          const droppedFiles = Array.from(e.dataTransfer?.files || []);
+          const selectedKinds = new Set<string>();
+          let skippedSameKind = false;
+          for (const file of droppedFiles) {
+            const extension = file.name.split('.').pop()?.toLowerCase() || '';
+            const kind = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp'].includes(extension)
+              ? 'image'
+              : ['glb', 'gltf', 'obj', 'ply', 'fbx', 'stl'].includes(extension) ? 'mesh' : 'unsupported';
+            if (kind === 'unsupported') continue;
+            if (selectedKinds.has(kind)) {
+              skippedSameKind = true;
+              continue;
+            }
+            selectedKinds.add(kind);
+            void handleAttachFile(file);
+          }
+          if (skippedSameKind) toast.info('Agent chat accepts one image and one mesh per turn. Extra same-type files were skipped.');
         }}
         className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#141518]"
         style={{
@@ -2101,9 +2800,9 @@ export const AgentPanel: React.FC = () => {
           accept="image/*"
           className="hidden"
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const files = Array.from(e.target.files || []);
             e.target.value = '';
-            if (file) void handleAttachFile(file);
+            for (const file of files) void handleAttachFile(file);
           }}
         />
         <input
@@ -2112,9 +2811,9 @@ export const AgentPanel: React.FC = () => {
           accept=".glb,.gltf,.obj,.ply,.fbx,.stl"
           className="hidden"
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const files = Array.from(e.target.files || []);
             e.target.value = '';
-            if (file) void handleAttachFile(file);
+            for (const file of files) void handleAttachFile(file);
           }}
         />
 
@@ -2305,6 +3004,8 @@ export const AgentPanel: React.FC = () => {
                   msg={msg}
                   agentName={agentSettings.name}
                   agentAvatarUrl={agentSettings.avatarUrl}
+                  onOperationStatusChange={handleOperationStatusChange}
+                  onSubmitOptions={(selection) => handleSend(selection)}
                   onRetry={
                     msg.from === 'user' && !isResponding
                       ? () => { void handleSend(msg.text, true, msg.id); }
@@ -2315,23 +3016,84 @@ export const AgentPanel: React.FC = () => {
 
             {pendingApproval && (
               <ToolApproval
-                tool={`formesh3d.${activeTool}.run`}
-                title="Run agent workflow?"
+                tool={pendingApproval.tool || `formesh3d.${activeTool}.run`}
+                title={pendingApproval.approvalId ? "Approve destructive action?" : "Run agent workflow?"}
                 description={pendingApproval.prompt}
                 status={pendingApproval.status}
-                parameters={[
-                  { id: 'p-1', label: 'Tool', value: activeTool },
-                  { id: 'p-2', label: 'Asset', value: currentAsset?.name || 'None selected' },
-                ]}
+                parameters={pendingApproval.arguments
+                  ? Object.entries(pendingApproval.arguments).slice(0, 8).map(([key, value]) => ({
+                      id: key,
+                      label: key,
+                      value: typeof value === 'string' ? value : JSON.stringify(value),
+                    }))
+                  : [
+                      { id: 'p-1', label: 'Tool', value: activeTool },
+                      { id: 'p-2', label: 'Asset', value: currentAsset?.name || 'None selected' },
+                    ]}
                 onApprove={() => {
-                  const promptToRun = pendingApproval.prompt;
-                  const approvalMessageId = pendingApproval.messageId;
+                  const current = pendingApproval;
+                  if (current.approvalId) {
+                    setPendingApproval({ ...current, status: 'approving', prompt: 'Submitting one-time approval…' });
+                    void getApiClient().post<AgentToolCall>(
+                      `/api/v1/agent/tool-approvals/${encodeURIComponent(current.approvalId)}/execute`,
+                      {},
+                    ).then((result) => {
+                      applyApprovalSnapshot(current, {
+                        approval_id: current.approvalId!,
+                        conversation_id: current.conversationId || routeConversationId || '',
+                        call_id: current.callId || result.call_id || '',
+                        workspace_id: current.workspaceId || result.workspace_id,
+                        tool: current.tool || result.tool,
+                        status: result.status === 'completed' ? 'completed' : 'failed',
+                        result: result as unknown as Record<string, unknown>,
+                        error: result.error,
+                      });
+                    }).catch((error: unknown) => {
+                      const details = typeof error === 'object' && error !== null
+                        ? error as { status?: number; response?: { status?: number; data?: { detail?: string } }; message?: string }
+                        : undefined;
+                      const status = details?.status ?? details?.response?.status;
+                      const detail = details?.response?.data?.detail || details?.message || String(error);
+                      if (status === 409 && detail.toLowerCase().includes('active turn')) {
+                        setPendingApproval((previous) => previous?.approvalId === current.approvalId
+                          ? { ...previous, status: 'pending', prompt: 'This conversation is busy. The server has not consumed this approval; wait for the active turn, then approve once.' }
+                          : previous);
+                      } else {
+                        void reconcileApprovalStatus({ ...current, status: 'running', prompt: 'Approval request outcome is uncertain. Reconciling with the server…' });
+                      }
+                    });
+                    return;
+                  }
+                  const promptToRun = current.prompt;
+                  const approvalMessageId = current.messageId;
                   setPendingApproval({ prompt: promptToRun, status: 'approved', messageId: approvalMessageId });
                   void handleSend(promptToRun, true, approvalMessageId);
                 }}
                 onDeny={() => {
-                  setPendingApproval((curr) => (curr ? { ...curr, status: 'denied' } : null));
+                  const current = pendingApproval;
+                  if (current.approvalId) {
+                    setPendingApproval({ ...current, status: 'approving', prompt: 'Recording denial with the server…' });
+                    void getApiClient().post(
+                      `/api/v1/agent/tool-approvals/${encodeURIComponent(current.approvalId)}/deny`,
+                      {},
+                    ).then(() => {
+                      applyApprovalSnapshot(current, {
+                        approval_id: current.approvalId!,
+                        conversation_id: current.conversationId || routeConversationId || '',
+                        call_id: current.callId || '',
+                        workspace_id: current.workspaceId,
+                        tool: current.tool || '',
+                        status: 'denied',
+                        error: 'Denied by user',
+                      });
+                    }).catch(() => {
+                      void reconcileApprovalStatus({ ...current, status: 'running', prompt: 'Denial outcome is uncertain. Reconciling with the server…' });
+                    });
+                    return;
+                  }
+                  setPendingApproval((previous) => previous ? { ...previous, status: 'denied' } : null);
                 }}
+                onReconcile={() => { void reconcileApprovalStatus(); }}
               />
             )}
 

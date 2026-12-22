@@ -15,7 +15,7 @@ export type AgentToolEvent =
       type: 'tool_result';
       id: string;
       tool: string;
-      status: 'completed' | 'failed';
+      status: 'completed' | 'failed' | 'cancelled';
       operation_id?: string;
       job_id?: string;
       workspace_id?: string;
@@ -25,10 +25,21 @@ export type AgentToolEvent =
       result_summary?: string;
       error?: string;
     }
+  | {
+      type: 'approval_required';
+      id: string;
+      approval_id: string;
+      conversation_id: string;
+      workspace_id?: string;
+      tool: string;
+      arguments: Record<string, unknown>;
+      expires_at: string;
+    }
   | { type: 'activity'; id: string; label: string };
 
 export interface AgentStreamContext {
   conversationId?: string;
+  requestId?: string;
   workspaceId?: string;
   activeAssetId?: string;
   activeTool?: string;
@@ -162,6 +173,7 @@ export function useAgent(options: UseAgentOptions = {}) {
     onDelta: (delta: string) => void,
     onThinking?: (delta: string) => void,
     onToolEvent?: (event: AgentToolEvent) => void,
+    onStarted?: () => void,
   ): Promise<{ response: AgentChatResponse & { thinking?: string }; duration: number } | undefined> => {
     // Try to acquire turn lock - fail fast if another turn is in progress
     const releaseLock = agentTurnLock.tryAcquire();
@@ -169,6 +181,7 @@ export function useAgent(options: UseAgentOptions = {}) {
       // Another turn is already in progress
       return undefined;
     }
+    onStarted?.();
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
 
@@ -179,6 +192,7 @@ export function useAgent(options: UseAgentOptions = {}) {
       const request: AgentChatRequest = {
         message,
         conversation_id: context?.conversationId ?? conversationIdRef.current,
+        request_id: context?.requestId,
         workspace_id: context?.workspaceId || workspaceId,
         resend: context?.resend || undefined,
         context: context && (
@@ -246,7 +260,7 @@ export function useAgent(options: UseAgentOptions = {}) {
                 type: 'tool_result';
                 id: string;
                 tool: string;
-                status: 'completed' | 'failed';
+                status: 'completed' | 'failed' | 'cancelled';
                 operation_id?: string;
                 job_id?: string;
                 workspace_id?: string;
@@ -255,6 +269,16 @@ export function useAgent(options: UseAgentOptions = {}) {
                 thumbnail_url?: string;
                 result_summary?: string;
                 error?: string;
+              }
+            | {
+                type: 'approval_required';
+                id: string;
+                approval_id: string;
+                conversation_id: string;
+                workspace_id?: string;
+                tool: string;
+                arguments: Record<string, unknown>;
+                expires_at: string;
               }
             | { type: 'activity'; label: string }
             | { type: 'done'; conversation_id: string; message: string; thinking?: string; state: 'completed' | 'tool_calling' | 'error'; tool_calls?: AgentChatResponse['tool_calls'] }
@@ -276,6 +300,17 @@ export function useAgent(options: UseAgentOptions = {}) {
               status: 'pending',
             });
             onToolEvent?.({ type: 'tool_call', id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
+          } else if (evt.type === 'approval_required') {
+            onToolEvent?.({
+              type: 'approval_required',
+              id: evt.id,
+              approval_id: evt.approval_id,
+              conversation_id: evt.conversation_id,
+              workspace_id: evt.workspace_id,
+              tool: evt.tool,
+              arguments: evt.arguments,
+              expires_at: evt.expires_at,
+            });
           } else if (evt.type === 'tool_result') {
             const match = [...streamedToolCalls].reverse().find(
               (tc) => (tc.call_id ? tc.call_id === evt.id : tc.tool === evt.tool) && tc.status === 'pending',
@@ -319,15 +354,15 @@ export function useAgent(options: UseAgentOptions = {}) {
         }
       }
 
-      if (!isMountedRef.current) return undefined;
+      if (!isMountedRef.current) {
+        releaseLock();
+        return undefined;
+      }
+      if (!finalPayload) {
+        throw new Error('Agent stream ended before the completion event was received.');
+      }
 
-      const response: AgentChatResponse & { thinking?: string } = finalPayload ?? {
-        conversation_id: conversationIdRef.current || '',
-        message: accumulated,
-        thinking: accumulatedThinking,
-        state: 'completed',
-        tool_calls: streamedToolCalls,
-      };
+      const response: AgentChatResponse & { thinking?: string } = finalPayload;
 
       if (response.conversation_id) {
         conversationIdRef.current = response.conversation_id;
@@ -344,7 +379,10 @@ export function useAgent(options: UseAgentOptions = {}) {
       releaseLock();
       return { response, duration };
     } catch (err) {
-      if (!isMountedRef.current) return undefined;
+      if (!isMountedRef.current) {
+        releaseLock();
+        return undefined;
+      }
 
       if (isCanceledError(err)) {
         setState((prev) => ({ ...prev, isResponding: false }));
@@ -396,7 +434,10 @@ export function useAgent(options: UseAgentOptions = {}) {
         signal: abortControllerRef.current.signal,
       });
 
-      if (!isMountedRef.current) return undefined;
+      if (!isMountedRef.current) {
+        releaseLock();
+        return undefined;
+      }
 
       conversationIdRef.current = response.conversation_id;
       const duration = Math.max(0.1, Number(((Date.now() - startedAt) / 1000).toFixed(1)));
@@ -411,7 +452,10 @@ export function useAgent(options: UseAgentOptions = {}) {
       releaseLock();
       return { response, duration };
     } catch (err) {
-      if (!isMountedRef.current) return undefined;
+      if (!isMountedRef.current) {
+        releaseLock();
+        return undefined;
+      }
 
       if (isCanceledError(err)) {
         setState((prev) => ({ ...prev, isResponding: false }));

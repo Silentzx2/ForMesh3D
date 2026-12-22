@@ -76,7 +76,7 @@ class AgentContext(BaseModel):
     def _validate_custom_instructions(cls, value: Optional[str]) -> Optional[str]:
         return _sanitize_persona_text(value, 500, single_line=False)
 
-    @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool")
+    @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool", "request_id")
     @classmethod
     def _validate_id(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -96,6 +96,9 @@ class AgentChatRequest(BaseModel):
     conversation_id: Optional[str] = Field(
         None, min_length=1, max_length=128, description="Stable conversation identifier"
     )
+    request_id: Optional[str] = Field(
+        None, min_length=1, max_length=128, description="Stable idempotency key for this user turn"
+    )
     workspace_id: Optional[str] = Field(
         None, min_length=1, max_length=128, description="Workspace context"
     )
@@ -105,7 +108,7 @@ class AgentChatRequest(BaseModel):
         description="Re-run the assistant response for the existing last user message without duplicating it",
     )
 
-    @field_validator("conversation_id", "workspace_id")
+    @field_validator("conversation_id", "request_id", "workspace_id")
     @classmethod
     def _validate_id(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -124,7 +127,8 @@ class ToolCall(BaseModel):
     call_id: str = Field("", description="Model tool-call ID used to correlate the result")
     tool: str = Field(..., description="Registered tool name")
     arguments: Dict[str, Any] = Field(default_factory=dict, description="Tool arguments")
-    status: str = Field(..., description="Execution status: completed | failed | pending")
+    status: str = Field(..., description="Execution status: completed | failed | pending | cancelled")
+    approval_id: Optional[str] = Field(None, description="One-time server approval ID for pending destructive actions")
     operation_id: Optional[str] = Field(None, description="Backend operation ID if applicable")
     job_id: Optional[str] = Field(None, description="Backend scheduler job ID if applicable")
     workspace_id: Optional[str] = Field(None, description="Workspace ID produced/targeted by the tool")

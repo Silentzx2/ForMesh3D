@@ -2,6 +2,7 @@ import {
   Brain,
   Check,
   Circle,
+  X,
   FileText,
   Globe2,
   ImageIcon,
@@ -41,6 +42,10 @@ function StepRow({ item }: { item: AgentActivityStep }) {
         <IconSwap id={state}>
             {state === "complete" ? (
               <Check className="size-4" strokeWidth={1.8} />
+            ) : state === "failed" ? (
+              <X className="size-4 text-[var(--status-danger)]" strokeWidth={1.8} />
+            ) : state === "cancelled" ? (
+              <Circle className="size-3 text-muted-foreground" strokeWidth={1.8} />
             ) : state === "active" ? (
               <span className="relative grid size-3 place-items-center">
                 <motion.span
@@ -58,7 +63,7 @@ function StepRow({ item }: { item: AgentActivityStep }) {
       <span
         className={cn(
           "min-w-0 flex-1 leading-5",
-          state === "pending" ? "text-muted-foreground/55" : "text-foreground/90",
+          state === "pending" ? "text-muted-foreground/55" : state === "failed" ? "text-[var(--status-danger)]" : state === "cancelled" ? "text-muted-foreground/65" : "text-foreground/90",
         )}
       >
         {item.label}

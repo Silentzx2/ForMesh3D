@@ -47,7 +47,7 @@
 | Feature | Description |
 |---|---|
 | **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Agent mode (Beta)** | Hosted OpenAI-compatible assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, reasoning-effort control, 3D tool calls, attachments, SQLite history, and docs search. |
+| **Agent mode (Beta)** | Hosted OpenAI-compatible assistant (`/workspace/agent`, `/c/<id>`) with streaming chat, reasoning-effort control, workspace-scoped image/mesh references, one-time destructive approvals, operation/job status, SQLite history, and docs search. |
 | **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
 | **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
 | **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
@@ -74,6 +74,9 @@ Open Agent from the first item in the left tool rail or the **Agent** shortcut i
 - **History rail:** recent chat threads stored in SQLite (`agent_conversations`), addressed by `/c/<conversation_id>` URLs, with new-chat and delete controls that remove the database record.
 - **Chat pane:** streams tokens over SSE (`POST /api/v1/agent/chat/stream`) from the hosted OpenAI-compatible Agent API, with copyable responses, collapsible reasoning output, starter prompts, an agent plan checklist, stop and new chat, and a `PromptInput` composer with context actions and `/` commands.
 - **Attachments and reasoning effort:** drag-drop or pick an image/mesh to upload through the normal upload routes and attach its file/asset ID to the prompt; reasoning effort (`off`/`auto`/`low`/`medium`/`high`) is the only generation control, available in Agent Settings and the composer.
+- **Workspace uploads:** reuse an existing workspace upload or attach one image and one mesh per turn. Both references must belong to the same workspace; duplicate same-kind attachments are not silently accepted.
+- **Approvals and execution:** destructive tool approvals are single-use and can be reconciled against durable server state after an uncertain response; activity distinguishes running, completed, failed, and cancelled work.
+- **Chat-only surface:** Agent chat does not embed or automatically open a 3D viewer. Existing workspace viewer navigation occurs only after an explicit user request.
 - **Workflow approval:** prompts mentioning `workflow` pause at a tool-approval card (`formesh3d.workflow.run`) with approve/deny actions.
 - **Context meter:** when the hosted provider reports a context window for the active model, the header pill shows estimated context use against that metadata-derived limit and expands to a system prompt / conversation / agent plan breakdown; **Compact** calls the backend conversation compaction route.
 - **Responsive behavior:** below `md` the history rail is hidden and the chat pane fills the view.

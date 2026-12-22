@@ -44,6 +44,7 @@ export interface ToolApprovalProps {
   defaultOpen?: boolean;
   onApprove?: () => void;
   onDeny?: () => void;
+  onReconcile?: () => void;
   className?: string;
 }
 
@@ -79,6 +80,7 @@ export function ToolApproval({
   defaultOpen = false,
   onApprove,
   onDeny,
+  onReconcile,
   className,
 }: ToolApprovalProps) {
   const reduce = useReducedMotion() ?? false;
@@ -187,6 +189,17 @@ export function ToolApproval({
             </div>
           ))}
         </dl>
+      ) : null}
+
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2.5 text-[11px] text-[var(--status-danger)]" role="alert">
+          <span>Approval result needs reconciliation. Do not repeat the action until its server state is checked.</span>
+          {onReconcile ? (
+            <button type="button" onClick={onReconcile} className="rounded-full border border-border px-2.5 py-1 font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Check status
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {pending ? (

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { AgentActivityMessages } from "./messages";
 
-export type AgentActivityStatus = "working" | "complete";
-export type AgentStepStatus = "pending" | "active" | "complete";
+export type AgentActivityStatus = "working" | "complete" | "failed" | "cancelled";
+export type AgentStepStatus = "pending" | "active" | "complete" | "failed" | "cancelled";
 
 export interface AgentActivityStep {
   id: string;
