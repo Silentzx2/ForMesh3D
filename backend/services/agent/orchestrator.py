@@ -523,6 +523,52 @@ class AgentOrchestrator:
         if isinstance(result.get("excerpts"), str) and result["excerpts"].strip():
             # Preserve retrieved documentation excerpts while fitting model context budgets.
             return result["excerpts"][:1800]
+        if isinstance(result.get("nodes"), list):
+            compact_nodes = [
+                {
+                    "node_type": n.get("node_type"),
+                    "inputs": [f"{p.get('id')}:{p.get('data_type')}" for p in (n.get("inputs") or []) if isinstance(p, dict)],
+                    "outputs": [f"{p.get('id')}:{p.get('data_type')}" for p in (n.get("outputs") or []) if isinstance(p, dict)],
+                    "models": [
+                        {"id": m.get("id"), "ready": m.get("ready")}
+                        for m in (n.get("models") or [])
+                        if isinstance(m, dict)
+                    ],
+                }
+                for n in result["nodes"]
+                if isinstance(n, dict)
+            ]
+            return json.dumps({"nodes": compact_nodes}, separators=(",", ":"))
+        if isinstance(result.get("files"), list):
+            compact_files = [
+                {"file_id": f.get("file_id"), "filename": f.get("filename"), "file_type": f.get("file_type")}
+                for f in result["files"]
+                if isinstance(f, dict)
+            ]
+            return json.dumps({"files": compact_files}, separators=(",", ":"))[:3000]
+        if isinstance(result.get("assets"), list):
+            compact_assets = [
+                {
+                    "asset_id": a.get("asset_id") or a.get("id"),
+                    "name": a.get("name"),
+                    "type": a.get("type") or a.get("operation_type"),
+                }
+                for a in result["assets"]
+                if isinstance(a, dict)
+            ]
+            return json.dumps({"workspace_id": result.get("workspace_id"), "assets": compact_assets}, separators=(",", ":"))[:3000]
+        if isinstance(result.get("workflows"), list):
+            compact_wfs = [
+                {
+                    "workflow_id": w.get("workflow_id"),
+                    "name": w.get("name"),
+                    "description": w.get("description"),
+                    "current_revision": w.get("current_revision"),
+                }
+                for w in result["workflows"]
+                if isinstance(w, dict)
+            ]
+            return json.dumps({"workflows": compact_wfs}, separators=(",", ":"))[:3000]
         parts: List[str] = []
         for key in ("status", "execution_status", "message"):
             if result.get(key):

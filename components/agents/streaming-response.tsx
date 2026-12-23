@@ -192,7 +192,7 @@ export function StreamingResponse({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduce ? 0.12 : 0.22, ease: EASE_OUT }}
-            className="mt-2 opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100"
+            className="mt-1.5 opacity-60 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100"
           >
             <div className={cn("flex items-center gap-0.5", actionsClassName)}>
               {canCopy ? (

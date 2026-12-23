@@ -405,6 +405,16 @@ async def agent_chat_stream(
                 suppress_xml = False
                 xml_prefix_buf = ""
                 structured_calls: Dict[int, Dict[str, Any]] = {}
+                need_token_sep = bool(full_text_parts)
+                need_thinking_sep = bool(full_thinking_parts)
+
+                def take_token_prefix() -> str:
+                    nonlocal need_token_sep
+                    if need_token_sep:
+                        need_token_sep = False
+                        full_text_parts.append("\n\n")
+                        return "\n\n"
+                    return ""
                 stream = orchestrator.inference_client.chat_completion_stream(
                     messages=[{"role": "system", "content": system_prompt}] + messages,
                     tools=tools,
@@ -420,6 +430,10 @@ async def agent_chat_stream(
                         delta = choices[0].get("delta") or {}
                         reasoning = delta.get("reasoning_content") or delta.get("reasoning")
                         if reasoning and thinking_enabled:
+                            if need_thinking_sep:
+                                need_thinking_sep = False
+                                full_thinking_parts.append("\n")
+                                yield sse({"type": "thinking", "delta": "\n"})
                             full_thinking_parts.append(reasoning)
                             yield sse({"type": "thinking", "delta": reasoning})
                         content = delta.get("content")
@@ -433,7 +447,7 @@ async def agent_chat_stream(
                                     safe_head = xml_prefix_buf[:open_idx]
                                     if safe_head:
                                         streamed_live = True
-                                        yield sse({"type": "token", "delta": safe_head})
+                                        yield sse({"type": "token", "delta": take_token_prefix() + safe_head})
                                     suppress_xml = True
                                     xml_prefix_buf = ""
                                 elif "<" in xml_prefix_buf and len(xml_prefix_buf) - xml_prefix_buf.rfind("<") < 10:
@@ -441,11 +455,11 @@ async def agent_chat_stream(
                                     safe_head = xml_prefix_buf[:cut]
                                     if safe_head:
                                         streamed_live = True
-                                        yield sse({"type": "token", "delta": safe_head})
+                                        yield sse({"type": "token", "delta": take_token_prefix() + safe_head})
                                     xml_prefix_buf = xml_prefix_buf[cut:]
                                 else:
                                     streamed_live = True
-                                    yield sse({"type": "token", "delta": xml_prefix_buf})
+                                    yield sse({"type": "token", "delta": take_token_prefix() + xml_prefix_buf})
                                     xml_prefix_buf = ""
                         for tc in delta.get("tool_calls") or []:
                             idx = int(tc.get("index", 0))
@@ -470,7 +484,7 @@ async def agent_chat_stream(
                 clean_text, xml_calls = strip_and_extract_xml_tool_calls(raw_content, round_num)
                 if xml_prefix_buf and not suppress_xml and not structured_calls and not xml_calls:
                     streamed_live = True
-                    yield sse({"type": "token", "delta": xml_prefix_buf})
+                    yield sse({"type": "token", "delta": take_token_prefix() + xml_prefix_buf})
                 tool_calls = []
                 for idx in sorted(structured_calls):
                     entry = structured_calls[idx]
@@ -488,9 +502,10 @@ async def agent_chat_stream(
                     tool_calls = [tc for tc in xml_calls if tc["name"] in allowed_names]
                 if not tool_calls:
                     if clean_text:
+                        prefix = take_token_prefix() if not streamed_live else ""
                         full_text_parts.append(clean_text)
                         if not streamed_live:
-                            yield sse({"type": "token", "delta": clean_text})
+                            yield sse({"type": "token", "delta": prefix + clean_text})
                     break
 
                 if clean_text:
@@ -618,13 +633,13 @@ async def agent_chat_stream(
                     summary_text = "Review the requested action and approve it once to continue."
                     turn_state = "tool_calling"
                 elif action_calls and all(tc.status == "completed" for tc in action_calls):
-                    summary_text = "Done. " + "; ".join(
-                        f"{tc.tool}" + (f": {tc.result_summary}" if tc.result_summary else "")
+                    summary_text = "Done:\n" + "\n".join(
+                        f"- **{tc.tool}**" + (f": {tc.result_summary}" if tc.result_summary else "")
                         for tc in action_calls
                     )
                 elif action_calls:
                     failures = [tc.error or "failed" for tc in action_calls if tc.status != "completed"]
-                    summary_text = "I couldn't complete that action: " + "; ".join(failures or ["no result"]) + "."
+                    summary_text = "I couldn't complete that action:\n" + "\n".join(f"- {err}" for err in (failures or ["no result"]))
                 else:
                     retry_system = build_system_prompt(state.context, state.get_recent_history(6), has_tools=False)
                     retry_messages = state.get_messages_for_model() + [{

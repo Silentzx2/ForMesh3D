@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, CheckCircle2, FolderOpen, Image as ImageIcon, Loader2, MessageSquare, PanelLeftClose, Plus, RotateCcw, Settings2, Sparkles, SquarePen, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, CheckCircle2, FolderOpen, History, Image as ImageIcon, Loader2, MessageSquare, PanelLeftClose, Plus, RotateCcw, Settings2, Sparkles, SquarePen, Trash2, Upload, User, Workflow, X } from 'lucide-react';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
@@ -35,6 +35,7 @@ import { AgentOperationResult } from '@/components/agents/operation-result';
 import { AgentJobResult } from '@/components/agents/job-result';
 import { Drawer } from '@/components/motion/drawer';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import { RightAssetsPanel } from '../RightPanel/RightAssetsPanel';
 import { AgentWorkspace, type ExternalAgentWorkflow } from './AgentWorkspace';
@@ -239,16 +240,6 @@ interface ChatMessage {
   phase?: string;
   duration?: number;
   status?: MessageStatus;
-}
-
-function summarizeArgs(args: Record<string, unknown> | undefined): string {
-  if (!args) return '';
-  const entries = Object.entries(args).filter(([, v]) => v !== undefined && v !== null && v !== '');
-  if (entries.length === 0) return '';
-  return entries
-    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
-    .join(' ')
-    .slice(0, 120);
 }
 
 interface AgentOption {
@@ -836,7 +827,7 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
   const parsedOptions = parseAgentOptions(msg.text);
   return (
     <Message from={msg.from} className="group/msg" animateIn>
-      <MessageAvatar>
+      <MessageAvatar className={msg.from === 'assistant' ? 'border-[hsl(var(--brand-yellow))]/40' : undefined}>
         {msg.from === 'assistant' ? (
           <img
             src={agentAvatarUrl || DEFAULT_AGENT_AVATAR}
@@ -852,7 +843,7 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
           <span className="font-medium text-[hsl(var(--foreground))]">
             {msg.from === 'assistant' ? (agentName || 'Hina') : 'You'}
           </span>
-          <span className="font-mono text-[10px] opacity-70">
+          <span className="font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
             {msg.timestamp}
           </span>
         </MessageHeader>
@@ -877,12 +868,12 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
             ))}
           </div>
         ) : null}
-        <MessageBubble variant={msg.from === 'user' ? 'solid' : 'soft'} animateIn>
+        <MessageBubble variant={msg.from === 'user' ? 'solid' : 'outline'} animateIn>
           <MessageBubbleContent
             className={
               msg.from === 'user'
                 ? 'space-y-2 border border-border bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))]'
-                : 'space-y-2'
+                : 'max-w-[92%] space-y-2.5 border border-border bg-[hsl(var(--surface-1))] px-3.5 py-2.5 text-[hsl(var(--foreground))] shadow-sm'
             }
             style={
               msg.from === 'user'
@@ -890,10 +881,10 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                 : undefined
             }
           >
-            {msg.from === 'assistant' && ((msg.thinking && msg.thinking.trim()) || (msg.toolCalls && msg.toolCalls.length > 0) || msg.status === 'streaming') ? (
-              <AgentActivity
-                items={[
-                  ...(msg.thinking && msg.thinking.trim()
+            {msg.from === 'assistant' && ((msg.thinking && msg.thinking.trim()) || (msg.status === 'streaming' && !(msg.toolCalls && msg.toolCalls.length > 0))) ? (
+              <div className="rounded-lg border border-border bg-[hsl(var(--surface-2))] px-2.5 py-1">
+                <AgentActivity
+                  items={(msg.thinking && msg.thinking.trim())
                     ? msg.thinking
                         .split('\n')
                         .filter((line) => line.trim().length > 0)
@@ -902,57 +893,26 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                           type: 'text' as const,
                           content: line,
                         }))
-                    : []),
-                  ...(msg.toolCalls ?? []).map((tc, index) => {
-                    const argsText = summarizeArgs(tc.arguments);
-                    return {
-                      id: `${msg.id}-tool-${index}`,
-                      type: 'step' as const,
-                      label: (
-                        <span className="flex min-w-0 items-baseline gap-1.5">
-                          <span className="font-medium">{tc.tool}</span>
-                          {argsText ? (
-                            <span className="min-w-0 truncate font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
-                              {argsText}
-                            </span>
-                          ) : null}
-                        </span>
-                      ),
-                      status:
-                        tc.status === 'pending'
-                          ? ('active' as const)
-                          : tc.status === 'failed' || tc.error
-                            ? ('failed' as const)
-                            : tc.status === 'cancelled'
-                              ? ('cancelled' as const)
-                              : ('complete' as const),
-                      meta:
-                        tc.status === 'pending'
-                          ? 'running'
-                          : tc.status === 'cancelled'
-                            ? 'cancelled'
-                            : tc.error
-                              ? `failed: ${tc.error}`
-                              : tc.result_summary || tc.operation_id || 'done',
-                    };
-                  }),
-                ]}
-                status={
-                  msg.status === 'streaming' || Boolean(msg.toolCalls?.some((call) => call.status === 'pending'))
-                    ? 'working'
-                    : msg.status === 'error' || msg.toolCalls?.some((call) => call.status === 'failed' || call.error)
-                      ? 'failed'
-                      : msg.status === 'cancelled' || msg.toolCalls?.some((call) => call.status === 'cancelled')
-                        ? 'cancelled'
-                        : 'complete'
-                }
-                activeLabel={msg.phase || 'Thinking…'}
-                duration={msg.duration ?? 1}
-                collapseOnComplete={true}
-              />
+                    : []}
+                  contentType="text"
+                  status={
+                    msg.status === 'streaming'
+                      ? 'working'
+                      : msg.status === 'error'
+                        ? 'failed'
+                        : msg.status === 'cancelled'
+                          ? 'cancelled'
+                          : 'complete'
+                  }
+                  activeLabel={msg.phase || 'Thinking…'}
+                  duration={msg.duration ?? 1}
+                  collapseOnComplete={true}
+                  className="text-xs"
+                />
+              </div>
             ) : null}
             {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 ? (
-              <div className="mb-2 space-y-1.5">
+              <div className="mb-2 flex flex-col gap-1.5">
                 {msg.toolCalls.map((tc, index) => {
                   if (tc.tool === 'generate_mesh' && tc.job_id && tc.status !== 'failed' && !tc.error) {
                     return <GeneratedMeshCard key={`${msg.id}-mesh-${index}`} toolCall={tc} onStatusChange={onOperationStatusChange} />;
@@ -1018,7 +978,7 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                 status={msg.status === 'streaming' ? 'streaming' : 'complete'}
                 copyText={parsedOptions.text}
               >
-                <div className="space-y-2 text-[13px] leading-relaxed [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:text-[13px] [&_h2]:font-semibold [&_h3]:text-[13px] [&_h3]:font-medium [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-[hsl(var(--surface-3))] [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[hsl(var(--surface-0))] [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:underline [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1">
+                <div className="text-[13px] leading-[1.55] text-[hsl(var(--foreground))] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-sm [&_h1]:font-semibold [&_h2]:mt-2.5 [&_h2]:mb-1 [&_h2]:text-[13px] [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:text-[13px] [&_h3]:font-medium [&_p]:my-0 [&_p+p]:mt-2.5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-4 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-4 [&_li]:my-0 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-[hsl(var(--surface-2))] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-[hsl(var(--surface-0))] [&_pre]:p-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:underline [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
@@ -1162,6 +1122,7 @@ export const AgentPanel: React.FC = () => {
   const [threadsReloadToken, setThreadsReloadToken] = useState(0);
   const [assetsDrawerOpen, setAssetsDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [agentWorkflowSync, setAgentWorkflowSync] = useState<ExternalAgentWorkflow | null>(null);
   const [agentSettings, setAgentSettings] = useState<AgentPersonaSettings>(DEFAULT_AGENT_SETTINGS);
@@ -2822,6 +2783,92 @@ export const AgentPanel: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+              <SimpleTooltip label="Chat history" side="bottom">
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Chat history"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                  </button>
+                </PopoverTrigger>
+              </SimpleTooltip>
+              <PopoverContent
+                align="end"
+                sideOffset={6}
+                className="w-72 border-border bg-[hsl(var(--surface-2))] p-1.5 text-[hsl(var(--foreground))] shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-border px-2 py-1.5">
+                  <span className="text-[11px] font-semibold tracking-tight text-[hsl(var(--foreground))]">
+                    Chat history
+                  </span>
+                  <span className="font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
+                    {threads.length}
+                  </span>
+                </div>
+                <div className="mt-1 max-h-64 space-y-0.5 overflow-y-auto">
+                  {threadsStatus === 'loading' && threads.length === 0 ? (
+                    <div className="flex items-center gap-2 px-2 py-3 text-xs text-[hsl(var(--muted-foreground))]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Loading chats…</span>
+                    </div>
+                  ) : threads.length === 0 ? (
+                    <p className="px-2 py-3 text-center text-[11px] text-[hsl(var(--muted-foreground))]">
+                      No saved chats yet
+                    </p>
+                  ) : (
+                    threads.map((thread) => {
+                      const active = thread.id === routeConversationId;
+                      return (
+                        <div
+                          key={thread.id}
+                          className={`group flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors ${
+                            active
+                              ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))]'
+                              : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-1))] hover:text-[hsl(var(--foreground))]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHistoryOpen(false);
+                              setSettingsOpen(false);
+                              handleSelectThread(thread);
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                active ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-transparent'
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1 truncate font-medium">
+                              {thread.title}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] text-[hsl(var(--muted-foreground))]">
+                              {formatTime(new Date(thread.updatedAt))}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteThread(thread);
+                            }}
+                            aria-label={`Delete ${thread.title}`}
+                            className="grid h-5 w-5 shrink-0 place-items-center rounded text-[hsl(var(--muted-foreground))] opacity-60 transition-opacity hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--destructive))] group-hover:opacity-100 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
             <SimpleTooltip label="Start a new chat" side="bottom">
               <button
                 type="button"

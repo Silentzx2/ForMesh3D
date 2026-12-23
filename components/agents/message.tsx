@@ -229,7 +229,7 @@ export function MessageBubbleContent({
       )}
       {...props}
     >
-      <div className="relative whitespace-pre-wrap break-words">{children}</div>
+      <div className="relative break-words">{children}</div>
     </div>
   );
 }
