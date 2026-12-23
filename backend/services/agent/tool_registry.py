@@ -1,13 +1,12 @@
-"""Typed tool registry for ForMesh3D Agent actions."""
+"""Typed tool registry for ForMesh3D autonomous workflow Agent."""
 
 from __future__ import annotations
 
+import json
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
-
-from .schemas import AgentContext
 
 
 @dataclass
@@ -21,7 +20,7 @@ class ToolDefinition:
     requires_workspace: bool = True
     requires_asset: bool = False
     destructive: bool = False
-    category: str = "general"
+    category: str = "workflows"
 
 
 def _validate_schema_value(value: Any, schema: Dict[str, Any], path: str) -> Optional[str]:
@@ -105,539 +104,131 @@ def _validate_schema_value(value: Any, schema: Dict[str, Any], path: str) -> Opt
 
 def json_key(value: Any) -> str:
     """Stable JSON representation used for uniqueItems validation."""
-    import json
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
-class ToolRegistry:
-    """Registry of allowlisted Agent tools.
+_WORKFLOW_NODE_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "node_type": {
+            "type": "string",
+            "enum": [
+                "image_input",
+                "mesh_input",
+                "text_input",
+                "image_to_3d",
+                "texture_pbr",
+                "retopology",
+                "mesh_refinement",
+                "uv_unwrap",
+                "segmentation",
+                "auto_rig",
+                "output_mesh",
+            ],
+        },
+        "label": {"type": "string", "maxLength": 128},
+        "position": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+            },
+            "required": ["x", "y"],
+            "additionalProperties": False,
+        },
+        "model_id": {"type": "string", "maxLength": 128},
+        "model_parameters": {"type": "object", "additionalProperties": True},
+        "inputs": {"type": "object", "additionalProperties": True},
+    },
+    "required": ["id", "node_type"],
+    "additionalProperties": True,
+}
 
-    Tools are code-owned and allowlisted. The model cannot create or register tools.
-    """
+_WORKFLOW_EDGE_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "source_node_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "source_port": {"type": "string", "minLength": 1, "maxLength": 64},
+        "target_node_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "target_port": {"type": "string", "minLength": 1, "maxLength": 64},
+    },
+    "required": ["source_node_id", "source_port", "target_node_id", "target_port"],
+    "additionalProperties": True,
+}
+
+_WORKFLOW_DEFINITION_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "format": {"type": "string"},
+        "schema_version": {"type": "integer", "minimum": 1},
+        "name": {"type": "string", "maxLength": 200},
+        "description": {"type": "string", "maxLength": 1000},
+        "nodes": {"type": "array", "minItems": 1, "maxItems": 64, "items": _WORKFLOW_NODE_SCHEMA},
+        "edges": {"type": "array", "maxItems": 128, "items": _WORKFLOW_EDGE_SCHEMA},
+        "metadata": {"type": "object", "additionalProperties": True},
+    },
+    "required": ["nodes", "edges"],
+    "additionalProperties": True,
+}
+
+
+class ToolRegistry:
+    """Registry of allowlisted autonomous Agent tools (planning, discovery, and workflows)."""
 
     def __init__(self):
         self._tools: Dict[str, ToolDefinition] = {}
         self._register_builtin_tools()
 
     def _register_builtin_tools(self) -> None:
-        """Register all built-in ForMesh3D tools."""
-        # Tools will be registered with actual handlers in tool_executor.py
-        # Here we define the schemas and metadata
-
         self.register(
             ToolDefinition(
-                name="generate_mesh",
-                description="Generate a 3D mesh from a reference image or text prompt",
+                name="update_plan",
+                description="Create or update the live Execution Plan steps shown to the user while working autonomously",
                 parameters={
                     "type": "object",
                     "properties": {
-                        "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
-                        "prompt": {"type": "string", "description": "Text prompt for generation"},
-                        "model_id": {"type": "string", "description": "Model to use (optional)"},
-                        "parameters": {"type": "object", "description": "Model-specific parameters"},
+                        "goal": {"type": "string", "maxLength": 200},
+                        "steps": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 8,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {"type": "string", "minLength": 1, "maxLength": 64},
+                                    "title": {"type": "string", "minLength": 1, "maxLength": 160},
+                                    "status": {
+                                        "type": "string",
+                                        "enum": ["pending", "in_progress", "completed", "failed"],
+                                    },
+                                    "detail": {"type": "string", "maxLength": 240},
+                                },
+                                "required": ["id", "title", "status"],
+                                "additionalProperties": False,
+                            },
+                        },
                     },
-                    "required": ["workspace_id"],
-                },
-                handler=None,  # Set by tool_executor
-                requires_workspace=True,
-                category="generation",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="generate_texture",
-                description="Generate PBR textures for an existing workspace mesh from a reference image or text prompt",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
-                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
-                        "text_prompt": {"type": "string", "description": "Text description for painting"},
-                        "texture_resolution": {"type": "integer", "description": "Texture resolution (default 1024)"},
-                        "output_format": {"type": "string", "description": "Output format (default glb)"},
-                    },
-                    "required": ["workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="generation",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="segment_mesh",
-                description="Run semantic mesh segmentation on a workspace mesh",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional)"},
-                        "num_parts": {"type": "integer", "minimum": 2, "maximum": 32},
-                        "output_format": {"type": "string", "description": "Output format (default glb)"},
-                        "save_individual_parts": {"type": "boolean"},
-                    },
-                    "required": ["workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="mesh_processing",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="retopology",
-                description="Create quad-dominant retopology from a high-poly mesh",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string", "description": "High-poly source mesh"},
-                        "target_polycount": {"type": "integer", "description": "Target face count"},
-                        "model_id": {"type": "string"},
-                    },
-                    "required": ["workspace_id", "source_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="mesh_processing",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="unwrap_uv",
-                description="Unwrap UVs on a mesh using PartUV",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string"},
-                        "pack_method": {"type": "string", "enum": ["blender", "auto"]},
-                        "distortion_threshold": {"type": "number"},
-                    },
-                    "required": ["workspace_id", "source_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="mesh_processing",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="generate_lod",
-                description="Generate LOD1-LOD3 from a static mesh",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string"},
-                        "lod_count": {"type": "integer", "minimum": 1, "maximum": 3},
-                    },
-                    "required": ["workspace_id", "source_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="optimization",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="generate_collision",
-                description="Generate collision geometry for a static mesh",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string"},
-                        "mode": {"type": "string", "enum": ["convex_decomposition", "convex_hull", "primitive_proxy"]},
-                        "decomposition_quality": {"type": "string", "enum": ["fast", "balanced", "precise"]},
-                    },
-                    "required": ["workspace_id", "source_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="optimization",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="bake_textures",
-                description="Bake high-poly detail onto low-poly UVs",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "high_asset_id": {"type": "string", "description": "High-poly source"},
-                        "low_asset_id": {"type": "string", "description": "Low-poly target with UVs"},
-                        "quality": {"type": "string", "enum": ["fast", "balanced", "high"]},
-                        "resolution": {"type": "integer"},
-                        "normal_convention": {"type": "string", "enum": ["opengl", "directx"]},
-                    },
-                    "required": ["workspace_id", "high_asset_id", "low_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="optimization",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="auto_rig",
-                description="Auto-rig a character mesh",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string"},
-                        "model_id": {"type": "string"},
-                    },
-                    "required": ["workspace_id", "source_asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="rigging",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="generate_motion",
-                description="Generate motion from text prompt",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "prompt": {"type": "string"},
-                        "rigged_asset_id": {"type": "string"},
-                    },
-                    "required": ["workspace_id", "prompt"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="animation",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="list_assets",
-                description="List assets in the workspace",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "category": {"type": "string", "description": "Filter by category"},
-                    },
-                    "required": ["workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="workspace",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="get_asset_info",
-                description="Get detailed info about a specific asset",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "asset_id": {"type": "string"},
-                    },
-                    "required": ["workspace_id", "asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="workspace",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="delete_asset",
-                description="Permanently delete an asset from workspace",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "asset_id": {"type": "string"},
-                    },
-                    "required": ["workspace_id", "asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                destructive=True,
-                category="workspace",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="export_mesh",
-                description="Export a mesh as GLB/OBJ/FBX/STL/PLY",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "asset_id": {"type": "string"},
-                        "format": {"type": "string", "enum": ["glb", "obj", "fbx", "stl", "ply"]},
-                    },
-                    "required": ["workspace_id", "asset_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="export",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="export_engine_pack",
-                description="Export a game-engine-ready package",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "source_asset_id": {"type": "string"},
-                        "engine_profile": {"type": "string", "enum": ["unreal_5", "unity", "godot_4", "generic_gltf"]},
-                        "include_lods": {"type": "boolean"},
-                        "include_collision": {"type": "boolean"},
-                        "include_baked_maps": {"type": "boolean"},
-                        "pivot_mode": {"type": "string", "enum": ["keep", "bottom_center"]},
-                        "target_height_m": {"type": "number"},
-                        "texture_resolution": {"type": "string", "enum": ["original", "2048", "1024", "512"]},
-                    },
-                    "required": ["workspace_id", "source_asset_id", "engine_profile"],
-                },
-                handler=None,
-                requires_workspace=True,
-                requires_asset=True,
-                category="export",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="archive_workspace",
-                description="Download selected workspace categories as .tar.gz",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "include": {"type": "array", "items": {"type": "string"}},
-                    },
-                    "required": ["workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="export",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="search_project_docs",
-                description="Search ForMesh3D docs for owner, architecture, features, setup, or how it works",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "query": {"type": "string", "description": "Search query or topic"},
-                    },
-                    "required": ["query"],
+                    "required": ["steps"],
                 },
                 handler=None,
                 requires_workspace=False,
-                requires_asset=False,
-                category="docs",
+                category="planning",
             )
         )
 
         self.register(
             ToolDefinition(
-                name="get_operation_status",
-                description="Check status, progress and result of a running workspace operation",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string"},
-                        "operation_id": {"type": "string", "description": "Operation ID returned by a previous tool"},
-                    },
-                    "required": ["workspace_id", "operation_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="workspace",
-            )
-        )
-
-        # Refinement
-        self.register(
-            ToolDefinition(
-                name="refine_mesh",
-                description="Refine an existing 3D mesh using a reference image",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "workspace_id": {"type": "string", "description": "Workspace ID"},
-                        "image_file_id": {"type": "string", "description": "Uploaded reference image file ID"},
-                        "mesh_file_id": {"type": "string", "description": "Uploaded mesh file ID (optional if workspace has active mesh)"},
-                        "model_preference": {"type": "string", "description": "Model ID (optional)"},
-                        "resolution": {"type": "integer", "enum": [512, 1024, 1536]},
-                        "output_format": {"type": "string", "enum": ["glb", "obj"]},
-                    },
-                    "required": ["workspace_id", "image_file_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="mesh_processing",
-            )
-        )
-
-        # Uploads & Storage
-        self.register(
-            ToolDefinition(
-                name="list_uploads",
-                description="List uploaded images and meshes belonging to the active workspace",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "file_type": {"type": "string", "description": "Optional filter: image or mesh"},
-                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
-                    },
-                    "required": ["workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                category="uploads",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="get_upload_metadata",
-                description="Get metadata for a specific uploaded image or mesh file ID",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "file_id": {"type": "string", "description": "Uploaded file ID"},
-                    },
-                    "required": ["file_id"],
-                },
-                handler=None,
-                requires_workspace=False,
-                category="uploads",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="delete_upload",
-                description="Permanently delete an uploaded file from storage by file ID",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "file_id": {"type": "string", "description": "Uploaded file ID"},
-                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
-                    },
-                    "required": ["file_id", "workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                destructive=True,
-                category="uploads",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="get_storage_breakdown",
-                description="Get storage usage breakdown by category",
+                name="get_workflow_catalog",
+                description="Get available workflow node types, typed ports, and ready/installed models",
                 parameters={"type": "object", "properties": {}},
                 handler=None,
                 requires_workspace=False,
-                category="system",
+                category="workflows",
             )
         )
 
-        # Models, System & Jobs
-        self.register(
-            ToolDefinition(
-                name="list_available_models",
-                description="List enabled and available 3D models across features",
-                parameters={"type": "object", "properties": {}},
-                handler=None,
-                requires_workspace=False,
-                category="system",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="get_system_stats",
-                description="Get live GPU, VRAM, CPU, RAM, and scheduler queue status",
-                parameters={"type": "object", "properties": {}},
-                handler=None,
-                requires_workspace=False,
-                category="system",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="list_jobs",
-                description="List recent jobs and their statuses from job history",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 50},
-                    },
-                },
-                handler=None,
-                requires_workspace=False,
-                category="jobs",
-            )
-        )
-
-        self.register(
-            ToolDefinition(
-                name="cancel_job",
-                description="Cancel a queued or running job by its job ID",
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "job_id": {"type": "string", "description": "Canonical scheduler job ID"},
-                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
-                    },
-                    "required": ["job_id", "workspace_id"],
-                },
-                handler=None,
-                requires_workspace=True,
-                destructive=True,
-                category="jobs",
-            )
-        )
-
-        # Workflows & Motion Discovery
         self.register(
             ToolDefinition(
                 name="list_workflows",
@@ -651,33 +242,131 @@ class ToolRegistry:
 
         self.register(
             ToolDefinition(
-                name="list_motion_presets",
-                description="List bundled motion/animation presets",
-                parameters={"type": "object", "properties": {}},
-                handler=None,
-                requires_workspace=False,
-                category="animation",
-            )
-        )
-        self.register(
-            ToolDefinition(
-                name="get_model_parameters",
-                description="Get the parameter schema for a specific model (types, defaults, constraints). Call list_available_models first to see available model IDs.",
+                name="list_uploads",
+                description="List uploaded images or meshes available in the active workspace",
                 parameters={
                     "type": "object",
                     "properties": {
-                        "model_id": {"type": "string", "description": "Canonical model ID from list_available_models"},
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
+                        "file_type": {"type": "string", "enum": ["image", "mesh"]},
                     },
-                    "required": ["model_id"],
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="discovery",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_assets",
+                description="List meshes and derived assets in the active workspace",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="discovery",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="save_workflow",
+                description="Create or update a workflow DAG definition (nodes and edges)",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workflow_id": {"type": "string"},
+                        "name": {"type": "string", "minLength": 1, "maxLength": 200},
+                        "description": {"type": "string", "maxLength": 1000},
+                        "definition": _WORKFLOW_DEFINITION_SCHEMA,
+                    },
+                    "required": ["name", "definition"],
                 },
                 handler=None,
                 requires_workspace=False,
-                category="system",
+                category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="validate_workflow",
+                description="Validate a workflow DAG definition, port connections, and model readiness",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "definition": _WORKFLOW_DEFINITION_SCHEMA,
+                    },
+                    "required": ["definition"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="run_workflow",
+                description="Execute a saved workflow or inline workflow definition in the active workspace",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "workflow_id": {"type": "string"},
+                        "definition": _WORKFLOW_DEFINITION_SCHEMA,
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_workflow_run",
+                description="Get current status, per-node attempts, progress, and output asset IDs for a workflow run",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "run_id": {"type": "string", "minLength": 1},
+                    },
+                    "required": ["run_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="cancel_workflow_run",
+                description="Cancel an active workflow run",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "run_id": {"type": "string", "minLength": 1},
+                    },
+                    "required": ["run_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                destructive=True,
+                category="workflows",
             )
         )
 
     def register(self, tool: ToolDefinition) -> None:
-        """Register a tool definition."""
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
         if tool.parameters.get("type") == "object":
@@ -685,15 +374,12 @@ class ToolRegistry:
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> Optional[ToolDefinition]:
-        """Get a tool by name."""
         return self._tools.get(name)
 
     def get_all(self) -> List[ToolDefinition]:
-        """Get all registered tools."""
         return list(self._tools.values())
 
     def get_schemas(self) -> List[Dict[str, Any]]:
-        """Get OpenAI-compatible function schemas for all tools."""
         return [
             {
                 "type": "function",
@@ -707,7 +393,6 @@ class ToolRegistry:
         ]
 
     def get_schemas_for_category(self, category: str) -> List[Dict[str, Any]]:
-        """Get schemas for tools in a specific category."""
         return [
             {
                 "type": "function",
@@ -722,7 +407,6 @@ class ToolRegistry:
         ]
 
     def validate_tool_call(self, name: str, arguments: Dict[str, Any]) -> tuple[bool, Optional[str]]:
-        """Validate tool arguments recursively against the registered JSON Schema."""
         tool = self.get(name)
         if not tool:
             return False, f"Unknown tool: {name}"
@@ -732,13 +416,11 @@ class ToolRegistry:
         return (False, error) if error else (True, None)
 
 
-# Global registry instance
-_registry: Optional[ToolRegistry] = None
+_global_registry: Optional[ToolRegistry] = None
 
 
 def get_tool_registry() -> ToolRegistry:
-    """Get the global tool registry instance."""
-    global _registry
-    if _registry is None:
-        _registry = ToolRegistry()
-    return _registry
+    global _global_registry
+    if _global_registry is None:
+        _global_registry = ToolRegistry()
+    return _global_registry

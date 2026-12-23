@@ -7,10 +7,7 @@ import json
 import logging
 import re
 import uuid
-from pathlib import Path
 from typing import Any, Dict, List, Optional
-
-import yaml
 
 from core.scheduler.database_manager import DatabaseManager
 from .hosted_config import resolve_hosted_config
@@ -18,6 +15,7 @@ from .inference_client import InferenceClient
 from .conversation_manager import ConversationManager
 from .tool_executor import ToolExecutor
 from .prompt_manager import build_system_prompt, filter_relevant_tools
+from .tool_registry import get_tool_registry
 from .schemas import (
     AgentChatRequest,
     AgentChatResponse,
@@ -36,7 +34,6 @@ from .exceptions import (
 
 logger = logging.getLogger(__name__)
 
-_KNOWN_MODEL_IDS: Optional[set[str]] = None
 _XML_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL | re.IGNORECASE)
 _XML_FUNC_RE = re.compile(r"<function\s*=\s*([a-zA-Z0-9_-]+)\s*>(.*?)</function>", re.DOTALL | re.IGNORECASE)
 _XML_PARAM_RE = re.compile(r"<parameter\s*=\s*([a-zA-Z0-9_-]+)\s*>(.*?)</parameter>", re.DOTALL | re.IGNORECASE)
@@ -70,23 +67,6 @@ def strip_and_extract_xml_tool_calls(
     if open_idx != -1:
         cleaned = cleaned[:open_idx]
     return cleaned.strip(), extracted
-
-
-def _known_model_ids() -> set[str]:
-    global _KNOWN_MODEL_IDS
-    if _KNOWN_MODEL_IDS is not None:
-        return _KNOWN_MODEL_IDS
-    ids: set[str] = set()
-    try:
-        manifest = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
-        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
-        for feature_models in data.values():
-            if isinstance(feature_models, dict):
-                ids.update(str(model_id) for model_id in feature_models)
-    except Exception as exc:
-        logger.warning("Could not load model registry for tool validation: %s", exc)
-    _KNOWN_MODEL_IDS = ids
-    return ids
 
 
 class AgentOrchestrator:
@@ -409,34 +389,6 @@ class AgentOrchestrator:
         except Exception:
             return ""
 
-    def _select_model_with_weights(self, state) -> Optional[str]:
-        """Select a model with available weights from the conversation context.
-        
-        Looks for list_available_models results in recent tool calls to find
-        models with weights_available: true.
-        """
-        try:
-            # Search recent messages for list_available_models results
-            for msg in reversed(state.messages):
-                if msg.get("role") == "assistant" and msg.get("tool_calls"):
-                    for tc in msg["tool_calls"]:
-                        if tc.get("tool") == "list_available_models" and tc.get("result_summary"):
-                            # Parse the result summary for weights_status
-                            import json
-                            try:
-                                result = json.loads(tc["result_summary"])
-                                available = result.get("available_models", {})
-                                weights_status = result.get("weights_status", {})
-                                for feature, models in available.items():
-                                    for model in models:
-                                        if weights_status.get(model, False):
-                                            return model
-                            except (json.JSONDecodeError, TypeError):
-                                pass
-        except Exception:
-            pass
-        return None
-
     def normalize_tool_call(
         self,
         tool_name: str,
@@ -448,50 +400,21 @@ class AgentOrchestrator:
         context = state.context
         workspace_id = state.workspace_id or (getattr(context, "workspace_id", None) if context else None)
         if workspace_id:
-            # Workspace ownership is server context, never model-invented text.
-            args["workspace_id"] = workspace_id
+            tool_def = get_tool_registry().get(tool_name)
+            props = (tool_def.parameters.get("properties") or {}) if tool_def else {}
+            if "workspace_id" in props:
+                # Workspace ownership is server context, never model-invented text.
+                args["workspace_id"] = workspace_id
 
-        if tool_name in ("generate_mesh", "generate_texture", "refine_mesh"):
+        if tool_name in ("save_workflow", "validate_workflow", "run_workflow") and isinstance(args.get("definition"), dict):
             image_file_id = getattr(context, "active_image_file_id", None) if context else None
             if image_file_id:
-                args["image_file_id"] = image_file_id
-            if "active_image_file_id" in args:
-                alias = args.pop("active_image_file_id")
-                if alias and not args.get("image_file_id"):
-                    args["image_file_id"] = alias
-            if "image_asset_id" in args and not args.get("image_file_id"):
-                args["image_file_id"] = args.pop("image_asset_id")
-            if tool_name == "generate_mesh":
-                model_id = str(args.get("model_id") or "").strip()
-                if model_id and model_id not in _known_model_ids():
-                    args.pop("model_id", None)
-                if "parameters" in args and not isinstance(args.get("parameters"), dict):
-                    args.pop("parameters", None)
-                image_name = getattr(context, "active_image_name", None) if context else None
-                prompt = str(args.get("prompt") or "").strip()
-                if prompt and (prompt == image_name or prompt.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
-                    args.pop("prompt", None)
-                # Auto-select model with available weights if none specified
-                if not model_id:
-                    auto_model = self._select_model_with_weights(state)
-                    if auto_model:
-                        args["model_id"] = auto_model
+                for node in args["definition"].get("nodes") or []:
+                    if isinstance(node, dict) and node.get("node_type") == "image_input":
+                        inputs = node.setdefault("inputs", {})
+                        if isinstance(inputs, dict) and not inputs.get("file_id"):
+                            inputs["file_id"] = image_file_id
 
-        if tool_name in ("retopology", "unwrap_uv", "generate_lod", "generate_collision", "auto_rig", "export_engine_pack", "export_mesh") and not args.get("source_asset_id") and not args.get("asset_id"):
-            active_asset_id = getattr(context, "active_asset_id", None) if context else None
-            if active_asset_id:
-                args["source_asset_id"] = active_asset_id
-
-        if tool_name == "cancel_job" and not args.get("job_id"):
-            # Try to get job_id from previous generate_mesh result in conversation
-            for msg in reversed(state.messages):
-                if msg.get("role") == "assistant" and msg.get("tool_calls"):
-                    for tc in msg["tool_calls"]:
-                        if tc.get("tool") == "generate_mesh" and tc.get("job_id"):
-                            args["job_id"] = tc["job_id"]
-                            break
-                    if args.get("job_id"):
-                        break
         return args
 
     async def _execute_tool_calls(
@@ -572,10 +495,16 @@ class AgentOrchestrator:
         """Capture canonical job/workspace/asset/route identity for rich UI output."""
         if not isinstance(result, dict):
             return
-        for field in ("job_id", "workspace_id", "asset_id", "route_path", "thumbnail_url"):
+        for field in ("job_id", "workspace_id", "asset_id", "route_path", "thumbnail_url", "workflow_id", "run_id"):
             value = result.get(field)
             if isinstance(value, str) and value.strip():
                 setattr(tool_call, field, value.strip())
+        if isinstance(result.get("plan_steps"), list):
+            tool_call.plan_steps = result["plan_steps"]
+        if isinstance(result.get("workflow_definition"), dict):
+            tool_call.workflow_definition = result["workflow_definition"]
+        if isinstance(result.get("workflow_run"), dict):
+            tool_call.workflow_run = result["workflow_run"]
         if not tool_call.workspace_id:
             workspace_id = tool_call.arguments.get("workspace_id")
             if isinstance(workspace_id, str) and workspace_id.strip():

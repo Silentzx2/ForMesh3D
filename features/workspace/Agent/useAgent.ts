@@ -24,6 +24,11 @@ export type AgentToolEvent =
       thumbnail_url?: string;
       result_summary?: string;
       error?: string;
+      plan_steps?: Array<{ id: string; title: string; status: string; detail?: string }>;
+      workflow_id?: string;
+      run_id?: string;
+      workflow_definition?: Record<string, unknown>;
+      workflow_run?: Record<string, unknown>;
     }
   | {
       type: 'approval_required';
@@ -269,6 +274,11 @@ export function useAgent(options: UseAgentOptions = {}) {
                 thumbnail_url?: string;
                 result_summary?: string;
                 error?: string;
+                plan_steps?: Array<{ id: string; title: string; status: string; detail?: string }>;
+                workflow_id?: string;
+                run_id?: string;
+                workflow_definition?: Record<string, unknown>;
+                workflow_run?: Record<string, unknown>;
               }
             | {
                 type: 'approval_required';
@@ -325,6 +335,11 @@ export function useAgent(options: UseAgentOptions = {}) {
               match.thumbnail_url = evt.thumbnail_url;
               match.result_summary = evt.result_summary;
               match.error = evt.error;
+              match.plan_steps = evt.plan_steps;
+              match.workflow_id = evt.workflow_id;
+              match.run_id = evt.run_id;
+              match.workflow_definition = evt.workflow_definition;
+              match.workflow_run = evt.workflow_run;
             }
             onToolEvent?.({
               type: 'tool_result',
@@ -339,6 +354,11 @@ export function useAgent(options: UseAgentOptions = {}) {
               thumbnail_url: evt.thumbnail_url,
               result_summary: evt.result_summary,
               error: evt.error,
+              plan_steps: evt.plan_steps,
+              workflow_id: evt.workflow_id,
+              run_id: evt.run_id,
+              workflow_definition: evt.workflow_definition,
+              workflow_run: evt.workflow_run,
             });
           } else if (evt.type === 'error') {
             throw new Error(evt.detail || 'Streaming failed');

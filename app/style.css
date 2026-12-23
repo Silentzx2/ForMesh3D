@@ -203,6 +203,9 @@
   --status-idle: #6B7280;
   --workflow-status-running: #facc15;
   --workflow-status-selected: #fde047;
+  --port-image: hsl(210 90% 55%);
+  --port-mesh: hsl(50 100% 49%);
+  --port-text: hsl(142 71% 45%);
 
   --log-bg: #1e1e1e;
   --log-fg: #cccccc;
@@ -483,4 +486,8 @@ input[type="range"]:is(:hover, :active)::-moz-range-thumb {
 }
 .formesh-workflow-canvas .react-flow__node.dragging {
   will-change: transform;
+}
+.formesh-workflow-inspector input[type="range"],
+.formesh-workflow-inspector input[type="checkbox"] {
+  accent-color: hsl(var(--brand-yellow));
 }

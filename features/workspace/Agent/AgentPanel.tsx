@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, CheckCircle2, FolderOpen, History, Image as ImageIcon, Loader2, MessageSquare, MessageSquarePlus, MessagesSquare, Plus, RotateCcw, Settings2, Sparkles, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, CheckCircle2, FolderOpen, Image as ImageIcon, Loader2, MessageSquare, PanelLeftClose, Plus, RotateCcw, Settings2, Sparkles, SquarePen, Upload, User, Workflow, X } from 'lucide-react';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
@@ -34,8 +34,10 @@ import { ToolResult, ToolResultOutput } from '@/components/agents/tool-result';
 import { AgentOperationResult } from '@/components/agents/operation-result';
 import { AgentJobResult } from '@/components/agents/job-result';
 import { Drawer } from '@/components/motion/drawer';
+import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
 import { RightAssetsPanel } from '../RightPanel/RightAssetsPanel';
+import { AgentWorkspace, type ExternalAgentWorkflow } from './AgentWorkspace';
 import {
   ToolApproval,
   type ToolApprovalStatus,
@@ -1160,6 +1162,8 @@ export const AgentPanel: React.FC = () => {
   const [threadsReloadToken, setThreadsReloadToken] = useState(0);
   const [assetsDrawerOpen, setAssetsDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [agentWorkflowSync, setAgentWorkflowSync] = useState<ExternalAgentWorkflow | null>(null);
   const [agentSettings, setAgentSettings] = useState<AgentPersonaSettings>(DEFAULT_AGENT_SETTINGS);
   const [sessionEffort, setSessionEffort] = useState<AgentPersonaSettings['reasoningEffort'] | null>(null);
   const [modelOptions, setModelOptions] = useState<AgentModelOptions | null>(null);
@@ -1291,6 +1295,7 @@ export const AgentPanel: React.FC = () => {
     if (!routeConversationId) {
       loadedConversationIdRef.current = null;
       replaceMessages(INITIAL_MESSAGES);
+      setAgentWorkflowSync((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, reset: true }));
       setConversationError(null);
       setConversationStatus(s => transitionConversation(s, 'draft') ?? s);
       setConversationId(undefined);
@@ -1316,7 +1321,29 @@ export const AgentPanel: React.FC = () => {
           conversation.conversation_id,
           typeof conversation.version === 'number' ? conversation.version : 0,
         );
-        replaceMessages(normalizeStoredMessages(conversation.messages));
+        const hydrated = normalizeStoredMessages(conversation.messages);
+        replaceMessages(hydrated);
+        const restoredWorkflow: Partial<ExternalAgentWorkflow> = {};
+        let hasRestoredWorkflow = false;
+        for (const msg of hydrated) {
+          for (const tc of msg.toolCalls ?? []) {
+            if (tc.workflow_definition || tc.workflow_id || tc.run_id || tc.workflow_run) {
+              hasRestoredWorkflow = true;
+              restoredWorkflow.workflowId = tc.workflow_id ?? restoredWorkflow.workflowId ?? null;
+              restoredWorkflow.runId = tc.run_id ?? restoredWorkflow.runId ?? null;
+              restoredWorkflow.definition = tc.workflow_definition ?? restoredWorkflow.definition ?? null;
+              restoredWorkflow.runRecord = tc.workflow_run ?? restoredWorkflow.runRecord ?? null;
+            }
+          }
+        }
+        if (hasRestoredWorkflow) {
+          setAgentWorkflowSync((prev) => ({
+            nonce: (prev?.nonce ?? 0) + 1,
+            ...restoredWorkflow,
+          }));
+        } else {
+          setAgentWorkflowSync((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, reset: true }));
+        }
         const summary = summaryToThread(conversation);
         setThreads((prev) => {
           const exists = prev.some((thread) => thread.id === summary.id);
@@ -2096,18 +2123,45 @@ export const AgentPanel: React.FC = () => {
             item.id === evt.id ? { ...item, detail: 'Waiting for explicit approval' } : item
           ));
         } else {
-          const stillRunning = /\b(?:queued|running|processing)\b/i.test(evt.result_summary || '');
-          setTodos((prev) =>
-            prev.map((item) =>
-              item.id === evt.id
-                ? {
-                    ...item,
-                    status: evt.status === 'failed' ? 'failed' : evt.status === 'cancelled' ? 'cancelled' : stillRunning ? 'in-progress' : 'completed',
-                    detail: evt.error || evt.result_summary || evt.operation_id,
-                  }
-                : item,
-            ),
-          );
+          if (evt.workflow_definition || evt.workflow_id || evt.run_id || evt.workflow_run) {
+            setAgentWorkflowSync((prev) => ({
+              nonce: (prev?.nonce ?? 0) + 1,
+              workflowId: evt.workflow_id ?? prev?.workflowId ?? null,
+              runId: evt.run_id ?? prev?.runId ?? null,
+              definition: evt.workflow_definition ?? null,
+              runRecord: evt.workflow_run ?? null,
+            }));
+          }
+          if (evt.tool === 'update_plan' && Array.isArray(evt.plan_steps) && evt.plan_steps.length > 0) {
+            setTodos(
+              evt.plan_steps.map((step) => ({
+                id: step.id,
+                title: step.title,
+                status:
+                  step.status === 'completed'
+                    ? 'completed'
+                    : step.status === 'failed'
+                      ? 'failed'
+                      : step.status === 'in_progress'
+                        ? 'in-progress'
+                        : 'pending',
+                detail: step.detail,
+              })),
+            );
+          } else {
+            const stillRunning = /\b(?:queued|running|processing)\b/i.test(evt.result_summary || '');
+            setTodos((prev) =>
+              prev.map((item) =>
+                item.id === evt.id
+                  ? {
+                      ...item,
+                      status: evt.status === 'failed' ? 'failed' : evt.status === 'cancelled' ? 'cancelled' : stillRunning ? 'in-progress' : 'completed',
+                      detail: evt.error || evt.result_summary || evt.operation_id,
+                    }
+                  : item,
+              ),
+            );
+          }
         }
         updateMessages((prev) => {
           const base = prev.some((m) => m.id === streamMsgId)
@@ -2384,6 +2438,7 @@ export const AgentPanel: React.FC = () => {
     replaceMessages(INITIAL_MESSAGES);
     setTodos([]);
     setPendingApproval(null);
+    setAgentWorkflowSync((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, reset: true }));
     setConversationError(null);
     setConversationStatus(s => transitionConversation(s, 'draft') ?? s);
     setConversationId(undefined);
@@ -2607,16 +2662,35 @@ export const AgentPanel: React.FC = () => {
               }))}
             />
           ) : null}
-          <button
-            type="button"
-            onClick={() => setAssetsDrawerOpen(true)}
-            title="Open workspace assets"
-            aria-label="Open workspace assets"
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Assets</span>
-          </button>
+          <SimpleTooltip label="Agent settings" side="top">
+            <button
+              type="button"
+              onClick={() => {
+                setIsDraggingFile(false);
+                setSettingsOpen((prev) => !prev);
+              }}
+              aria-label="Agent settings"
+              aria-pressed={settingsOpen}
+              className={`grid h-7 w-7 place-items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+                settingsOpen
+                  ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-3))] text-[hsl(var(--brand-yellow))]'
+                  : 'border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))]'
+              }`}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+            </button>
+          </SimpleTooltip>
+          <SimpleTooltip label="Workspace assets" side="top">
+            <button
+              type="button"
+              onClick={() => setAssetsDrawerOpen(true)}
+              aria-label="Open workspace assets"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Assets</span>
+            </button>
+          </SimpleTooltip>
         </div>
       }
     />
@@ -2625,132 +2699,7 @@ export const AgentPanel: React.FC = () => {
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[hsl(var(--surface-0))] text-[hsl(var(--foreground))]">
-      {/* Left Sidebar: Seamless ChatGPT-style History Rail (matches workspace panel surface-2) */}
-      <aside
-        aria-label="Chat history"
-        className="hidden w-60 shrink-0 flex-col border-r border-border bg-[hsl(var(--surface-2))] md:flex"
-      >
-        <div className="shrink-0 p-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsOpen(false);
-              handleNewChat();
-            }}
-            aria-label="New chat"
-            className="flex w-full items-center gap-2 rounded-xl border border-border bg-[hsl(var(--surface-3))] px-3 py-2 text-xs font-medium text-[hsl(var(--foreground))] transition-colors hover:bg-[hsl(var(--surface-1))] cursor-pointer"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5 text-[hsl(var(--brand-yellow))]" />
-            <span>New chat</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 px-3 pb-1 text-[10px] font-medium tracking-wide text-[hsl(var(--muted-foreground))]">
-          <History className="h-3 w-3" />
-          <span>Recent</span>
-        </div>
-
-        <div className="no-scrollbar flex-1 space-y-1 overflow-y-auto p-2">
-          {threadsStatus === 'loading' ? (
-            <div className="space-y-2 px-2.5 py-2">
-              <div className="h-4 w-3/4 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
-              <div className="h-4 w-2/3 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
-              <div className="h-4 w-4/5 animate-pulse rounded bg-[hsl(var(--surface-3))]" />
-            </div>
-          ) : threadsStatus === 'error' ? (
-            <div className="space-y-2 px-2.5 py-2 text-[11px] text-[hsl(var(--muted-foreground))]">
-              <p>{threadsError || 'Failed to load conversations.'}</p>
-              <button
-                type="button"
-                onClick={() => setThreadsReloadToken((token) => token + 1)}
-                className="rounded-md border border-border px-2 py-1 text-[10px] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          ) : threads.length === 0 ? (
-            <p className="px-2.5 py-2 text-[11px] text-[hsl(var(--muted-foreground))]">
-              No saved chats yet.
-            </p>
-          ) : (
-            threads.map((thread) => {
-              const isActive = thread.id === routeConversationId;
-              return (
-                <div
-                  key={thread.id}
-                  className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs transition-colors ${
-                    isActive
-                      ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] font-medium'
-                      : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))]/60 hover:text-[hsl(var(--foreground))]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSettingsOpen(false);
-                      handleSelectThread(thread);
-                    }}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
-                  >
-                    <MessagesSquare
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        isActive ? 'text-[hsl(var(--brand-yellow))]' : 'opacity-70'
-                      }`}
-                    />
-                    <span className="truncate">{thread.title}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { void handleDeleteThread(thread); }}
-                    aria-label={`Delete ${thread.title}`}
-                    className="rounded-md p-1 opacity-0 transition-opacity hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--destructive))] group-hover:opacity-100 cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="shrink-0 border-t border-border bg-[hsl(var(--surface-1))] p-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setIsDraggingFile(false);
-              setSettingsOpen((prev) => !prev);
-            }}
-            aria-label="Agent settings"
-            aria-pressed={settingsOpen}
-            className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
-              settingsOpen
-                ? 'border-[hsl(var(--brand-yellow))]/70 bg-[hsl(var(--surface-3))] font-medium text-[hsl(var(--foreground))]'
-                : 'border-border bg-[hsl(var(--surface-2))] font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
-            }`}
-          >
-            <img
-              src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
-              alt={agentSettings.name || 'Hina'}
-              className="h-7 w-7 shrink-0 rounded-full border border-border object-cover"
-            />
-            <div className="min-w-0 flex-1 text-left">
-              <span className="block truncate leading-tight">
-                {agentSettings.name || 'Hina'}
-              </span>
-              <span className="block text-[10px] font-normal leading-tight text-[hsl(var(--muted-foreground))]">
-                Agent settings
-              </span>
-            </div>
-            <Settings2
-              className={`h-4 w-4 shrink-0 ${
-                settingsOpen ? 'text-[hsl(var(--brand-yellow))]' : 'text-[hsl(var(--muted-foreground))]'
-              }`}
-            />
-          </button>
-        </div>
-      </aside>
-
-      {/* Right Main Area: Seamless Agent Chat with Drag & Drop */}
+      {/* Main Area: Floating Agent Chat Card (history drawer removed, logic preserved) */}
       <section
         aria-label="Agent chat"
         onDragOver={(e) => {
@@ -2788,11 +2737,9 @@ export const AgentPanel: React.FC = () => {
           }
           if (skippedSameKind) toast.info('Agent chat accepts one image and one mesh per turn. Extra same-type files were skipped.');
         }}
-        className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#141518]"
-        style={{
-          backgroundImage:
-            'radial-gradient(65% 45% at 50% 0%, hsl(var(--brand-yellow) / 0.035), transparent 70%)',
-        }}
+        className={`relative h-full w-full md:w-[390px] lg:w-[416px] shrink-0 flex-col overflow-hidden border-r border-border bg-[hsl(var(--surface-2))] shadow-[4px_0_16px_rgba(0,0,0,0.35)] ${
+          chatCollapsed ? 'flex md:hidden' : 'flex'
+        }`}
       >
         <input
           ref={imageInputRef}
@@ -2863,7 +2810,47 @@ export const AgentPanel: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className={showSetupWarning ? 'shrink-0 border-b border-border px-3.5 py-2.5' : undefined}>
+        <div className="flex shrink-0 items-center justify-between border-b border-border bg-[hsl(var(--surface-2))] px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <img
+              src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
+              alt={agentSettings.name || 'Hina'}
+              className="h-6 w-6 shrink-0 rounded-md border border-border object-cover"
+            />
+            <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[hsl(var(--foreground))]">
+              {agentSettings.name || 'Hina'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <SimpleTooltip label="Start a new chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  handleNewChat();
+                }}
+                aria-label="New chat"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--foreground))] transition-colors hover:border-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
+              >
+                <SquarePen className="h-3 w-3 text-[hsl(var(--brand-yellow))]" />
+                <span>New</span>
+              </button>
+            </SimpleTooltip>
+            <span className="h-3.5 w-px bg-border" />
+            <SimpleTooltip label="Collapse chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => setChatCollapsed(true)}
+                aria-label="Collapse chat"
+                className="hidden md:grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+              >
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              </button>
+            </SimpleTooltip>
+          </div>
+        </div>
+
+        <div className={showSetupWarning ? 'shrink-0 border-b border-border px-2.5 py-2' : undefined}>
           <Alert
             variant="destructive"
             open={showSetupWarning}
@@ -2940,32 +2927,16 @@ export const AgentPanel: React.FC = () => {
             </div>
           </div>
         ) : isEmpty ? (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 pb-8">
-            <div className="flex w-full max-w-2xl flex-col items-center">
-              <h2 className="text-center text-2xl font-semibold tracking-tight text-[hsl(var(--foreground))]">
-                What are we building today?
+          <div className="flex flex-1 flex-col justify-between px-3 pt-4 pb-2.5">
+            <div className="my-auto flex flex-col items-center pb-3 text-center">
+              <h2 className="text-sm font-medium tracking-[-0.01em] text-[hsl(var(--foreground))]">
+                What are we designing today?
               </h2>
-              <p className="mt-1.5 text-center text-xs text-[hsl(var(--muted-foreground))]">
-                Inspect meshes, plan retopology &amp; UVs, or run 3D workflows.
+              <p className="mt-1 text-[11px] leading-relaxed text-[hsl(var(--muted-foreground))]">
+                Describe a 3D asset or pipeline to start.
               </p>
 
-              <div className="mt-6 w-full">
-                {composer}
-                <p className="mt-1.5 text-center text-[10px] text-[hsl(var(--muted-foreground))]/80">
-                  {agentSettings.name || 'Hina'} can make mistakes. Verify important details and check{' '}
-                  <a
-                    href="https://github.com/Silentzx2/ForMesh3D"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-[hsl(var(--foreground))]"
-                  >
-                    GitHub
-                  </a>{' '}
-                  for exact source.
-                </p>
-              </div>
-
-              <div className="mt-4 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="mt-3.5 grid w-full grid-cols-1 gap-1.5">
                 {STARTER_CARDS.map((card) => {
                   const Icon = card.icon;
                   return (
@@ -2973,27 +2944,35 @@ export const AgentPanel: React.FC = () => {
                       key={card.title}
                       type="button"
                       onClick={() => { void handleSend(card.prompt); }}
-                      className="group flex flex-col items-start gap-1.5 rounded-2xl border border-border bg-[hsl(var(--surface-2))] p-3.5 text-left transition-colors hover:border-[hsl(var(--primary))]/40 hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      className="group flex items-center gap-2.5 rounded-lg border border-border bg-[hsl(var(--surface-1))] px-2.5 py-2 text-left transition-colors hover:border-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
-                      <div className="flex items-center gap-2 text-xs font-medium text-[hsl(var(--foreground))]">
-                        <Icon className="h-3.5 w-3.5 text-[hsl(var(--brand-yellow))]" />
-                        <span>{card.title}</span>
-                      </div>
-                      <span className="text-[11px] leading-4 text-[hsl(var(--muted-foreground))]">
-                        {card.description}
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--brand-yellow))]">
+                        <Icon className="h-3.5 w-3.5" />
                       </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-[hsl(var(--foreground))]">
+                          {card.title}
+                        </div>
+                        <div className="truncate text-[11px] text-[hsl(var(--muted-foreground))]">
+                          {card.description}
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
               </div>
+            </div>
+
+            <div className="w-full pt-2">
+              {composer}
             </div>
           </div>
         ) : (
           <MessageScroller
             navigation="rail"
             busy={isResponding}
-            viewportClassName="px-4 py-5"
-            contentClassName="mx-auto flex w-full max-w-3xl flex-col gap-3"
+            viewportClassName="px-3.5 py-3.5"
+            contentClassName="flex w-full flex-col gap-3"
           >
             {todos.length > 0 && <TodoList items={todos} title="Agent Plan" defaultOpen={false} />}
 
@@ -3172,6 +3151,13 @@ export const AgentPanel: React.FC = () => {
           <RightAssetsPanel />
         </div>
       </Drawer>
+
+      <AgentWorkspace
+        chatCollapsed={chatCollapsed}
+        onExpandChat={() => setChatCollapsed(false)}
+        externalWorkflow={agentWorkflowSync}
+        onSelectTemplate={(prompt) => { void handleSend(prompt); }}
+      />
     </div>
   );
 };

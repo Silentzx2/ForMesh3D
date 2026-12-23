@@ -681,6 +681,11 @@ export interface AgentToolCall {
   thumbnail_url?: string;
   result_summary?: string;
   error?: string;
+  plan_steps?: Array<{ id: string; title: string; status: string; detail?: string }>;
+  workflow_id?: string;
+  run_id?: string;
+  workflow_definition?: Record<string, unknown>;
+  workflow_run?: Record<string, unknown>;
 }
 
 export interface AgentChatResponse {

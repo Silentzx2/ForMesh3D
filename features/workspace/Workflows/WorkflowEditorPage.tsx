@@ -2046,7 +2046,7 @@ const START_Y = 120;
         {/* D. Right Node Inspector */}
         <aside
           aria-label="Node inspector"
-          className={`w-72 shrink-0 border-l border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] flex-col min-h-0 ${
+          className={`formesh-workflow-inspector w-72 shrink-0 border-l border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] flex-col min-h-0 ${
             mobileInspectorOpen
               ? 'flex absolute inset-y-0 right-0 z-30 shadow-2xl lg:static lg:shadow-none'
               : 'hidden lg:flex'

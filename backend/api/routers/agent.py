@@ -602,18 +602,17 @@ async def agent_chat_stream(
                             "thumbnail_url": result.thumbnail_url,
                             "result_summary": result.result_summary,
                             "error": result.error,
+                            "plan_steps": result.plan_steps,
+                            "workflow_id": result.workflow_id,
+                            "run_id": result.run_id,
+                            "workflow_definition": result.workflow_definition,
+                            "workflow_run": result.workflow_run,
                         })
-                        if (
-                            result.tool == "generate_mesh"
-                            and result.status == "completed"
-                            and idx == len(tool_calls) - 1
-                        ):
-                            stop_loop = True
                 if stop_loop:
                     break
 
             if not full_text_parts:
-                action_calls = [tc for tc in all_tool_calls if tc.tool != "search_project_docs"]
+                action_calls = [tc for tc in all_tool_calls if tc.tool != "update_plan"]
                 pending_approvals = [tc for tc in action_calls if tc.status == "pending"]
                 if pending_approvals:
                     summary_text = "Review the requested action and approve it once to continue."

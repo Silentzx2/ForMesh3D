@@ -28,6 +28,17 @@ def _sanitize_persona_text(value: Optional[str], max_len: int, single_line: bool
     return clean[:max_len] or None
 
 
+def _validate_identifier(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    clean = str(value or "").strip()
+    if not clean:
+        return None
+    if not clean.isascii() or not all(c.isalnum() or c in "-_" for c in clean):
+        raise ValueError("Invalid identifier")
+    return clean
+
+
 class AgentContext(BaseModel):
     """Optional workspace context for the chat request."""
 
@@ -76,17 +87,10 @@ class AgentContext(BaseModel):
     def _validate_custom_instructions(cls, value: Optional[str]) -> Optional[str]:
         return _sanitize_persona_text(value, 500, single_line=False)
 
-    @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool", "request_id")
+    @field_validator("workspace_id", "active_asset_id", "active_image_file_id", "active_tool")
     @classmethod
     def _validate_id(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        clean = str(value or "").strip()
-        if not clean:
-            return None
-        if not clean.isascii() or not all(c.isalnum() or c in "-_" for c in clean):
-            raise ValueError("Invalid identifier")
-        return clean
+        return _validate_identifier(value)
 
 
 class AgentChatRequest(BaseModel):
@@ -111,14 +115,7 @@ class AgentChatRequest(BaseModel):
     @field_validator("conversation_id", "request_id", "workspace_id")
     @classmethod
     def _validate_id(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        clean = str(value or "").strip()
-        if not clean:
-            return None
-        if not clean.isascii() or not all(c.isalnum() or c in "-_" for c in clean):
-            raise ValueError("Invalid identifier")
-        return clean
+        return _validate_identifier(value)
 
 
 class ToolCall(BaseModel):
@@ -137,6 +134,11 @@ class ToolCall(BaseModel):
     thumbnail_url: Optional[str] = Field(None, description="Safe same-origin thumbnail URL if available")
     result_summary: Optional[str] = Field(None, description="Short real result summary for display/history")
     error: Optional[str] = Field(None, description="Error message if failed")
+    plan_steps: Optional[List[Dict[str, Any]]] = Field(None, description="Structured execution plan steps from update_plan")
+    workflow_id: Optional[str] = Field(None, description="Workflow ID created, updated, or run by the tool")
+    run_id: Optional[str] = Field(None, description="Workflow run ID if applicable")
+    workflow_definition: Optional[Dict[str, Any]] = Field(None, description="Workflow DAG definition")
+    workflow_run: Optional[Dict[str, Any]] = Field(None, description="Workflow run status/node attempts snapshot")
 
 
 class AgentChatResponse(BaseModel):

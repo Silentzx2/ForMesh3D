@@ -246,7 +246,7 @@ export function PromptInput({
   };
 
   return (
-    <div className={cn("group/composer relative w-full rounded-[25px] p-px", disabled && "opacity-60", className)}>
+    <div className={cn("group/composer relative w-full rounded-[25px] p-px shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-shadow focus-within:ring-2 focus-within:ring-[hsl(var(--brand-yellow))]/75", disabled && "opacity-60", className)}>
       {/* Minimal 1px animated outline */}
       <div
         aria-hidden="true"
@@ -263,7 +263,7 @@ export function PromptInput({
 
       <form
         onSubmit={submit}
-        className="relative z-10 w-full rounded-3xl bg-[hsl(var(--surface-2))] p-2"
+        className="relative z-10 w-full rounded-3xl bg-[#1d1e22] p-2"
       >
       <div
         ref={measurementRef}

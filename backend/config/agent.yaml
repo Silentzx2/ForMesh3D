@@ -9,7 +9,7 @@ agent:
   request_timeout_seconds: 120
 
   lifecycle:
-    max_tool_rounds: 5
+    max_tool_rounds: 10
 
   conversation:
     max_history_tokens: 4096
