@@ -58,6 +58,7 @@ Open Agent from the top of the left tool rail or the **Agent** header button (`/
 - **Streaming & controls:** Streams SSE tokens (`POST /api/v1/agent/chat/stream`) with collapsible reasoning, copyable responses, starter prompts, a plan checklist, and `/` commands. Reasoning effort (`off`, `auto`, `low`, `medium`, `high`) is the only generation setting.
 - **Workspace attachments:** Attach or reuse one image and one mesh per turn from the same workspace. Duplicate same-kind attachments are rejected.
 - **Approvals & safety:** Destructive actions and `workflow` runs (`formesh3d.workflow.run`) pause for single-use approval and reconcile against server state. Agent chat stays conversational and does not embed or auto-open a 3D viewer.
+- **Workflow handoff:** Agent-created definitions are normalized to the same `formesh3d.workflow` v1 contract used by the Workflow Editor; the canvas reads canonical node types and nested edge endpoints, while backend validation and execution remain authoritative.
 - **Context & docs:** Header context meter tracks estimated tokens against provider-reported model limits with a **Compact** action. `search_project_docs` queries the local SQLite FTS5 docs index (`backend/data/agent_knowledge.db`).
 - **Setup:** Configure the OpenAI-compatible HTTPS endpoint and model ID in **Agent Settings** (persisted in SQLite) and set `AGENT_API_KEY` in the server `.env`.
 
