@@ -18,6 +18,7 @@ from .inference_client import InferenceClient
 from .conversation_manager import ConversationManager
 from .tool_executor import ToolExecutor
 from .prompt_manager import build_system_prompt, filter_relevant_tools
+from .tool_registry import get_tool_registry
 from .schemas import (
     AgentChatRequest,
     AgentChatResponse,
@@ -448,8 +449,11 @@ class AgentOrchestrator:
         context = state.context
         workspace_id = state.workspace_id or (getattr(context, "workspace_id", None) if context else None)
         if workspace_id:
-            # Workspace ownership is server context, never model-invented text.
-            args["workspace_id"] = workspace_id
+            tool_def = get_tool_registry().get(tool_name)
+            props = (tool_def.parameters.get("properties") or {}) if tool_def else {}
+            if "workspace_id" in props:
+                # Workspace ownership is server context, never model-invented text.
+                args["workspace_id"] = workspace_id
 
         if tool_name in ("generate_mesh", "generate_texture", "refine_mesh"):
             image_file_id = getattr(context, "active_image_file_id", None) if context else None

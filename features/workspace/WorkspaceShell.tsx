@@ -466,13 +466,13 @@ export const WorkspaceShell: React.FC = () => {
     <div id="forge3d-app-root" className="relative flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--background))] text-foreground">
       <div aria-hidden="true" className="studio-top-shadow" />
       <div className="flex flex-col h-full w-full bg-[var(--app-shell-bg)] overflow-hidden">
-      <div className="flex-shrink-0 relative z-50 md:h-11 md:px-3 md:pt-2 md:bg-[var(--app-shell-bg)]">
+      <div className="flex-shrink-0 relative z-50 md:px-2 md:pt-1 md:pb-1 md:bg-[var(--app-shell-bg)]">
         <TopHeader onMobileMenuToggle={() => setIsMobileNavOpen(!isMobileNavOpen)} isMobileNavOpen={isMobileNavOpen} />
       </div>
       <MeshOrientationModal />
       <div
         className="flex flex-1 overflow-hidden relative"
-        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '327px' : '78px' }}
+        style={{ ['--workspace-flyout-left' as string]: isLeftPanelOpen ? '318px' : '68px' }}
       >
         {/* Mobile navigation drawer overlay */}
         <AnimatePresence>
@@ -535,27 +535,11 @@ export const WorkspaceShell: React.FC = () => {
           >
             <MeshViewer paused={mainNav !== 'workspace'} />
             <div
-              className={`absolute inset-0 pointer-events-none z-10 ${isLeftPanelOpen ? 'md:left-[315px]' : 'md:left-[66px]'} ${isRightPanelOpen ? 'md:right-[260px]' : 'md:right-0'}`}
+              className={`absolute inset-0 pointer-events-none z-10 ${isLeftPanelOpen ? 'md:left-[310px]' : 'md:left-[60px]'} ${isRightPanelOpen ? 'md:right-[250px]' : 'md:right-0'}`}
             >
               <ViewportToolOverlay isRightPanelOpen={isRightPanelOpen} />
             </div>
           </main>
-
-          {/* Opaque dark charcoal backing behind left & right panels expanded vertically to meet header & bottom */}
-          {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent') && (
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute left-0 top-0 bottom-0 z-[15] hidden md:block bg-[var(--app-shell-bg)] ${
-                mainNav === 'workspace' && isLeftPanelOpen ? 'w-[315px]' : 'w-[78px]'
-              }`}
-            />
-          )}
-          {mainNav === 'workspace' && isRightPanelOpen && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute right-0 top-0 bottom-0 z-[15] hidden md:block w-[260px] bg-[var(--app-shell-bg)]"
-            />
-          )}
 
           {/* On phones the same tool panel becomes a dismissible overlay; md+ keeps the fused dock unchanged. */}
           {mainNav === 'workspace' && isLeftPanelOpen && (
@@ -572,10 +556,10 @@ export const WorkspaceShell: React.FC = () => {
               id="left-fused-studio-dock"
               className={`${
                 mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent'
-                  ? 'flex absolute inset-0 md:inset-auto md:left-3 md:right-3 md:top-5 md:bottom-4 z-[15] md:z-20 md:rounded-[20px] md:border md:border-border md:shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
+                  ? 'flex absolute inset-0 z-[15] md:z-20'
                   : mainNav === 'workspace' && isLeftPanelOpen
-                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-3 md:top-5 md:bottom-4 z-30 md:z-20 rounded-[20px] border border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
-                    : 'hidden md:flex md:absolute md:left-3 md:top-5 md:bottom-4 md:z-20 rounded-[20px] border border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)]'
+                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-0 md:top-0 md:bottom-0 z-30 md:z-20 rounded-[20px] md:rounded-none border border-border md:border-0 shadow-[4px_0_16px_rgba(0,0,0,0.35)]'
+                    : 'hidden md:flex md:absolute md:left-0 md:top-0 md:bottom-0 md:z-20 md:shadow-[4px_0_16px_rgba(0,0,0,0.35)]'
               } md:flex-row overflow-hidden bg-[hsl(var(--surface-1))]`}
             >
               <aside
@@ -590,7 +574,7 @@ export const WorkspaceShell: React.FC = () => {
                 <aside
                   id="left-unified-studio-panel"
                   aria-label="Studio tools"
-                  className={`${mainNav === 'workspace' ? 'flex' : 'hidden'} w-full md:w-[248px] h-full flex-col overflow-hidden bg-[hsl(var(--surface-2))]`}
+                  className={`${mainNav === 'workspace' ? 'flex' : 'hidden'} w-full md:w-[250px] h-full flex-col overflow-hidden bg-[hsl(var(--surface-2))]`}
                 >
                   <div className="flex md:hidden items-center justify-end px-2 pt-1.5 pb-0.5 flex-shrink-0">
                     <button
@@ -655,7 +639,7 @@ export const WorkspaceShell: React.FC = () => {
               aria-label="Inspector and assets"
               className={`${
                 mainNav === 'workspace' ? 'flex' : 'hidden'
-              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-3 md:top-5 md:bottom-4 w-full md:w-[248px] md:rounded-[20px] md:border md:border-border shadow-[0_6px_20px_var(--overlay-black-40),0_1px_3px_var(--overlay-black-40)] overflow-hidden bg-[hsl(var(--surface-1))] flex-col z-20`}
+              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-0 md:top-0 md:bottom-0 w-full md:w-[250px] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[-4px_0_16px_rgba(0,0,0,0.35)] flex-col z-20`}
             >
               <RightWorkspacePanel />
             </aside>

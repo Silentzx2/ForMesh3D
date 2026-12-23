@@ -21,11 +21,4 @@
 - Added explicit mesh-generation intent detection so an attachment alone does not trigger generation, plus duplicate-call guards and backend tool argument type/range/enum validation.
 - Added runtime lifecycle transition validation, startup/shutdown serialization within a worker, active-request protection, and non-blocking idle timer cancellation.
 
-## Workspace status colors, viewer cleanup, bell pill & Agent docs - 2026-12-21
-
-- Fixed 454 broken `hsl(var(--status-*))` references across 56 files (`--status-danger`, `--status-success`, `--status-success-bright`, `--status-warning` are hex tokens in `app/style.css`), restoring red Cancel/Delete actions and status colors in Generate, Asset Delete, and all tool panels.
-- Removed the top-center `AgentProgress` timer pill from `MeshViewer` during active generation.
-- Updated the header notification bell unread badge (and `N new` chip) from white (`primary`) to `--brand-yellow`.
-- Expanded Agent `generate_mesh` Hinglish triggers and auto-included `generate_mesh` when an image is attached; shortened Agent descriptions in `README.md`.
-
-This log records recent shipped changes. Older implementation detail belongs in Git history.
+This log records the latest 3 meaningful changes. Older implementation detail belongs in Git history.
