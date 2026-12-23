@@ -239,14 +239,16 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
 
     if (defn && Array.isArray(defn.nodes) && defn.nodes.length > 0) {
       const mappedNodes: CanvasNodeItem[] = defn.nodes.map((raw, idx) => {
-        const nodeType = String(raw.node_type || 'image_to_3d');
+        const nodeType = String(raw.type || raw.node_type || 'image_to_3d');
         const paletteMatch = NODE_PALETTE.find((p) => p.type === nodeType);
         const pos = raw.position && typeof raw.position === 'object' ? raw.position : null;
+        const params = raw.parameters && typeof raw.parameters === 'object' ? (raw.parameters as Record<string, unknown>) : null;
+        const modelId = raw.model_id ?? params?.model_id;
         return {
           id: String(raw.id || `node-${idx + 1}`),
           type: nodeType,
           title: String(raw.label || paletteMatch?.title || nodeType.replace(/_/g, ' ')),
-          subtitle: String(raw.model_id || paletteMatch?.subtitle || nodeType),
+          subtitle: String(modelId || paletteMatch?.subtitle || nodeType),
           inPort: paletteMatch?.inPort ?? (nodeType.endsWith('_input') ? undefined : 'MESH'),
           outPort: paletteMatch?.outPort ?? (nodeType === 'output_mesh' ? undefined : 'MESH'),
           x: typeof pos?.x === 'number' ? pos.x : 80 + idx * 250,
@@ -254,12 +256,14 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         };
       });
       const mappedEdges: CanvasEdgeItem[] = (defn.edges || []).map((raw, idx) => {
-        const srcPort = String(raw.source_port || '').toUpperCase();
+        const src = raw.source && typeof raw.source === 'object' ? (raw.source as Record<string, unknown>) : null;
+        const tgt = raw.target && typeof raw.target === 'object' ? (raw.target as Record<string, unknown>) : null;
+        const srcPort = String(src?.port_id || raw.source_port || '').toUpperCase();
         const portType: PortType = srcPort === 'IMAGE' ? 'IMAGE' : 'MESH';
         return {
           id: String(raw.id || `edge-${idx + 1}`),
-          sourceId: String(raw.source_node_id || ''),
-          targetId: String(raw.target_node_id || ''),
+          sourceId: String(src?.node_id || raw.source_node_id || ''),
+          targetId: String(tgt?.node_id || raw.target_node_id || ''),
           portType,
         };
       });

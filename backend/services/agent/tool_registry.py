@@ -127,6 +127,7 @@ _WORKFLOW_NODE_SCHEMA: Dict[str, Any] = {
                 "output_mesh",
             ],
         },
+        "type": {"type": "string", "maxLength": 64},
         "label": {"type": "string", "maxLength": 128},
         "position": {
             "type": "object",
@@ -139,9 +140,11 @@ _WORKFLOW_NODE_SCHEMA: Dict[str, Any] = {
         },
         "model_id": {"type": "string", "maxLength": 128},
         "model_parameters": {"type": "object", "additionalProperties": True},
+        "parameters": {"type": "object", "additionalProperties": True},
         "inputs": {"type": "object", "additionalProperties": True},
+        "input_bindings": {"type": "object", "additionalProperties": True},
     },
-    "required": ["id", "node_type"],
+    "required": ["id"],
     "additionalProperties": True,
 }
 
@@ -153,8 +156,26 @@ _WORKFLOW_EDGE_SCHEMA: Dict[str, Any] = {
         "source_port": {"type": "string", "minLength": 1, "maxLength": 64},
         "target_node_id": {"type": "string", "minLength": 1, "maxLength": 128},
         "target_port": {"type": "string", "minLength": 1, "maxLength": 64},
+        "source": {
+            "type": "object",
+            "properties": {
+                "node_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                "port_id": {"type": "string", "minLength": 1, "maxLength": 64},
+            },
+            "required": ["node_id", "port_id"],
+            "additionalProperties": True,
+        },
+        "target": {
+            "type": "object",
+            "properties": {
+                "node_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                "port_id": {"type": "string", "minLength": 1, "maxLength": 64},
+            },
+            "required": ["node_id", "port_id"],
+            "additionalProperties": True,
+        },
     },
-    "required": ["source_node_id", "source_port", "target_node_id", "target_port"],
+    "required": [],
     "additionalProperties": True,
 }
 

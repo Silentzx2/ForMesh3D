@@ -445,10 +445,10 @@ class AgentOrchestrator:
             image_file_id = getattr(context, "active_image_file_id", None) if context else None
             if image_file_id:
                 for node in args["definition"].get("nodes") or []:
-                    if isinstance(node, dict) and node.get("node_type") == "image_input":
-                        inputs = node.setdefault("inputs", {})
-                        if isinstance(inputs, dict) and not inputs.get("file_id"):
-                            inputs["file_id"] = image_file_id
+                    if isinstance(node, dict) and (node.get("type") == "image_input" or node.get("node_type") == "image_input"):
+                        bindings = node.setdefault("input_bindings", {})
+                        if isinstance(bindings, dict) and not bindings.get("file_id"):
+                            bindings["file_id"] = image_file_id
 
         return args
 

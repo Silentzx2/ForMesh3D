@@ -29,16 +29,64 @@ def _safe_id(tool_name: str, field: str, value: Any) -> str:
 
 
 def _normalize_definition(raw: Dict[str, Any], name: Optional[str] = None, description: Optional[str] = None) -> Dict[str, Any]:
-    defn = dict(raw or {})
-    defn.setdefault("format", "formesh3d.workflow")
-    defn.setdefault("schema_version", 1)
-    if name:
-        defn["name"] = name
-    elif not defn.get("name"):
-        defn["name"] = "Agent Workflow"
+    """Normalize LLM-emitted workflow dicts into canonical WorkflowDefinitionV1 shape."""
+    src_def = dict(raw or {})
+    meta = dict(src_def.get("metadata") or {}) if isinstance(src_def.get("metadata"), dict) else {}
+    resolved_name = name or meta.get("name") or src_def.get("name") or "Agent Workflow"
+    meta["name"] = str(resolved_name)[:128]
     if description is not None:
-        defn["description"] = description
-    return defn
+        meta["description"] = description
+    elif "description" not in meta and src_def.get("description") is not None:
+        meta["description"] = src_def.get("description")
+
+    norm_nodes: List[Dict[str, Any]] = []
+    for idx, raw_node in enumerate(src_def.get("nodes") or []):
+        if not isinstance(raw_node, dict):
+            continue
+        node_type = str(raw_node.get("type") or raw_node.get("node_type") or "image_to_3d")
+        params = dict(raw_node.get("parameters") or {}) if isinstance(raw_node.get("parameters"), dict) else {}
+        if raw_node.get("model_id") and "model_id" not in params:
+            params["model_id"] = raw_node["model_id"]
+        bindings = dict(raw_node.get("input_bindings") or {}) if isinstance(raw_node.get("input_bindings"), dict) else {}
+        if isinstance(raw_node.get("inputs"), dict):
+            for k, v in raw_node["inputs"].items():
+                bindings.setdefault(k, v)
+        pos = raw_node.get("position") if isinstance(raw_node.get("position"), dict) else {}
+        norm_nodes.append({
+            "id": str(raw_node.get("id") or f"node-{idx + 1}"),
+            "type": node_type,
+            "node_version": int(raw_node.get("node_version") or 1),
+            "position": {
+                "x": float(pos.get("x", 80 + idx * 250)),
+                "y": float(pos.get("y", 180)),
+            },
+            "parameters": params,
+            "input_bindings": bindings,
+        })
+
+    norm_edges: List[Dict[str, Any]] = []
+    for idx, raw_edge in enumerate(src_def.get("edges") or []):
+        if not isinstance(raw_edge, dict):
+            continue
+        src = raw_edge.get("source") if isinstance(raw_edge.get("source"), dict) else {}
+        tgt = raw_edge.get("target") if isinstance(raw_edge.get("target"), dict) else {}
+        src_node = str(src.get("node_id") or raw_edge.get("source_node_id") or (raw_edge.get("source") if isinstance(raw_edge.get("source"), str) else "") or "")
+        tgt_node = str(tgt.get("node_id") or raw_edge.get("target_node_id") or (raw_edge.get("target") if isinstance(raw_edge.get("target"), str) else "") or "")
+        src_port = str(src.get("port_id") or raw_edge.get("source_port") or "mesh").split(":", 1)[0].strip().lower() or "mesh"
+        tgt_port = str(tgt.get("port_id") or raw_edge.get("target_port") or src_port).split(":", 1)[0].strip().lower() or src_port
+        norm_edges.append({
+            "id": str(raw_edge.get("id") or f"edge-{idx + 1}"),
+            "source": {"node_id": src_node, "port_id": src_port},
+            "target": {"node_id": tgt_node, "port_id": tgt_port},
+        })
+
+    return {
+        "format": str(src_def.get("format") or "formesh3d.workflow"),
+        "schema_version": int(src_def.get("schema_version") or 1),
+        "metadata": meta,
+        "nodes": norm_nodes,
+        "edges": norm_edges,
+    }
 
 
 class ToolExecutor:
