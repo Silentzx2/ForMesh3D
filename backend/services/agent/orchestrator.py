@@ -405,14 +405,37 @@ class AgentOrchestrator:
             val = args.get(key)
             expected_type = prop_schema.get("type") if isinstance(prop_schema, dict) else None
             if isinstance(val, str) and expected_type in ("object", "array"):
-                try:
-                    parsed = json.loads(val)
-                    if (expected_type == "object" and isinstance(parsed, dict)) or (
-                        expected_type == "array" and isinstance(parsed, list)
-                    ):
-                        args[key] = parsed
-                except (TypeError, ValueError):
-                    pass
+                cleaned = val.strip()
+                if cleaned.startswith("```"):
+                    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
+                parsed: Any = cleaned
+                for _ in range(2):
+                    if not isinstance(parsed, str):
+                        break
+                    try:
+                        parsed = json.loads(parsed)
+                    except (TypeError, ValueError):
+                        break
+                if (expected_type == "object" and isinstance(parsed, dict)) or (
+                    expected_type == "array" and isinstance(parsed, list)
+                ):
+                    args[key] = parsed
+                else:
+                    logger.warning(
+                        "Failed to coerce %s.%s (len=%d, head=%r) to %s",
+                        tool_name,
+                        key,
+                        len(val),
+                        val[:120],
+                        expected_type,
+                    )
+
+        if tool_name in ("save_workflow", "validate_workflow") and not isinstance(args.get("definition"), dict):
+            if isinstance(args.get("nodes"), list):
+                args["definition"] = {
+                    "nodes": args.pop("nodes"),
+                    "edges": args.pop("edges", []) if isinstance(args.get("edges"), list) else [],
+                }
 
         if workspace_id and "workspace_id" in props:
             # Workspace ownership is server context, never model-invented text.
