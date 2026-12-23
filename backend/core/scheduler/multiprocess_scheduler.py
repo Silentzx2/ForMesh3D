@@ -2099,6 +2099,7 @@ class MultiprocessModelScheduler:
     async def _process_job_with_queue_integration(self, job_request: JobRequest):
         """Process a job with proper JobQueue integration - FIFO approach with concurrent execution"""
         try:
+            worker_id = None  # Initialize to avoid UnboundLocalError on any code path
             if not await self._batch_slot_available(job_request):
                 await self.job_queue.requeue_job(job_request.job_id, front=False)
                 await asyncio.sleep(0.25)
@@ -2235,6 +2236,10 @@ class MultiprocessModelScheduler:
                 self.job_to_callback[job_request.job_id] = callback_id
 
             # Mark worker as busy and send job
+            if worker_id is None:
+                logger.error(f"Job {job_request.job_id}: worker_id is None, cannot proceed")
+                await self.job_queue.fail_job(job_request.job_id, "Internal error: worker_id not assigned")
+                return
             marked = await self._mark_worker_busy_async(worker_id, job_request.job_id, callback_id)
             if not marked:
                 # Worker became busy between check and mark - requeue
@@ -3607,7 +3612,7 @@ class MultiprocessModelScheduler:
                 await self.job_queue.complete_job(job_id, final_result)
                 logger.info(f"[JOB COMPLETE] job_id={job_id} status=success")
             else:
-                err_msg = final_result.get("error", "Unknown error")
+                err_msg = final_result.get("error") or result.get("error") or "Unknown error"
                 await self.job_queue.fail_job(job_id, err_msg)
                 logger.error(f"[JOB FAILED] job_id={job_id} error={err_msg}")
                 _op_id = job_request.metadata.get("operation_id") or job_request.inputs.get("operation_id")

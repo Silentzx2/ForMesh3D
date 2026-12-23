@@ -1,46 +1,20 @@
 # Changelog
 
-This log records recent shipped changes. Older implementation detail belongs in Git history.
+## Agent workflow definition compatibility - 2026-12-23
 
-## v2.0.1 - 2026-12-16
+- Normalized Agent-generated workflow definitions to the canonical `WorkflowDefinitionV1` contract before save, validation, or run. The normalizer accepts fenced/double-encoded JSON and legacy node/edge aliases, maps model parameters and input bindings, and retains workspace image context for unbound image-input nodes.
+- Updated the Agent Workflow canvas to read canonical `type`, `parameters.model_id`, and nested `source`/`target` edge endpoints. Backend workflow validation remains the final authority; this is a payload compatibility layer, not a second workflow schema.
 
-### Game-ready mesh production
+## Agent mode beta & Docker knowledge-index build fix - 2026-12-22
 
-- Added static mesh LOD generation with immutable source preservation, measured geometry metadata, quality checks, and retained LOD1-LOD3 outputs.
-- Added collision generation for convex decomposition, single convex hulls, and primitive proxies, including dense-mesh handling, cancellable isolation, non-destructive viewport overlays, and structural/approximation QA.
-- Added high-to-low texture baking with Blender Cycles for Normal, AO, Curvature, optional Base Color, ORM packing, GLB material binding, source immutability checks, and retained bake artifacts.
-- Added Game Engine Pack export profiles for Unreal Engine 5, Unity, Godot 4, and Generic glTF. Export preparation applies consistent pivot and scale transforms to visual meshes, LODs, and colliders on temporary copies.
-- Integrated Bake, LOD, Collision, and Game Engine Pack into the existing workspace and Mesh Viewer export flows.
+- Marked the hosted Agent experience as **Beta** in product-facing documentation. The Agent currently uses a hosted OpenAI-compatible HTTPS provider; its API key remains server-side, while chat history and settings are persisted in SQLite.
+- Documented the current Agent capabilities: streamed chat, bounded tool execution, attachment context, conversation history, provider-derived model metadata, and project-document retrieval. Beta status does not imply production-grade guarantees.
+- Fixed the Docker build-context ordering for setup-time knowledge indexing. The Docker context now explicitly retains README/Docs and only the knowledge-builder source from `backend/data`, and the Dockerfile copies those inputs before `scripts/setup.sh` runs.
 
-### Model pipeline and runtime
 
-- Rebuilt Pixal3D and TRELLIS.2 adapters as thin native wrappers over vendored pipelines, preserving native output handling and scheduler-owned resource placement.
-- Rebuilt the TaoFlowForge geometry-only adapter around its vendored pipeline, with local asset resolution, scheduler low-VRAM offload mapping, stage progress, and GLB validation.
-- Aligned model manifests and parameter schemas with upstream pipeline contracts, including model-owned texture and resolution settings.
-- Updated the vendored third-party source pointer for the newly integrated model pipelines.
+## Hosted-only Agent, dynamic model metadata & natural responses - 2026-12-22
 
-### Workspace experience and maintenance
-
-- Added dedicated LOD, Collision, and Bake panels with advanced flyouts, source-scoped results, progress and cancellation handling, and non-destructive previews.
-- Added Game Engine Pack to the existing Export modal and expanded export inventory and packaging behavior.
-- Refined workspace navigation, panel layout, typography, icon consistency, loading skeletons, lazy loading, and mesh drop targets.
-- Removed obsolete settings and presentation components, unused loading UI, and stale glassmorphism styles.
-- Improved scheduler lifecycle handling, cancellation coordination, artifact publication, and generation parameter isolation.
-
-This release records the implementation changes integrated on `dev`. Exact API contracts remain defined by the live OpenAPI schema and current router code.
-
-## 2026-12-15: Native model adapter rebuilds
-
-- Rebuilt Pixal3D as a thin CUDA-required wrapper around the vendored image-to-3D pipeline and native GLB export path. Its parameter schema now follows the upstream cascade, token, preprocessing, low-VRAM, camera, and sampler controls.
-- Rebuilt TRELLIS.2 image-to-3D and image-mesh-painting adapters as thin wrappers around vendored pipelines, preserving native modern-GPU execution and model-owned texture resolution settings.
-- Rebuilt TaoFlowForge as a geometry-only adapter around the vendored staged pipeline, with local asset resolution, scheduler low-VRAM offload mapping, progress reporting, and GLB validation.
-- Removed obsolete model-specific patcher dependencies and aligned model manifests with adapter capabilities.
-
-## 2026-12-15: Workspace UI refresh (Tripo-referenced typography, rail icons, panel rhythm)
-
-- Switched the workspace UI face to `Plus Jakarta Sans` (`--font-ui` in `app/layout.tsx`, consumed by `--font-sans`) while keeping `JetBrains Mono` for ids/seeds/badges; the previous Inter stack is gone.
-- Replaced the mixed Hugeicons/lucide tool glyphs with one Phosphor family behind the existing `components/icons/hugeicons-components.tsx` facade: filled 20px rail icons (Model cube, Segment shapes, Retopo quad grid, Smart UV unwrap corners, Texture brush, PBR Bake oven, Rig bone, Animate run, LOD stack, Collision bounds, Nodes graph, Assets folder, Logs terminal), `--primary` fill plus soft glow when active, `zinc-400` otherwise.
-- Normalized every tool-panel header to one rhythm (`py-3 px-3.5`, hairline, 24px primary-tinted icon chip, 13px semibold title, mono capability badge) and tool bodies to `p-3.5`; Generate/Refine adopted the same bordered header instead of their bespoke light header, and rail rows use `py-3` in a 60px rail.
-- Fixed rail child disclosure so a nested tool reached from the palette or a deep link always reveals its own row even after the parent was manually collapsed.
-- Removed glassmorphism from the workspace chrome: top header is now solid `surface-3` with a hairline border and inset highlight, HUD pills/tooltips/dropdowns use solid surfaces, `backdrop-blur` is limited to modal/drawer scrims, and the LOD panel now shares the panel (`surface-2`) background instead of the rail surface. Also dropped the dead `GlassCard`/`MetricCard` components plus unused glass/appearance tokens and duplicated `blur-*`/`scrollbar-thin`/`spotlight` CSS (~82 lines removed from `app/globals.css`).
-- Added `ActiveMeshBar dropZoneWhenEmpty` so LOD and Collision show the same dashed drag-and-drop / click-to-upload mesh target as Generate instead of a text-only empty state, and deleted the unused root `app/loading.tsx` spinner (panels keep their own skeletons).
+- Removed the local llama.cpp runtime, installer, thinking-toggle endpoint/UI, and setup/Manager/Notebook hooks; the Agent now talks only to a hosted OpenAI-compatible HTTPS API with `AGENT_API_KEY` kept server-side.
+- Added thumbnail-only Agent cards for generated meshes; hovering shows "Click to load" and clicking opens the generated mesh in its Generate workspace panel. Added a working `off` reasoning effort that suppresses reasoning output end to end, and broadened image+mesh generation intent detection for typos/vague phrasing.
+- Removed hardcoded sampling/response-length controls (`temperature`, `maxTokens`, `top_p`, `seed`); only reasoning effort remains user-selectable. Context window, output limits, and reasoning support now come from cached provider `/models` metadata, and the context meter uses that dynamic limit.
+- Rewrote the system prompt for natural, direct, honest answers grounded in tools/docs, and fixed reasoning-only/empty-content responses by nudging once for a final answer instead of emitting a canned greeting. Agent Settings retains an explicit Save button backed by SQLite `agent_settings`.

@@ -24,6 +24,7 @@ from backend.errors import BackendError
 from config import MCPConfig
 from tools.assets import MAX_IMAGE_UPLOAD_BYTES, MAX_MESH_UPLOAD_BYTES, _detect_upload_endpoint
 from tools.common import validate_id
+from tools.mesh_postprocess import validate_engine_export_query
 from tools.register import register_tools
 
 logger = logging.getLogger("formesh_mcp")
@@ -76,7 +77,7 @@ def build_server(config: MCPConfig) -> FastMCP:
             "never repeat an identical poll or replay an ambiguous mutation before checking state.\n\n"
             "First-attempt arguments: use these exact names so the first call succeeds. Asset "
             "tools take file_id, never asset_id: get_asset_metadata(file_id), "
-            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the existing relative backend download route for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(file_path, workspace_id?) "
+            "get_asset_thumbnail(file_id), download_asset(file_id), which returns the Studio-proxied relative route /mcp/api/v1/file-upload/download/{file_id} for any file size. The local bridge resolves it against the configured HTTPS origin and streams it to disk. upload(file_path, workspace_id?) "
             "reads the local file_path, auto-detects image vs mesh from the extension, and calls /api/v1/file-upload/image or /api/v1/file-upload/mesh directly. "
             "get_job_status(job_id) and get_operation_status(operation_id). list_models(feature?), "
             "get_model_parameters(model_id), create_workspace(workspace_id, name?), "
@@ -108,8 +109,19 @@ def build_server(config: MCPConfig) -> FastMCP:
             "a Workflow Run ID immediately. They do not wait for inference or return a completed "
             "file. Poll get_workflow_run with that run_id. When complete, take output_asset_id from "
             "the relevant attempt and resolve it through get_workspace to obtain the canonical "
-            "file_id before metadata/download calls. Motion submission instead returns a scheduler "
-            "Job ID and optional Operation ID; use their matching status tools.\n\n"
+            "file_id before metadata/download calls. Motion submission and the direct tools "
+            "generate_lods, generate_collision, and bake_textures return a scheduler Job ID and "
+            "Operation ID; use get_job_status and get_operation_status, not get_workflow_run. "
+            "Discover valid LOD, collision, bake, and engine export settings and readiness with "
+            "get_lod_profiles/check_lod_capability, get_collision_profiles/"
+            "check_collision_capability, get_bake_profiles/list_bake_candidates/"
+            "check_bake_capability, and get_engine_export_profiles/get_engine_export_inventory "
+            "instead of guessing presets or parameters. list_lod_operations, "
+            "list_collision_operations, and list_bake_operations read persisted history. "
+            "get_baked_map_route and export_engine_package return authenticated relative Studio "
+            "routes under /mcp/api/v1/ for PNG maps and engine .zip packages; transfer bytes are "
+            "never returned in MCP JSON. Remote clients can upload local files through the "
+            "authenticated POST /mcp/upload route.\n\n"
             "Identity and retry rules: keep Workspace IDs, File IDs, Asset IDs, Workflow Run IDs, "
             "Job IDs, and Operation IDs distinct. A queued or transport-success response is not "
             "completion. Workflow retries must reuse the same idempotency key; after an ambiguous "
@@ -195,28 +207,107 @@ def build_server(config: MCPConfig) -> FastMCP:
             if resp.status_code >= 400:
                 await resp.aclose()
                 return JSONResponse({"detail": f"Backend returned {resp.status_code}"}, status_code=resp.status_code)
-            headers = {}
-            if cd := resp.headers.get("content-disposition"):
-                headers["Content-Disposition"] = cd
-            if cl := resp.headers.get("content-length"):
-                headers["Content-Length"] = cl
-
-            async def _iter_bytes():
-                try:
-                    async for chunk in resp.aiter_bytes(chunk_size=65536):
-                        yield chunk
-                finally:
-                    await resp.aclose()
-
-            return StreamingResponse(
-                _iter_bytes(),
-                status_code=resp.status_code,
-                media_type=resp.headers.get("content-type", "application/octet-stream"),
-                headers=headers,
-            )
+            return _streaming_response(resp)
         except Exception as exc:
             logger.exception("Unexpected error in /download")
             return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
+
+    async def _is_authorized(request: Request) -> bool:
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        return bool(token) and await PersonalTokenVerifier(
+            config.token, config.enabled, config.env_file
+        ).verify_token(token) is not None
+
+    def _streaming_response(resp: Any) -> Response:
+        headers = {}
+        if cd := resp.headers.get("content-disposition"):
+            headers["Content-Disposition"] = cd
+        # httpx decodes compressed bodies, so upstream Content-Length would truncate the stream.
+        if not resp.headers.get("content-encoding") and (
+            cl := resp.headers.get("content-length")
+        ):
+            headers["Content-Length"] = cl
+
+        async def _iter_bytes():
+            try:
+                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    yield chunk
+            finally:
+                await resp.aclose()
+
+        return StreamingResponse(
+            _iter_bytes(),
+            status_code=resp.status_code,
+            media_type=resp.headers.get("content-type", "application/octet-stream"),
+            headers=headers,
+        )
+
+    async def _stream_backend(
+        method: str,
+        path: str,
+        *,
+        event: str,
+        payload: dict[str, Any] | None = None,
+    ) -> Response:
+        try:
+            req = backend._client.build_request(method, path, json=payload)
+            resp = await backend._client.send(req, stream=True)
+            if resp.status_code >= 400:
+                await resp.aclose()
+                return JSONResponse(
+                    {"detail": f"Backend returned {resp.status_code}"},
+                    status_code=resp.status_code,
+                )
+            return _streaming_response(resp)
+        except Exception:
+            logger.exception("Unexpected error in %s", event)
+            return JSONResponse({"detail": "Transfer failed"}, status_code=500)
+
+    @server.custom_route(
+        "/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}",
+        methods=["GET"],
+        include_in_schema=False,
+    )
+    async def proxy_baked_map(request: Request) -> Response:
+        if not await _is_authorized(request):
+            logger.warning("Unauthorized /baked-map request")
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        try:
+            workspace_id = validate_id(request.path_params["workspace_id"], "workspace_id")
+            operation_id = validate_id(request.path_params["operation_id"], "operation_id")
+            map_name = request.path_params["map_name"].strip().lower()
+            if map_name not in {"normal", "ao", "curvature", "orm", "base_color", "thumb"}:
+                raise ToolError("Unknown baked map channel")
+        except ToolError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=400)
+        return await _stream_backend(
+            "GET",
+            f"/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}",
+            event="/baked-map",
+        )
+
+    @server.custom_route(
+        "/api/v1/system/workspaces/{workspace_id}/export-package",
+        methods=["GET"],
+        include_in_schema=False,
+    )
+    async def proxy_export_package(request: Request) -> Response:
+        if not await _is_authorized(request):
+            logger.warning("Unauthorized /export-package request")
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        try:
+            workspace_id, payload = validate_engine_export_query(
+                request.path_params["workspace_id"], list(request.query_params.items())
+            )
+        except ToolError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=400)
+        return await _stream_backend(
+            "POST",
+            f"/api/v1/system/workspaces/{workspace_id}/export-package",
+            event="/export-package",
+            payload=payload,
+        )
 
     register_tools(server, backend)
     return server
@@ -344,7 +435,7 @@ async def _serve_proxy(app: Any, config: MCPConfig) -> None:
             backlog=2048,
         )
         logger.info(
-            "ForMesh3D MCP proxy listening on %s:%s; HTTP listener is loopback-only",
+            "ForMesh3D MCP listener bound internally on %s:%s; Studio proxies the public /mcp route",
             config.host,
             config.port,
         )

@@ -84,7 +84,7 @@ export function AssetDeleteModal({
       <div ref={dialogRef} className="w-full max-w-lg rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] text-foreground shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[hsl(var(--border))]">
           <div className="flex items-center gap-2">
-            <Trash2 className="w-4 h-4 text-rose-400" />
+            <Trash2 className="w-4 h-4 text-[var(--status-danger)]" />
             <h2 id="asset-delete-title" className="text-sm font-semibold">Delete Mesh</h2>
           </div>
           <button
@@ -99,15 +99,15 @@ export function AssetDeleteModal({
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 p-4 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-[var(--status-danger)] shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
-              <p className="font-semibold text-rose-200">
+              <p className="font-semibold text-[var(--status-danger)]">
                 {asset.workspace_id
                   ? <>Delete &quot;{asset.name}&quot; and its entire workspace?</>
                   : <>Delete &quot;{asset.name}&quot;?</>}
               </p>
-              <p className="text-rose-200/80 leading-relaxed">
+              <p className="text-[var(--status-danger)]/80 leading-relaxed">
                 {asset.workspace_id
                   ? 'This removes the mesh and all persisted operation outputs and DB records from your workspace.'
                   : 'This removes the uploaded mesh file from storage.'}
@@ -130,7 +130,7 @@ export function AssetDeleteModal({
             type="button"
             onClick={handleConfirm}
             disabled={busy}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-rose-500 text-white hover:bg-rose-600 disabled:opacity-50"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[var(--status-danger)] text-white hover:bg-[var(--status-danger)] disabled:opacity-50"
           >
             {busy ? 'Deleting...' : 'Delete'}
           </button>

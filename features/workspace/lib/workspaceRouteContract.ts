@@ -3,9 +3,23 @@ const WORKSPACE_TOOL_SEGMENTS = new Set([
   'smart-uv', 'segmentation', 'animate', 'rigging', 'refine', 'lod', 'collision', 'bake',
 ]);
 
-const WORKSPACE_VIEW_SEGMENTS = new Set(['assets', 'jobs', 'logs', 'workflows']);
+const WORKSPACE_VIEW_SEGMENTS = new Set(['assets', 'jobs', 'logs', 'workflows', 'agent']);
 
 const JOB_ID_PATTERN = /^[a-zA-Z0-9_\-\.]{3,128}$/;
+const AGENT_CONVERSATION_ID_PATTERN = /^[a-zA-Z0-9_-]{6,128}$/;
+
+/** Canonical chat URLs are /c/<conversation_id>; nested /workspace/agent/c/<id> is also accepted. */
+export function parseAgentConversationId(pathname: string): string | null {
+  const path = pathname.split('?')[0].split('#')[0].replace(/\/+$/, '');
+  const match = path.match(/^(?:\/c|\/workspace\/agent\/c)\/([^/]+)$/);
+  if (!match) return null;
+  const id = decodeURIComponent(match[1]);
+  return AGENT_CONVERSATION_ID_PATTERN.test(id) ? id : null;
+}
+
+export function isValidAgentConversationId(id: string): boolean {
+  return AGENT_CONVERSATION_ID_PATTERN.test(id);
+}
 
 /**
  * Validate the path handled by app/workspace/[...tool].
@@ -17,6 +31,11 @@ export function isKnownWorkspaceRoute(segments: readonly string[]): boolean {
 
   if (first === 'jobs') {
     return rest.length === 0 || (rest.length === 1 && JOB_ID_PATTERN.test(rest[0]));
+  }
+
+  if (first === 'agent') {
+    if (rest.length === 0) return true;
+    return rest.length === 2 && rest[0] === 'c' && isValidAgentConversationId(rest[1]);
   }
 
   if (rest.length === 1 && WORKSPACE_TOOL_SEGMENTS.has(first)) {
@@ -68,6 +87,9 @@ export function parseWorkspaceRouteIdentity(pathname: string): WorkspaceRouteIde
   }
 
   const tool = segments[1];
+  if (tool === 'agent') {
+    return { tool, routeId: segments[2] ? decodeURIComponent(segments[2]) : null, workspaceId: null, legacyJobId: null };
+  }
   const routeId = segments.length > 2 ? decodeURIComponent(segments[2]) : null;
   if (!routeId) {
     return { tool, routeId: null, workspaceId: null, legacyJobId: null };

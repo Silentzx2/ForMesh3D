@@ -262,8 +262,8 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide ${
                 isCustom
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                  : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-white/[0.08]'
+                  ? 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
+                  : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-border'
               }`}
             >
               {isCustom ? 'Custom' : quality}
@@ -286,7 +286,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
         </div>
 
         {/* 2-col Normal Format Row */}
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-2))] p-2">
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-[hsl(var(--surface-2))] p-2">
           <div className="space-y-1">
             <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">
               Normal space
@@ -295,7 +295,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
               ariaLabel="Normal space convention"
               value={values.normalConvention}
               disabled={disabled || !maps.normal}
-              triggerClassName="h-7 text-[11px] bg-[hsl(var(--surface-3))]"
+              triggerClassName="h-7 text-[11px]"
               onValueChange={(v) => onChange('normalConvention', v as 'opengl' | 'directx')}
               options={[
                 { value: 'opengl', label: 'OpenGL (+Y)' },
@@ -311,7 +311,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
               ariaLabel="Normal bit depth"
               value={String(values.bitDepthNormal)}
               disabled={disabled || !maps.normal}
-              triggerClassName="h-7 text-[11px] bg-[hsl(var(--surface-3))]"
+              triggerClassName="h-7 text-[11px]"
               onValueChange={(v) => onChange('bitDepthNormal', v === '16' ? 16 : 8)}
               options={[
                 { value: '8', label: '8-bit PNG' },
@@ -322,7 +322,7 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
         </div>
 
         {/* Compact 2-col Ray & Pass Parameters */}
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-2))] p-2">
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-[hsl(var(--surface-2))] p-2">
           {COMPACT_FIELDS.map((meta) => {
             const reqEnabled = meta.requires ? Boolean(maps[meta.requires]) : true;
             const isFieldDisabled = disabled || !reqEnabled;
@@ -372,9 +372,9 @@ export const BakeAdvancedFlyout: React.FC<BakeAdvancedFlyoutProps> = ({
                     }
                     commitField(meta, drafts[meta.key] ?? '', true);
                   }}
-                  className="h-7 px-2 text-[11px] font-mono text-right tabular-nums bg-[hsl(var(--surface-3))] border-white/[0.1]"
+                  className="h-7 px-2 text-[11px] font-mono text-right tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)]"
                 />
-                {err && <div className="text-[9px] text-rose-400">{err}</div>}
+                {err && <div className="text-[9px] text-[var(--status-danger)]">{err}</div>}
               </div>
             );
           })}

@@ -2,9 +2,8 @@
 
 This file records concise implementation facts that are easy to lose during future changes. Code, manifests, and live API schemas remain authoritative.
 
-## Release v2.0.1
+## Repository validation
 
-- Application/package release version: `2.0.1`.
 - All repository test files and test-only CI jobs were removed at the owner's explicit direction. Remaining CI performs TypeScript checking, Python compilation, and shell syntax validation only. Do not describe these checks as regression-test coverage.
 
 ## Model registry and parameter schemas
@@ -22,26 +21,31 @@ This file records concise implementation facts that are easy to lose during futu
 - Static mesh collision (`coacd_collision`, `cpu_only: true`, `weights_required: false`, pinned `coacd==1.0.14`) runs via `backend/services/collision_service.py` + `backend/adapters/collision/collision_adapter.py`, supports `convex_decomposition` (`fast`/`balanced`/`precise`), `convex_hull`, and `primitive_proxy` (`box`/`sphere`/`capsule`), isolates CoACD execution in a cancellable child subprocess (`PR_SET_PDEATHSIG` + read-only `sqlite3` cancel polling), simplifies dense working copies (`>20k -> 16k` faces) while running QA against the full unmodified source, blocks `preprocess_mode="off"` on open/non-manifold meshes, publishes `collision/vNNN/` (`collision.glb`, `collision.json`, `qa.json`) atomically without mutating `active_mesh_asset_id`, and clears `generateCollision` / `physics_enabled` false by default on base generation.
 - Texture baking (`blender_bake`, `cpu_only: true`, `weights_required: false`) runs Cycles baking in a child subprocess (`backend/services/blender_scripts/bake_cycles.py` via `bpy 4.0` wheel or Blender CLI OBJ fallback), packs `orm.png` (`PIL`/`numpy`), binds VEC4 tangents + PBR maps (`bake_gltf_bind.mjs`), and publishes `bake/vNNN/` atomically. Engine package exports (`backend/services/engine_export_service.py`, `engine_gltf_package.mjs`, `blender_scripts/export_engine_fbx.py`) share an ephemeral pivot/scale transform across visuals, LODs, and colliders for Unreal 5, Unity, Godot 4, and Generic glTF.
 - TRELLIS.2 (`trellis2_image_to_3d` -> `Trellis2ImageTo3DPipeline.run` + `o_voxel.postprocess.to_glb`, `trellis2_image_mesh_painting` -> `Trellis2TexturingPipeline.run` with `config_file="texturing_pipeline.json"`) is CUDA-required, keeps `sm >= 80` backends native, and relies on `_schedule_image_mesh_painting` not overwriting model-owned `resolution` (`[512, 1024]`) with `texture_resolution`.
-- TaoFlowForge (`taoflowforge_image_to_3d` -> `TaoFlowForgePipeline.iter_run`) is a CUDA-required geometry-only adapter over vendored stages 0-2; it resolves local DINOv3/RMBG assets without downloading, honors scheduler low-VRAM placement via upstream `offload`, and validates the exported GLB. Models with `supports_texture: false` never receive `texture_enabled: true` from the workspace generation builder.
+- TaoFlowForge (`taoflowforge_image_to_3d` -> `TaoFlowForgePipeline.iter_run`) is a CUDA-required geometry-only adapter over vendored stages 0-2; it resolves local DINOv3/RMBG assets without downloading, exposes stage step/CFG/occupancy/edge, `fill_holes`, and an `offload` auto/on/off control (auto keeps the scheduler decision) with threshold bounds inside upstream's strict (0,1) range, and validates the exported GLB. Models with `supports_texture: false` never receive `texture_enabled: true` from the workspace generation builder.
 
 ## Runtime and service startup
 
 - Backend and MCP use Python 3.10; Python dependency manifests live at repo root (`requirements.txt` and `requirements-models.txt`).
 - Frontend baseline: Node.js 24.21.0, npm 11.19.0, Bun 1.4.2.
 - `bash scripts/setup.sh` selects base dependencies; `--cpu` selects CPU PyTorch; `--cuda` selects PyTorch 2.6.0 with CUDA 12.4.
-- `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the standalone MCP proxy when enabled.
-- Native defaults are Studio `127.0.0.1:3000`, FastAPI `127.0.0.1:7842`, Redis `127.0.0.1:6379`, and MCP proxy port `8765`.
-- Docker Compose maps Studio port 3000 to host loopback and publishes MCP port 8765. It does not publish FastAPI port 7842.
+- `bash scripts/start.sh` starts local Redis, FastAPI, the Next.js Studio, and the internal MCP listener when enabled.
+- Native defaults are Studio `127.0.0.1:3000`, FastAPI `127.0.0.1:7842`, Redis `127.0.0.1:6379`, and MCP internal listener `127.0.0.1:8765`.
+- Docker Compose publishes only Studio port 3000; MCP and FastAPI remain internal.
 
 ## MCP
 
 - Source: `mcp/formesh-mcp/src/`. FastMCP Streamable HTTP is protected by one personal Bearer token.
-- Both FastAPI entrypoints mount `/mcp` when enabled. Normal startup also launches a separate TCP proxy on port 8765 with a private loopback HTTP listener.
+- Both FastAPI entrypoints mount `/mcp` on the private backend listener. Normal startup launches the separate MCP service on loopback port 8765; Next.js proxies the public Studio `/mcp` route to it.
 - The MCP token is not `P3D_API_KEY`. The backend client uses the optional backend key separately.
-- `upload(file_path)` reads a path visible to the MCP process. The custom `/upload` route accepts Bearer-authenticated multipart data.
-- `download_asset(file_id)` returns a relative MCP proxy path. The custom download route requires the MCP Bearer token and streams bytes from FastAPI.
+- `upload(file_path)` reads a path visible to the MCP process. Remote clients use the Bearer-authenticated Studio route `/mcp/upload` for multipart uploads.
+- `download_asset(file_id)` returns the Studio-proxied route `/mcp/api/v1/file-upload/download/{file_id}`. The route requires the MCP Bearer token and streams bytes from FastAPI.
 - Small thumbnails are Base64 and capped at 5 MiB. Large asset payloads stay out of MCP JSON.
 - Seven mesh composite tools submit validated workflow runs asynchronously. Motion returns a scheduler Job ID and optional Operation ID.
+
+## Workspace shell and Agent UI
+
+- `features/workspace/WorkspaceShell.tsx` keeps the viewport mounted (`MeshViewer paused`) and preserves tool/right/Agent panels across workspace views.
+- `components/agents/context-meter.tsx` is the adapted beUI context meter used in `features/workspace/Agent/AgentPanel.tsx`.
 
 ## Workspace identity and deletion
 
@@ -57,6 +61,18 @@ This file records concise implementation facts that are easy to lose during futu
 - The viewer derives Three.js bones/skeletons from rig state; canonical workspace files are not changed by editor state alone.
 - Skin weights use a Web Worker above the configured vertex threshold.
 - The bundled animation asset is `public/animations/UAL1_Standard.glb` (CC0).
+
+## Agent page and mode
+
+- `/workspace/agent` is a known workspace view route and saved chats use `/c/<conversation_id>` (served by `app/c/[conversationId]/page.tsx` and parsed by `features/workspace/lib/workspaceRouteContract.ts`); Agent is listed first in `TOOL_ITEMS` (`features/workspace/Navigation/LeftNavigation.tsx`) and reachable from `features/workspace/Header/AgentHeaderButton.tsx` via `navigateToMain('agent')`.
+- `features/workspace/WorkspaceShell.tsx` lazily mounts `AgentPanel` on first visit and keeps it mounted (hidden, not unmounted) afterward, while pausing the shared `MeshViewer`.
+- Backend: `backend/api/routers/agent.py` mounts `/api/v1/agent` on both FastAPI entrypoints. `POST /chat/stream` streams SSE `activity`/`thinking`/`token`/`tool_call`/`tool_result`/`done`/`error` events, executes tool calls in a bounded multi-round loop (normalizing server workspace/image context and rejecting invented model IDs), and accepts `resend: true` to resume the existing user message without duplication; also `/chat`, `/health`, `/model-options`, `/settings` (GET/PUT SQLite `agent_settings`), `/conversations` CRUD (`GET`/`GET`/`PUT`/`DELETE`, SQLite `agent_conversations` table via `DatabaseManager`), and `/conversations/{id}/compact`.
+- Hosted inference: `backend/services/agent/` (`InferenceClient`, `ConversationManager`, `ToolExecutor`, `Orchestrator`, `hosted_config`) calls a hosted OpenAI-compatible HTTPS API only. `AGENT_API_KEY` stays server-side; endpoint/model/persona/effort persist in SQLite via explicit Save. Context window, max output tokens, reasoning support, and effort options resolve from provider `/models` metadata with caching; context window is enforced by truncating history per turn. Per-round tool filtering adapts the tool set to the current conversation state. `reasoning_effort` is omitted entirely when effort is `off` (provider-dependent). `backend/config/agent.yaml` holds only timeouts/tool-round/history limits.
+- Agent setup: no local installer or runtime is needed; configure `AGENT_API_KEY` in server `.env` and endpoint/model in Agent Settings (defaults from `AGENT_API_BASE_URL`/`AGENT_MODEL`). Setup still builds `backend/data/agent_knowledge.db`.
+- `AgentPanel.tsx`: threads load/save through `/api/v1/agent/conversations` (SQLite) and route as `/c/<hash>` with explicit thread/conversation/message status unions; chat streams through `useAgent.sendMessageStream`, attachments upload via normal image/mesh routes and render in a beUI `Card` above the gray user bubble using the mesh thumbnail endpoint, `Resend` sits below the user message and resumes it via `resend: true`, `StreamingResponse` adds copy, reasoning effort is the only generation control, and `ContextMeter` appears only when model metadata provides `contextSize`; Compact calls the backend compaction route. Workflow `ToolApproval` remains a UI gate.
+- Agent workflow tools normalize provider-emitted definitions into the backend's canonical `WorkflowDefinitionV1` contract before save/validate/run. Canonical nodes use `type`, `node_version`, `position`, `parameters`, and `input_bindings`; edges use nested `source`/`target` `{node_id, port_id}` endpoints. Legacy `node_type`, `inputs`, model IDs, and flat edge endpoints are accepted only as normalization inputs. The Agent Workflow canvas reads the canonical shape; backend `backend/services/workflows.py` owns validation and execution.
+- `components/agents/*` primitives (message, streaming response, scroller, prompt input, todo list, tool approval, agent activity, context meter) are shared with other Agent UI; `ThinkingToggle` and `image-generation.tsx` were removed.
+- CSS status tokens (`--status-danger`, `--status-success`, `--status-success-bright`, `--status-warning`) in `app/style.css` are hex values; reference them directly as `var(--status-*)`, never `hsl(var(--status-*))`.
 
 ## Documentation ownership
 

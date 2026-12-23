@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   useWorkspaceViewport,
   useWorkspaceTool,
@@ -10,7 +11,7 @@ import {
   useWorkspaceExecution,
 } from '../store/WorkspaceContext';
 import { normalizeModelAsset } from '../types';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -30,7 +31,7 @@ import { useRigStore } from '@/stores/useRigStore';
 const RigPanel = dynamic(() => import('./RigPanel').then((mod) => mod.RigPanel), {
   ssr: false,
   loading: () => (
-    <aside role="status" aria-label="Loading rig editor" className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] rounded-2xl bg-[hsl(var(--surface-1))] border border-white/[0.14] p-3 space-y-3">
+    <aside role="status" aria-label="Loading rig editor" className="pointer-events-auto absolute top-4 left-4 md:left-6 z-30 w-[264px] rounded-2xl bg-[hsl(var(--surface-1))] border border-border p-3 space-y-3">
       <div className="flex items-center gap-2">
         <Skeleton className="h-4 w-4 motion-reduce:animate-none" />
         <Skeleton className="h-3 w-16 motion-reduce:animate-none" />
@@ -101,9 +102,70 @@ const formatOutputSize = (bytes: number) => (
   `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 );
 
+const DOCK_ITEM_SPRING = {
+  type: 'spring',
+  stiffness: 460,
+  damping: 32,
+  mass: 0.55,
+} as const;
+
+function DockActionLabel({
+  expanded,
+  children,
+  className = '',
+}: {
+  expanded: boolean;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden={!expanded}
+      className={`inline-grid transition-[grid-template-columns,margin-left] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+        expanded ? 'grid-cols-[1fr] ml-1.5' : 'grid-cols-[0fr] ml-0'
+      } ${className}`}
+    >
+      <span
+        className={`overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+          expanded ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-1'
+        }`}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
 export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   isRightPanelOpen: propRightPanelOpen,
 }) => {
+  const reducedMotion = useReducedMotion() ?? false;
+  const dockLayoutId = useId();
+  const [isDockExpanded, setIsDockExpanded] = useState(false);
+  const [hoveredDockAction, setHoveredDockAction] = useState<string | null>(null);
+  const dockCollapseTimerRef = useRef<number | null>(null);
+
+  const clearDockCollapseTimer = useCallback(() => {
+    if (dockCollapseTimerRef.current !== null) {
+      window.clearTimeout(dockCollapseTimerRef.current);
+      dockCollapseTimerRef.current = null;
+    }
+  }, []);
+
+  const openDock = useCallback(() => {
+    clearDockCollapseTimer();
+    setIsDockExpanded(true);
+  }, [clearDockCollapseTimer]);
+
+  const closeDock = useCallback(() => {
+    clearDockCollapseTimer();
+    dockCollapseTimerRef.current = window.setTimeout(() => {
+      setIsDockExpanded(false);
+      setHoveredDockAction(null);
+    }, 90);
+  }, [clearDockCollapseTimer]);
+
+  useEffect(() => clearDockCollapseTimer, [clearDockCollapseTimer]);
   const {
     showWireframe,
     wireframeMode,
@@ -470,15 +532,15 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Top-Right Borderless Telemetry HUD + Interactive XYZ Triad */}
       <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-3.5 z-20">
         {hasRenderableMesh && modelStats && (
-          <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[11px] leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-            <span className="text-zinc-400 text-right">Topology</span>
-            <span className="font-mono text-zinc-100 tabular-nums">Triangle</span>
-            <span className="text-zinc-400 text-right">Faces</span>
-            <span className="font-mono text-zinc-100 tabular-nums">
+          <div className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[11px] leading-tight drop-shadow-[0_1px_2px_var(--overlay-black-85)]">
+            <span className="text-[hsl(var(--muted-foreground))] text-right">Topology</span>
+            <span className="font-mono text-[hsl(var(--foreground))] tabular-nums">Triangle</span>
+            <span className="text-[hsl(var(--muted-foreground))] text-right">Faces</span>
+            <span className="font-mono text-[hsl(var(--foreground))] tabular-nums">
               {modelStats.triangles.toLocaleString()}
             </span>
-            <span className="text-zinc-400 text-right">Vertices</span>
-            <span className="font-mono text-zinc-100 tabular-nums">
+            <span className="text-[hsl(var(--muted-foreground))] text-right">Vertices</span>
+            <span className="font-mono text-[hsl(var(--foreground))] tabular-nums">
               {modelStats.vertices.toLocaleString()}
             </span>
           </div>
@@ -496,7 +558,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               onClick={() => void handleAdjustMeshOrientation()}
               disabled={isOrienting || isExecuting}
               aria-label="Adjust and save mesh orientation"
-              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-100 hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-10 h-10 rounded-full bg-[hsl(var(--surface-2))] border border-border shadow-lg flex items-center justify-center text-[hsl(var(--foreground))] hover:text-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <RotateCcw className={`w-4 h-4 ${isOrienting ? 'animate-spin' : ''}`} />
             </button>
@@ -507,7 +569,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       {/* Right Viewport Dock: 3-icon grouped pill + detached Help (?) + detached Reset */}
       <div className="pointer-events-auto absolute top-16 right-4 flex flex-col items-center gap-2 sm:top-24 z-20">
         {/* 3-Icon Grouped Pill (Settings, Snapshot, Wireframe/Grid) */}
-        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex flex-col items-center gap-0.5">
+        <div className="relative p-1 rounded-full bg-[hsl(var(--surface-2))] border border-border shadow-lg flex flex-col items-center gap-0.5">
           {/* 1. Viewport Settings */}
           <SimpleTooltip label="Viewport Settings" side="left">
             <button
@@ -519,8 +581,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               }}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 active:scale-95 cursor-pointer ${
                 isSettingsOpen
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_rgba(249,207,0,0.35)]'
-                  : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_hsl(var(--primary)/0.35)]'
+                  : 'text-[hsl(var(--foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
               aria-label="Viewport Settings"
               aria-expanded={isSettingsOpen}
@@ -529,21 +591,21 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             </button>
           </SimpleTooltip>
 
-          <div className="w-4 h-px bg-white/[0.12]" />
+          <div className="w-4 h-px bg-[hsl(var(--surface-3))]" />
 
           {/* 2. Snapshot */}
           <SimpleTooltip label="Capture Snapshot (PNG)" side="left">
             <button
               type="button"
               onClick={dispatchViewportSnapshot}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[hsl(var(--foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
               aria-label="Capture Snapshot"
             >
               <HugeiconsIcon icon={CameraIcon} size={16} />
             </button>
           </SimpleTooltip>
 
-          <div className="w-4 h-px bg-white/[0.12]" />
+          <div className="w-4 h-px bg-[hsl(var(--surface-3))]" />
 
           {/* 3. External Wireframe Overlay */}
           <SimpleTooltip
@@ -555,8 +617,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               onClick={() => setWireframeMode(wireframeMode === 'off' ? 'overlay' : 'off')}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] duration-200 active:scale-95 cursor-pointer ${
                 wireframeMode !== 'off'
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_rgba(249,207,0,0.35)]'
-                  : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-[0_0_12px_hsl(var(--primary)/0.35)]'
+                  : 'text-[hsl(var(--foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
               aria-label="Toggle External Wireframe"
               aria-pressed={showWireframe}
@@ -571,16 +633,16 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-border shadow-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
             >
-              <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
-                <span className="text-xs font-semibold text-zinc-200">
+              <div className="flex items-center justify-between pb-1.5 border-b border-border">
+                <span className="text-xs font-semibold text-[hsl(var(--foreground))]">
                   Environment Settings
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsSettingsOpen(false)}
-                  className="w-6 h-6 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-6 h-6 rounded-md text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Close settings"
                 >
                   ✕
@@ -589,7 +651,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
               {/* Camera Projection */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-zinc-400 block">
+                <span className="text-[11px] font-medium text-[hsl(var(--muted-foreground))] block">
                   Projection
                 </span>
                 <div className="grid grid-cols-2 gap-1">
@@ -603,8 +665,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       onClick={() => setCameraProjection(proj.id)}
                       className={`py-1 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                         cameraProjection === proj.id
-                          ? 'bg-accent text-accent-foreground'
-                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
                       }`}
                     >
                       {proj.label}
@@ -615,7 +677,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
               {/* Camera Angle Snap */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-zinc-400 block">
+                <span className="text-[11px] font-medium text-[hsl(var(--muted-foreground))] block">
                   Camera Angle
                 </span>
                 <div className="grid grid-cols-4 gap-1">
@@ -626,8 +688,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       onClick={() => handleSnapCamera(p)}
                       className={`py-1 px-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                         activePreset === p
-                          ? 'bg-accent text-accent-foreground'
-                          : 'bg-[hsl(var(--surface-2))] text-zinc-300 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
                       }`}
                     >
                       {p}
@@ -638,7 +700,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
 
               {/* Surrounding Preset */}
               <div className="space-y-1 relative">
-                <label htmlFor="surrounding-preset" className="text-[11px] font-medium text-zinc-400 block">Surrounding</label>
+                <label htmlFor="surrounding-preset" className="text-[11px] font-medium text-[hsl(var(--muted-foreground))] block">Surrounding</label>
                 <button
                   id="surrounding-preset"
                   type="button"
@@ -646,7 +708,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   aria-expanded={isSurroundingOpen}
                   aria-label="Surrounding preset"
                   onClick={() => setIsSurroundingOpen((prev) => !prev)}
-                  className="w-full h-9 px-3 rounded-xl border border-white/[0.10] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-white/[0.18] text-[11px] text-zinc-200 shadow-sm cursor-pointer outline-none transition-colors flex items-center justify-between"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 text-[11px] text-[hsl(var(--foreground))] shadow-sm cursor-pointer outline-none transition-colors flex items-center justify-between"
                 >
                   <span className="font-medium">
                     {SURROUNDING_PRESETS.find((p) => p.id === lightingTone)?.label ?? 'Studio Softbox'}
@@ -654,14 +716,14 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   <HugeiconsIcon
                     icon={ChevronDownIcon}
                     size={14}
-                    className={`text-zinc-400 transition-transform ${isSurroundingOpen ? 'rotate-180' : ''}`}
+                    className={`text-[hsl(var(--muted-foreground))] transition-transform ${isSurroundingOpen ? 'rotate-180' : ''}`}
                   />
                 </button>
                 {isSurroundingOpen && (
                   <div
                     role="listbox"
                     aria-label="Surrounding presets"
-                    className="absolute top-full mt-1 left-0 right-0 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.12] shadow-2xl p-1 z-50 space-y-0.5"
+                    className="absolute top-full mt-1 left-0 right-0 rounded-xl bg-[hsl(var(--surface-2))] border border-border shadow-2xl p-1 z-50 space-y-0.5"
                   >
                     {SURROUNDING_PRESETS.map((presetItem) => {
                       const active = lightingTone === presetItem.id;
@@ -677,8 +739,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                           }}
                           className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between transition-colors cursor-pointer ${
                             active
-                              ? 'bg-accent text-accent-foreground font-semibold'
-                              : 'text-zinc-300 hover:bg-[hsl(var(--surface-3))] hover:text-white'
+                              ? 'bg-primary text-primary-foreground font-semibold'
+                              : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-white'
                           }`}
                         >
                           <span>{presetItem.label}</span>
@@ -692,8 +754,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               {/* Environment Strength */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="environment-strength" className="text-[11px] font-medium text-zinc-400">Strength</label>
-                  <span className="text-[11px] font-mono text-zinc-200 tabular-nums">
+                  <label htmlFor="environment-strength" className="text-[11px] font-medium text-[hsl(var(--muted-foreground))]">Strength</label>
+                  <span className="text-[11px] font-mono text-[hsl(var(--foreground))] tabular-nums">
                     {environmentSettings.environmentStrength.toFixed(2)}x
                   </span>
                 </div>
@@ -716,8 +778,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               {/* Environment Rotation */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="environment-rotation" className="text-[11px] font-medium text-zinc-400">Rotation</label>
-                  <span className="text-[11px] font-mono text-zinc-200 tabular-nums">{Math.round(environmentSettings.environmentRotation)}°</span>
+                  <label htmlFor="environment-rotation" className="text-[11px] font-medium text-[hsl(var(--muted-foreground))]">Rotation</label>
+                  <span className="text-[11px] font-mono text-[hsl(var(--foreground))] tabular-nums">{Math.round(environmentSettings.environmentRotation)}°</span>
                 </div>
                 <input
                   id="environment-rotation"
@@ -736,7 +798,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <label htmlFor="environment-auto-rotate" className="text-[11px] font-medium text-zinc-300">Auto Rotate</label>
+                <label htmlFor="environment-auto-rotate" className="text-[11px] font-medium text-[hsl(var(--muted-foreground))]">Auto Rotate</label>
                 <button
                   id="environment-auto-rotate"
                   type="button"
@@ -747,15 +809,15 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                     setIsTurntable(autoRotate);
                     setEnvironmentSettings((previous) => ({ ...previous, autoRotate }));
                   }}
-                  className={`relative h-5 w-9 shrink-0 overflow-hidden rounded-full border transition-colors cursor-pointer ${isTurntable ? 'border-primary bg-primary/80' : 'border-white/15 bg-white/10'}`}
+                  className={`relative h-5 w-9 shrink-0 overflow-hidden rounded-full border transition-colors cursor-pointer ${isTurntable ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))]/80' : 'border-border bg-[hsl(var(--surface-2))]'}`}
                 >
-                  <span className={`pointer-events-none absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white transition-transform ${isTurntable ? 'translate-x-4' : 'translate-x-0'}`} />
+                  <span className={`pointer-events-none absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform ${isTurntable ? 'translate-x-4 bg-black' : 'translate-x-0 bg-white'}`} />
                 </button>
               </div>
 
               {shadingMode === 'hologram' && (
-                <div className="space-y-2 border-t border-white/[0.08] pt-2">
-                  <span className="text-[11px] font-semibold text-zinc-200 block">Hologram</span>
+                <div className="space-y-2 border-t border-border pt-2">
+                  <span className="text-[11px] font-semibold text-[hsl(var(--foreground))] block">Hologram</span>
                   {([
                     { id: 'hologram-speed', label: 'Scan speed', value: hologramSpeed, min: 0.2, max: 2.5, step: 0.1, set: setHologramSpeed, format: (v: number) => `${v.toFixed(1)}x` },
                     { id: 'hologram-strength', label: 'Glow strength', value: hologramStrength, min: 0.2, max: 1.5, step: 0.05, set: setHologramStrength, format: (v: number) => `${v.toFixed(2)}x` },
@@ -763,8 +825,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   ] as const).map((control) => (
                     <div key={control.id} className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label htmlFor={control.id} className="text-[10px] text-zinc-400">{control.label}</label>
-                        <span className="font-mono text-[10px] text-zinc-200 tabular-nums">{control.format(control.value)}</span>
+                        <label htmlFor={control.id} className="text-[10px] text-[hsl(var(--muted-foreground))]">{control.label}</label>
+                        <span className="font-mono text-[10px] text-[hsl(var(--foreground))] tabular-nums">{control.format(control.value)}</span>
                       </div>
                       <input
                         id={control.id}
@@ -780,29 +842,29 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                     </div>
                   ))}
                   <div className="flex items-center justify-between">
-                    <label htmlFor="hologram-color" className="text-[10px] text-zinc-400">Hologram color</label>
+                    <label htmlFor="hologram-color" className="text-[10px] text-[hsl(var(--muted-foreground))]">Hologram color</label>
                     <input
                       id="hologram-color"
                       type="color"
                       value={hologramColor}
                       onChange={(event) => setHologramColor(event.target.value)}
                       aria-label="Hologram color"
-                      className="size-7 rounded border border-white/20 bg-transparent p-0.5 cursor-pointer"
+                      className="size-7 rounded border border-border bg-transparent p-0.5 cursor-pointer"
                     />
                   </div>
                 </div>
               )}
 
               {/* Ground Grid & Turntable Toggles */}
-              <div className="pt-1 border-t border-white/[0.08] flex items-center justify-between gap-2">
+              <div className="pt-1 border-t border-border flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setShowGrid(showGrid === false ? true : false)}
                   aria-pressed={showGrid !== false}
                   className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                     showGrid !== false
-                      ? 'bg-accent text-accent-foreground'
-                      : 'bg-[hsl(var(--surface-2))] text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
                   }`}
                 >
                   Grid: {showGrid !== false ? 'On' : 'Off'}
@@ -813,8 +875,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                   aria-pressed={isTurntable}
                   className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                     isTurntable
-                      ? 'bg-accent text-accent-foreground'
-                      : 'bg-[hsl(var(--surface-2))] text-zinc-400 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
                   }`}
                 >
                   Turntable: {isTurntable ? 'On' : 'Off'}
@@ -836,10 +898,10 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               }}
               aria-label="Keyboard and orbit shortcuts"
               aria-expanded={isHelpOpen}
-              className={`w-9 h-9 rounded-full border border-white/[0.18] shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-9 h-9 rounded-full border border-border shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
                 isHelpOpen
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-[hsl(var(--surface-2))] text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))]'
               }`}
             >
               <HugeiconsIcon icon={HelpCircleIcon} size={16} />
@@ -851,16 +913,16 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={helpPopoverRef}
               role="dialog"
               aria-label="Viewport Shortcuts"
-              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08] shadow-2xl z-30 space-y-2 text-xs text-zinc-100"
+              className="absolute right-full mr-2.5 top-0 w-60 p-3 rounded-xl bg-[hsl(var(--surface-1))] border border-border shadow-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
             >
-              <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
-                <span className="text-xs font-semibold text-zinc-200">
+              <div className="flex items-center justify-between pb-1.5 border-b border-border">
+                <span className="text-xs font-semibold text-[hsl(var(--foreground))]">
                   Viewport Shortcuts
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsHelpOpen(false)}
-                  className="w-6 h-6 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-6 h-6 rounded-md text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Close shortcuts"
                 >
                   ✕
@@ -869,8 +931,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               <ul className="space-y-1.5">
                 {SHORTCUTS.map((item) => (
                   <li key={item.keys} className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-zinc-400">{item.action}</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-white/[0.08] font-mono text-[10px] text-zinc-200">
+                    <span className="text-[hsl(var(--muted-foreground))]">{item.action}</span>
+                    <kbd className="px-1.5 py-0.5 rounded bg-[hsl(var(--surface-2))] border border-border font-mono text-[10px] text-[hsl(var(--foreground))]">
                       {item.keys}
                     </kbd>
                   </li>
@@ -886,7 +948,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             type="button"
             onClick={resetCamera}
             aria-label="Reset camera view"
-            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-lg flex items-center justify-center text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[hsl(var(--surface-2))] border border-border shadow-lg flex items-center justify-center text-[hsl(var(--foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -897,23 +959,51 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-20 w-[calc(100%-1rem)] xl:w-max max-w-[calc(100%-1rem)]">
         {activeTool === 'animation' && <AnimationPlayerBar />}
         <div className="relative w-full xl:w-auto xl:max-w-none max-w-full">
+        <LayoutGroup id={dockLayoutId}>
         <div
           id="viewport-material-dock"
-          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1.5 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-3 py-1.5 rounded-[10px] bg-[hsl(var(--surface-2))] border border-white/[0.18] shadow-[0_4px_20px_rgba(0,0,0,0.45)] select-none"
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'touch') openDock();
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== 'touch') {
+              setHoveredDockAction(null);
+              closeDock();
+            }
+          }}
+          onFocus={openDock}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              closeDock();
+            }
+          }}
+          className="pointer-events-auto flex max-w-full xl:max-w-none flex-wrap justify-center items-center gap-x-1 gap-y-1 xl:flex-nowrap xl:justify-start xl:overflow-x-auto scrollbar-none px-2 py-1.5 rounded-full bg-[hsl(var(--surface-2))] border border-border shadow-[0_4px_20px_var(--overlay-black-45)] select-none"
         >
         <SimpleTooltip label="Reset Camera View" side="top">
-          <button
+          <motion.button
             type="button"
             onClick={resetCamera}
+            onPointerEnter={() => setHoveredDockAction('reset')}
+            whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+            transition={DOCK_ITEM_SPRING}
             aria-label="Reset View"
-            className="h-7 shrink-0 whitespace-nowrap px-2 rounded-lg flex items-center gap-1.5 text-[11px] font-medium text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))] transition-colors cursor-pointer"
+            className="relative isolate h-7 shrink-0 whitespace-nowrap px-2 rounded-full flex items-center text-[11px] font-medium text-[hsl(var(--foreground))] hover:text-white transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset</span>
-          </button>
+            {hoveredDockAction === 'reset' && (
+              <motion.span
+                layoutId="viewport-dock-highlight"
+                className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--surface-3))]"
+                transition={DOCK_ITEM_SPRING}
+              />
+            )}
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <DockActionLabel expanded={isDockExpanded || isOutputsOpen} className="hidden sm:inline-grid">
+              Reset
+            </DockActionLabel>
+          </motion.button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-[hsl(var(--surface-2))] mx-0.5" />
 
         {/* Shading Modes */}
         <SimpleTooltip label="PBR Textured" side="top">
@@ -924,11 +1014,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'textured'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'textured'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#3b82f6] via-[#a855f7] to-[#f59e0b]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--color-blue-500)] via-[var(--swatch-purple)] to-[var(--status-warning)]" />
           </button>
         </SimpleTooltip>
 
@@ -940,11 +1030,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'clay'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'clay'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#64748b] via-[#94a3b8] to-[#cbd5e1]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-slate-dark)] via-[var(--swatch-slate)] to-[var(--swatch-slate-light)]" />
           </button>
         </SimpleTooltip>
 
@@ -956,11 +1046,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'normals' || shadingMode === 'matcap-normal'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'normals' || shadingMode === 'matcap-normal'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#6366f1] via-[#06b6d4] to-[#f43f5e]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-indigo)] via-[var(--swatch-cyan)] to-[var(--metric-critical)]" />
           </button>
         </SimpleTooltip>
 
@@ -972,12 +1062,12 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'wireframe'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'wireframe'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-[hsl(var(--background))] border border-[#10b981] flex items-center justify-center">
-              <span className="text-[10px] text-[#10b981] font-mono leading-none">#</span>
+            <div className="w-full h-full rounded-full bg-[hsl(var(--background))] border border-[var(--status-success)] flex items-center justify-center">
+              <span className="text-[10px] text-[var(--status-success)] font-mono leading-none">#</span>
             </div>
           </button>
         </SimpleTooltip>
@@ -990,11 +1080,11 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'matcap-gold'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'matcap-gold'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#b45309] via-[#f59e0b] to-[#fef08a]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-gold-dark)] via-[var(--status-warning)] to-[var(--swatch-gold-light)]" />
           </button>
         </SimpleTooltip>
 
@@ -1006,16 +1096,16 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'uv-checker'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer overflow-hidden ${
               shadingMode === 'uv-checker'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_rgba(249,207,0,0.35)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_10px_hsl(var(--primary)/0.35)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
             <div
-              className="w-full h-full rounded-full border border-white/20"
+              className="w-full h-full rounded-full border border-border"
               style={{
                 backgroundImage: `conic-gradient(
-                  #22252a 0.25turn, #e2e6ed 0.25turn 0.5turn,
-                  #22252a 0.5turn 0.75turn, #e2e6ed 0.75turn
+                  var(--checker-dark) 0.25turn, var(--checker-light) 0.25turn 0.5turn,
+                  var(--checker-dark) 0.5turn 0.75turn, var(--checker-light) 0.75turn
                 )`,
                 backgroundSize: '8px 8px',
               }}
@@ -1031,53 +1121,77 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             aria-pressed={shadingMode === 'hologram'}
             className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 rounded-full transition-[transform,opacity,box-shadow] duration-200 cursor-pointer ${
               shadingMode === 'hologram'
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--surface-1))] scale-105 shadow-[0_0_12px_var(--three-hologram-base)]'
                 : 'opacity-80 hover:opacity-100 hover:scale-110'
             }`}
           >
-            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#083344] via-[#06b6d4] to-[#a5f3fc] border border-cyan-300/60 shadow-[inset_0_0_6px_rgba(165,243,252,0.75)]" />
+            <div className="w-full h-full rounded-full bg-gradient-to-tr from-[var(--swatch-cyan-dark)] via-[var(--swatch-cyan)] to-[var(--swatch-cyan-light)] border border-cyan-300/60 shadow-[inset_0_0_6px_var(--three-hologram-scan)]" />
           </button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-[hsl(var(--surface-2))] mx-0.5" />
 
         <SimpleTooltip label="Explode Parts" side="top">
-          <button
+          <motion.button
             type="button"
             onClick={() => setIsExploded(!isExploded)}
+            onPointerEnter={() => setHoveredDockAction('explode')}
+            whileTap={reducedMotion || !hasRenderableMesh ? undefined : { scale: 0.96 }}
+            transition={DOCK_ITEM_SPRING}
             disabled={!hasRenderableMesh}
             aria-label="Explode mesh parts"
             aria-pressed={isExploded}
-            className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`relative isolate h-7 shrink-0 whitespace-nowrap px-2 rounded-full flex items-center text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               isExploded
-                ? 'bg-accent text-accent-foreground font-semibold'
-                : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                ? 'bg-primary text-primary-foreground font-semibold'
+                : 'text-[hsl(var(--foreground))] hover:text-white'
             }`}
           >
-            <HugeiconsIcon icon={LayersIcon} size={13} />
-            <span className="hidden md:inline">Explode</span>
-          </button>
+            {!isExploded && hoveredDockAction === 'explode' && (
+              <motion.span
+                layoutId="viewport-dock-highlight"
+                className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--surface-3))]"
+                transition={DOCK_ITEM_SPRING}
+              />
+            )}
+            <HugeiconsIcon icon={LayersIcon} size={13} className="shrink-0" />
+            <DockActionLabel expanded={isDockExpanded || isOutputsOpen} className="hidden md:inline-grid">
+              Explode
+            </DockActionLabel>
+          </motion.button>
         </SimpleTooltip>
 
         <SimpleTooltip label="Rig Mode" side="top">
-          <button
+          <motion.button
             type="button"
             onClick={toggleRigMode}
+            onPointerEnter={() => setHoveredDockAction('rig')}
+            whileTap={reducedMotion || !hasRenderableMesh ? undefined : { scale: 0.96 }}
+            transition={DOCK_ITEM_SPRING}
             disabled={!hasRenderableMesh}
             aria-label="Toggle Rig Mode"
             aria-pressed={isRigMode}
-            className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`relative isolate h-7 shrink-0 whitespace-nowrap px-2 rounded-full flex items-center text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isRigMode
                 ? 'bg-primary text-primary-foreground font-semibold'
-                : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
+                : 'text-[hsl(var(--foreground))] hover:text-white'
             }`}
           >
-            <StudioBone className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Rig</span>
-          </button>
+            {!isRigMode && hoveredDockAction === 'rig' && (
+              <motion.span
+                layoutId="viewport-dock-highlight"
+                className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--surface-3))]"
+                transition={DOCK_ITEM_SPRING}
+              />
+            )}
+            <StudioBone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <DockActionLabel expanded={isDockExpanded || isOutputsOpen} className="hidden md:inline-grid">
+              Rig
+            </DockActionLabel>
+          </motion.button>
         </SimpleTooltip>
 
-        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-[hsl(var(--surface-2))] mx-0.5" />
 
         {/* Source-aware operation outputs; category data is fetched only when expanded. */}
         <div className="relative flex shrink-0 items-center">
@@ -1089,28 +1203,40 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             }
             side="top"
           >
-            <button
+            <motion.button
               ref={outputsTriggerRef}
               type="button"
               onClick={() => {
                 setIsOutputsOpen((open) => !open);
               }}
+              onPointerEnter={() => setHoveredDockAction('results')}
+              whileTap={reducedMotion || !workspaceId || !outputSourceAssetId ? undefined : { scale: 0.96 }}
+              transition={DOCK_ITEM_SPRING}
               aria-label="Tool results"
               disabled={!workspaceId || !outputSourceAssetId}
               aria-haspopup="dialog"
               aria-expanded={isOutputsOpen}
               aria-controls="viewport-operation-outputs"
-              className={`h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow,opacity] duration-200 active:scale-95 cursor-pointer ${
+              className={`relative isolate h-7 shrink-0 whitespace-nowrap px-2 rounded-full flex items-center text-[11px] font-medium transition-colors cursor-pointer ${
                 isOutputsOpen
-                  ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(249,207,0,0.28)]'
-                  : 'text-zinc-200 hover:text-white hover:bg-[hsl(var(--surface-3))]'
-              } disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:transform-none`}
+                  ? 'bg-primary text-primary-foreground shadow-[0_0_10px_hsl(var(--primary)/0.28)]'
+                  : 'text-[hsl(var(--foreground))] hover:text-white'
+              } disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
             >
-              <HugeiconsIcon icon={LayersIcon} size={14} />
-              <span>Tool Results</span>
+              {!isOutputsOpen && hoveredDockAction === 'results' && (
+                <motion.span
+                  layoutId="viewport-dock-highlight"
+                  className="absolute inset-0 -z-10 rounded-full bg-[hsl(var(--surface-3))]"
+                  transition={DOCK_ITEM_SPRING}
+                />
+              )}
+              <HugeiconsIcon icon={LayersIcon} size={14} className="shrink-0" />
+              <DockActionLabel expanded={isDockExpanded || isOutputsOpen}>
+                Tool Results
+              </DockActionLabel>
               {hasOperationOutputs && (
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
-                  isOutputsOpen ? 'bg-black/20 text-primary-foreground' : 'bg-white/[0.1] text-zinc-300'
+                <span className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
+                  isOutputsOpen ? 'bg-[hsl(var(--surface-2))] text-primary-foreground' : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))]'
                 }`}>
                   {totalOperationOutputs}
                 </span>
@@ -1118,26 +1244,34 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               <HugeiconsIcon
                 icon={ChevronDownIcon}
                 size={12}
-                className={`transition-transform duration-200 motion-reduce:transition-none ${isOutputsOpen ? 'rotate-180' : ''}`}
+                className={`ml-1 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${isOutputsOpen ? 'rotate-180' : ''}`}
               />
-            </button>
+            </motion.button>
           </SimpleTooltip>
         </div>
 
-        <div className="h-4 w-px shrink-0 bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-px shrink-0 bg-[hsl(var(--surface-2))] mx-0.5" />
 
         {/* Export Button */}
-        <button
-          type="button"
-          onClick={() => setIsExportModalOpen(true)}
-          disabled={!hasRenderableMesh}
-          aria-label="Export model"
-          className="h-7 shrink-0 whitespace-nowrap px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] hover:bg-[#5c54ed] hover:shadow-[0_0_12px_rgba(80,59,227,0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export</span>
-        </button>
+        <SimpleTooltip label="Export Model" side="top">
+          <motion.button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            onPointerEnter={() => setHoveredDockAction('export')}
+            whileTap={reducedMotion || !hasRenderableMesh ? undefined : { scale: 0.96 }}
+            transition={DOCK_ITEM_SPRING}
+            disabled={!hasRenderableMesh}
+            aria-label="Export model"
+            className="h-7 shrink-0 whitespace-nowrap px-2.5 rounded-full flex items-center text-[11px] font-semibold bg-[hsl(var(--brand-yellow))] text-black hover:bg-[hsl(var(--brand-yellow))]/90 hover:shadow-[0_0_12px_hsl(var(--brand-yellow)/0.45)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none transition-[background-color,box-shadow,opacity] duration-300 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <DockActionLabel expanded={isDockExpanded || isOutputsOpen}>
+              Export
+            </DockActionLabel>
+          </motion.button>
+        </SimpleTooltip>
         </div>
+        </LayoutGroup>
 
           <div
             ref={outputsPopoverRef}
@@ -1146,20 +1280,20 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
             role="dialog"
             aria-label="Tool results"
             aria-hidden={!isOutputsOpen}
-            className={`absolute bottom-full right-0 z-50 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[hsl(var(--surface-1))] text-zinc-100 shadow-2xl  transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
+            className={`absolute bottom-full right-0 z-50 mb-3 flex w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-2xl  transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none ${
               isOutputsOpen
                 ? 'visible pointer-events-auto translate-y-0 scale-100 opacity-100'
                 : 'invisible pointer-events-none translate-y-1 scale-[0.98] opacity-0'
             }`}
           >
             {(!workspaceId || !currentAsset || !outputSourceAssetId || currentAsset.category === 'texture' || currentAsset.format === 'IMAGE' || currentAsset.format === 'FILE') ? (
-              <div className="px-4 py-7 text-center text-[11px] leading-relaxed text-zinc-400">
+              <div className="px-4 py-7 text-center text-[11px] leading-relaxed text-[hsl(var(--muted-foreground))]">
                 Select a source mesh from the Assets panel to view its Retopology, Rigging, Segment, and Texture operations.
               </div>
             ) : (
               <div className="flex min-h-[220px] max-h-[348px]" aria-live="polite">
                 {/* Fixed Left Category Rail */}
-                <div className="w-[108px] shrink-0 border-r border-white/[0.08] bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col gap-1 min-h-0">
+                <div className="w-[108px] shrink-0 border-r border-border bg-[hsl(var(--surface-0))]/60 p-1.5 flex flex-col gap-1 min-h-0">
                   <div className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     {OUTPUT_CATEGORIES.map((category, categoryIndex) => {
                       const categoryQuery = outputCategoryQueries[categoryIndex];
@@ -1183,8 +1317,8 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                           onPointerDown={(e) => e.stopPropagation()}
                           className={`relative w-full min-h-[31px] shrink-0 px-2 py-1 rounded-lg text-left text-[11px] flex items-center justify-between gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                             isActiveCat
-                              ? 'bg-white/[0.08] text-primary font-semibold'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
+                              ? 'bg-[hsl(var(--surface-2))] text-primary font-semibold'
+                              : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))]'
                           }`}
                         >
                           {isActiveCat && (
@@ -1205,7 +1339,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       outputsTriggerRef.current?.focus();
                     }}
                     aria-label="Close operation outputs"
-                    className="w-full min-h-[32px] px-2 py-1 rounded-lg text-[10px] font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="w-full min-h-[32px] px-2 py-1 rounded-lg text-[10px] font-medium text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     Close ▴
                   </button>
@@ -1232,22 +1366,22 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                       {isCategoryLoading ? (
                         <div className="grid grid-cols-2 gap-2" role="status" aria-label={`Loading ${category.label} outputs`}>
                           {[0, 1].map((item) => (
-                            <Skeleton key={item} className="aspect-[3/4] w-full rounded-lg bg-white/[0.07] motion-reduce:animate-none" />
+                            <Skeleton key={item} className="aspect-[3/4] w-full rounded-lg bg-[hsl(var(--surface-1))] motion-reduce:animate-none" />
                           ))}
                         </div>
                       ) : categoryQuery.isError && !categoryQuery.isFetching ? (
-                        <div role="alert" className="rounded-lg border border-red-400/20 bg-red-400/[0.05] p-3 text-center space-y-2">
-                          <p className="text-[10px] text-red-200">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
+                        <div role="alert" className="rounded-lg border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/[0.05] p-3 text-center space-y-2">
+                          <p className="text-[10px] text-[var(--status-danger)]">{categoryQuery.error instanceof Error ? categoryQuery.error.message : 'Unable to load outputs.'}</p>
                           <button
                             type="button"
                             onClick={() => { void categoryQuery.refetch(); }}
-                            className="rounded-md border border-white/[0.12] px-2.5 py-1 text-[10px] text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
+                            className="rounded-md border border-border px-2.5 py-1 text-[10px] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                           >
                             Retry
                           </button>
                         </div>
                       ) : allOutputs.length === 0 ? (
-                        <p className="px-2 py-8 text-center text-[10px] text-zinc-400">
+                        <p className="px-2 py-8 text-center text-[10px] text-[hsl(var(--muted-foreground))]">
                           No {category.label.toLowerCase()} outputs yet.
                         </p>
                       ) : (
@@ -1281,7 +1415,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                 className={`group relative aspect-[3/4] rounded-lg overflow-hidden border transition-[color,background-color,border-color,opacity,transform,box-shadow] bg-[hsl(var(--surface-0))] ${
                                   isOutputActive
                                     ? 'ring-2 ring-primary border-primary'
-                                    : 'border-white/[0.1] hover:border-white/[0.3]'
+                                    : 'border-border hover:border-border'
                                 }`}
                               >
                                 <button
@@ -1362,7 +1496,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   }}
                                   className="w-full h-full relative text-left cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                 >
-                                  <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
+                                  <div className="absolute inset-0 flex items-center justify-center text-[hsl(var(--muted-foreground))]">
                                     <HugeiconsIcon icon={LayersIcon} size={18} />
                                   </div>
                                   {out.thumbnail_url && (
@@ -1379,7 +1513,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                   <span className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono font-semibold text-primary">
                                     {out.format.toUpperCase()}
                                   </span>
-                                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 text-[9px] font-mono text-zinc-300">
+                                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 text-[9px] font-mono text-[hsl(var(--muted-foreground))]">
                                     {isOutputLoading ? '…' : versionTag}
                                   </span>
                                 </button>
@@ -1407,7 +1541,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                         });
                                       }
                                     }}
-                                    className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-black/75 text-zinc-200 hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-md bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-primary hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                   >
                                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
@@ -1432,7 +1566,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
                                       // ignore
                                     }
                                   }}
-                                  className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-black/75 text-zinc-300 hover:text-white hover:bg-destructive flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                  className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-destructive flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                 >
                                   ×
                                 </button>

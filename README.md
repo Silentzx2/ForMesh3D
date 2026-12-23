@@ -3,18 +3,20 @@
 <h1 align="center">ForMesh3D</h1>
 
 <p align="center">
-  <strong>A self-hosted AI 3D asset studio.</strong><br />
-  Generate, process, inspect, and export 3D assets from reference images using a unified workspace.
+  <strong>Self-hosted AI 3D asset studio</strong><br />
+  Generate, process, inspect, rig, bake, and export 3D assets in a single workspace.
 </p>
 
 <p align="center">
   <a href="https://formesh3d-preview.netlify.app/workspace/generate">
     <img alt="Live Preview on Netlify" src="https://img.shields.io/badge/NETLIFY-LIVE_PREVIEW-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" />
   </a>
-</p>
-
-<p align="center">
-  <img alt="Version 2.0.1" src="https://img.shields.io/badge/Version-2.0.1-503BE3?style=for-the-badge&labelColor=181818" />
+  <a href="https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb">
+    <img alt="Open in Google Colab" src="https://colab.research.google.com/assets/colab-badge.svg" />
+  </a>
+  <a href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb">
+    <img alt="Open in Kaggle" src="https://kaggle.com/static/images/open-in-kaggle.svg" />
+  </a>
 </p>
 
 <p align="center">
@@ -25,65 +27,63 @@
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-181818?logo=python&logoColor=F5C542" />
 </p>
 
+---
+
 ## Features
 
-<p align="center">
-  <img alt="Generate" src="https://img.shields.io/badge/GENERATE-F5C542?style=flat-square&labelColor=181818" />
-  <img alt="3D viewport" src="https://img.shields.io/badge/3D%20VIEWPORT-9A9A9A?style=flat-square&labelColor=181818" />
-  <img alt="PBR tools" src="https://img.shields.io/badge/PBR%20TOOLS-F5C542?style=flat-square&labelColor=181818" />
-  <img alt="Workspace" src="https://img.shields.io/badge/WORKSPACE-6B6D75?style=flat-square&labelColor=181818" />
-</p>
+![ForMesh3D workspace with 3D viewport and tool panels](assets/workspace-screenshot-1.png)
 
-<p align="center">
-  <img src="assets/workspace-screenshot-1.png" alt="ForMesh3D workspace with 3D viewport and tool panels" width="100%" />
-</p>
-
-| Feature | Description |
+| Area | Capabilities |
 |---|---|
-| **Generate panel** | Upload a reference image or mesh, select an enabled model, configure parameters, and queue jobs. |
-| **Model-aware controls** | Load model settings and parameter schemas from the backend catalog and YAML configuration. |
-| **3D viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets with wireframes, shading modes, camera controls, and mesh statistics. |
-| **Texture and PBR** | Generate image-guided textures and PBR maps for workspace meshes. |
-| **Mesh processing** | Run retopology, UV unwrapping, and semantic segmentation. |
-| **Static mesh LOD** | Generate one to three lower-detail levels from a persisted static mesh, inspect measured geometry/QA metadata, and export through the existing Mesh Viewer export flow. |
-| **Collision generator** | Generate static-mesh convex decompositions (`coacd==1.0.14`), single convex hulls, or primitive proxies (`box`, `sphere`, `capsule`), preview them via a non-destructive viewport overlay, and export through Mesh Viewer Export. |
-| **Texture baking** | Bake high-poly Normal (`OpenGL +Y` / `DirectX -Y`), AO, Curvature, Base Color, and `ORM` maps onto UV0 low-poly meshes via Blender Cycles (`blender_bake`) with non-destructive viewport preview. |
-| **Character tools** | Auto-rig characters, generate motion, preview clips, and export animated GLBs. |
-| **Browser Rig Mode** | Place bones, assign humanoid roles, bind basic skin weights, retarget bundled CC0 animations, and export rigged assets. |
-| **Node workflows** | Build, validate, save, import, export, and execute sequential DAG pipelines. |
-| **Workspace assets** | Organize source and derived assets, switch active meshes, and use workspace URLs. |
-| **Tool results** | Browse retopology, rigging, segmentation, texture, LOD, collision, and bake outputs. |
-| **Export** | Export GLB, OBJ, STL, PLY, and FBX files, package Game Engine bundles (Unreal 5, Unity, Godot 4, Generic glTF), or download selected categories as a TAR.GZ archive. |
-| **Jobs and resources** | Monitor job state, server logs, GPU usage, and VRAM. |
-| **Persistent storage** | Store workspace metadata, asset lineage, operations, and job history in backend SQLite. |
+| **Generation & Textures** | Image-to-3D generation, image-guided texturing, and YAML-driven model parameter controls. |
+| **3D Viewport** | Inspect OBJ, GLB/GLTF, FBX, STL, and PLY meshes with wireframes, shading modes, camera controls, and mesh stats. |
+| **Mesh Processing** | AI retopology, UV unwrapping, and semantic segmentation with source-scoped Tool Results. |
+| **Game-Ready Tools** | CPU static-mesh LODs (`LOD1` to `LOD3`), collision proxies/decomposition (`coacd`), and Cycles high-to-low texture baking (Normal, AO, Curvature, Base Color, ORM). |
+| **Rigging & Animation** | Auto-rigging, prompt-to-motion, plus browser Rig Mode (bone placement, humanoid roles, skin weights, CC0 animation retargeting). |
+| **Node Workflows** | Sequential DAG pipelines (`formesh3d.workflow` v1) with typed `IMAGE`, `MESH`, and `TEXT` ports. |
+| **Agent Mode (Beta)** | Hosted OpenAI-compatible chat assistant (`/workspace/agent`, `/c/<id>`) with streaming tools, workspace attachments, and docs search. |
+| **Export** | Single-mesh export (GLB, OBJ, STL, PLY, FBX), Game Engine bundles (Unreal 5, Unity, Godot 4, Generic glTF), and TAR.GZ workspace archives. |
+| **Workspace & Persistence** | SQLite-backed asset lineage, job/operation tracking, server log streaming, and GPU/VRAM monitoring. |
+
+---
+
+## Agent Mode (Beta)
+
+> **Beta:** Agent mode is under active development. Tool selection, hosted-provider compatibility, and responses may change. Keep `AGENT_API_KEY` server-side and verify tool outputs in the workspace.
+
+Open Agent from the top of the left tool rail or the **Agent** header button (`/workspace/agent`). Saved threads live at `/c/<conversation_id>` in SQLite (`agent_conversations`).
+
+![ForMesh3D Agent panel chat, plan, and context meter](assets/agent-panel-screenshot.png)
+
+- **Streaming & controls:** Streams SSE tokens (`POST /api/v1/agent/chat/stream`) with collapsible reasoning, copyable responses, starter prompts, a plan checklist, and `/` commands. Reasoning effort (`off`, `auto`, `low`, `medium`, `high`) is the only generation setting.
+- **Workspace attachments:** Attach or reuse one image and one mesh per turn from the same workspace. Duplicate same-kind attachments are rejected.
+- **Approvals & safety:** Destructive actions and `workflow` runs (`formesh3d.workflow.run`) pause for single-use approval and reconcile against server state. Agent chat stays conversational and does not embed or auto-open a 3D viewer.
+- **Workflow handoff:** Agent-created definitions are normalized to the same `formesh3d.workflow` v1 contract used by the Workflow Editor; the canvas reads canonical node types and nested edge endpoints, while backend validation and execution remain authoritative.
+- **Context & docs:** Header context meter tracks estimated tokens against provider-reported model limits with a **Compact** action. `search_project_docs` queries the local SQLite FTS5 docs index (`backend/data/agent_knowledge.db`).
+- **Setup:** Configure the OpenAI-compatible HTTPS endpoint and model ID in **Agent Settings** (persisted in SQLite) and set `AGENT_API_KEY` in the server `.env`.
+
+---
 
 ## Node Workflow Editor
 
-<p align="center">
-  <img src="assets/workflows-screenshot.png" alt="ForMesh3D Node Workflow Editor" width="100%" />
-</p>
+![ForMesh3D Node Workflow Editor](assets/workflows-screenshot.png)
 
-Create multi-stage pipelines using typed `IMAGE`, `MESH`, and `TEXT` ports.
+Build, validate, save, import, export, and run multi-stage pipelines using typed `IMAGE`, `MESH`, and `TEXT` ports across Input, Image-to-3D, Texture/PBR, Retopology, UV Unwrap, Segmentation, Auto-Rig, and Output nodes. Model parameters load from backend catalog metadata, and workflows run sequentially through the scheduler.
 
-- **Inputs:** Image Input, Mesh Input, and Text Prompt.
-- **Generation:** Image to 3D and Texture / PBR.
-- **Mesh processing:** Retopology, UV Unwrap, Segmentation, and Auto-Rig.
-- **Output:** Preview / Output Mesh.
-- **Dynamic inspector:** Model parameters are loaded from backend catalog metadata and YAML capabilities.
-- **Execution:** Workflows use versioned `formesh3d.workflow` v1 definitions and run sequentially through the scheduler.
+---
 
-## How it works
+## Architecture & Runtime
 
 ```mermaid
 flowchart TD
     USER["User"] --> STUDIO["Next.js Studio"]
     STUDIO --> CLIENT["Typed API client"]
     CLIENT --> API["FastAPI /api/v1"]
-    API --> REGISTRY["Model manifest and parameter schemas"]
-    API --> SCHEDULER["Scheduler and job queue"]
+    API --> REGISTRY["Model manifest & schemas"]
+    API --> SCHEDULER["Scheduler & job queue"]
     SCHEDULER --> FACTORY["Model factory"]
     FACTORY --> ADAPTER["Model adapter"]
-    ADAPTER --> UPSTREAM["Upstream pipeline and checkpoints"]
+    ADAPTER --> UPSTREAM["Upstream pipeline & checkpoints"]
     UPSTREAM --> OUTPUT["Generated mesh or tool output"]
     OUTPUT --> STORAGE["Workspace storage"]
     STORAGE --> DB[("SQLite state")]
@@ -93,96 +93,69 @@ flowchart TD
     CLIENT --> STUDIO
 ```
 
-### Runtime modes
+- **Single-worker:** `backend/api/main_singleworker.py` runs the API and scheduler in one process.
+- **Multi-worker:** `backend/api/main_multiworker.py` coordinates jobs over Redis with a separate scheduler worker.
+- **Viewport:** Three.js renders locally in the browser (no server-side WebSocket/WebRTC video streaming).
+- **Model catalog:** `backend/config/models.yaml` is the canonical registry, with per-model parameter schemas in `backend/config/models/`. Check the live model API for runtime readiness and checkpoint status, as `enabled` does not guarantee local weights are installed.
 
-- **Single-worker:** `backend/api/main_singleworker.py` runs the API and scheduler together.
-- **Multi-worker:** `backend/api/main_multiworker.py` coordinates jobs through Redis and a separate scheduler worker.
-- **Viewport:** Three.js renders meshes locally in the browser. It does not use server-side WebSocket or WebRTC streaming.
+---
 
-## Model catalog
+## MCP Integration
 
-`backend/config/models.yaml` is the canonical model registry. Per-model parameter schemas are maintained under `backend/config/models/`.
+ForMesh3D exposes a Python 3.10 FastMCP server (Streamable HTTP) behind the Studio `/mcp` route using a personal Bearer token.
 
-The registry covers image-to-3D generation, image-guided painting, segmentation, retopology, UV unwrapping, rigging, motion generation, and refinement. Model registration does not guarantee runtime readiness. Check the live model catalog for enabled status, checkpoint availability, compatibility, and feature readiness.
+- Generate or rotate the token from the **Connect** button in the Studio header, copy the `mcp.json` snippet, and reload your AI client.
+- Point reverse proxies or Cloudflare Tunnel only at the Studio on port `3000`. `FORMESH_MCP_PORT` stays on loopback.
+- The backend scheduler remains authoritative for GPU admission and placement.
 
-Some entries are explicitly marked unsupported or unstable in the registry. Treat the model manifest and live readiness response as authoritative.
+See the [MCP server guide](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md) for details.
 
-## MCP integration
+---
 
-ForMesh3D includes a Python 3.10 FastMCP server using Streamable HTTP and a personal Bearer token.
-
-- The standalone MCP proxy uses port `8765`.
-- Both FastAPI entrypoints can mount MCP at `/mcp` when enabled.
-- MCP protocol requests require the personal token.
-- Generate or rotate the token from the Studio header.
-- Use HTTPS through a trusted reverse proxy for remote access.
-
-The allowlisted tools cover health, model and feature discovery, scheduler resources, workspaces, jobs, operations, workflows, asset transfer, asynchronous mesh operations, and motion submission. Mesh operations return a workflow run ID. Motion submission returns a scheduler job ID and optional operation ID.
-
-The backend scheduler remains authoritative for GPU admission and placement.
-
-- [MCP server guide](mcp/formesh-mcp/README.md)
-- [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md)
-
-## Quick start
+## Quick Start
 
 ### Requirements
 
-- Linux workstation or server.
-- Python 3.10 for the backend and MCP process.
-- Node.js 24.21.x, npm 11.19.x, and Bun 1.4.2.
-- Git with submodule support.
-- A compatible NVIDIA driver and GPU for GPU inference. CPU mode is available for lightweight development.
+- Linux workstation or server
+- Python 3.10 (backend and MCP)
+- Node.js 24.21.x, npm 11.19.x, Bun 1.4.2
+- Git with submodule support
+- NVIDIA driver and GPU for GPU inference (CPU mode is available for lightweight dev)
 
-### Install and start
+### Local Install & Run
 
 ```bash
 git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
 cd ForMesh3D
 bun install --frozen-lockfile
 
-bash scripts/setup.sh
-bash scripts/start.sh
+bash scripts/setup.sh          # Core dependencies (add --cpu or --cuda for PyTorch)
+bash scripts/start.sh          # Starts Redis, FastAPI, Next.js Studio, and MCP
 ```
 
-Select an explicit backend runtime mode when required:
+- `bash scripts/setup.sh --cpu` installs CPU PyTorch.
+- `bash scripts/setup.sh --cuda` installs pinned PyTorch 2.6.0 + CUDA 12.4 wheels (use `bash scripts/cuda_installer.sh` on Ubuntu for the toolkit, and `bash scripts/build.sh` as a manual source-build fallback). Legacy flags `--auto`, `--gpu`, and `--skip-cuda` are obsolete.
+- Stop all services with `bash scripts/stop.sh`.
 
-```bash
-bash scripts/setup.sh --cpu
-bash scripts/setup.sh --cuda
-```
+### Docker
 
-The default setup installs core application dependencies without the PyTorch model stack. CPU mode installs CPU PyTorch. CUDA mode installs the pinned PyTorch 2.6.0 and CUDA 12.4 model stack with compatible wheels.
-
-A physical GPU is not required to install CUDA packages. A compatible host driver and visible GPU are required for inference.
-
-### Docker and container tools
-
-`docker-compose.yml` builds the all-in-one image. It publishes the Studio on `127.0.0.1:3000` and the MCP TCP proxy on port `8765`. FastAPI port `7842` is not published. Persistent volumes hold workspace data, checkpoints, and cache.
+`docker-compose.yml` publishes only the Studio on `127.0.0.1:3000` (`NEXT_HOST=0.0.0.0` inside the container); FastAPI (`7842`) and MCP (`8765`) stay internal. Use `Dockerfile.runpod` for RunPod deployments.
 
 ```bash
 docker compose up -d --build
 docker exec -it formesh3d bash
 
-# Download configured model checkpoints inside the container
 bash backend/scripts/download_models.sh
-
-# Start or stop the application
 bash scripts/start.sh
-bash scripts/stop.sh
 ```
 
-The container uses `NEXT_HOST=0.0.0.0` so the host port mapping can reach Next.js. The host port mapping controls Studio exposure. FastAPI remains inside the container network. For RunPod, use `Dockerfile.runpod`.
+### Cloud GPU Notebook
 
-### CUDA installation and wheel build
+Use [`Notebook/ForMesh3D.ipynb`](Notebook/ForMesh3D.ipynb) on [Google Colab](https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb) or [Kaggle](https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb) to clone the repo, install the CUDA stack, download checkpoints, and start the Studio.
 
-- CUDA installation is explicit. Setup does not infer the install mode from `nvidia-smi`.
-- CUDA mode targets Python 3.10, PyTorch 2.6.0, and CUDA 12.4.
-- On Ubuntu, run `bash scripts/cuda_installer.sh` to install or select the CUDA 12.4 toolkit.
-- `bash scripts/build.sh` is a manual source-build fallback. Setup does not invoke it automatically.
-- The legacy flags `--auto`, `--gpu`, and `--skip-cuda` are obsolete. Use `--base`, `--cpu`, or `--cuda`.
+---
 
-## Project structure
+## Project Structure
 
 ```text
 ForMesh3D/
@@ -206,22 +179,22 @@ ForMesh3D/
 └── assets/                    # README banner and screenshots
 ```
 
-## Development and verification
+---
 
-Frontend CI is defined in `.github/workflows/frontend-ci.yml` and runs the frozen Bun install and TypeScript type-check (`bun run tsc --noEmit`). Backend CI is defined in `.github/workflows/backend-runtime-ci.yml` and performs Python compilation and shell syntax validation.
+## CI & Verification
 
-The v2.0.0 release removes repository test files and automated test jobs at the owner's direction. CI therefore provides static validation only; it does not certify runtime behavior, GPU inference, model quality, or performance. Validate those separately on the intended host with the required checkpoints, CUDA/PyTorch stack, and target hardware.
+Frontend CI ([`.github/workflows/frontend-ci.yml`](.github/workflows/frontend-ci.yml)) runs `bun install --frozen-lockfile` and `bun run tsc --noEmit`. Backend CI ([`.github/workflows/backend-runtime-ci.yml`](.github/workflows/backend-runtime-ci.yml)) runs Python compilation and shell syntax checks.
+
+Automated test files and test-only CI jobs were removed at the owner's direction, so CI covers static checks only. Validate runtime behavior, GPU inference, and model quality separately on the target host.
 
 ## Documentation
 
-- [Architecture](Docs/ARCHITECTURE.md): system boundaries, request flow, runtime, and persistence.
-- [API route guide](Docs/api-documentation.md): route groups and compatibility notes. OpenAPI owns exact schemas.
-- [UI design](Docs/DESIGN.md): workspace hierarchy, interaction, and accessibility.
-- [Product requirements](Docs/PRD.md): product scope and non-goals.
-- [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract.
-- [MCP server](mcp/formesh-mcp/README.md) and [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md).
-- [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md).
-- [Game-ready implementation record](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md).
-- [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
-
-When documentation and runtime behavior disagree, verify the current code, `backend/config/models.yaml`, and the live OpenAPI schema before changing either.
+- [Architecture](Docs/ARCHITECTURE.md): system boundaries, request flow, runtime, and persistence
+- [API route guide](Docs/api-documentation.md): route groups and compatibility notes (OpenAPI owns exact schemas)
+- [UI design](Docs/DESIGN.md): workspace hierarchy, interaction, and accessibility
+- [Product requirements](Docs/PRD.md): product scope and non-goals
+- [Model parameter YAML guide](backend/config/models/README.md): schema authoring contract
+- [MCP server](mcp/formesh-mcp/README.md) & [MCP client setup](mcp/formesh-mcp/CLIENT_SETUP.md)
+- [Decisions](Docs/DECISIONS.md), [changelog](Docs/CHANGELOG.md), and [project memory](Docs/MEMORY.md)
+- [Game-ready implementation record](PLANS/README.md), [mistakes log](Docs/MISTAKES.md), and [third-party licenses](Docs/THIRD_PARTY_LICENSES.md)
+- [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md)

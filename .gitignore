@@ -62,7 +62,6 @@ scripts/.cloudflare_tunnels/*.url
 .goals
 *.dat
 .goals/
-
 # Agent scratch/context (not tracked)
 artifact/
 .agent/

@@ -1,0 +1,16 @@
+# ForMesh3D Agent Configuration (hosted OpenAI-compatible API only)
+# Endpoint URL, model ID, persona, and reasoning effort are configured in Agent Settings
+# (SQLite agent_settings). The API key is read from server .env as AGENT_API_KEY.
+
+agent:
+  enabled: true
+
+  # Hosted provider request timeout in seconds.
+  request_timeout_seconds: 120
+
+  lifecycle:
+    max_tool_rounds: 10
+
+  conversation:
+    max_history_tokens: 4096
+    max_tool_result_bytes: 16384

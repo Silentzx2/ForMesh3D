@@ -16,7 +16,7 @@ import {
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import {
   ActiveMeshBar,
@@ -144,16 +144,16 @@ export const SegmentationPanel: React.FC = () => {
       className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden select-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioSegment className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">
             Segmentation
           </h2>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-zinc-200 border border-white/[0.12]">
+        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border border-border">
           PartField
         </span>
       </div>
@@ -169,10 +169,10 @@ export const SegmentationPanel: React.FC = () => {
         />
 
         {/* Target Parts Slider */}
-        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+        <div className="space-y-1.5 p-2.5 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-300">Part Count</span>
-            <span className="font-mono text-[11px] text-zinc-200 font-semibold">
+            <span className="text-[hsl(var(--muted-foreground))]">Part Count</span>
+            <span className="font-mono text-[11px] text-[hsl(var(--foreground))] font-semibold">
               {numParts}
             </span>
           </div>
@@ -185,11 +185,11 @@ export const SegmentationPanel: React.FC = () => {
             value={numParts}
             onChange={(e) => setNumParts(parseInt(e.target.value, 10))}
             style={{
-              background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${partsPercentage}%, rgba(255, 255, 255, 0.1) ${partsPercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+              background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${partsPercentage}%, var(--overlay-white-10) ${partsPercentage}%, var(--overlay-white-10) 100%)`,
             }}
             className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
           />
-          <div className="flex justify-between text-[11px] font-mono text-zinc-400">
+          <div className="flex justify-between text-[11px] font-mono text-[hsl(var(--muted-foreground))]">
             <span>2</span>
             <span>16</span>
             <span>32</span>
@@ -203,9 +203,9 @@ export const SegmentationPanel: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <GitFork className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="text-xs text-zinc-200 font-medium">Hierarchical Tree</span>
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Hierarchical Tree</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">Multi-level parent-child assembly</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Multi-level parent-child assembly</p>
                 </div>
                 <button
                   type="button"
@@ -213,21 +213,21 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={hierarchical}
                   onClick={() => setHierarchical(!hierarchical)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    hierarchical ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    hierarchical ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      hierarchical ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      hierarchical ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
               </div>
 
               {/* Min Face Island Threshold */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
+              <div className="space-y-1 pt-2 border-t border-border">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-300">Min Face Island</span>
+                  <span className="text-[hsl(var(--muted-foreground))]">Min Face Island</span>
                   <span className="font-mono text-[11px] text-[hsl(var(--primary))] font-semibold">
                     {minFaceThreshold} faces
                   </span>
@@ -241,20 +241,20 @@ export const SegmentationPanel: React.FC = () => {
                   value={minFaceThreshold}
                   onChange={(e) => setMinFaceThreshold(parseInt(e.target.value, 10))}
                   style={{
-                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${minFacePercentage}%, rgba(255, 255, 255, 0.1) ${minFacePercentage}%, rgba(255, 255, 255, 0.1) 100%)`,
+                    background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${minFacePercentage}%, var(--overlay-white-10) ${minFacePercentage}%, var(--overlay-white-10) 100%)`,
                   }}
                   className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[hsl(var(--primary))]"
                 />
               </div>
 
               {/* Save Individual Part Files */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <FolderArchive className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-xs text-zinc-200 font-medium">Save Individual Parts</span>
+                    <FolderArchive className="w-3.5 h-3.5 text-[var(--status-success)]" />
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Save Individual Parts</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">Export isolated 3D files per part</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Export isolated 3D files per part</p>
                 </div>
                 <button
                   type="button"
@@ -262,25 +262,25 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={saveIndividualParts}
                   onClick={() => setSaveIndividualParts(!saveIndividualParts)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    saveIndividualParts ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    saveIndividualParts ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      saveIndividualParts ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      saveIndividualParts ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
               </div>
 
               {/* Colorize Part Preview */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Palette className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    <span className="text-xs text-zinc-200 font-medium">Colorize Part Preview</span>
+                    <span className="text-xs text-[hsl(var(--foreground))] font-medium">Colorize Part Preview</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">Distinct colors per segmented part</p>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Distinct colors per segmented part</p>
                 </div>
                 <button
                   type="button"
@@ -288,20 +288,20 @@ export const SegmentationPanel: React.FC = () => {
                   aria-checked={colorizePreview}
                   onClick={() => setColorizePreview(!colorizePreview)}
                   className={`w-8 h-4.5 rounded-full p-0.5 transition-colors cursor-pointer flex-shrink-0 ${
-                    colorizePreview ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'
+                    colorizePreview ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   }`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      colorizePreview ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                      colorizePreview ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
               </div>
 
               {/* Export Format */}
-              <div className="space-y-1 pt-2 border-t border-white/[0.08]">
-                <span className="text-xs text-zinc-300 font-medium block">Export Format</span>
+              <div className="space-y-1 pt-2 border-t border-border">
+                <span className="text-xs text-[hsl(var(--muted-foreground))] font-medium block">Export Format</span>
                 <div className="grid grid-cols-2 gap-1">
                   {(['glb', 'obj'] as const).map((fmt) => (
                     <button
@@ -311,7 +311,7 @@ export const SegmentationPanel: React.FC = () => {
                       className={`h-7 rounded-lg text-xs font-mono font-semibold uppercase transition-colors cursor-pointer ${
                         outputFormat === fmt
                           ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                          : 'bg-[hsl(var(--surface-3))] text-zinc-200 hover:bg-[hsl(var(--surface-4))] hover:text-white border border-white/[0.1]'
+                          : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
                       }`}
                     >
                       {fmt}
@@ -337,12 +337,12 @@ export const SegmentationPanel: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Execute / Cancel CTA */}
-      <div className="p-3 pt-2.5 border-t border-white/[0.08] bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
+      <div className="p-3 pt-2.5 border-t border-border bg-[hsl(var(--surface-2))] flex-shrink-0 space-y-1.5">
         {partFieldReadiness.status !== 'ready' && (
           <div
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-2.5 py-2 text-[11px] text-amber-200"
+            className="rounded-lg border border-[var(--status-warning)]/20 bg-[var(--status-warning)]/5 px-2.5 py-2 text-[11px] text-[var(--status-warning)]"
           >
             {partFieldReadiness.status === 'checking'
               ? 'Checking PartField runtime readiness…'
@@ -351,7 +351,7 @@ export const SegmentationPanel: React.FC = () => {
         )}
 
         {panelState === 'tool_executing' ? (
-          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2">
+          <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 min-w-0 pr-2">
                 <div className="w-3.5 h-3.5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -374,7 +374,7 @@ export const SegmentationPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCancel}
-              className="w-full py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <HugeiconsIcon icon={Cancel} size={13} />
               <span>Cancel</span>
@@ -391,7 +391,7 @@ export const SegmentationPanel: React.FC = () => {
               <Scissors className="w-3.5 h-3.5 text-black" />
               <span>Run AI Segmentation</span>
             </button>
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))] px-1 font-mono">
               <span>{numParts} Parts · Semantic</span>
               <span>{outputFormat.toUpperCase()}</span>
             </div>

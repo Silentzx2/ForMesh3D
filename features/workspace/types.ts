@@ -1,5 +1,6 @@
 import type { JobDiagnostic } from '@/lib/jobDiagnostics';
 import { getApiClient } from '@/services/apiClient';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { validate3DFile } from './lib/fileValidation';
 import { requireUploadFileId } from './lib/uploadResponse';
 
@@ -57,7 +58,7 @@ export interface ActiveTask {
   sourceModelUrl?: string;
 }
 
-export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs' | 'workflows';
+export type MainNavRoute = 'workspace' | 'assets' | 'jobs' | 'logs' | 'workflows' | 'agent';
 
 export type ShadingMode = 
   | 'textured' 
@@ -336,6 +337,7 @@ export interface MeshUploadCallbacks {
   onProgress?: (loadedBytes: number, totalBytes?: number) => void;
   onStage?: (stage: MeshUploadStage) => void;
   signal?: AbortSignal;
+  workspaceId?: string;
 }
 
 export async function uploadMeshAsset(file: File, callbacks: MeshUploadCallbacks = {}): Promise<ModelAsset> {
@@ -345,7 +347,7 @@ export async function uploadMeshAsset(file: File, callbacks: MeshUploadCallbacks
   if (file.size === 0) throw new Error('File is empty.');
 
   callbacks.onStage?.('uploading');
-  const result = await getApiClient().uploadMeshFile(file, callbacks.onProgress, callbacks.signal);
+  const result = await getApiClient().uploadMeshFile(file, callbacks.onProgress, callbacks.signal, callbacks.workspaceId);
   callbacks.onStage?.('verifying');
   const fileId = requireUploadFileId(result?.file_id, 'mesh');
 
@@ -355,6 +357,7 @@ export async function uploadMeshAsset(file: File, callbacks: MeshUploadCallbacks
   };
   const serverUrl = result.url || `/api/v1/file-upload/download/${encodeURIComponent(fileId)}`;
   const meshStats = result.mesh_stats;
+  toast.success(`Uploaded ${file.name} successfully`);
   return normalizeModelAsset({
     id: fileId,
     asset_id: result.asset_id || fileId,

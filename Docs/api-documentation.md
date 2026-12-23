@@ -13,7 +13,7 @@ Both FastAPI entrypoints mount:
 
 - System router at `/api/v1/system`.
 - The same system router at `/api/v1` as direct compatibility aliases.
-- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, and workflow routers under `/api/v1`.
+- File upload, generation, rigging, segmentation, retopology, refinement, UV, LOD, collision, motion, workflow, and Agent routers under `/api/v1`.
 
 The direct system aliases are intentional compatibility routes. The frontend's canonical system paths use `/api/v1/system`.
 
@@ -124,23 +124,26 @@ Workflow definitions use `formesh3d.workflow` v1 JSON, validate DAGs via stdlib 
 - An endpoint without a current frontend caller is not automatically dead: scripts and external clients may rely on it.
 - Use verified IDs and backend download/thumbnail routes. Do not construct storage paths from client input.
 - The generated OpenAPI schema is the final authority for exact contracts.
+- **Agent routes (`/api/v1/agent`, API-key protected):** `POST /chat`, `POST /chat/stream` (SSE `activity`/`thinking`/`token`/`tool_call`/`tool_result`/`approval_required`/`done`/`error`), `GET /health`, `GET /model-options`, `GET/PUT /settings`, `GET/POST/PUT/DELETE /conversations` (with optimistic `expected_version`), `POST /conversations/{id}/compact`, `GET /tool-approvals/{id}`, and `POST /tool-approvals/{id}/execute|deny`.
+  - Requests accept a per-user-message `request_id` for durable at-most-once mutating-tool execution, plus `resend: true` to reuse an existing user message. Destructive approvals are short-lived, exact-argument bound, and atomically consumed once; conversation mutations use SQLite cross-worker leases.
+  - Uses a hosted OpenAI-compatible HTTPS API (`AGENT_API_KEY` server-side), SQLite `agent_settings`, and cached provider `/models` metadata. Composer accepts at most one `active_image_file_id` and one `active_asset_id` in the same workspace. Tool arguments receive recursive schema/scope validation, and `search_project_docs` searches `backend/data/agent_knowledge.db` (SQLite FTS5) internally.
 
 
 ## MCP endpoint
 
-FastMCP exposes an allowlisted Streamable HTTP interface at `/mcp`. Both FastAPI entrypoints mount it at that path when `FORMESH_MCP_ENABLED=true`.
+FastMCP exposes an allowlisted Streamable HTTP interface at `/mcp`. The public client endpoint is the Studio `/mcp` route, reverse-proxied by Next.js to the internal MCP listener. Both FastAPI entrypoints also mount MCP on the private backend listener when `FORMESH_MCP_ENABLED=true`.
 
-The normal startup script also launches a separately supervised MCP TCP proxy on port `8765`. Its private FastMCP HTTP listener binds to loopback on an ephemeral port. The public TCP listener defaults to `0.0.0.0:8765`. Use HTTPS through a trusted reverse proxy for remote access.
+The normal startup script launches the MCP service on loopback `127.0.0.1:FORMESH_MCP_PORT` (default `8765`). This port is internal only and must not be published. Point Cloudflare Tunnel or another HTTPS reverse proxy only at the Studio on port `3000`.
 
 Every MCP protocol request requires the personal `FORMESH_MCP_TOKEN` Bearer token. It is distinct from the optional backend `P3D_API_KEY`. Host/Origin wildcard configuration does not disable Bearer verification.
 
-The standalone MCP proxy provides two authenticated transfer routes:
+The Studio exposes these authenticated transfer routes under the `/mcp` prefix; Next.js strips that prefix before forwarding them to the internal MCP service:
 
-- `POST /upload` accepts multipart image or mesh data from remote clients and forwards it to the existing FastAPI upload routes. Limits are 50 MiB for images and 200 MiB for meshes.
-- `GET /api/v1/file-upload/download/{file_id}` validates the MCP Bearer token and streams the file from FastAPI. It does not expose a download-format conversion parameter.
+- `POST /mcp/upload` accepts multipart `file` and optional `workspace_id`, validates file type and size, and forwards to the normal backend upload route.
+- `GET /mcp/api/v1/file-upload/download/{file_id}` validates the MCP Bearer token and streams the file from FastAPI. It does not expose a download-format conversion parameter.
+- `GET /mcp/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}` validates the MCP Bearer token and streams one baked PNG map or thumbnail from FastAPI.
+- `GET /mcp/api/v1/system/workspaces/{workspace_id}/export-package?...` validates the MCP Bearer token and export query options, calls the backend POST export route, and streams the resulting `.zip` package.
 
-The same custom routes are available through the FastAPI-mounted MCP app with an `/mcp` prefix: `/mcp/upload` and `/mcp/api/v1/file-upload/download/{file_id}`. Use the path corresponding to the MCP entrypoint exposed by the deployment.
-
-The `upload(file_path)` MCP tool reads a path visible to the MCP process and calls the regular backend upload endpoint. The `download_asset(file_id, destination_path?)` tool returns a relative proxy path; the optional destination path is consumed by a local bridge. Small thumbnails remain Base64 and are capped at 5 MiB.
+The `upload(file_path)` MCP tool reads a path visible to the MCP process and calls the regular backend upload endpoint. The `download_asset(file_id, destination_path?)` tool returns a relative Studio route; the optional destination path is consumed by a local bridge. `get_baked_map_route` and `export_engine_package` return authenticated relative Studio routes without placing binary content in MCP JSON. Small thumbnails remain Base64 and are capped at 5 MiB. LOD, collision, and bake tools submit direct scheduler jobs and return canonical Job and Operation IDs; discover their profiles, capability/history, and engine export inventory through the registered MCP tools.
 
 The live MCP `tools/list` response is authoritative for tool names and argument schemas. See the [MCP server guide](../mcp/formesh-mcp/README.md) and [client setup](../mcp/formesh-mcp/CLIENT_SETUP.md).

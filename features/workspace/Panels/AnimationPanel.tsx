@@ -48,7 +48,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, SearchIcon, UploadIcon } from '@hugeicons/core-free-icons';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { ModelAdvancedParams, setPathValue } from '../components/ModelAdvancedParams';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 type LibraryTab = 'preset' | 'saved' | 'bundled';
 type LoadStatus = 'loading' | 'ready' | 'empty' | 'error';
@@ -82,19 +82,19 @@ const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelec
   return (
     <div className={`relative rounded-xl border p-2 transition-colors ${isActive
       ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
-      : 'bg-[hsl(var(--surface-2))] border-white/[0.08] text-zinc-200'}`}>
+      : 'bg-[hsl(var(--surface-2))] border-border text-[hsl(var(--foreground))]'}`}>
       <button type="button" onClick={() => onSelect(preset)} disabled={isBusy} className="w-full text-left cursor-pointer flex flex-col gap-1.5 disabled:cursor-not-allowed disabled:opacity-60">
-        <div className="w-full aspect-square rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.06] overflow-hidden flex items-center justify-center">
+        <div className="w-full aspect-square rounded-lg bg-[hsl(var(--surface-0))] border border-border overflow-hidden flex items-center justify-center">
           {thumbUrl && !imgFailed ? (
             <img src={thumbUrl} alt={preset.name} onError={() => setImgFailed(true)} className="w-full h-full object-cover" />
           ) : (
-            <Film className="w-6 h-6 text-zinc-500" />
+            <Film className="w-6 h-6 text-[hsl(var(--muted-foreground))]" />
           )}
         </div>
         <div className="min-w-0 space-y-0.5 pr-1">
           <div className="text-xs font-medium text-white truncate">{preset.name}</div>
           {(preset.duration !== null || preset.fps !== null) && (
-            <div className="text-[11px] font-mono text-zinc-400 truncate">
+            <div className="text-[11px] font-mono text-[hsl(var(--muted-foreground))] truncate">
               {[
                 preset.duration !== null ? `${preset.duration.toFixed(1)}s` : null,
                 preset.fps !== null ? `${preset.fps} FPS` : null,
@@ -111,7 +111,7 @@ const PresetCard: React.FC<PresetCardProps> = ({ preset, isActive, isExportSelec
         aria-label={isExportSelected ? 'Remove preset from workspace export selection' : 'Select preset for workspace export'}
         className={`absolute top-3 right-3 min-w-6 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer ${isExportSelected
           ? 'bg-[hsl(var(--primary))] text-black border-[hsl(var(--primary))]'
-          : 'bg-black/60 text-white border-white/20 hover:bg-black/80'}`}
+          : 'bg-black/60 text-white border-border hover:bg-black/80'}`}
       >
         {isExportSelected ? '✓' : '+'}
       </button>
@@ -622,19 +622,19 @@ export const AnimationPanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
           <StudioAnimate className="w-4 h-4 text-[hsl(var(--primary))]" />
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em]">Animation</h2>
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em]">Animation</h2>
         </div>
         <button
           type="button"
           onClick={() => npzInputRef.current?.click()}
           disabled={isPreviewUploading}
-          className="h-7 px-2.5 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="h-7 px-2.5 rounded-lg bg-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--brand-yellow))]/90 border border-[hsl(var(--brand-yellow))] text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <SimpleTooltip label="Import an NPZ motion clip into My Presets">
-            <HugeiconsIcon icon={UploadIcon} size={14} className="text-[hsl(var(--primary))]" />
+            <HugeiconsIcon icon={UploadIcon} size={14} className="text-black" />
             <span>{isPreviewUploading ? 'Importing...' : 'Import NPZ'}</span>
           </SimpleTooltip>
         </button>
@@ -651,17 +651,17 @@ export const AnimationPanel: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0 workspace-tool-body">
         <ActiveMeshBar />
         {hasValidMesh && !hasRiggedMesh && (
-          <p role="status" className="text-xs text-amber-300">The selected mesh has no loaded skeleton. Run Auto Rigging and select the rigged asset before generating or applying motion.</p>
+          <p role="status" className="text-xs text-[var(--status-warning)]">The selected mesh has no loaded skeleton. Run Auto Rigging and select the rigged asset before generating or applying motion.</p>
         )}
 
         {/* Create Motion Card */}
         <section
           aria-label="Create Motion"
-          className="p-3 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] space-y-2.5"
+          className="p-3 rounded-xl bg-[hsl(var(--surface-2))] border border-border space-y-2.5"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-white">Create Motion</h3>
-            <span className="text-[11px] font-mono text-zinc-400">ARDY 20 FPS</span>
+            <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">ARDY 20 FPS</span>
           </div>
 
           <textarea
@@ -670,16 +670,16 @@ export const AnimationPanel: React.FC = () => {
             onChange={(e) => setMotionPrompt(e.target.value)}
             placeholder="Describe a motion... e.g. &quot;Make the character walk forward&quot;"
             aria-label="Motion prompt"
-            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] focus:border-[hsl(var(--primary))] focus:outline-none text-xs text-white placeholder:text-zinc-500 resize-none"
+            className="w-full px-2.5 py-2 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus:border-[hsl(var(--primary))] focus:outline-none text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] resize-none"
           />
 
           {/* Duration (0.5s - 30.0s) */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="motion-duration-slider" className="text-zinc-300 font-medium">
+              <label htmlFor="motion-duration-slider" className="text-[hsl(var(--muted-foreground))] font-medium">
                 Duration
               </label>
-              <span className="font-mono text-[11px] text-white bg-[hsl(var(--surface-0))] px-1.5 py-0.5 rounded border border-white/[0.08]">
+              <span className="font-mono text-[11px] text-white bg-[hsl(var(--surface-0))] px-1.5 py-0.5 rounded border border-border">
                 {duration.toFixed(1)} s
               </span>
             </div>
@@ -692,7 +692,7 @@ export const AnimationPanel: React.FC = () => {
               value={duration}
               onChange={(e) => setDuration(parseFloat(e.target.value))}
               style={{
-                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${durationPct}%, rgba(255, 255, 255, 0.08) ${durationPct}%, rgba(255, 255, 255, 0.08) 100%)`,
+                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${durationPct}%, var(--overlay-white-08) ${durationPct}%, var(--overlay-white-08) 100%)`,
               }}
               className="w-full h-1.5 rounded-full appearance-none cursor-pointer focus:outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[hsl(var(--primary))]"
             />
@@ -700,14 +700,14 @@ export const AnimationPanel: React.FC = () => {
 
           {/* Motion Model Checkpoint */}
           <div className="flex items-center gap-1.5">
-            <label htmlFor="motion-checkpoint-select" className="text-xs text-zinc-300 font-medium shrink-0">
+            <label htmlFor="motion-checkpoint-select" className="text-xs text-[hsl(var(--muted-foreground))] font-medium shrink-0">
               Model
             </label>
             <select
               id="motion-checkpoint-select"
               value={checkpoint}
               onChange={(e) => setCheckpoint(e.target.value)}
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] text-xs text-zinc-100 focus:outline-none focus:border-[hsl(var(--primary))]"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-[var(--overlay-white-14)] text-xs text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 focus:outline-none focus:border-[hsl(var(--primary))] cursor-pointer"
             >
               <option value="ARDY-Core-RP-20FPS-Horizon40">Core 20 FPS (Default)</option>
               <option value="ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60">SOMA KimodoRep 30 FPS</option>
@@ -716,7 +716,7 @@ export const AnimationPanel: React.FC = () => {
 
           {/* Seed */}
           <div className="flex items-center gap-1.5">
-            <label htmlFor="motion-seed-input" className="text-xs text-zinc-300 font-medium shrink-0">
+            <label htmlFor="motion-seed-input" className="text-xs text-[hsl(var(--muted-foreground))] font-medium shrink-0">
               Seed
             </label>
             <input
@@ -734,13 +734,13 @@ export const AnimationPanel: React.FC = () => {
                   if (!Number.isNaN(parsed) && parsed >= 0) setSeed(parsed);
                 }
               }}
-              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.08] text-xs font-mono text-white placeholder:text-zinc-500 focus:border-[hsl(var(--primary))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 text-xs font-mono text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button
               type="button"
               onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
               aria-label="Randomize seed"
-              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-white/15 border border-white/[0.08] text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-7 px-2 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-white/15 border border-border text-[hsl(var(--foreground))] text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
             >
               <SimpleTooltip label="Randomize seed">
                 <RotateCw className="w-3 h-3" />
@@ -789,7 +789,7 @@ export const AnimationPanel: React.FC = () => {
           {isExecuting ? (
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-200 truncate">{executionStep || 'Generating motion...'}</span>
+                <span className="text-[hsl(var(--foreground))] truncate">{executionStep || 'Generating motion...'}</span>
                 <span className="font-mono text-[11px] text-[hsl(var(--primary))] font-semibold">
                   {Math.round(executionProgress)}%
                 </span>
@@ -803,7 +803,7 @@ export const AnimationPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCancel}
-                className="w-full h-7 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-7 rounded-lg bg-[var(--status-danger)] hover:brightness-90 border border-[var(--status-danger)] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <HugeiconsIcon icon={Cancel} size={13} />
                 <span>Cancel</span>
@@ -824,7 +824,7 @@ export const AnimationPanel: React.FC = () => {
         {/* Preset / Saved Library */}
         <section aria-label="Motion Library" className="space-y-2">
           {/* Tabs */}
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-1.5">
+          <div className="flex items-center justify-between border-b border-border pb-1.5">
             <div className="flex items-center gap-3" role="tablist" aria-label="Motion clip sources">
               <button
                 type="button"
@@ -834,7 +834,7 @@ export const AnimationPanel: React.FC = () => {
                 className={`text-xs font-semibold pb-1 border-b-2 transition-colors cursor-pointer ${
                   activeTab === 'preset'
                     ? 'text-white border-[hsl(var(--primary))]'
-                    : 'text-zinc-400 border-transparent hover:text-zinc-200'
+                    : 'text-[hsl(var(--muted-foreground))] border-transparent hover:text-[hsl(var(--foreground))]'
                 }`}
               >
                 Premade
@@ -850,7 +850,7 @@ export const AnimationPanel: React.FC = () => {
                 className={`text-xs font-semibold pb-1 border-b-2 transition-colors cursor-pointer ${
                   activeTab === 'saved'
                     ? 'text-white border-[hsl(var(--primary))]'
-                    : 'text-zinc-400 border-transparent hover:text-zinc-200'
+                    : 'text-[hsl(var(--muted-foreground))] border-transparent hover:text-[hsl(var(--foreground))]'
                 }`}
               >
                 My Presets ({mergedSavedItems.length})
@@ -863,7 +863,7 @@ export const AnimationPanel: React.FC = () => {
                 className={`text-xs font-semibold pb-1 border-b-2 transition-colors cursor-pointer ${
                   activeTab === 'bundled'
                     ? 'text-white border-[hsl(var(--primary))]'
-                    : 'text-zinc-400 border-transparent hover:text-zinc-200'
+                    : 'text-[hsl(var(--muted-foreground))] border-transparent hover:text-[hsl(var(--foreground))]'
                 }`}
               >
                 Bundled
@@ -878,7 +878,7 @@ export const AnimationPanel: React.FC = () => {
                   ? void loadSaved()
                   : void loadBundled())}
               aria-label="Refresh motion list"
-              className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="p-1 rounded-md text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] cursor-pointer"
             >
               <SimpleTooltip label="Refresh">
                 <RotateCw className="w-4 h-4" />
@@ -888,14 +888,14 @@ export const AnimationPanel: React.FC = () => {
 
           {/* Search */}
           <div className="relative">
-            <HugeiconsIcon icon={SearchIcon} size={14} className="text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <HugeiconsIcon icon={SearchIcon} size={14} className="text-[hsl(var(--muted-foreground))] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search clips..."
               aria-label="Search motion clips"
-              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.08] text-xs text-white placeholder:text-zinc-500 focus:border-[hsl(var(--primary))] focus:outline-none"
+              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))] focus:outline-none"
             />
           </div>
 
@@ -913,7 +913,7 @@ export const AnimationPanel: React.FC = () => {
                     className={`h-6 px-2 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                       premadeCategory === category
                         ? 'bg-[hsl(var(--primary))] text-black border-[hsl(var(--primary))]'
-                        : 'bg-[hsl(var(--surface-2))] text-zinc-300 border-white/[0.08] hover:text-white'
+                        : 'bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] border-border hover:text-white'
                     }`}
                   >
                     {category}
@@ -924,29 +924,29 @@ export const AnimationPanel: React.FC = () => {
               {presetStatus === 'loading' && (
                 <div className="grid grid-cols-2 gap-2">
                   {[0, 1, 2, 3].map((idx) => (
-                    <div key={idx} className="h-28 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] animate-pulse" />
+                    <div key={idx} className="h-28 rounded-xl bg-[hsl(var(--surface-2))] border border-border animate-pulse" />
                   ))}
                 </div>
               )}
               {presetStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{presetError || 'Unable to load presets.'}</p>
                   <button
                     type="button"
                     onClick={() => void loadPresets()}
-                    className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-[hsl(var(--surface-2))] hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
                   >
                     Retry
                   </button>
                 </div>
               )}
               {presetStatus === 'empty' && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   No premade presets are available yet. Import an NPZ file or generate a motion clip to view it in My Presets.
                 </div>
               )}
               {presetStatus === 'ready' && filteredPresets.length === 0 && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   {normalizedQuery
                     ? <>No presets match &quot;{searchQuery}&quot;.</>
                     : <>No {premadeCategory} presets found.</>}
@@ -972,7 +972,7 @@ export const AnimationPanel: React.FC = () => {
                           type="button"
                           onClick={() => void handleExportCombinedGlb()}
                           disabled={isBatchExporting || isClipTransitioning || !hasRiggedMesh || !activeModelObject}
-                          className="w-full h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-white/[0.08] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                          className="w-full h-7 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] border border-border text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
                         >
                           <Download className="w-3 h-3 text-[hsl(var(--primary))]" />
                           <span>{isBatchExporting ? 'Exporting Combined...' : `Export Combined GLB (${selectedExportPresetIds.length})`}</span>
@@ -1004,29 +1004,29 @@ export const AnimationPanel: React.FC = () => {
               {savedStatus === 'loading' && (
                 <div className="space-y-1.5">
                   {[0, 1].map((idx) => (
-                    <div key={idx} className="h-12 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] animate-pulse" />
+                    <div key={idx} className="h-12 rounded-xl bg-[hsl(var(--surface-2))] border border-border animate-pulse" />
                   ))}
                 </div>
               )}
               {savedStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{savedError || 'Unable to read the My Presets library.'}</p>
                   <button
                     type="button"
                     onClick={() => void loadSaved()}
-                    className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-[hsl(var(--surface-2))] hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
                   >
                     Retry
                   </button>
                 </div>
               )}
               {savedStatus === 'empty' && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   No user presets yet. Import an NPZ file or generate a motion clip to save it here.
                 </div>
               )}
               {savedStatus === 'ready' && filteredSaved.length === 0 && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   No My Presets match &quot;{searchQuery}&quot;.
                 </div>
               )}
@@ -1059,12 +1059,12 @@ export const AnimationPanel: React.FC = () => {
                         className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
-                            : 'bg-[hsl(var(--surface-2))] border-white/[0.08] hover:border-white/20 text-zinc-200'
+                            : 'bg-[hsl(var(--surface-2))] border-border hover:border-border text-[hsl(var(--foreground))]'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-white truncate">{item.name}</div>
-                          <div className="text-[11px] font-mono text-zinc-400">{item.subtitle}</div>
+                          <div className="text-[11px] font-mono text-[hsl(var(--muted-foreground))]">{item.subtitle}</div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {item.isServerUpload && (
@@ -1074,7 +1074,7 @@ export const AnimationPanel: React.FC = () => {
                                 download={`${item.name.replace(/[^a-zA-Z0-9_-]/g, '_') || item.id}.npz`}
                                 onClick={(e) => e.stopPropagation()}
                                 aria-label={`Download ${item.name} NPZ`}
-                                className="p-1.5 rounded-lg text-zinc-400 hover:text-primary hover:bg-white/10 cursor-pointer"
+                                className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-primary hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                               >
                                 <Download className="w-4 h-4" />
                               </a>
@@ -1084,7 +1084,7 @@ export const AnimationPanel: React.FC = () => {
                             type="button"
                             onClick={(e) => void handleDeleteSaved(item.id, item.isServerUpload, e)}
                             aria-label={`Delete ${item.name}`}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/10 cursor-pointer"
+                            className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-[var(--status-danger)] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1100,35 +1100,35 @@ export const AnimationPanel: React.FC = () => {
           {/* Tab Panel: Bundled CC0 clips (Quaternius UAL) */}
           {activeTab === 'bundled' && (
             <div role="tabpanel" aria-label="Bundled CC0 motion clips" className="space-y-2">
-              <p className="text-[10px] leading-relaxed text-zinc-500">
+              <p className="text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">
                 Quaternius Universal Animation Library (CC0), retargeted in place through your bone roles.
               </p>
               {bundledStatus === 'loading' && (
                 <div className="space-y-1.5">
                   {[0, 1, 2].map((idx) => (
-                    <div key={idx} className="h-10 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] animate-pulse" />
+                    <div key={idx} className="h-10 rounded-xl bg-[hsl(var(--surface-2))] border border-border animate-pulse" />
                   ))}
                 </div>
               )}
               {bundledStatus === 'error' && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2">
+                <div role="alert" className="p-3 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 text-xs text-[var(--status-danger)] space-y-2">
                   <p>{bundledError || 'Unable to load bundled clips.'}</p>
                   <button
                     type="button"
                     onClick={() => void loadBundled()}
-                    className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-[hsl(var(--surface-2))] hover:bg-white/15 text-white text-[11px] font-medium cursor-pointer"
                   >
                     Retry
                   </button>
                 </div>
               )}
               {bundledStatus === 'empty' && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   No clips are bundled in this build.
                 </div>
               )}
               {bundledStatus === 'ready' && filteredBundled.length === 0 && (
-                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.06] text-center text-xs text-zinc-400">
+                <div className="p-4 rounded-xl bg-[hsl(var(--surface-2))] border border-border text-center text-xs text-[hsl(var(--muted-foreground))]">
                   No bundled clips match &quot;{searchQuery}&quot;.
                 </div>
               )}
@@ -1146,11 +1146,11 @@ export const AnimationPanel: React.FC = () => {
                         className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-50 ${
                           isActive
                             ? 'bg-[hsl(var(--primary))]/15 border-[hsl(var(--primary))] text-[hsl(var(--foreground))]'
-                            : 'bg-[hsl(var(--surface-2))] border-white/[0.08] hover:border-white/20 text-zinc-200'
+                            : 'bg-[hsl(var(--surface-2))] border-border hover:border-border text-[hsl(var(--foreground))]'
                         }`}
                       >
                         <span className="text-xs font-medium text-white truncate">{clip.name}</span>
-                        <span className="text-[11px] font-mono text-zinc-400 shrink-0">{clip.duration.toFixed(1)}s</span>
+                        <span className="text-[11px] font-mono text-[hsl(var(--muted-foreground))] shrink-0">{clip.duration.toFixed(1)}s</span>
                       </button>
                     );
                   })}

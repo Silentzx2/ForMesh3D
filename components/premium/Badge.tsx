@@ -3,7 +3,7 @@
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 
-type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'neon';
+type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand';
 type BadgeSize = 'sm' | 'md';
 
 interface BadgeProps {
@@ -28,13 +28,13 @@ const VARIANT_STYLES: Record<BadgeVariant, { text: string; bg: string; border: s
     dotColor: 'bg-muted-foreground',
   },
   success: {
-    text: 'text-emerald-400',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/20',
-    hoverBg: 'hover:bg-emerald-500/15',
-    hoverBorder: 'hover:border-emerald-500/30',
+    text: 'text-[var(--status-success)]',
+    bg: 'bg-[var(--status-success)]/10',
+    border: 'border-[var(--status-success)]/20',
+    hoverBg: 'hover:bg-[var(--status-success)]/15',
+    hoverBorder: 'hover:border-[var(--status-success)]/30',
     glow: 'none',
-    dotColor: 'bg-emerald-400',
+    dotColor: 'bg-[var(--status-success)]',
   },
   warning: {
     text: 'text-primary',
@@ -46,24 +46,24 @@ const VARIANT_STYLES: Record<BadgeVariant, { text: string; bg: string; border: s
     dotColor: 'bg-primary',
   },
   error: {
-    text: 'text-red-400',
-    bg: 'bg-red-500/10',
-    border: 'border-red-500/20',
-    hoverBg: 'hover:bg-red-500/15',
-    hoverBorder: 'hover:border-red-500/30',
+    text: 'text-[var(--status-danger)]',
+    bg: 'bg-[var(--status-danger)]/10',
+    border: 'border-[var(--status-danger)]/20',
+    hoverBg: 'hover:bg-[var(--status-danger)]/15',
+    hoverBorder: 'hover:border-[var(--status-danger)]/30',
     glow: 'none',
-    dotColor: 'bg-red-400',
+    dotColor: 'bg-[var(--status-danger)]',
   },
   info: {
-    text: 'text-sky-400',
-    bg: 'bg-sky-500/10',
-    border: 'border-sky-500/20',
-    hoverBg: 'hover:bg-sky-500/15',
-    hoverBorder: 'hover:border-sky-500/30',
+    text: 'text-[hsl(var(--primary))]',
+    bg: 'bg-[hsl(var(--primary))]/10',
+    border: 'border-[hsl(var(--primary))]/20',
+    hoverBg: 'hover:bg-[hsl(var(--primary))]/15',
+    hoverBorder: 'hover:border-[hsl(var(--primary))]/30',
     glow: 'none',
-    dotColor: 'bg-sky-400',
+    dotColor: 'bg-[hsl(var(--primary))]',
   },
-  neon: {
+  brand: {
     text: 'text-primary',
     bg: 'bg-primary/10',
     border: 'border-primary/25',

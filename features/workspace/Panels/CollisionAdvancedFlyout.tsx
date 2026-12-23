@@ -250,7 +250,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
               <span
                 className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide flex-shrink-0 ${
                   isCustom
-                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                    ? 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border border-[var(--status-warning)]/30'
                     : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--muted-foreground))] border border-[hsl(var(--border))]'
                 }`}
               >
@@ -384,7 +384,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                       >
                         <Select.Trigger
                           aria-label={field.label}
-                          className="w-full h-8 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-xs text-[hsl(var(--foreground))] flex items-center justify-between gap-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))]"
+                          className="w-full h-8 px-2.5 rounded-lg border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] text-xs text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] cursor-pointer"
                         >
                           <Select.Value />
                           <Select.Icon>
@@ -395,7 +395,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                           <Select.Content
                             position="popper"
                             sideOffset={4}
-                            className="z-[120] min-w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+                            className="z-[120] min-w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
                           >
                             <Select.Viewport>
                               {options.map((opt) => (
@@ -415,13 +415,13 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                         </Select.Portal>
                       </Select.Root>
                       {showWarning && (
-                        <div className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-300 leading-snug">
+                        <div className="flex items-start gap-1.5 rounded-md border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2 py-1.5 text-[11px] text-[var(--status-warning)] leading-snug">
                           <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                           <span>{field.warning}</span>
                         </div>
                       )}
                       {field.key === 'preprocess_mode' && strVal === 'off' && preprocessOffBlocked && (
-                        <p role="alert" className="text-[11px] text-rose-400 leading-tight">
+                        <p role="alert" className="text-[11px] text-[var(--status-danger)] leading-tight">
                           Preprocess mode &apos;off&apos; cannot be used on open or non-manifold source geometry. Switch to Auto or Force Manifold.
                         </p>
                       )}
@@ -520,7 +520,7 @@ export const CollisionAdvancedFlyout: React.FC<CollisionAdvancedFlyoutProps> = (
                     />
 
                     {errorMsg && (
-                      <p role="alert" className="text-[11px] text-rose-400 leading-tight">
+                      <p role="alert" className="text-[11px] text-[var(--status-danger)] leading-tight">
                         {errorMsg}
                       </p>
                     )}

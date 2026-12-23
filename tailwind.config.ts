@@ -200,7 +200,6 @@ const config: Config = {
         ring: 'hsl(var(--ring))',
         chart: { '1': 'hsl(var(--chart-1))', '2': 'hsl(var(--chart-2))', '3': 'hsl(var(--chart-3))', '4': 'hsl(var(--chart-4))', '5': 'hsl(var(--chart-5))', gpu: 'hsl(var(--chart-1))', vram: 'hsl(var(--chart-2))', cpu: 'hsl(var(--chart-3))', temp: 'hsl(var(--chart-4))' },
         surface: { '0': 'hsl(var(--surface-0))', '1': 'hsl(var(--surface-1))', '2': 'hsl(var(--surface-2))', '3': 'hsl(var(--surface-3))', '4': 'hsl(var(--surface-4))' },
-        neon: { purple: 'hsl(var(--neon-purple))', blue: 'hsl(var(--neon-blue))', cyan: 'hsl(var(--neon-cyan))', pink: 'hsl(var(--neon-pink))', green: 'hsl(var(--neon-green))', amber: 'hsl(var(--neon-amber))' },
         'studio-gray': {
           '1': 'hsl(var(--studio-gray-1))',
           '2': 'hsl(var(--studio-gray-2))',
@@ -212,7 +211,6 @@ const config: Config = {
         },
         'studio-yellow': {
           '1': 'hsl(var(--studio-yellow-1))',
-          '2': '#F5C542',
         },
         'studio-white': {
           '5': 'hsl(var(--studio-white-5))',

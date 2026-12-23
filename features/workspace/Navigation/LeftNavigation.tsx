@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import React, { useId, useState } from 'react';
+import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from 'motion/react';
 import { useWorkspaceTool, useWorkspaceExecution } from '../store/WorkspaceContext';
 import { ToolType } from '../types';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { MOTION_FAST } from '@/lib/motion';
 import {
+  StudioAgent,
   StudioAnimate,
   StudioBake,
   StudioBone,
@@ -36,12 +37,13 @@ interface ToolConfig {
   tooltip: string;
   icon: React.ComponentType<{ className?: string; weight?: ToolIconWeight }>;
   kind: 'tool' | 'main';
-  mainTarget?: 'workflows' | 'assets' | 'logs';
+  mainTarget?: 'workflows' | 'assets' | 'logs' | 'agent';
   /** Nested tools shown in the rail flyout (or inline in the mobile drawer). */
   children?: ToolConfig[];
 }
 
 const TOOL_ITEMS: ToolConfig[] = [
+  { id: 'agent', label: 'Agent', tooltip: 'AI Agent Chat', icon: StudioAgent, kind: 'main', mainTarget: 'agent' },
   {
     id: 'model',
     label: 'Model',
@@ -85,67 +87,100 @@ const TOOL_ITEMS: ToolConfig[] = [
 const RAIL_ICON_MOTION =
   'transition-[transform,color,filter] duration-300 ease-out group-hover:-rotate-[28deg] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100';
 
+const RAIL_SPRING = {
+  type: 'spring',
+  stiffness: 420,
+  damping: 34,
+  mass: 0.55,
+} as const;
+
 interface RailItemButtonProps {
   item: ToolConfig;
   active: boolean;
+  hovered?: boolean;
   executing?: boolean;
   isFirst?: boolean;
   expanded?: boolean;
+  reducedMotion?: boolean;
+  onHover?: () => void;
   onClick: () => void;
 }
 
 const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
-  ({ item, active, executing, isFirst, expanded, onClick }, ref) => {
+  ({ item, active, hovered, executing, isFirst, expanded, reducedMotion, onHover, onClick }, ref) => {
     const IconComp = item.icon;
 
     return (
-      <button
+      <motion.button
         ref={ref}
-      type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      aria-expanded={expanded}
-      className={`relative w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        active
-          ? `text-[hsl(var(--primary))] bg-[hsl(var(--surface-2))] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${isFirst ? 'border-b' : 'border-y'} border-black`
-          : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))] hover:bg-white/[0.04]'
-      }`}
-    >
-      <div className="relative mb-1">
-        <IconComp
-          weight="fill"
-          className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
-            active ? 'text-primary drop-shadow-[0_0_8px_rgba(249,207,0,0.22)]' : 'text-zinc-400 group-hover:text-zinc-200'
-          }`}
-        />
-        {executing && (
-          <span
-            aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary))] animate-pulse"
-          />
-        )}
-      </div>
-
-      <span
-        className={`text-[10.5px] leading-tight tracking-tight text-center ${
-          active ? 'text-primary font-semibold' : 'text-zinc-400 group-hover:text-zinc-200 font-medium'
+        type="button"
+        onClick={onClick}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'touch') onHover?.();
+        }}
+        whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+        transition={RAIL_SPRING}
+        aria-current={active ? 'page' : undefined}
+        aria-expanded={expanded}
+        className={`relative isolate w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          active
+            ? `text-[hsl(var(--brand-yellow))] ${isFirst ? 'border-b' : 'border-y'} border-black/60`
+            : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))]'
         }`}
       >
-        {item.label}
-      </span>
+        {hovered && !active && (
+          <motion.span
+            layoutId="rail-hover-pill"
+            transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-20 rounded-none bg-[hsl(var(--surface-2))]"
+          />
+        )}
 
-      {item.children && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 8 5"
-          className={`mt-0.5 w-[8px] h-[5px] fill-current transition-transform duration-200 ${
-            expanded ? 'rotate-180' : ''
-          } ${expanded ? 'text-primary' : 'text-zinc-400 group-hover:text-zinc-200'}`}
+        {active && (
+          <motion.span
+            layoutId="rail-active-pill"
+            transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 rounded-none bg-[hsl(var(--brand-yellow))]/[0.1] border-l-2 border-[hsl(var(--brand-yellow))]"
+          />
+        )}
+
+        <div className="relative mb-1">
+          <IconComp
+            weight="fill"
+            className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
+              active ? 'text-[hsl(var(--brand-yellow))] drop-shadow-[0_0_8px_hsl(var(--brand-yellow)/0.35)]' : 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--foreground))]'
+            }`}
+          />
+          {executing && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[hsl(var(--brand-yellow))] shadow-[0_0_8px_hsl(var(--brand-yellow))] animate-pulse"
+            />
+          )}
+        </div>
+
+        <span
+          className={`text-[10.5px] leading-tight tracking-tight text-center ${
+            active ? 'text-[hsl(var(--brand-yellow))] font-semibold' : 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--foreground))] font-medium'
+          }`}
         >
-          <path d="M0 0h8L4 5z" />
-        </svg>
-      )}
-    </button>
+          {item.label}
+        </span>
+
+        {item.children && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 8 5"
+            className={`mt-0.5 w-[8px] h-[5px] fill-current transition-transform duration-200 ${
+              expanded ? 'rotate-180' : ''
+            } ${expanded ? 'text-[hsl(var(--brand-yellow))]' : 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--foreground))]'}`}
+          >
+            <path d="M0 0h8L4 5z" />
+          </svg>
+        )}
+      </motion.button>
     );
   }
 );
@@ -158,7 +193,9 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
 }) => {
   const { activeTool, mainNav, navigateToTool, navigateToMain, setIsLeftPanelOpen } = useWorkspaceTool();
   const { runningTools } = useWorkspaceExecution();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const railLayoutId = useId();
+  const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   // Parent whose children the user collapsed manually; reset on any other navigation.
   const [collapsedParentId, setCollapsedParentId] = React.useState<string | null>(null);
 
@@ -168,6 +205,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
     // Clicking an already-expanded active parent collapses its children instead of re-navigating.
     if (item.children && isToolActive(item.id) && collapsedParentId !== item.id) {
       setCollapsedParentId(item.id);
+      setIsLeftPanelOpen(true);
       onToolSelect?.();
       return;
     }
@@ -198,72 +236,81 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
         isMobileDrawer ? 'w-full py-2 px-3' : 'w-full'
       }`}
     >
-      {/* Single unified nav stack */}
-      <div className="flex-1 w-full flex flex-col items-center overflow-y-auto overflow-x-hidden scrollbar-none">
-        {TOOL_ITEMS.map((t, idx) => {
-          const active = isCurrentActive(t);
-          const executing = t.kind === 'tool' && runningTools.includes(t.id as ToolType);
-          // Nested tools stay visible while the parent or a child is active, unless the user toggled them closed.
-          // A child reached from the palette/route always reveals its own row, even if the parent was collapsed earlier.
-          const expanded =
-            !!t.children &&
-            active &&
-            (collapsedParentId !== t.id || t.children.some(child => isToolActive(child.id)));
-          const expandTransition = prefersReducedMotion ? { duration: 0 } : MOTION_FAST;
+      {/* Single unified nav stack with gliding hover & yellow active pill */}
+      <LayoutGroup id={railLayoutId}>
+        <div
+          onPointerLeave={() => setHoveredItemId(null)}
+          className="flex-1 w-full flex flex-col items-center overflow-y-auto overflow-x-hidden scrollbar-none"
+        >
+          {TOOL_ITEMS.map((t, idx) => {
+            const active = isCurrentActive(t);
+            const executing = t.kind === 'tool' && runningTools.includes(t.id as ToolType);
+            const expanded =
+              !!t.children &&
+              active &&
+              (collapsedParentId !== t.id || t.children.some(child => isToolActive(child.id)));
+            const expandTransition = prefersReducedMotion ? { duration: 0 } : MOTION_FAST;
 
-          const button = (
-            <RailItemButton
-              item={t}
-              active={active}
-              executing={executing}
-              isFirst={idx === 0}
-              expanded={t.children ? expanded : undefined}
-              onClick={() => handleSelect(t)}
-              ref={idx === 0 ? firstToolButtonRef : undefined}
-            />
-          );
+            const button = (
+              <RailItemButton
+                item={t}
+                active={active}
+                hovered={hoveredItemId === t.id}
+                executing={executing}
+                isFirst={idx === 0}
+                expanded={t.children ? expanded : undefined}
+                reducedMotion={prefersReducedMotion}
+                onHover={() => setHoveredItemId(t.id)}
+                onClick={() => handleSelect(t)}
+                ref={idx === 0 ? firstToolButtonRef : undefined}
+              />
+            );
 
-          return (
-            <React.Fragment key={t.id}>
-              <SimpleTooltip label={t.tooltip} side="right">
-                {button}
-              </SimpleTooltip>
+            return (
+              <React.Fragment key={t.id}>
+                <SimpleTooltip label={t.tooltip} side="right">
+                  {button}
+                </SimpleTooltip>
 
-              <AnimatePresence initial={false}>
-                {expanded && t.children && (
-                  <motion.div
-                    key={`${t.id}-children`}
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={expandTransition}
-                    className="w-full flex flex-col items-center overflow-hidden"
-                  >
-                    {t.children.map((child, childIdx) => (
-                      <motion.div
-                        key={child.id}
-                        initial={{ opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={prefersReducedMotion ? { duration: 0 } : { ...MOTION_FAST, delay: childIdx * 0.03 }}
-                        className="w-full flex justify-center"
-                      >
-                        <SimpleTooltip label={child.tooltip} side="right">
-                          <RailItemButton
-                            item={child}
-                            active={isToolActive(child.id)}
-                            executing={runningTools.includes(child.id as ToolType)}
-                            onClick={() => handleSelect(child)}
-                          />
-                        </SimpleTooltip>
-                      </motion.div>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </React.Fragment>
-          );
-        })}
-      </div>
+                <AnimatePresence initial={false}>
+                  {expanded && t.children && (
+                    <motion.div
+                      key={`${t.id}-children`}
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={expandTransition}
+                      className="w-full flex flex-col items-center overflow-hidden"
+                    >
+                      {t.children.map((child, childIdx) => (
+                        <motion.div
+                          key={child.id}
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={prefersReducedMotion ? { duration: 0 } : { ...MOTION_FAST, delay: childIdx * 0.03 }}
+                          className="w-full flex justify-center"
+                        >
+                          <SimpleTooltip label={child.tooltip} side="right">
+                            <RailItemButton
+                              item={child}
+                              active={isToolActive(child.id)}
+                              hovered={hoveredItemId === child.id}
+                              executing={runningTools.includes(child.id as ToolType)}
+                              reducedMotion={prefersReducedMotion}
+                              onHover={() => setHoveredItemId(child.id)}
+                              onClick={() => handleSelect(child)}
+                            />
+                          </SimpleTooltip>
+                        </motion.div>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </LayoutGroup>
     </nav>
   );
 };

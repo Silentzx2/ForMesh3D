@@ -1,4 +1,4 @@
-"""Environment-backed configuration for the public, token-protected ForMesh3D MCP process."""
+"""Environment-backed configuration for the internal, token-protected ForMesh3D MCP service."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ class ConfigurationError(ValueError):
 
 
 def _default_host() -> str:
-    """Bind the public TCP proxy; the FastMCP HTTP listener stays loopback-only."""
-    return "0.0.0.0"
+    """Bind the MCP service to loopback; Next.js is its only public proxy."""
+    return "127.0.0.1"
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -44,7 +44,7 @@ class MCPConfig:
     token: str | None = field(repr=False)
     backend_url: str = "http://127.0.0.1:7842"
     backend_api_key: str | None = field(default=None, repr=False)
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = 8765
     allowed_hosts: tuple[str, ...] = ("*",)
     allowed_origins: tuple[str, ...] = ("*",)
@@ -57,12 +57,7 @@ class MCPConfig:
         backend_url = os.getenv(
             "FORMESH_MCP_BACKEND_URL", "http://127.0.0.1:7842"
         ).strip().rstrip("/")
-        configured_host = os.getenv("FORMESH_MCP_HOST")
-        host = (
-            configured_host.strip()
-            if configured_host and configured_host.strip()
-            else _default_host()
-        )
+        host = _default_host()
         port_text = os.getenv("FORMESH_MCP_PORT", "8765").strip()
 
         parsed = urlsplit(backend_url)
@@ -78,8 +73,6 @@ class MCPConfig:
             raise ConfigurationError(
                 "FORMESH_MCP_BACKEND_URL must be the backend origin, without a path prefix"
             )
-        if not host or any(ch.isspace() for ch in host):
-            raise ConfigurationError("FORMESH_MCP_HOST is invalid")
         try:
             port = int(port_text)
         except ValueError as exc:
@@ -99,6 +92,10 @@ class MCPConfig:
             raise ConfigurationError(
                 "FORMESH_MCP_ALLOWED_HOSTS must contain exact host names or a single '*'"
             )
+        if "*" not in allowed_hosts:
+            # Next.js connects over loopback, so that internal Host must pass
+            # FastMCP validation even when the public Host allowlist is strict.
+            allowed_hosts = tuple(dict.fromkeys((*allowed_hosts, "127.0.0.1")))
         if "*" in allowed_origins and len(allowed_origins) != 1:
             raise ConfigurationError("FORMESH_MCP_ALLOWED_ORIGINS must contain exact origins or a single '*'")
         for origin in allowed_origins:

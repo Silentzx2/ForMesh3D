@@ -52,7 +52,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 - **Context Budgets**: Keep Docs/CHANGELOG.md and Docs/DECISIONS.md focused on the latest 3 meaningful entries; Docs/MEMORY.md <= 100 lines; Docs/PRD.md <= 250 lines; Docs/DESIGN.md <= 150 lines; Docs/MISTAKES.md <= 80 lines (merge duplicates when over; never drop USER-BAN entries).
 - **Ownership**: Docs/ARCHITECTURE.md documents system boundaries and lifecycle; Docs/api-documentation.md documents route groups while OpenAPI owns exact schemas; Docs/DESIGN.md documents shipped UI behavior; PLANS/README.md and its linked files contain owner-approved, feature-scoped implementation plans; Docs/DECISIONS.md contains active decisions rather than a full history; Docs/MISTAKES.md contains agent mistakes and user bans only.
 - **No speculative cleanup**: Remove an old reference only after verifying the feature, route, or behavior is actually gone. Do not remove upstream/vendor documentation or generic legal/community files during unrelated cleanup.
-- **MCP asset transfer:** Keep full asset bytes out of MCP JSON/Base64; thumbnail responses are capped at 5 MiB. The `upload(file_path, workspace_id?)` tool reads a path available to the MCP server and calls the normal backend image/mesh upload route. Remote clients that need to send their own local file use the Bearer-protected MCP `/upload` multipart route (50 MiB images, 200 MiB meshes). `download_asset()` returns the relative MCP proxy route `/api/v1/file-upload/download/{file_id}`; that proxy requires the personal MCP Bearer token and streams from FastAPI using the separately configured backend API credential when present. The local bridge streams downloads to disk in 8 MiB chunks. Do not document the MCP download proxy as unauthenticated and do not claim that `download_asset` supports format conversion.
+- **MCP asset transfer:** Keep full asset bytes out of MCP JSON/Base64; thumbnail responses are capped at 5 MiB. The `upload(file_path, workspace_id?)` tool reads a path available to the MCP server and calls the normal backend image/mesh upload route. Remote clients that need to send their own local file use the Bearer-protected public MCP route `/mcp/upload` (50 MiB images, 200 MiB meshes), which the Studio reverse-proxies to the internal service. `download_asset()` returns `/mcp/api/v1/file-upload/download/{file_id}`; that route requires the personal MCP Bearer token and streams from FastAPI using the separately configured backend API credential when present. The local bridge streams downloads to disk in 8 MiB chunks. Do not document the MCP download proxy as unauthenticated and do not claim that `download_asset` supports format conversion.
 
 ---
 
@@ -74,6 +74,7 @@ Before starting any task, discover and use all relevant Skills, Agents, MCPs, an
 - **Errors & Tracebacks**: Find root cause, fix once in shared code, report in 1-2 sentences.
 - **Unclear Issues**: Reproduce first; ask 1 clarifying question if unable (never guess-fix).
 - **Scope & Features**: Reuse existing code, build simplest version, strictly respect requested scope.
+- **Agent chat viewer boundary**: Agent chat is conversational/workflow-only. Never add, mount, navigate to, or automatically open a 3D viewer/viewport there as an initiative; navigate to the existing workspace viewer only when the user explicitly requests it.
 - **Model Fixes & Hardware**: Fix inside adapter or patcher/<model>/; keep sm >= 80 native; isolate pre-Ampere workarounds.
 - **Audits & Removals**: Audits run Section D (file+line only); full removals follow Section C.
 - **Repository Tasks**: For GitHub changes, inspect the target branch and working tree first, preserve unrelated changes, use one focused commit when requested, and verify the remote branch points to the pushed commit.
@@ -279,8 +280,8 @@ RULES FOR SCORING:
 
 # This is NOT the Next.js you know
 
-This version has breaking changes - APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-This block is written and re-added by `next dev` - verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->

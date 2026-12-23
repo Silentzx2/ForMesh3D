@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive, DownloadIcon, LayersIcon, LoaderCircle } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient, type EngineProfileId, type WorkspaceOutputCategory } from '@/services/apiClient';
 import {
   ensureGlbArtifactUrl,
@@ -438,16 +438,16 @@ export const ExportModal: React.FC = () => {
       open={isExportModalOpen}
       onOpenChange={setIsExportModalOpen}
     >
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-xs">
-        <DialogHeader className="border-b border-white/[0.08] px-4 py-3 pr-10 text-left">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[88vh] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-1))] shadow-[0_24px_64px_var(--overlay-black-75)] text-xs">
+        <DialogHeader className="border-b border-border px-4 py-3 pr-10 text-left">
           <DialogTitle className="text-sm font-semibold text-white">Export</DialogTitle>
-          <DialogDescription className="text-[11px] text-zinc-400 truncate max-w-[420px]">
+          <DialogDescription className="text-[11px] text-[hsl(var(--muted-foreground))] truncate max-w-[420px]">
             Choose a single mesh download or a workspace archive. These actions are independent.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-          <div role="tablist" aria-label="Export mode" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-white/[0.08]">
+          <div role="tablist" aria-label="Export mode" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-border">
             <button
               type="button"
               role="tab"
@@ -457,7 +457,7 @@ export const ExportModal: React.FC = () => {
               className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 exportTab === 'individual'
                   ? 'bg-primary text-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <HugeiconsIcon icon={DownloadIcon} size={13} className="shrink-0" />
@@ -472,7 +472,7 @@ export const ExportModal: React.FC = () => {
               className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 exportTab === 'engine'
                   ? 'bg-primary text-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <Boxes className="w-3.5 h-3.5 shrink-0" />
@@ -488,7 +488,7 @@ export const ExportModal: React.FC = () => {
               className={`h-8 rounded-lg px-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 exportTab === 'archive'
                   ? 'bg-primary text-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <HugeiconsIcon icon={Archive} size={13} className="shrink-0" />
@@ -499,7 +499,7 @@ export const ExportModal: React.FC = () => {
           {exportTab === 'individual' ? (
           <section
             aria-labelledby="export-single-mesh-title"
-            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+            className="rounded-xl border border-border bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
           >
             <div className="flex items-start gap-2.5">
               <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
@@ -509,7 +509,7 @@ export const ExportModal: React.FC = () => {
                 <h3 id="export-single-mesh-title" className="text-xs font-bold text-white">
                   Individual Mesh
                 </h3>
-                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                <p className="mt-1 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">
                   Export the original saved mesh or convert on demand to GLB, OBJ, STL, or PLY. Animation clips use their dedicated export controls.
                 </p>
               </div>
@@ -518,8 +518,8 @@ export const ExportModal: React.FC = () => {
             {canExportSingleMesh && selectedCandidate && (
               <div className="space-y-2.5">
                 {/* Preview + Rename */}
-                <div className="flex items-center gap-3 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
-                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-[hsl(var(--surface-3))] flex items-center justify-center text-zinc-500">
+                <div className="flex items-center gap-3 rounded-lg border border-border bg-[hsl(var(--surface-1))] p-2.5">
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-[hsl(var(--surface-3))] flex items-center justify-center text-[hsl(var(--muted-foreground))]">
                     <HugeiconsIcon icon={LayersIcon} size={18} />
                     {selectedCandidate.thumbnailUrl && !brokenThumbs[selectedCandidate.id] && (
                       <img
@@ -534,15 +534,15 @@ export const ExportModal: React.FC = () => {
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="export-glb-filename" className="text-[10px] font-medium text-zinc-400">
+                      <label htmlFor="export-glb-filename" className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">
                         File name
                       </label>
-                      <span className="truncate text-[10px] text-zinc-500 tabular-nums">
+                      <span className="truncate text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
                         {selectedCandidate.categoryLabel} · {selectedCandidate.format}
                         {selectedCandidate.sizeBytes > 0 ? ` · ${formatExportFileSize(selectedCandidate.sizeBytes)}` : ''}
                       </span>
                     </div>
-                    <div className="flex h-8 items-center rounded-md border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
+                    <div className="flex h-8 items-center rounded-md border border-border bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
                       <input
                         id="export-glb-filename"
                         type="text"
@@ -550,16 +550,16 @@ export const ExportModal: React.FC = () => {
                         onChange={(e) => setExportFilename(e.target.value)}
                         disabled={isExporting}
                         placeholder="mesh"
-                        className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
+                        className="min-w-0 flex-1 bg-transparent text-[11px] text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))] disabled:opacity-50"
                       />
-                      <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.{exportFormat}</span>
+                      <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-[hsl(var(--muted-foreground))]">.{exportFormat}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Format selector (backend converts glb/obj/stl/ply on demand) */}
                 <div className="space-y-1">
-                  <span className="text-[10px] font-medium text-zinc-400">Format</span>
+                  <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">Format</span>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5">
                     {(['glb', 'obj', 'stl', 'ply', ...(selectedCandidate.format.toUpperCase() === 'FBX' ? ['fbx'] : [])] as const).map((fmt) => {
                       const activeFmt = exportFormat === fmt;
@@ -572,7 +572,7 @@ export const ExportModal: React.FC = () => {
                           className={`h-7 rounded-lg text-[10px] font-mono font-semibold uppercase transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                             activeFmt
                               ? 'bg-primary text-black'
-                              : 'bg-[hsl(var(--surface-1))] text-zinc-400 hover:text-white border border-white/[0.08]'
+                              : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] hover:text-white border border-border'
                           }`}
                         >
                           {fmt}
@@ -584,10 +584,10 @@ export const ExportModal: React.FC = () => {
 
                 {/* Rigged skeleton bone naming preset when browser-bound GLB is active */}
                 {canExportBrowserRigGlb && (
-                  <div className="space-y-1.5 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
+                  <div className="space-y-1.5 rounded-lg border border-border bg-[hsl(var(--surface-1))] p-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-zinc-300">Rigged skeleton naming</span>
-                      <span className="text-[10px] text-emerald-400">Skin included</span>
+                      <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">Rigged skeleton naming</span>
+                      <span className="text-[10px] text-[var(--status-success)]">Skin included</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {([
@@ -602,7 +602,7 @@ export const ExportModal: React.FC = () => {
                           className={`h-7 rounded-lg px-2 text-[10px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                             rigNamingPreset === preset.id
                               ? 'bg-primary text-black font-semibold'
-                              : 'bg-[hsl(var(--surface-0))] text-zinc-300 hover:text-white border border-white/[0.08]'
+                              : 'bg-[hsl(var(--surface-0))] text-[hsl(var(--muted-foreground))] hover:text-white border border-border'
                           }`}
                         >
                           {preset.label}
@@ -610,7 +610,7 @@ export const ExportModal: React.FC = () => {
                       ))}
                     </div>
                     {rigNeedsBind && (
-                      <p className="text-[10px] text-amber-300">
+                      <p className="text-[10px] text-[var(--status-warning)]">
                         Bones changed since last bind. Re-bind in Rig Mode to update skin weights.
                       </p>
                     )}
@@ -621,13 +621,13 @@ export const ExportModal: React.FC = () => {
                 {exportCandidates.length > 1 && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between px-0.5">
-                      <span className="text-[10px] font-medium text-zinc-400">Select mesh</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums">{exportCandidates.length} available</span>
+                      <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">Select mesh</span>
+                      <span className="text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">{exportCandidates.length} available</span>
                     </div>
                     <div
                       role="radiogroup"
                       aria-label="Mesh to export"
-                      className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] divide-y divide-white/[0.06]"
+                      className="max-h-40 overflow-y-auto rounded-lg border border-border bg-[hsl(var(--surface-1))] divide-y divide-white/[0.06]"
                     >
                       {exportCandidates.map((candidate) => {
                         const isSelected = candidate.id === selectedCandidate.id;
@@ -640,18 +640,18 @@ export const ExportModal: React.FC = () => {
                             disabled={isExporting}
                             onClick={() => setSelectedCandidateId(candidate.id)}
                             className={`flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-50 ${
-                              isSelected ? 'bg-primary/10' : 'hover:bg-white/[0.03]'
+                              isSelected ? 'bg-primary/10' : 'hover:bg-[hsl(var(--surface-1))]'
                             }`}
                           >
                             <span
                               aria-hidden="true"
                               className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
-                                isSelected ? 'border-primary' : 'border-zinc-600'
+                                isSelected ? 'border-primary' : 'border-[hsl(var(--border))]'
                               }`}
                             >
                               {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
                             </span>
-                            <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded bg-[hsl(var(--surface-3))] flex items-center justify-center text-zinc-500">
+                            <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded bg-[hsl(var(--surface-3))] flex items-center justify-center text-[hsl(var(--muted-foreground))]">
                               <HugeiconsIcon icon={LayersIcon} size={13} />
                               {candidate.thumbnailUrl && !brokenThumbs[candidate.id] && (
                                 <img
@@ -664,10 +664,10 @@ export const ExportModal: React.FC = () => {
                                 />
                               )}
                             </div>
-                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-zinc-100">
+                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-[hsl(var(--foreground))]">
                               {candidate.name}
                             </span>
-                            <span className="shrink-0 text-[10px] text-zinc-400 tabular-nums">
+                            <span className="shrink-0 text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
                               {candidate.categoryLabel} · {candidate.format}
                               {candidate.sizeBytes > 0 ? ` · ${formatExportFileSize(candidate.sizeBytes)}` : ''}
                             </span>
@@ -679,7 +679,7 @@ export const ExportModal: React.FC = () => {
                 )}
 
                 {isFetchingOutputs && exportCandidates.length <= 1 && (
-                  <p className="text-[10px] text-zinc-500" role="status">
+                  <p className="text-[10px] text-[hsl(var(--muted-foreground))]" role="status">
                     Checking saved operation outputs…
                   </p>
                 )}
@@ -706,22 +706,22 @@ export const ExportModal: React.FC = () => {
               )}
             </Button>
             {!canExportSingleMesh && (
-              <p className="text-[10px] text-zinc-500" role="status">
+              <p className="text-[10px] text-[hsl(var(--muted-foreground))]" role="status">
                 Select a mesh and wait until it is loaded in the viewport to enable this action.
               </p>
             )}
             {rigGlbStale && (
-              <p className="text-[10px] text-amber-300" role="status">
+              <p className="text-[10px] text-[var(--status-warning)]" role="status">
                 Re-bind in Rig Mode to export the current bone positions.
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'single-glb' && (
-              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 GLB download started successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'single-glb' && (
-              <p className="text-[10px] text-rose-400" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}
@@ -729,7 +729,7 @@ export const ExportModal: React.FC = () => {
           ) : exportTab === 'engine' ? (
           <section
             aria-labelledby="export-engine-title"
-            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+            className="rounded-xl border border-border bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
           >
             <div className="flex items-start gap-2.5">
               <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
@@ -739,7 +739,7 @@ export const ExportModal: React.FC = () => {
                 <h3 id="export-engine-title" className="text-xs font-bold text-white">
                   Game Engine Pack (.zip)
                 </h3>
-                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                <p className="mt-1 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">
                   Bundles visuals, baked PBR maps, LOD chain, and collision hulls using your target engine&apos;s exact coordinate and naming rules.
                 </p>
               </div>
@@ -747,7 +747,7 @@ export const ExportModal: React.FC = () => {
 
             {/* 2x2 Engine Profile Selector */}
             <div className="space-y-1.5">
-              <span className="text-[10px] font-medium text-zinc-400">Target engine</span>
+              <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">Target engine</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(engineProfilesQuery.data?.profiles ?? [
                   { id: 'unreal_5' as EngineProfileId, label: 'Unreal Engine 5', short_desc: 'FBX + DX Normal' },
@@ -768,26 +768,26 @@ export const ExportModal: React.FC = () => {
                       className={`rounded-lg border p-2 text-left transition-colors cursor-pointer ${
                         active
                           ? 'border-primary bg-primary/15 text-white'
-                          : 'border-white/[0.08] bg-[hsl(var(--surface-1))] text-zinc-300 hover:border-white/25'
+                          : 'border-border bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] hover:border-border'
                       }`}
                     >
                       <div className="text-[11px] font-semibold truncate">{prof.label}</div>
-                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">{prof.short_desc}</div>
+                      <div className="text-[10px] text-[hsl(var(--muted-foreground))] truncate mt-0.5">{prof.short_desc}</div>
                     </button>
                   );
                 })}
               </div>
               {activeProfileMeta && (
-                <div className="rounded-md border border-white/[0.08] bg-[hsl(var(--surface-0))] px-2.5 py-1.5 text-[10px] font-mono text-zinc-400 tabular-nums">
+                <div className="rounded-md border border-border bg-[hsl(var(--surface-0))] px-2.5 py-1.5 text-[10px] font-mono text-[hsl(var(--muted-foreground))] tabular-nums">
                   {activeProfileMeta.axes_summary} · {activeProfileMeta.normal_summary} · {activeProfileMeta.collision_summary}
                 </div>
               )}
             </div>
 
             {/* Package Inclusions */}
-            <div className="rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5 space-y-2">
-              <span className="text-[10px] font-medium text-zinc-400 block">Include in package</span>
-              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_baked ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+            <div className="rounded-lg border border-border bg-[hsl(var(--surface-1))] p-2.5 space-y-2">
+              <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">Include in package</span>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_baked ? 'text-[hsl(var(--foreground))] cursor-pointer' : 'text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed'}`}>
                 <span className="flex items-center gap-2 min-w-0">
                   <Checkbox
                     checked={Boolean(engineIncludeBaked && engineInv?.has_baked)}
@@ -800,7 +800,7 @@ export const ExportModal: React.FC = () => {
                   {engineInv?.has_baked ? engineInv.baked_filename || 'Ready' : 'No bake saved'}
                 </span>
               </label>
-              <label className={`flex items-center justify-between gap-2 text-[11px] ${(engineInv?.lod_count ?? 0) > 0 ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${(engineInv?.lod_count ?? 0) > 0 ? 'text-[hsl(var(--foreground))] cursor-pointer' : 'text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed'}`}>
                 <span className="flex items-center gap-2 min-w-0">
                   <Checkbox
                     checked={Boolean(engineIncludeLods && (engineInv?.lod_count ?? 0) > 0)}
@@ -813,7 +813,7 @@ export const ExportModal: React.FC = () => {
                   {(engineInv?.lod_count ?? 0) > 0 ? `${engineInv?.lod_labels.join(', ')}` : 'No LODs saved'}
                 </span>
               </label>
-              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_collision ? 'text-zinc-200 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed'}`}>
+              <label className={`flex items-center justify-between gap-2 text-[11px] ${engineInv?.has_collision ? 'text-[hsl(var(--foreground))] cursor-pointer' : 'text-[hsl(var(--muted-foreground))] opacity-60 cursor-not-allowed'}`}>
                 <span className="flex items-center gap-2 min-w-0">
                   <Checkbox
                     checked={Boolean(engineIncludeCollision && engineInv?.has_collision)}
@@ -829,9 +829,9 @@ export const ExportModal: React.FC = () => {
             </div>
 
             {/* Prep & Optimization (Radix StudioSelects — ZERO raw HTML <select>) */}
-            <div className="space-y-2.5 rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-1))] p-2.5">
+            <div className="space-y-2.5 rounded-lg border border-border bg-[hsl(var(--surface-1))] p-2.5">
               <div className="space-y-1">
-                <label htmlFor="engine-export-asset-name" className="text-[10px] font-medium text-zinc-400">
+                <label htmlFor="engine-export-asset-name" className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">
                   Asset name
                 </label>
                 <input
@@ -841,13 +841,13 @@ export const ExportModal: React.FC = () => {
                   disabled={isExporting}
                   onChange={(e) => setEngineAssetName(e.target.value)}
                   placeholder="MeshAsset"
-                  className="w-full h-8 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 text-xs text-zinc-100 outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                  className="w-full h-8 rounded-lg border border-border bg-[hsl(var(--surface-0))] px-2.5 text-xs text-[hsl(var(--foreground))] outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-medium text-zinc-400 block">Pivot alignment</span>
+                  <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">Pivot alignment</span>
                   <StudioSelect
                     ariaLabel="Pivot alignment"
                     value={enginePivotMode}
@@ -860,7 +860,7 @@ export const ExportModal: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <span className="text-[10px] font-medium text-zinc-400 block">Texture cap</span>
+                  <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">Texture cap</span>
                   <StudioSelect
                     ariaLabel="Texture resolution cap"
                     value={engineTexCap}
@@ -879,7 +879,7 @@ export const ExportModal: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-medium text-zinc-400 block">Container format</span>
+                  <span className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">Container format</span>
                   <StudioSelect
                     ariaLabel="Engine package container format"
                     value={engineContainer}
@@ -895,7 +895,7 @@ export const ExportModal: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="engine-export-height-m" className="text-[10px] font-medium text-zinc-400 block">
+                  <label htmlFor="engine-export-height-m" className="text-[10px] font-medium text-[hsl(var(--muted-foreground))] block">
                     Target height (m)
                   </label>
                   <input
@@ -906,12 +906,12 @@ export const ExportModal: React.FC = () => {
                     disabled={isExporting}
                     onChange={(e) => setEngineHeightInput(e.target.value)}
                     placeholder="Keep original"
-                    className="w-full h-8 rounded-lg border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 text-xs font-mono text-right tabular-nums text-zinc-100 outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                    className="w-full h-8 rounded-lg border border-border bg-[hsl(var(--surface-0))] px-2.5 text-xs font-mono text-right tabular-nums text-[hsl(var(--foreground))] outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                   />
                 </div>
               </div>
 
-              <label className="pt-1 flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
+              <label className="pt-1 flex items-center gap-2 text-[11px] text-[hsl(var(--muted-foreground))] cursor-pointer">
                 <Checkbox
                   checked={enginePackOrm}
                   disabled={isExporting}
@@ -943,17 +943,17 @@ export const ExportModal: React.FC = () => {
             </Button>
 
             {(!archiveWorkspaceId || !sourceAssetId) && (
-              <p className="text-[10px] text-zinc-500" role="status">
+              <p className="text-[10px] text-[hsl(var(--muted-foreground))]" role="status">
                 Save or select a workspace mesh to enable Game Engine packaging.
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'engine-package' && (
-              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 Engine package bundle downloaded successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'engine-package' && (
-              <p className="text-[10px] text-rose-400" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}
@@ -961,7 +961,7 @@ export const ExportModal: React.FC = () => {
           ) : (
           <section
             aria-labelledby="export-workspace-title"
-            className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
+            className="rounded-xl border border-border bg-[hsl(var(--surface-2))] p-3.5 space-y-3"
           >
             <div className="flex items-start gap-2.5">
               <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
@@ -971,7 +971,7 @@ export const ExportModal: React.FC = () => {
                 <h3 id="export-workspace-title" className="text-xs font-bold text-white">
                   Workspace Archive (.tar.gz)
                 </h3>
-                <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                <p className="mt-1 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">
                   Package the files already saved in the selected workspace. Extract the archive and choose any mesh file you need.
                 </p>
               </div>
@@ -987,8 +987,8 @@ export const ExportModal: React.FC = () => {
                     tabIndex={isUnavailable ? 0 : undefined}
                     className={`flex min-w-0 min-h-11 items-center gap-2 py-1 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded ${
                       isUnavailable
-                        ? 'text-zinc-500 opacity-45 cursor-not-allowed'
-                        : 'text-zinc-300 cursor-pointer'
+                        ? 'text-[hsl(var(--muted-foreground))] opacity-45 cursor-not-allowed'
+                        : 'text-[hsl(var(--muted-foreground))] cursor-pointer'
                     }`}
                   >
                     <Checkbox
@@ -1010,10 +1010,10 @@ export const ExportModal: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="export-archive-filename" className="text-[10px] font-medium text-zinc-400">
+              <label htmlFor="export-archive-filename" className="text-[10px] font-medium text-[hsl(var(--muted-foreground))]">
                 Archive name
               </label>
-              <div className="flex h-8 items-center rounded-md border border-white/[0.1] bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
+              <div className="flex h-8 items-center rounded-md border border-border bg-[hsl(var(--surface-0))] px-2.5 focus-within:ring-2 focus-within:ring-primary">
                 <input
                   id="export-archive-filename"
                   type="text"
@@ -1021,24 +1021,24 @@ export const ExportModal: React.FC = () => {
                   onChange={(e) => setArchiveFilename(e.target.value)}
                   disabled={isExporting || !archiveWorkspaceId}
                   placeholder="workspace_archive"
-                  className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
+                  className="min-w-0 flex-1 bg-transparent text-[11px] text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))] disabled:opacity-50"
                 />
-                <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-zinc-500">.tar.gz</span>
+                <span className="ml-1.5 shrink-0 select-none text-[10px] font-mono text-[hsl(var(--muted-foreground))]">.tar.gz</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-white/[0.08] pt-2">
-              <span className="text-[10px] text-zinc-500 tabular-nums">
+            <div className="flex items-center justify-between border-t border-border pt-2">
+              <span className="text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
                 {effectiveArchiveCategories.length} / {ARCHIVE_CATEGORIES.length - disabledArchiveCategories.size} categories selected
               </span>
-              <span className="text-[10px] font-mono text-zinc-500">.tar.gz</span>
+              <span className="text-[10px] font-mono text-[hsl(var(--muted-foreground))]">.tar.gz</span>
             </div>
 
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="w-full h-11 rounded-full border-white/[0.14] text-zinc-100"
+              className="w-full h-11 rounded-full border-border text-[hsl(var(--foreground))]"
               onClick={() => void handleWorkspaceArchive()}
               disabled={!archiveWorkspaceId || effectiveArchiveCategories.length === 0 || isExporting}
               aria-busy={isArchiveExporting}
@@ -1056,17 +1056,17 @@ export const ExportModal: React.FC = () => {
               )}
             </Button>
             {!archiveWorkspaceId && (
-              <p className="text-[10px] text-zinc-500" role="status">
+              <p className="text-[10px] text-[hsl(var(--muted-foreground))]" role="status">
                 This asset is not attached to a workspace yet. Save or select a workspace asset to enable archive export.
               </p>
             )}
             {exportState.status === 'success' && exportState.action === 'workspace-archive' && (
-              <p className="text-[10px] text-emerald-400" role="status" aria-live="polite">
+              <p className="text-[10px] text-[var(--status-success)]" role="status" aria-live="polite">
                 Workspace archive download started successfully.
               </p>
             )}
             {exportState.status === 'failed' && exportState.action === 'workspace-archive' && (
-              <p className="text-[10px] text-rose-400" role="alert">
+              <p className="text-[10px] text-[var(--status-danger)]" role="alert">
                 {exportState.message}
               </p>
             )}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import {
   ToolType,
   MainNavRoute,
@@ -858,10 +858,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     exposure: 1.0,
     gridVisible: true,
     gridColor: 'hsl(var(--surface-2))',
-    backgroundColor: 'radial-gradient(ellipse 65% 60% at 50% 50%, #5c5c5c 0%, #424242 22%, #2b2b2b 46%, #181818 68%, #0b0b0b 86%, #000000 100%)',
+    backgroundColor: 'var(--viewport-bg-default)',
     environmentPreset: 'studio',
-    environmentStrength: 0.4,
-    environmentRotation: 0,
+    environmentStrength: 0.75,
+    environmentRotation: 25,
     autoRotate: false,
     showAxes: false,
     showStats: true,
@@ -2132,7 +2132,7 @@ function dataURLtoFile(dataURL: string, filename: string): File {
   const updateMaterialConfig = useCallback((updates: Partial<MaterialConfig>) => {
     const asset = currentAssetRef.current;
     if (!asset) return;
-    const cur = asset.materialConfig || { roughness: 0.5, metalness: 0.5, color: 'hsl(0, 0%, 50%)', wireframe: false, wireframeColor: 'hsl(0, 0%, 10%)', normalScale: 1.0, aoIntensity: 0.8, style: 'realistic' };
+    const cur = asset.materialConfig || { roughness: 0.5, metalness: 0.5, color: 'var(--material-default-color)', wireframe: false, wireframeColor: 'var(--material-default-wireframe)', normalScale: 1.0, aoIntensity: 0.8, style: 'realistic' };
     updateAssetProperties(asset.id, { materialConfig: { ...cur, ...updates } });
   }, [updateAssetProperties]);
 
@@ -3759,6 +3759,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
       jobs: '/workspace/jobs',
       logs: '/workspace/logs',
       workflows: '/workspace/workflows',
+      agent: '/workspace/agent',
       workspace: '/workspace/generate',
     };
     const targetRoute = routeMap[nav];

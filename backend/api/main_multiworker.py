@@ -31,12 +31,14 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
+from core import __version__
 from core.config import get_settings, setup_logging #, create_directories
 from core.file_store import FileStore
 from core.scheduler.redis_job_queue import RedisJobQueue
 from core.utils.exceptions import BaseAPIException
 
 from .routers import (
+    agent,
     auto_rigging,
     file_upload,
     mesh_bake,
@@ -140,6 +142,8 @@ async def lifespan(app: FastAPI):
 
         # Store job queue in app state for dependency injection
         app.state.job_queue = redis_job_queue
+        # Agent orchestrator will be initialized lazily on first request
+        app.state.agent_orchestrator = None
 
         # Initialize file store for cross-worker file metadata sharing
         from redis.asyncio import Redis as AsyncRedis
@@ -261,7 +265,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="ForMesh 3D API",
     description="ForMesh 3D — Generative 3D Asset Creation, Optimization & Game-Ready Pipeline (Multi-Worker Mode)",
-    version="2.0.0",
+    version=__version__,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -274,26 +278,11 @@ configure_security(app, settings)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
-# Add middleware
+# Add middleware (single BaseHTTPMiddleware avoids Starlette's stacked-middleware
+# "No response returned." crash when a client disconnects mid-stream).
 @app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    """Add processing time header to responses"""
-    start_time = time.time()
-    if request.url.path.startswith("/api/"):
-        from api.dependencies import apply_rate_limit
-        limited_response = await apply_rate_limit(request, get_settings())
-        if limited_response is not None:
-            limited_response.headers["X-Process-Time"] = str(time.time() - start_time)
-            return limited_response
-    response = await call_next(request)
-    process_time = time.time() - start_time
-    response.headers["X-Process-Time"] = str(process_time)
-    return response
-
-
-@app.middleware("http")
-async def log_requests(request: Request, call_next):
-    """Log requests with suppression of routine successful status polling"""
+async def process_and_log_requests(request: Request, call_next):
+    """Apply rate limit, add X-Process-Time header, and log requests."""
     start_time = time.time()
     path = request.url.path
     is_poll = path.startswith((
@@ -306,9 +295,23 @@ async def log_requests(request: Request, call_next):
     if not is_poll:
         logger.info(f"Request: {request.method} {request.url}")
 
-    response = await call_next(request)
+    if path.startswith("/api/"):
+        from api.dependencies import apply_rate_limit
+        limited_response = await apply_rate_limit(request, get_settings())
+        if limited_response is not None:
+            limited_response.headers["X-Process-Time"] = str(time.time() - start_time)
+            return limited_response
+
+    try:
+        response = await call_next(request)
+    except RuntimeError as exc:
+        if "No response returned" in str(exc) and await request.is_disconnected():
+            logger.debug(f"Client disconnected: {request.method} {path}")
+            return JSONResponse(status_code=499, content={"detail": "Client closed request"})
+        raise
 
     process_time = time.time() - start_time
+    response.headers["X-Process-Time"] = str(process_time)
     if is_poll:
         if response.status_code >= 400:
             logger.warning(
@@ -424,6 +427,8 @@ app.include_router(
     workflows.router, prefix="/api/v1", tags=["Workflows"]
 )
 
+app.include_router(agent.router, prefix="/api/v1", tags=["Agent"])
+
 # Canonical storage static files mount (models, uploads, textures, previews)
 try:
     from core.utils.file_utils import get_storage_base_dir
@@ -437,7 +442,7 @@ _storage_mount_dir.mkdir(parents=True, exist_ok=True)
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Health check endpoint"""
-    return {"status": "healthy", "timestamp": time.time(), "uptime": time.time() - _PROCESS_START, "version": "2.0.0"}
+    return {"status": "healthy", "timestamp": time.time(), "uptime": time.time() - _PROCESS_START, "version": __version__}
 
 
 # Root endpoint
@@ -446,7 +451,7 @@ async def root():
     """Root endpoint with API information"""
     return {
         "name": "3D Generative Models API",
-        "version": "2.0.0",
+        "version": __version__,
         "description": "Scalable 3D AI model inference server (Multi-Worker Mode)",
         "docs_url": "/docs",
         "health_url": "/health",

@@ -4,11 +4,43 @@
 
 ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextual panels, source-scoped outputs, and a properties/assets inspector. Reuse the shipped components and tokens. Do not introduce a second workspace shell or a parallel design system.
 
+The top-header **Connect** control opens the MCP connection manager. It generates or rotates the single personal Bearer token, copies a complete `mcp.json` entry for the Studio `/mcp` endpoint, and tells the user to save the client configuration and restart/reload the AI agent. The internal MCP port is never shown in client setup.
+
 ## 2. Visual foundation
 
-The design uses the dark surfaces and shared CSS variables defined in `app/globals.css`. Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
+The design uses the dark surfaces and shared CSS variables defined in `app/style.css` (with `app/effect.css` and `app/animation.css`). Use the existing `--surface-*`, `--foreground`, `--background`, `--primary`, and destructive tokens. The visual palette reference is `assets/colors.jpeg`.
 
 Use the existing icon packages and shared Radix-based primitives (`StudioSelect` via `@radix-ui/react-select` - never raw HTML `<select>` in panels/flyouts/modals). Do not add decorative full-screen layers, root-wide blur effects, or blanket `transition-all` rules.
+
+### 2.1 Color rules (mandatory)
+
+- **No purple/indigo/violet/cyan/neon** in UI components. Brand = black + neutral greys + one yellow (`--brand-yellow: 50 100% 49%`); `--primary` stays neutral white.
+- **Tokens only**: Use `--brand-yellow`, `--surface-*`, `--foreground`, `--muted-foreground`, `--destructive`, `--status-online` for all UI colors. No hardcoded hex or palette classes.
+- **Yellow is a deliberate accent, not a blanket fill**: use `--brand-yellow` for the primary CTA, brand wordmark/logo, active left-nav indicator, checked toggles, active Assets/Property tab, and upload surfaces/buttons across every panel. Keep preset/section selected pills and tabs white/black, neutral text white, and unchecked/disabled controls gray.
+- **Selection** uses `--foreground` / `--background` (white/black) for neutral pills; brand-yellow only for the specific accents above.
+- **Shadows**: subtle neutral black shadows only; no colored/yellow glow behind the header or around CTAs. Keep depth light enough to read as premium rather than heavy.
+- **StatusDot**: `--status-online` (active), green (success), `--destructive` (error), `--muted-foreground` (idle).
+- **ProgressBar**: `--primary` (active/loading), `--status-online` (success), `--destructive` (error), `--muted-foreground` (idle).
+- **Functional 3D visualization colors excluded**: shading modes (cyberpunk/Neon Dual-Tone), segmentation part colors, axis gizmo, UV/normal/weight visualization, material data. These remain unchanged.
+
+### 2.2 UploadDropzone component
+
+Reusable drop zone for file uploads. Used in Generate panel (Image and 3D Mesh tabs).
+
+**Props**: `icon`, `title`, `dragTitle`, `hint?`, `note?`, `tip?`, `accept`, `multiple?`, `disabled?`, `busy?`, `progress?`, `onFiles(files)`, `ariaLabel`, `height?`, `padding?`, `className?`.
+
+**Colors (tokens only)**:
+- Outer card: `bg-surface-1 border-border`
+- Dropzone idle: `bg-surface-0 border-dashed border-surface-4 radius-12`
+- Icon chip (36px): `bg-surface-2 text-foreground`
+- Title: `foreground 13px semibold`
+- Hint/note: `muted-foreground 11px`
+- Hover: `border-primary/70 bg-surface-1`
+- Drag over: `border-primary bg-primary/10`, icon/title → `primary`
+- Focus-visible: `ring-2 ring-primary`
+- Disabled: `opacity-50`, no hover
+
+**Behavior**: click/Enter/Space opens hidden input; drag-drop accepted; input value reset after selection; progress bar when `busy` + `progress`.
 
 ## 3. Workspace hierarchy
 
@@ -17,11 +49,12 @@ Use the existing icon packages and shared Radix-based primitives (`StudioSelect`
 | Application shell and routing | `app/` and `features/workspace/WorkspaceShell.tsx` |
 | Header and navigation | `components/` and `features/workspace/` |
 | Generate, texture, remesh, UV, LOD, collision, bake, segmentation, rigging, animation | `features/workspace/Panels/` |
-| Specialist tools | `features/workspace/Panels/` (`LODPanel.tsx`, `CollisionPanel.tsx`, `BakePanel.tsx`, etc.) | Contextual right/left-dock tool controls, advanced flyouts, and source-scoped QA summaries. |
+| Specialist tools (`LODPanel.tsx`, `CollisionPanel.tsx`, `BakePanel.tsx`, etc.) | `features/workspace/Panels/` |
 | Node Workflow Editor | `features/workspace/Workflows/` |
 | Three.js viewer and overlays | `features/workspace/Viewport/` |
 | Assets and properties | `features/workspace/RightPanel/` |
 | Shared workspace state | `features/workspace/store/` |
+| Agent page and mode (prototype) | `features/workspace/Agent/AgentPanel.tsx`, `useAgent.ts`, `components/agents/` | Dedicated `/workspace/agent` and `/c/<conversation_id>` history rail + streaming chat/plan page with SQLite-backed threads and backend chat. |
 
 Keep the desktop workspace layout intact. Small-screen behavior reuses the same panels and controls in responsive overlays, not a separate mobile application.
 
@@ -36,6 +69,18 @@ The left tool rail keeps one flat list; a parent tool reveals its child tools in
 - **Mesh intake**: mesh-driven tools start with the shared `ActiveMeshBar` (active mesh, Switch/Assets, Upload, drag-and-drop, upload progress). Tools that exist only to consume a mesh (LOD, Collision) pass `dropZoneWhenEmpty` so the empty state is a full dashed drop target ("Drop a mesh or click to upload") instead of a thin row plus a duplicate text-only card.
 - **Surfaces, not glass**: panels, docks, the top header, HUD pills, and tooltips use solid surface tokens (`surface-0`–`surface-3`). Do not use translucent + `backdrop-blur` "glassmorphism" on UI chrome. `backdrop-blur-sm` is reserved for modal/drawer scrims (`ui/dialog`, `ui/alert-dialog`, `ui/drawer`, delete/orientation modals, mobile overlay scrims) where blur communicates depth behind a blocking layer.
 - **Top header**: `surface-3` (one step above the panels) with a hairline border and inset top highlight, so the bar reads as its own raised layer instead of merging with the panel or the page background.
+
+### 3.2 Agent page and mode
+
+- **Entry points:** Agent is the first left-rail item and a top-header shortcut pill (`AgentHeaderButton`) that calls `navigateToMain('agent')` for `/workspace/agent`, while each saved chat uses a `/c/<hash>` URL. The pill uses `aria-current="page"` when open and announces "Agent mode is open" vs "Open Agent mode".
+- **Scope boundary:** Agent chat is conversational/workflow-only. Never add, mount, navigate to, or automatically open a 3D viewer/viewport inside Agent chat as an initiative. Navigate to the existing workspace viewer only when the user explicitly requests it.
+- **Layout:** a `Chat history` rail (`240px`, hidden below `md`) with New chat and recent local threads, plus the `Agent chat` main section with the header (Agent mark, title, `CHAT` badge, dynamic context meter), `MessageScroller` with a collapsible `Agent Plan` `TodoList`, streamed messages with thinking blocks, beUI activity steps and a copy control, starter prompts, workflow confirmation and one-time destructive-action approval cards, an existing workspace upload picker, and the `PromptInput` composer (context actions, `/` commands, stop while busy). The composer supports one image and one mesh per turn; duplicate same-kind selections are replaced/skipped because the backend context schema has one slot per kind.
+- **Attachments and messages:** uploaded or existing image/mesh references render in compact beUI `Card` previews above the user bubble; both references must be workspace-scoped to the same workspace. Temporary preview URLs are revoked on remove, replacement, workspace/chat switch, and unmount. User bubbles use the neutral gray surface with a border; assistant activity shows pending, complete, failed, and cancelled tool states.
+- **Resend:** user messages expose a small `Resend` action below the bubble; it reuses that same user message (truncating later replies and passing `resend: true`) instead of appending a duplicate message.
+- **Context meter:** when the hosted model metadata reports a context window, the adapted beUI pill in the chat header opens a breakdown of System prompt, Conversation, Agent Plan, and Free tokens against that metadata-derived limit, with warning/danger states and a `Compact` action that calls backend conversation compaction. Escape, outside click, or the header button closes it and restores focus to the trigger. No hardcoded context limit is shown when metadata is unavailable.
+- **State & settings:** Chat, reasoning, and tool events stream from `POST /api/v1/agent/chat/stream`; threads persist in SQLite via `/api/v1/agent/conversations` (`/c/<hash>`). Agent Settings saves persona/avatar, hosted endpoint/model, and reasoning effort (`off`, `auto`, `low`, `medium`, `high`, with `off` omitting `reasoning_effort`) only on explicit **Save**; sampling controls are not exposed. Hooks track explicit load/stream states (`loading`, `ready`, `error`, `not_found`, `streaming`, `complete`, `cancelled`), reconcile uncertain approvals via `GET /api/v1/agent/tool-approvals/{approval_id}`, keep dynamic options transient until submit, and fence/stop active streams on chat or workspace switch.
+- **Responsive:** below `md` the history rail is hidden and the chat pane is shown full width; keep the composer, plan, and context meter reachable.
+- **Workspace execution feedback:** clicking Generate only reports submission/queue state; success is announced when the job completes. Every running-tool Cancel CTA uses the solid `--status-danger` treatment. The MeshViewer generation HUD is a top-center timing-only pill and does not show stage labels or cover the bottom-left orientation control.
 
 ## 4. Model and parameter controls
 
@@ -76,6 +121,7 @@ Keep queue and run state backend-owned. The UI may retain draft state for recove
 Main tool routes:
 
 - `/workspace/generate`
+- `/workspace/agent`
 - `/workspace/texture`, `/workspace/texture-edit`, `/workspace/texture-pbr` (legacy alias → bake)
 - `/workspace/retopology`, `/workspace/smart-uv`, `/workspace/lod`, `/workspace/collision`, `/workspace/bake`, `/workspace/segmentation`
 - `/workspace/rigging`, `/workspace/animate`
@@ -83,6 +129,10 @@ Main tool routes:
 - `/workspace/assets`, `/workspace/jobs`, `/workspace/logs`
 
 Workspace deep links carry workspace identity. The bare `/workspace` entry redirects to Generate.
+
+The workspace shell keeps the 3D viewport mounted and paused while full-page views (Agent, Assets, Logs, Workflows, Jobs) cover it. The active tool panel, right inspector, and Agent chat remain mounted when hidden so switching views does not freeze on WebGL teardown/rebuild or panel remounts.
+
+The Agent header includes the beUI context meter pill: it shows context window use, expands to a segmented token breakdown (system prompt, conversation, agent plan), and offers a Compact action to trim older conversation context.
 
 ## 10. Responsive, accessibility, and performance rules
 

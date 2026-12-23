@@ -220,63 +220,63 @@ export function GenerationPresetDrawer() {
   };
 
   return (
-    <details className="rounded-xl border border-white/[0.1] bg-[hsl(var(--surface-1))] group">
-      <summary className="cursor-pointer list-none px-3.5 py-3 flex items-center justify-between gap-3 font-semibold text-zinc-200">
-        <span>Generation Output Recipes</span><span className="text-[10px] text-zinc-500 font-normal">Presets · Seed · Output Settings</span>
+    <details className="rounded-xl border border-border bg-[hsl(var(--surface-1))] group">
+      <summary className="cursor-pointer list-none px-3.5 py-3 flex items-center justify-between gap-3 font-semibold text-[hsl(var(--foreground))]">
+        <span>Generation Output Recipes</span><span className="text-[10px] text-[hsl(var(--muted-foreground))] font-normal">Presets · Seed · Output Settings</span>
       </summary>
-      <div className="border-t border-white/[0.08] p-3.5 space-y-4">
+      <div className="border-t border-border p-3.5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label htmlFor="generation-preset-select" className="text-[11px] font-semibold text-zinc-300">Saved preset</label>
+            <label htmlFor="generation-preset-select" className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">Saved preset</label>
             <select id="generation-preset-select" value={selectedId} onChange={event => {
               setSelectedId(event.target.value);
               const found = presets.find(preset => preset.id === event.target.value);
               if (found) { setName(found.name); setRevision(found.revision); }
               setStatus(null);
-            }} className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.12] px-2.5 py-2 text-xs text-white">
+            }} className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-border px-2.5 py-2 text-xs text-white">
               <option value="">Choose a saved preset</option>
               {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name} · {preset.modelId}</option>)}
             </select>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="generation-preset-name" className="text-[11px] font-semibold text-zinc-300">Preset name</label>
+            <label htmlFor="generation-preset-name" className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">Preset name</label>
             <input id="generation-preset-name" value={name} maxLength={100} onChange={event => setName(event.target.value)}
-              className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.12] px-2.5 py-2 text-xs text-white" placeholder="e.g. Game Ready Production" />
+              className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-border px-2.5 py-2 text-xs text-white" placeholder="e.g. Game Ready Production" />
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label htmlFor="generation-preset-revision" className="text-[11px] font-semibold text-zinc-300">Revision / experiment ID</label>
+            <label htmlFor="generation-preset-revision" className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">Revision / experiment ID</label>
             <input id="generation-preset-revision" value={revision} maxLength={100} onChange={event => setRevision(event.target.value)}
-              className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.12] px-2.5 py-2 text-xs text-white" placeholder="e.g. v1" />
-            <p className="text-[10px] text-zinc-500">Metadata only; never sent to the model.</p>
+              className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-border px-2.5 py-2 text-xs text-white" placeholder="e.g. v1" />
+            <p className="text-[10px] text-[hsl(var(--muted-foreground))]">Metadata only; never sent to the model.</p>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="generation-preset-seed" className="text-[11px] font-semibold text-zinc-300">Seed</label>
+            <label htmlFor="generation-preset-seed" className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">Seed</label>
             <input id="generation-preset-seed" type="number" min={0} step={1} value={generationSettings.seed} onChange={event => {
               if (event.target.value === '') return;
               const value = Number(event.target.value);
               if (!Number.isSafeInteger(value) || value < 0) return;
               setGenerationSettings(prev => ({ ...prev, seed: value }));
-            }} className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-white/[0.12] px-2.5 py-2 text-xs font-mono text-white" />
+            }} className="w-full rounded-lg bg-[hsl(var(--surface-2))] border border-border px-2.5 py-2 text-xs font-mono text-white" />
           </div>
         </div>
-        <div className="space-y-2 border-t border-white/[0.08] pt-3">
+        <div className="space-y-2 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!selected} onClick={loadSelected} className="rounded-lg border border-white/[0.12] px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.05] disabled:opacity-40">Load selected</button>
+            <button type="button" disabled={!selected} onClick={loadSelected} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] disabled:opacity-40">Load selected</button>
             <button type="button" disabled={!generationSettings.aiModel || !name.trim()} onClick={savePreset} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-[hsl(var(--primary-foreground))] disabled:opacity-40">{selected ? 'Update selected' : 'Save new preset'}</button>
             <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-              <AlertDialogTrigger asChild><button type="button" disabled={!selected} className="rounded-lg border border-rose-500/30 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-40">Delete</button></AlertDialogTrigger>
+              <AlertDialogTrigger asChild><button type="button" disabled={!selected} className="rounded-lg border border-[var(--status-danger)]/30 px-3 py-2 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10 disabled:opacity-40">Delete</button></AlertDialogTrigger>
               <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete preset?</AlertDialogTitle><AlertDialogDescription>Delete “{selected?.name}” from this browser?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={deleteSelected}>Delete preset</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
             </AlertDialog>
-            <button type="button" onClick={() => importInput.current?.click()} className="rounded-lg border border-white/[0.12] px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.05]">Import JSON</button>
+            <button type="button" onClick={() => importInput.current?.click()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))]">Import JSON</button>
             <input ref={importInput} type="file" accept="application/json,.json" className="hidden" aria-label="Import generation preset JSON"
               onChange={async event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) await importFile(file); }} />
-            <button type="button" disabled={!selected} onClick={() => exportProfiles(false)} className="rounded-lg border border-white/[0.12] px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.05] disabled:opacity-40">Export selected</button>
-            <button type="button" disabled={!presets.length} onClick={() => exportProfiles(true)} className="rounded-lg border border-white/[0.12] px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.05] disabled:opacity-40">Export library</button>
+            <button type="button" disabled={!selected} onClick={() => exportProfiles(false)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] disabled:opacity-40">Export selected</button>
+            <button type="button" disabled={!presets.length} onClick={() => exportProfiles(true)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-1))] disabled:opacity-40">Export library</button>
             <button type="button" disabled={queueing} onClick={runCurrent} className="rounded-lg border border-primary/40 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/10 disabled:opacity-40">{queueing ? 'Queueing…' : 'Run current settings'}</button>
           </div>
-          {status && <p role={status.type === 'error' ? 'alert' : 'status'} className={'text-[11px] ' + (status.type === 'error' ? 'text-rose-400' : 'text-emerald-400')}>{status.message}</p>}
+          {status && <p role={status.type === 'error' ? 'alert' : 'status'} className={'text-[11px] ' + (status.type === 'error' ? 'text-[var(--status-danger)]' : 'text-[var(--status-success)]')}>{status.message}</p>}
         </div>
       </div>
     </details>

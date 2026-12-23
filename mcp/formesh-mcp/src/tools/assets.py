@@ -148,7 +148,7 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
         file_id: str,
         destination_path: str | None = None,
     ) -> dict[str, Any]:
-        """Return the original asset's relative backend streaming route.
+        """Return the original asset's relative Studio-proxied MCP streaming route.
 
         ``destination_path`` is the local path the bridge saves to; the server only
         echoes it. The MCP tool always downloads the original file format.
@@ -165,7 +165,7 @@ def register_asset_tools(server: FastMCP, backend: BackendClient) -> None:
             "file_id": safe_file_id,
             "filename": metadata.get("filename"),
             "available": True,
-            "download_url": f"/api/v1/file-upload/download/{safe_file_id}",
+            "download_url": f"/mcp/api/v1/file-upload/download/{safe_file_id}",
             "file_size_mb": metadata.get("file_size_mb"),
             "file_size_bytes": metadata.get("file_size_bytes"),
             "sha256": metadata.get("sha256"),

@@ -96,9 +96,9 @@ export const QualityBadge: React.FC<QualityBadgeProps> = React.memo(({
   const { status, triangles, nonManifoldEdges, holes, featureEdgeRetention, warnings, passedGate } = computed;
   const badgeConfig = {
     Sharp: { label: 'Sharp', icon: SparklesIcon, style: 'bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))] border-[hsl(var(--primary))]/30', dotStyle: 'bg-[hsl(var(--primary))]' },
-    Clean: { label: 'Clean', icon: CheckIcon, style: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', dotStyle: 'bg-emerald-400' },
-    'Needs Review': { label: 'Needs Review', icon: TriangleAlertIcon, style: 'bg-amber-500/15 text-amber-300 border-amber-500/30', dotStyle: 'bg-amber-400' },
-    'Not Assessed': { label: 'Not assessed', icon: null, style: 'bg-white/[0.05] text-zinc-400 border-white/[0.10]', dotStyle: 'bg-zinc-500' },
+    Clean: { label: 'Clean', icon: CheckIcon, style: 'bg-[var(--status-success)]/15 text-[var(--status-success)] border-[var(--status-success)]/30', dotStyle: 'bg-[var(--status-success)]' },
+    'Needs Review': { label: 'Needs Review', icon: TriangleAlertIcon, style: 'bg-[var(--status-warning)]/15 text-[var(--status-warning)] border-[var(--status-warning)]/30', dotStyle: 'bg-[var(--status-warning)]' },
+    'Not Assessed': { label: 'Not assessed', icon: null, style: 'bg-[hsl(var(--surface-1))] text-[hsl(var(--muted-foreground))] border-border', dotStyle: 'bg-[hsl(var(--surface-4))]' },
   }[status];
   const metricDisplay = (value: number | null | undefined) => value == null ? 'Not reported' : value.toLocaleString();
   const retentionDisplay = featureEdgeRetention == null ? 'Not reported'
@@ -106,18 +106,18 @@ export const QualityBadge: React.FC<QualityBadgeProps> = React.memo(({
   const gateDisplay = passedGate == null ? 'Not reported' : passedGate ? 'Passed' : 'Failed';
   const tooltipContent = (
     <div className="space-y-1.5 text-left py-1 px-0.5 text-[10px]">
-      <div className="font-bold border-b border-white/10 pb-1 flex items-center justify-between gap-3">
+      <div className="font-bold border-b border-border pb-1 flex items-center justify-between gap-3">
         <span className="text-white">Mesh Quality Report</span>
         <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${badgeConfig.style}`}>{status}</span>
       </div>
       <div className="space-y-1">
-        <div className="flex justify-between gap-4 text-zinc-300"><span>Triangles</span><span className="font-mono text-white font-bold">{metricDisplay(triangles)}</span></div>
-        <div className="flex justify-between gap-4 text-zinc-300"><span>Non-Manifold Edges</span><span className={`font-mono font-bold ${nonManifoldEdges == null ? 'text-zinc-400' : nonManifoldEdges > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>{metricDisplay(nonManifoldEdges)}</span></div>
-        <div className="flex justify-between gap-4 text-zinc-300"><span>Holes</span><span className={`font-mono font-bold ${holes == null ? 'text-zinc-400' : holes > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>{metricDisplay(holes)}</span></div>
-        <div className="flex justify-between gap-4 text-zinc-300"><span>Feature Edge Retention</span><span className="font-mono text-[hsl(var(--primary))] font-bold">{retentionDisplay}</span></div>
-        <div className="flex justify-between gap-4 text-zinc-300"><span>QA Gate</span><span className="font-mono text-white font-bold">{gateDisplay}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Triangles</span><span className="font-mono text-white font-bold">{metricDisplay(triangles)}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Non-Manifold Edges</span><span className={`font-mono font-bold ${nonManifoldEdges == null ? 'text-[hsl(var(--muted-foreground))]' : nonManifoldEdges > 0 ? 'text-[var(--status-warning)]' : 'text-[var(--status-success)]'}`}>{metricDisplay(nonManifoldEdges)}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Holes</span><span className={`font-mono font-bold ${holes == null ? 'text-[hsl(var(--muted-foreground))]' : holes > 0 ? 'text-[var(--status-warning)]' : 'text-[var(--status-success)]'}`}>{metricDisplay(holes)}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>Feature Edge Retention</span><span className="font-mono text-[hsl(var(--primary))] font-bold">{retentionDisplay}</span></div>
+        <div className="flex justify-between gap-4 text-[hsl(var(--muted-foreground))]"><span>QA Gate</span><span className="font-mono text-white font-bold">{gateDisplay}</span></div>
       </div>
-      {warnings.length > 0 && <div className="pt-1 border-t border-white/10 text-[9px] text-amber-300/90 leading-tight">{warnings[0]}</div>}
+      {warnings.length > 0 && <div className="pt-1 border-t border-border text-[9px] text-[var(--status-warning)]/90 leading-tight">{warnings[0]}</div>}
     </div>
   );
   return (

@@ -12,7 +12,7 @@ import {
   EyeOff,
   Sparkles,
 } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 interface SegmentPart {
   id: string;
@@ -24,14 +24,14 @@ interface SegmentPart {
 }
 
 const PART_PALETTE = [
-  '#3B82F6', // Blue (Head)
-  '#10B981', // Green (Torso)
-  '#F59E0B', // Amber (Left Arm)
-  '#EF4444', // Red (Right Arm)
-  '#8B5CF6', // Purple (Left Leg)
-  '#EC4899', // Pink (Right Leg)
-  '#06B6D4', // Cyan (Weapon/Prop)
-  '#F97316', // Orange (Backpack/Gear)
+  'var(--seg-part-1)', // Blue (Head)
+  'var(--seg-part-2)', // Green (Torso)
+  'var(--seg-part-3)', // Amber (Left Arm)
+  'var(--seg-part-4)', // Red (Right Arm)
+  'var(--seg-part-5)', // Purple (Left Leg)
+  'var(--seg-part-6)', // Pink (Right Leg)
+  'var(--seg-part-7)', // Cyan (Weapon/Prop)
+  'var(--seg-part-8)', // Orange (Backpack/Gear)
 ];
 
 
@@ -217,24 +217,24 @@ export const DynamicSegmentationInspector: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
             Segmented Mesh
           </span>
           {isRealModelData && (
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-0.5">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center gap-0.5">
               <Sparkles className="w-2.5 h-2.5" />
               <span>Real Mesh</span>
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-white/[0.06]">
+        <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-border">
           {(['ortho', 'front', 'side'] as const).map((angle) => (
             <button
               key={angle}
               type="button"
               onClick={() => setViewAngle(angle)}
               className={`h-6 px-2 rounded text-[10px] font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow,width] capitalize cursor-pointer ${
-                viewAngle === angle ? 'bg-white text-black shadow-sm' : 'text-zinc-400 hover:text-white'
+                viewAngle === angle ? 'bg-white text-black shadow-sm' : 'text-[hsl(var(--muted-foreground))] hover:text-white'
               }`}
             >
               {angle}
@@ -256,7 +256,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
       />
 
       {/* Parts Proportion Ribbon */}
-      <div className="p-2 rounded-xl bg-black/40 border border-white/[0.08] space-y-1.5">
+      <div className="p-2 rounded-xl bg-black/40 border border-border space-y-1.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Scissors className="w-3.5 h-3.5 text-[hsl(var(--primary))]" aria-hidden="true" />
@@ -266,19 +266,19 @@ export const DynamicSegmentationInspector: React.FC = () => {
             {parts.length} Parts
           </span>
         </div>
-        <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-white/5 border border-white/[0.06]">
+        <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[hsl(var(--surface-1))] border border-border">
           {parts.map((p) => (
             <div
               key={p.id}
               style={{
                 width: `${p.trianglePercent}%`,
-                backgroundColor: p.visible ? p.color : 'rgba(255,255,255,0.1)',
+                backgroundColor: p.visible ? p.color : 'var(--overlay-white-10)',
               }}
               className={`h-full transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-150 ${selectedPartId === p.id ? 'ring-1 ring-white' : ''}`}
             />
           ))}
         </div>
-        <div className="flex justify-between text-[10px] font-mono text-zinc-400">
+        <div className="flex justify-between text-[10px] font-mono text-[hsl(var(--muted-foreground))]">
           <span>{totalFaces.toLocaleString()} tris</span>
           <span>{visibleCount}/{parts.length} Active</span>
         </div>
@@ -286,9 +286,9 @@ export const DynamicSegmentationInspector: React.FC = () => {
 
       {/* Explode / Separate Parts Slider */}
       {parts.length > 1 && (
-        <div className="p-2 rounded-lg bg-[hsl(var(--surface-0))] border border-white/[0.06] space-y-1">
+        <div className="p-2 rounded-lg bg-[hsl(var(--surface-0))] border border-border space-y-1">
           <div className="flex items-center justify-between text-[10px]">
-            <span className="text-zinc-400 font-semibold uppercase tracking-wider">Explode Parts</span>
+            <span className="text-[hsl(var(--muted-foreground))] font-semibold uppercase tracking-wider">Explode Parts</span>
             <span className="font-mono text-[hsl(var(--primary))]">{explodeAmount}%</span>
           </div>
           <input
@@ -298,7 +298,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
             value={explodeAmount}
             onChange={(e) => setExplodeAmount(Number(e.target.value))}
             aria-label="Explode Parts"
-            className="w-full h-1.5 accent-[#F9CF00] cursor-pointer"
+            className="w-full h-1.5 accent-[hsl(var(--primary))] cursor-pointer"
           />
         </div>
       )}
@@ -306,7 +306,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
       {/* Part Hierarchy List */}
       <div className="space-y-1">
         <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">
             Part Hierarchy
           </span>
           <div className="flex items-center gap-2">
@@ -327,7 +327,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                     invalidateViewportRender();
                   }
                 }}
-                className="text-[10px] text-zinc-300 hover:text-white cursor-pointer font-semibold"
+                className="text-[10px] text-[hsl(var(--muted-foreground))] hover:text-white cursor-pointer font-semibold"
               >
                 Isolate
               </button>
@@ -352,7 +352,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                 className={`p-1.5 rounded-lg border flex items-center justify-between transition-[color,background-color,border-color,opacity,transform,box-shadow,width] cursor-pointer ${
                   isSelected
                     ? 'bg-[hsl(var(--surface-1))] border-[hsl(var(--primary))] text-white'
-                    : 'bg-[hsl(var(--surface-1))] border-white/[0.06] hover:border-white/20 text-zinc-300'
+                    : 'bg-[hsl(var(--surface-1))] border-border hover:border-border text-[hsl(var(--muted-foreground))]'
                 } ${!part.visible ? 'opacity-40' : ''}`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -364,7 +364,7 @@ export const DynamicSegmentationInspector: React.FC = () => {
                     <span className="text-xs font-semibold block truncate leading-tight text-white">
                       {part.name}
                     </span>
-                    <span className="text-[9px] font-mono text-zinc-400 block">
+                    <span className="text-[9px] font-mono text-[hsl(var(--muted-foreground))] block">
                       {part.faces.toLocaleString()} tris · {part.trianglePercent}%
                     </span>
                   </div>
@@ -373,10 +373,10 @@ export const DynamicSegmentationInspector: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => togglePartVisibility(part.id, e)}
-                  className="p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                  className="p-1 rounded hover:bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white transition-colors cursor-pointer"
                   aria-label={part.visible ? 'Hide Part' : 'Show Part'}
                 >
-                  {part.visible ? <Eye className="w-3.5 h-3.5 text-zinc-300" /> : <EyeOff className="w-3.5 h-3.5 text-zinc-500" />}
+                  {part.visible ? <Eye className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" /> : <EyeOff className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" />}
                 </button>
               </div>
             );
@@ -385,29 +385,29 @@ export const DynamicSegmentationInspector: React.FC = () => {
       </div>
 
       {/* Viewport Sync Controls */}
-      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-zinc-200 font-medium">Highlight Part Seams</span>
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Highlight Part Seams</span>
           <button
             type="button"
             role="switch"
             aria-checked={highlightBoundaries}
             onClick={() => setHighlightBoundaries(!highlightBoundaries)}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${highlightBoundaries ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${highlightBoundaries ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${highlightBoundaries ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${highlightBoundaries ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
-        <div className="flex items-center justify-between border-t border-white/[0.04] pt-1.5">
-          <span className="text-[11px] text-zinc-200 font-medium">Colorize Viewport</span>
+        <div className="flex items-center justify-between border-t border-border pt-1.5">
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Colorize Viewport</span>
           <button
             type="button"
             role="switch"
             aria-checked={colorizeViewport}
             onClick={() => setColorizeViewport(!colorizeViewport)}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${colorizeViewport ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${colorizeViewport ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${colorizeViewport ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${colorizeViewport ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
       </div>

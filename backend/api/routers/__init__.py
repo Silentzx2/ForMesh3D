@@ -2,6 +2,7 @@
 import importlib
 
 __all__ = [
+    "agent",
     "auto_rigging",
     "file_upload",
     "mesh_bake",

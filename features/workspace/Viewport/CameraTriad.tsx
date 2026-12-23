@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Quaternion, Vector3 } from 'three';
 import { useViewerStore } from '@/stores/useViewerStore';
 import {
@@ -21,17 +21,20 @@ interface AxisPole {
 }
 
 const AXIS_POLES: readonly AxisPole[] = [
-  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: '#ff3653', isPositive: true },
-  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: '#ff3653', isPositive: false },
-  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: '#8adb00', isPositive: true },
-  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: '#8adb00', isPositive: false },
-  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: '#2c8fff', isPositive: true },
-  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: '#2c8fff', isPositive: false },
+  { id: 'px', label: 'X', ariaLabel: 'Orient mesh with positive X facing the current view', axis: 'positive-x', dir: [1, 0, 0], color: 'var(--axis-x)', isPositive: true },
+  { id: 'nx', label: '-X', ariaLabel: 'Orient mesh with negative X facing the current view', axis: 'negative-x', dir: [-1, 0, 0], color: 'var(--axis-x)', isPositive: false },
+  { id: 'py', label: 'Y', ariaLabel: 'Orient mesh with positive Y facing the current view', axis: 'positive-y', dir: [0, 1, 0], color: 'var(--axis-y)', isPositive: true },
+  { id: 'ny', label: '-Y', ariaLabel: 'Orient mesh with negative Y facing the current view', axis: 'negative-y', dir: [0, -1, 0], color: 'var(--axis-y)', isPositive: false },
+  { id: 'pz', label: 'Z', ariaLabel: 'Orient mesh with positive Z facing the current view', axis: 'positive-z', dir: [0, 0, 1], color: 'var(--axis-z)', isPositive: true },
+  { id: 'nz', label: '-Z', ariaLabel: 'Orient mesh with negative Z facing the current view', axis: 'negative-z', dir: [0, 0, -1], color: 'var(--axis-z)', isPositive: false },
 ];
 
 const SIZE = 72;
 const CENTER = SIZE / 2;
 const RADIUS = 23;
+const Y_AXIS = new Vector3(0, 1, 0);
+const X_AXIS = new Vector3(1, 0, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
 
 const INITIAL_POSITIONS: Record<string, { x: number; y: number; z: number }> = {
   px: { x: 54, y: 43, z: 0.2 },
@@ -42,14 +45,22 @@ const INITIAL_POSITIONS: Record<string, { x: number; y: number; z: number }> = {
   nz: { x: 54, y: 29, z: -0.5 },
 };
 
+interface CameraTriadProps {
+  /** Drive the gizmo locally when no MeshViewer is mounted (e.g. the Agent output stage). */
+  standalone?: boolean;
+}
+
 /**
  * Live-synced, smooth & interactive XYZ axis controller.
  * Keeps the crisp original triad styling while smoothly slerping with the MeshViewer camera.
  */
-export const CameraTriad: React.FC = () => {
+export const CameraTriad: React.FC<CameraTriadProps> = ({ standalone = false }) => {
   const meshOrientationAxis = useViewerStore((state) => state.meshOrientationAxis);
+  const [standaloneAxis, setStandaloneAxis] = useState<MeshOrientationAxis | null>(null);
+  const activeAxis = standalone ? standaloneAxis : meshOrientationAxis;
   const lineRefs = useRef<Record<string, SVGLineElement | null>>({});
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const applyProjectionRef = useRef<((q: Quaternion) => void) | null>(null);
   const targetQuatRef = useRef(new Quaternion(-0.18, 0.36, 0.07, 0.91).normalize());
   const currentQuatRef = useRef(new Quaternion(-0.18, 0.36, 0.07, 0.91).normalize());
   const rafRef = useRef<number | null>(null);
@@ -90,6 +101,7 @@ export const CameraTriad: React.FC = () => {
       }
     };
 
+    applyProjectionRef.current = applyProjection;
     const tick = () => {
       rafRef.current = null;
       const cur = currentQuatRef.current;
@@ -115,8 +127,10 @@ export const CameraTriad: React.FC = () => {
       applyProjection(currentQuatRef.current);
     };
 
+    applyProjection(currentQuatRef.current);
     window.addEventListener(VIEWPORT_EVENTS.CAMERA_QUATERNION_SYNC, onQuatSync as EventListener);
     return () => {
+      applyProjectionRef.current = null;
       window.removeEventListener(VIEWPORT_EVENTS.CAMERA_QUATERNION_SYNC, onQuatSync as EventListener);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -146,6 +160,14 @@ export const CameraTriad: React.FC = () => {
 
     if (dragStartRef.current.moved && (dx !== 0 || dy !== 0)) {
       dispatchOrbitCameraDelta(dx, dy);
+      if (standalone) {
+        // No MeshViewer mounted: orbit the gizmo itself so the control still responds.
+        const yaw = new Quaternion().setFromAxisAngle(Y_AXIS, dx * 0.012);
+        const pitch = new Quaternion().setFromAxisAngle(X_AXIS, dy * 0.012);
+        currentQuatRef.current.premultiply(yaw).premultiply(pitch).normalize();
+        targetQuatRef.current.copy(currentQuatRef.current);
+        applyProjectionRef.current?.(currentQuatRef.current);
+      }
     }
   };
 
@@ -170,7 +192,7 @@ export const CameraTriad: React.FC = () => {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="relative w-[72px] h-[72px] shrink-0 rounded-full select-none touch-none cursor-grab active:cursor-grabbing transition-colors duration-150 hover:bg-white/[0.08]"
+      className="relative w-[72px] h-[72px] shrink-0 rounded-full select-none touch-none cursor-grab active:cursor-grabbing transition-colors duration-150 hover:bg-[hsl(var(--surface-2))]"
     >
       <svg
         width={SIZE}
@@ -191,17 +213,17 @@ export const CameraTriad: React.FC = () => {
               y1={CENTER}
               x2={init.x}
               y2={init.y}
-              stroke={meshOrientationAxis === pole.axis ? '#ffffff' : pole.color}
-              strokeWidth={meshOrientationAxis === pole.axis ? 3 : 2}
+              style={{ stroke: activeAxis === pole.axis ? 'var(--axis-active)' : pole.color }}
+              strokeWidth={activeAxis === pole.axis ? 3 : 2}
               strokeLinecap="round"
             />
           );
         })}
-        <circle cx={CENTER} cy={CENTER} r={2} fill="#e4e4e7" />
+        <circle cx={CENTER} cy={CENTER} r={2} style={{ fill: 'var(--axis-center)' }} />
       </svg>
 
       {AXIS_POLES.map((pole) => {
-        const isActive = meshOrientationAxis === pole.axis;
+        const isActive = activeAxis === pole.axis;
         const init = INITIAL_POSITIONS[pole.id];
         return (
           <button
@@ -212,11 +234,19 @@ export const CameraTriad: React.FC = () => {
             type="button"
             onClick={() => {
               if (suppressClickRef.current) return;
+              if (standalone) {
+                const dir = new Vector3(pole.dir[0], pole.dir[1], pole.dir[2]);
+                const q = new Quaternion().setFromUnitVectors(Z_AXIS, dir);
+                currentQuatRef.current.copy(q);
+                targetQuatRef.current.copy(q);
+                applyProjectionRef.current?.(q);
+                setStandaloneAxis(pole.axis);
+              }
               dispatchMeshOrientation(pole.axis);
             }}
             aria-label={pole.ariaLabel}
             style={{
-              backgroundColor: isActive ? '#ffffff' : pole.color,
+              backgroundColor: isActive ? 'var(--axis-active)' : pole.color,
               width: pole.isPositive ? 17 : 10,
               height: pole.isPositive ? 17 : 10,
               left: init.x,
@@ -226,9 +256,9 @@ export const CameraTriad: React.FC = () => {
             }}
             className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-[box-shadow,filter] duration-150 hover:brightness-110 hover:ring-2 hover:ring-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isActive
-                ? 'text-[#222222] shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
+                ? 'text-[var(--axis-label-fg)] shadow-lg shadow-[hsl(var(--primary))]/50 ring-2 ring-[hsl(var(--primary))]'
                 : pole.isPositive
-                ? 'text-[9px] font-black leading-none text-[#222222] shadow-sm'
+                ? 'text-[9px] font-black leading-none text-[var(--axis-label-fg)] shadow-sm'
                 : 'border border-black/35'
             }`}
           >

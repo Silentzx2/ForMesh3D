@@ -59,7 +59,7 @@ Keep adapter imports lazy. Preserve upstream source, licenses, and attribution. 
 - Shared UI: `components/`.
 - API client: `services/apiClient.ts`.
 - Workspace state: `features/workspace/store/`.
-- Design tokens: `app/globals.css`.
+- Design tokens: `app/style.css` (tokens/base), `app/effect.css` (visual effects), `app/animation.css` (motion).
 
 Use existing components and CSS tokens. Model controls must be driven by API-delivered manifest metadata rather than hardcoded model IDs or parameter ranges.
 

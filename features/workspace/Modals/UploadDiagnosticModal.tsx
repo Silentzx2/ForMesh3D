@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel, CheckIcon, CheckmarkCircle02Icon, Copy, FileBoxIcon, LightbulbIcon, ReplyIcon, SendIcon, TriangleAlertIcon } from '@hugeicons/core-free-icons';
+import { ActionSwapBlurIcon, ActionSwapBlurText } from '@/components/motion/action-swap-blur';
 import {
   diagnoseUpload,
   createSampleGlbFile,
@@ -145,8 +146,12 @@ export const UploadDiagnosticModal: React.FC<UploadDiagnosticModalProps> = ({
                 onClick={copyReport}
                 className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] text-[hsl(var(--foreground))] font-medium text-xs transition-colors"
               >
-                {copied ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-[hsl(var(--neon-green))]" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copied!' : 'Copy Report'}</span>
+                <ActionSwapBlurIcon value={copied ? 'copied' : 'copy'}>
+                  {copied ? <HugeiconsIcon icon={CheckIcon} size={16} className="w-3.5 h-3.5 text-[var(--status-success-bright)]" /> : <HugeiconsIcon icon={Copy} size={16} className="w-3.5 h-3.5" />}
+                </ActionSwapBlurIcon>
+                <ActionSwapBlurText value={copied ? 'copied' : 'copy'}>
+                  {copied ? 'Copied!' : 'Copy Report'}
+                </ActionSwapBlurText>
               </button>
             )}
           </div>
@@ -157,14 +162,14 @@ export const UploadDiagnosticModal: React.FC<UploadDiagnosticModalProps> = ({
               {/* Status Banner */}
               <div className={`p-3 rounded-xl border flex items-center gap-2.5 ${
                 result.success
-                  ? 'bg-[hsl(var(--neon-green)/0.1)] border-[hsl(var(--neon-green))]/40'
+                  ? 'bg-[var(--status-success-bright)]/10 border-[var(--status-success-bright)]/40'
                   : 'bg-[hsl(var(--destructive)/0.1)] border-[hsl(var(--destructive))]/40'
               }`}>
                 {result.success
-                  ? <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} className="w-4 h-4 text-[hsl(var(--neon-green))] flex-shrink-0" />
+                  ? <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} className="w-4 h-4 text-[var(--status-success-bright)] flex-shrink-0" />
                   : <HugeiconsIcon icon={TriangleAlertIcon} size={16} className="w-4 h-4 text-[hsl(var(--destructive))] flex-shrink-0" />
                 }
-                <span className={`text-xs font-medium ${result.success ? 'text-[hsl(var(--neon-green))]' : 'text-[hsl(var(--destructive))]'}`}>
+                <span className={`text-xs font-medium ${result.success ? 'text-[var(--status-success-bright)]' : 'text-[hsl(var(--destructive))]'}`}>
                   {result.success ? 'UploadIcon succeeded' : 'UploadIcon failed — see details below'}
                 </span>
               </div>
@@ -227,7 +232,7 @@ export const UploadDiagnosticModal: React.FC<UploadDiagnosticModalProps> = ({
                       <span className="text-[hsl(var(--muted-foreground))] w-16 flex-shrink-0">Status</span>
                       <span className={`font-mono font-bold ${
                         result.response.status >= 200 && result.response.status < 300
-                          ? 'text-[hsl(var(--neon-green))]'
+                          ? 'text-[var(--status-success-bright)]'
                           : 'text-[hsl(var(--destructive))]'
                       }`}>
                         {result.response.status} {result.response.statusText}

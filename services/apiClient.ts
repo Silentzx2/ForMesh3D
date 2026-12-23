@@ -37,6 +37,15 @@ import {
   FileUploadResponse,
   ApiError,
   MotionGenerationRequest,
+  AgentChatRequest,
+  AgentChatResponse,
+  AgentConversation,
+  AgentConversationSummary,
+  AgentConversationUpsertRequest,
+  AgentHealthResponse,
+  AgentModelOptions,
+  AgentToolApprovalStatus,
+  FileMetadata,
 } from '@/types/api';
 
 export type WorkspaceOutputCategory = 'retopology' | 'refine' | 'rigging' | 'segment' | 'texture' | 'lod' | 'collision' | 'bake';
@@ -772,9 +781,15 @@ class ApiClient {
   }
 
   // NEW File Upload Endpoints
-  async uploadImageFile(file: File, onProgress?: (loadedBytes: number, totalBytes?: number) => void, signal?: AbortSignal): Promise<FileUploadResponse> {
+  async uploadImageFile(
+    file: File,
+    onProgress?: (loadedBytes: number, totalBytes?: number) => void,
+    signal?: AbortSignal,
+    workspaceId?: string,
+  ): Promise<FileUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
+    if (workspaceId) formData.append('workspace_id', workspaceId);
 
     const response = await this.client.post<FileUploadResponse>(
       '/api/v1/file-upload/image',
@@ -1244,6 +1259,71 @@ class ApiClient {
   async retryWorkflowRun(runId: string): Promise<{ run: any; attempts: any[] }> {
     return this.client.post(`/api/v1/workflows/runs/${encodeURIComponent(runId)}/retry`).then((r) => r.data);
   }
+
+  // Agent Endpoints
+  async agentChat(request: AgentChatRequest, options?: { signal?: AbortSignal }): Promise<AgentChatResponse> {
+    const response = await this.client.post<AgentChatResponse>('/api/v1/agent/chat', request, {
+      signal: options?.signal,
+      timeout: 120_000,
+    });
+    return response.data;
+  }
+
+  async getAgentHealth(): Promise<AgentHealthResponse> {
+    const response = await this.client.get<AgentHealthResponse>('/api/v1/agent/health');
+    return response.data;
+  }
+
+  async getAgentModelOptions(): Promise<AgentModelOptions> {
+    const response = await this.client.get<AgentModelOptions>('/api/v1/agent/model-options');
+    return response.data;
+  }
+
+  async compactAgentConversation(conversationId: string): Promise<{ conversation_id: string; tokens_saved: number }> {
+    const response = await this.client.post(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}/compact`);
+    return response.data;
+  }
+
+  async listAgentConversations(): Promise<{ conversations: AgentConversationSummary[] }> {
+    const response = await this.client.get('/api/v1/agent/conversations');
+    return response.data;
+  }
+
+  async getAgentConversation(conversationId: string): Promise<AgentConversation> {
+    const response = await this.client.get(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
+    return response.data;
+  }
+
+  async upsertAgentConversation(
+    conversationId: string,
+    payload: AgentConversationUpsertRequest,
+  ): Promise<AgentConversationSummary> {
+    const response = await this.client.put(
+      `/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`,
+      payload,
+    );
+    return response.data;
+  }
+
+  async deleteAgentConversation(conversationId: string): Promise<{ conversation_id: string; deleted: boolean }> {
+    const response = await this.client.delete(`/api/v1/agent/conversations/${encodeURIComponent(conversationId)}`);
+    return response.data;
+  }
+  async getAgentToolApprovalStatus(approvalId: string): Promise<AgentToolApprovalStatus> {
+    const response = await this.client.get<AgentToolApprovalStatus>(
+      `/api/v1/agent/tool-approvals/${encodeURIComponent(approvalId)}`,
+    );
+    return response.data;
+  }
+
+  async listAgentAvailableUploads(limit = 50): Promise<FileMetadata[]> {
+    const response = await this.client.get<FileMetadata[]>('/api/v1/file-upload/list', {
+      params: { limit },
+    });
+    return response.data;
+  }
+
+
 }
 
 // Create singleton instance

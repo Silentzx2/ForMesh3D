@@ -241,7 +241,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                         aria-describedby={fieldError ? errId : undefined}
                         onChange={(e) => handleRatioInputChange(idx, e.target.value)}
                         onBlur={() => handleRatioInputBlur(idx)}
-                        className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-2))] ${
+                        className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)] ${
                           fieldError ? 'border-destructive focus-visible:ring-destructive' : ''
                         }`}
                       />
@@ -251,7 +251,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                     </div>
                   </div>
                   {fieldError && (
-                    <p id={errId} role="alert" className="pl-12 text-[10px] leading-snug text-rose-400">
+                    <p id={errId} role="alert" className="pl-12 text-[10px] leading-snug text-[var(--status-danger)]">
                       {fieldError}
                     </p>
                   )}
@@ -262,7 +262,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
         </div>
 
         {/* Max Geometric Error */}
-        <div className="space-y-1.5 pt-2.5 border-t border-white/[0.08]">
+        <div className="space-y-1.5 pt-2.5 border-t border-border">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <label htmlFor="lod-max-error-input" className="text-xs font-medium text-[hsl(var(--foreground))]">
@@ -311,7 +311,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
                 aria-describedby={maxErrorValidation ? 'lod-max-error-msg' : undefined}
                 onChange={(e) => handleMaxErrorInputChange(e.target.value)}
                 onBlur={handleMaxErrorBlur}
-                className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-2))] ${
+                className={`h-7 pr-5 pl-2 text-right font-mono text-[11px] tabular-nums bg-[hsl(var(--surface-1))] border-[var(--overlay-white-14)] ${
                   maxErrorValidation ? 'border-destructive focus-visible:ring-destructive' : ''
                 }`}
               />
@@ -321,14 +321,14 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
             </div>
           </div>
           {maxErrorValidation && (
-            <p id="lod-max-error-msg" role="alert" className="text-[10px] leading-snug text-rose-400">
+            <p id="lod-max-error-msg" role="alert" className="text-[10px] leading-snug text-[var(--status-danger)]">
               {maxErrorValidation}
             </p>
           )}
         </div>
 
         {/* Optional Simplification Guards */}
-        <div className="space-y-2.5 pt-2.5 border-t border-white/[0.08]">
+        <div className="space-y-2.5 pt-2.5 border-t border-border">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
@@ -427,8 +427,8 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
         </div>
 
         {/* Locked Mandatory Preservation Notice */}
-        <div className="rounded-lg border border-white/[0.08] bg-[hsl(var(--surface-2))] px-2.5 py-2 flex items-start gap-2">
-          <Lock className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="rounded-lg border border-border bg-[hsl(var(--surface-2))] px-2.5 py-2 flex items-start gap-2">
+          <Lock className="w-3.5 h-3.5 text-[var(--status-success)] flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-[hsl(var(--foreground))]">
               Mandatory asset preservation
@@ -447,7 +447,7 @@ export const LODAdvancedFlyout: React.FC<LODAdvancedFlyoutProps> = ({
             size="sm"
             disabled={controlsDisabled}
             onClick={onResetToPreset}
-            className="w-full h-8 text-xs font-medium gap-1.5 border-white/[0.12] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))]"
+            className="w-full h-8 text-xs font-medium gap-1.5 border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-2))]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset to preset</span>

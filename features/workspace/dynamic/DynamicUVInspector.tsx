@@ -10,8 +10,9 @@ import {
 } from '../store/WorkspaceContext';
 import { useViewerStore } from '@/stores/useViewerStore';
 import { RefreshCw, Wand2, AlertCircle } from '@/components/icons/hugeicons-components';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { buildUVSeamGeometry, clearUVSeamGeometryCache } from './uvSeams';
+import { resolveCssColor } from '@/lib/utils';
 
 export const DynamicUVInspector: React.FC = () => {
   const { runUVUnwrapGeneration } = useWorkspaceGenerationActions();
@@ -124,7 +125,7 @@ export const DynamicUVInspector: React.FC = () => {
     const h = canvas.height;
 
     // Dark background
-    ctx.fillStyle = '#0a0b12';
+    ctx.fillStyle = resolveCssColor('var(--uv-canvas-bg)');
     ctx.fillRect(0, 0, w, h);
 
     // Checker pattern
@@ -132,14 +133,14 @@ export const DynamicUVInspector: React.FC = () => {
     for (let x = 0; x < w; x += tileSize) {
       for (let y = 0; y < h; y += tileSize) {
         if ((x / tileSize + y / tileSize) % 2 === 0) {
-          ctx.fillStyle = '#10121d';
+          ctx.fillStyle = resolveCssColor('var(--uv-canvas-tile)');
           ctx.fillRect(x, y, tileSize, tileSize);
         }
       }
     }
 
     // Grid coordinate lines (0.25, 0.5, 0.75)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = resolveCssColor('var(--overlay-white-08)');
     ctx.lineWidth = 1;
     for (let s = 1; s < 4; s++) {
       const pos = (w / 4) * s;
@@ -152,8 +153,8 @@ export const DynamicUVInspector: React.FC = () => {
     if (!uvData || !uvData.hasUV) return;
 
     // Draw Real Mesh UV Triangles
-    ctx.strokeStyle = 'rgba(249, 207, 0, 0.75)';
-    ctx.fillStyle = 'rgba(249, 207, 0, 0.04)';
+    ctx.strokeStyle = resolveCssColor('var(--primary)/0.75');
+    ctx.fillStyle = resolveCssColor('var(--primary)/0.04');
     ctx.lineWidth = 0.5;
 
     uvData.meshes.forEach(({ uv, pos, index }) => {
@@ -245,7 +246,7 @@ export const DynamicUVInspector: React.FC = () => {
             if (!seamGeo) return;
             const line = new THREE.LineSegments(
               seamGeo,
-              new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 })
+              new THREE.LineBasicMaterial({ color: resolveCssColor('var(--status-error)'), linewidth: 2 })
             );
             line.userData.__isSeamLine = true;
             node.add(line);
@@ -281,7 +282,7 @@ export const DynamicUVInspector: React.FC = () => {
   return (
     <div className="space-y-2.5">
       {/* 2D UV Canvas Viewport */}
-      <div className="relative aspect-square w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[hsl(var(--surface-0))] shadow-inner">
+      <div className="relative aspect-square w-full rounded-xl overflow-hidden border border-border bg-[hsl(var(--surface-0))] shadow-inner">
         <canvas
           ref={canvasRef}
           width={512}
@@ -296,12 +297,12 @@ export const DynamicUVInspector: React.FC = () => {
           </div>
         ) : (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 bg-[hsl(var(--surface-0))]/95 text-center space-y-2">
-            <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <div className="w-8 h-8 rounded-full bg-[var(--status-warning)]/10 border border-[var(--status-warning)]/30 flex items-center justify-center text-[var(--status-warning)]">
               <AlertCircle className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
               <h4 className="text-xs font-bold text-white">No UV Map Found</h4>
-              <p className="text-[10px] text-zinc-400 max-w-[200px] mt-0.5 leading-relaxed">
+              <p className="text-[10px] text-[hsl(var(--muted-foreground))] max-w-[200px] mt-0.5 leading-relaxed">
                 This mesh lacks UV coordinates. You can preview with quick planar UVs or run the Smart UV pipeline.
               </p>
             </div>
@@ -318,7 +319,7 @@ export const DynamicUVInspector: React.FC = () => {
                 type="button"
                 onClick={() => runUVUnwrapGeneration()}
                 disabled={isExecuting}
-                className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
+                className="h-7 px-3 rounded-lg bg-[hsl(var(--surface-2))] hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isExecuting ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>{isExecuting ? 'Unwrapping...' : 'Smart UV Unwrap'}</span>
@@ -330,14 +331,14 @@ export const DynamicUVInspector: React.FC = () => {
 
       {/* Real UV Coverage & Triangles Metrics */}
       <div className="grid grid-cols-2 gap-1.5">
-        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">UV Coverage</span>
-          <span className="font-mono text-[11px] font-semibold text-emerald-400">
+        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">UV Coverage</span>
+          <span className="font-mono text-[11px] font-semibold text-[var(--status-success)]">
             {uvData?.hasUV ? `${uvData.coverage}%` : '0%'}
           </span>
         </div>
-        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400">UV Faces</span>
+        <div className="p-2 rounded-lg bg-[hsl(var(--surface-1))] border border-border flex items-center justify-between">
+          <span className="text-[10px] text-[hsl(var(--muted-foreground))]">UV Faces</span>
           <span className="font-mono text-[11px] font-semibold text-white">
             {uvData?.hasUV ? uvData.totalTris.toLocaleString() : '0'}
           </span>
@@ -345,31 +346,31 @@ export const DynamicUVInspector: React.FC = () => {
       </div>
 
       {/* 3D Viewport Synchronized Toggles */}
-      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-white/[0.08]">
+      <div className="space-y-1.5 p-2 rounded-xl bg-[hsl(var(--surface-1))] border border-border">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-zinc-200 font-medium">Highlight Seam Cuts</span>
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Highlight Seam Cuts</span>
           <button
             type="button"
             role="switch"
             aria-checked={highlightSeams}
             onClick={toggleHighlightSeams}
             disabled={!uvData?.hasUV}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${highlightSeams ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${highlightSeams ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${highlightSeams ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${highlightSeams ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/[0.04] pt-1.5">
-          <span className="text-[11px] text-zinc-200 font-medium">Test Grid Material</span>
+        <div className="flex items-center justify-between border-t border-border pt-1.5">
+          <span className="text-[11px] text-[hsl(var(--foreground))] font-medium">Test Grid Material</span>
           <button
             type="button"
             role="switch"
             aria-checked={viewportChecker}
             onClick={toggleViewportChecker}
-            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${viewportChecker ? 'bg-[hsl(var(--primary))]' : 'bg-white/15'}`}
+            className={`w-7 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${viewportChecker ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'}`}
           >
-            <div className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${viewportChecker ? 'translate-x-3 bg-black' : 'translate-x-0'}`} />
+            <div className={`w-3 h-3 rounded-full shadow-sm transition-transform ${viewportChecker ? 'translate-x-3 bg-black' : 'translate-x-0 bg-white'}`} />
           </button>
         </div>
       </div>

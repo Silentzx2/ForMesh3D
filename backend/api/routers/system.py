@@ -29,6 +29,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
+from core import __version__
 from api.dependencies import get_current_settings, get_scheduler, sanitize_error_message, verify_api_key
 from core.scheduler.multiprocess_scheduler import MultiprocessModelScheduler
 from core.utils.artifact_utils import first_result_path, resolve_declared_artifact, resolve_manifest_path
@@ -386,7 +387,7 @@ async def system_info(
             "memory_available": "available",  # Generic
         },
         "application": {
-            "version": "2.0.0",
+            "version": __version__,
             "environment": settings.environment,
             "debug": False,  # Always false in production
         },

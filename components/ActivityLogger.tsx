@@ -21,7 +21,7 @@ import { getApiUrl } from '@/services/apiClient';
 import { useAppStore } from '@/stores/useAppStore';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 const LOG_ENDPOINT = '/api/v1/system/logs';
 
@@ -264,9 +264,9 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
         <div className="p-4 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--border))] flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Success Rate</span>
-            <div className="text-xl font-black text-[hsl(var(--neon-green))] mt-0.5">{successRate}%</div>
+            <div className="text-xl font-black text-[var(--status-success-bright)] mt-0.5">{successRate}%</div>
           </div>
-          <div className="w-9 h-9 rounded-xl bg-[hsl(var(--neon-green)/0.1)] border border-[hsl(var(--neon-green)/0.2)] flex items-center justify-center text-[hsl(var(--neon-green))]">
+          <div className="w-9 h-9 rounded-xl bg-[var(--status-success-bright)]/10 border border-[var(--status-success-bright)]/20 flex items-center justify-center text-[var(--status-success-bright)]">
             <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} className="w-[18px] h-[18px]" />
           </div>
         </div>
@@ -351,7 +351,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
                 className={cn(
                   'absolute -left-6 sm:-left-8 top-4 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-transform group-hover:scale-110 shadow-sm z-10',
                   isCompleted
-                    ? 'bg-[hsl(var(--surface-0))] border-emerald-500 text-emerald-400'
+                    ? 'bg-[hsl(var(--surface-0))] border-[var(--status-success)] text-[var(--status-success)]'
                     : isGenerating
                     ? 'bg-[hsl(var(--surface-0))] border-primary text-primary animate-pulse'
                     : isFailed
@@ -396,7 +396,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
                         className={cn(
                           'text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full flex items-center gap-1',
                           isCompleted
-                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            ? 'bg-[var(--status-success)]/15 text-[var(--status-success)] border border-[var(--status-success)]/30'
                             : isGenerating
                             ? 'bg-primary/15 text-primary border border-primary/30'
                             : isFailed
@@ -410,7 +410,7 @@ export function ProjectTimeline({ onLoadProject, className }: ProjectTimelinePro
 
                       {item.isFavorite && (
                         <span className="text-[hsl(var(--destructive))] text-xs" title="Favorite">
-                          <HugeiconsIcon icon={HeartIcon} size={12} className="fill-rose-500" />
+                          <HugeiconsIcon icon={HeartIcon} size={12} className="fill-[var(--status-danger)]" />
                         </span>
                       )}
                     </div>

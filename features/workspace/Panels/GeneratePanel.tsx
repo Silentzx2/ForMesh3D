@@ -23,14 +23,15 @@ import {
   StudioCube,
 } from '@/components/icons/hugeicons-components';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { ActionSwapBlurIcon, ActionSwapBlurText } from '@/components/motion/action-swap-blur';
 import {
   HelpCircleIcon,
 } from '@hugeicons/core-free-icons';
-import { toast } from 'sonner';
+import { toast } from "@/components/motion/animated-toast-stack";
 import { useMeshAssetUpload } from '@/hooks/useMeshAssetUpload';
 import { MeshUploadStatus } from './MeshUploadStatus';
 import { getApiClient } from '@/services/apiClient';
-import { GlowButton, JobProgressBar, JobProgressStage } from '../components';
+import { JobProgressBar, JobProgressStage, UploadDropzone } from '../components';
 import { ModelAdvancedParams, mergeSchemaDefaults, setPathValue } from '../components/ModelAdvancedParams';
 import { AdvancedSettingsFlyout } from '../components/AdvancedSettingsFlyout';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
@@ -362,6 +363,21 @@ export const GeneratePanel: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleImageFiles = async (files: FileList) => {
+    dragCounterRef.current = 0;
+    setIsDragOver(false);
+    const file = files[0];
+    if (file) {
+      if (isMeshFile(file)) {
+        setInputTab('mesh');
+        await uploadMesh(file);
+        toast.success(`3D Mesh loaded: ${file.name}`);
+      } else {
+        processImageFile(file);
+      }
+    }
+  };
+
   const handleMeshUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     dragCounterRef.current = 0;
     setIsDragOver(false);
@@ -377,6 +393,22 @@ export const GeneratePanel: React.FC = () => {
       }
     }
     if (meshInputRef.current) meshInputRef.current.value = '';
+  };
+
+  const handleMeshFiles = async (files: FileList) => {
+    dragCounterRef.current = 0;
+    setIsDragOver(false);
+    const file = files[0];
+    if (file) {
+      if (isImageFile(file)) {
+        setInputTab('image');
+        processImageFile(file);
+      } else {
+        setInputTab('mesh');
+        await uploadMesh(file);
+        toast.success(`3D Mesh loaded: ${file.name}`);
+      }
+    }
   };
 
   const handleUnifiedDrop = async (e: React.DragEvent<HTMLDivElement>) => {
@@ -443,6 +475,12 @@ export const GeneratePanel: React.FC = () => {
       toast.error('Please upload or select an image first');
       return;
     }
+    const seed = generationSettings.seed;
+    if (typeof seed === 'number') {
+      toast.info(`Generating with seed: ${seed}...`);
+    } else {
+      toast.info('Generating 3D model...');
+    }
     try {
       await generate3DModel();
     } catch (err: any) {
@@ -462,18 +500,18 @@ export const GeneratePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] overflow-hidden">
       {/* 1. Header: Left-aligned Generate + isolated Refine switcher */}
-      <div className="flex items-center justify-between py-3 px-3.5 border-b border-white/[0.08] flex-shrink-0">
+      <div className="flex items-center justify-between py-3 px-3.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-[hsl(var(--primary))]/15 flex items-center justify-center text-[hsl(var(--primary))]">
             <StudioCube className="w-4 h-4" />
           </div>
-          <h2 className="text-[13px] font-semibold text-zinc-50 tracking-[-0.01em] truncate">Generate</h2>
+          <h2 className="text-[13px] font-semibold text-[hsl(var(--foreground))] tracking-[-0.01em] truncate">Generate</h2>
         </div>
         <SimpleTooltip label="Open Geometry Refine (/workspace/refine)">
           <button
             type="button"
             onClick={openRefineWithActiveMesh}
-            className="h-6 px-2 rounded-full bg-white/[0.06] hover:bg-[hsl(var(--primary))]/20 border border-white/10 hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-zinc-200 hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-6 px-2 rounded-full bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--primary))]/20 border border-border hover:border-[hsl(var(--primary))]/40 text-[10px] font-semibold text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
             <span>Refine</span>
@@ -503,12 +541,12 @@ export const GeneratePanel: React.FC = () => {
           className="hidden"
         />
 
-        {/* Upload Card (exact Tripo purple-1 border + purple-20 fill + black-30 pill track) */}
+        {/* Upload Card (primary border + primary-tint fill + black-30 pill track) */}
         <div
           className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-[#5c54ed] ring-1 ring-[#8c7cff]/40 bg-[#503be3]/25 shadow-[0_0_16px_rgba(92,84,237,0.35)]'
-              : 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/20 shadow-[0_0_10px_0_rgba(80,59,227,0.22)]'
+              ? 'border-blue-400 ring-1 ring-blue-400/40 bg-blue-400/15'
+              : 'border-blue-500/50 bg-blue-500/[0.06]'
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -532,7 +570,7 @@ export const GeneratePanel: React.FC = () => {
               className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'image'
                   ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <SimpleTooltip label="Image to 3D">
@@ -550,7 +588,7 @@ export const GeneratePanel: React.FC = () => {
               className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
                 inputTab === 'mesh'
                   ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-white/[0.05]'
+                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
               }`}
             >
               <SimpleTooltip label="Upload 3D Mesh">
@@ -575,7 +613,7 @@ export const GeneratePanel: React.FC = () => {
                   type="button"
                   onClick={handleRemoveImage}
                   aria-label="Remove uploaded image"
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center border border-white/10 shadow-lg cursor-pointer transition-[transform,background-color] group-hover/preview:scale-105"
+                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[hsl(var(--surface-3))] hover:bg-black/95 text-white flex items-center justify-center border border-border shadow-lg cursor-pointer transition-[transform,background-color] group-hover/preview:scale-105"
                 >
                   <SimpleTooltip label="Remove image">
                     <Trash2 className="w-3.5 h-3.5 text-white" />
@@ -597,97 +635,41 @@ export const GeneratePanel: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Upload concept image"
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={handleCardDragOver}
-                onDragEnter={handleCardDragEnter}
-                onDragLeave={handleCardDragLeave}
-                onDrop={handleUnifiedDrop}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-2 flex flex-col items-center justify-between cursor-pointer ${
-                  isDragOver
-                    ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
-                    : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
-                }`}
-              >
-                {/* Top Right Tip Lightbulb */}
-                <div className="w-full flex justify-end">
-                  <SimpleTooltip label="Image prompt tips">
-                    <span className="p-0.5 text-zinc-300 hover:text-[hsl(var(--primary))] transition-colors">
-                      <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
-                    </span>
-                  </SimpleTooltip>
-                </div>
-
-                {/* Center Upload Prompt */}
-                <div className="flex flex-col items-center text-center -mt-1">
-                  <ImageIcon
-                    className={`w-7 h-7 mb-1 transition-[transform,color] ${
-                      isDragOver ? 'text-[hsl(var(--primary))] scale-110' : 'text-zinc-200 group-hover:text-white group-hover:scale-105'
-                    }`}
-                  />
-                  <span className="text-xs font-bold text-white tracking-wide">
-                    {isDragOver ? 'Drop Image Here' : 'Upload Image'}
-                  </span>
-                  <span className="text-[10px] text-zinc-300 font-mono mt-0.5">JPG, PNG, WEBP · Size ≤ 20MB</span>
-                </div>
-
-                {/* Bottom Helper Note */}
-                <div className="text-[10px] font-medium text-zinc-300 group-hover:text-white flex items-center gap-1 transition-colors pb-0.5">
-                  <span>Front view or clean background recommended</span>
-                </div>
-              </div>
+              <UploadDropzone
+                icon={<ImageIcon className="w-5 h-5" />}
+                title="Upload Image"
+                dragTitle="Drop Image Here"
+                hint="JPG, PNG, WEBP"
+                note="Size ≤ 20MB"
+                tip={
+                  <Lightbulb className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
+                }
+                accept="image/png,image/jpeg,image/webp,image/*"
+                onFiles={handleImageFiles}
+                ariaLabel="Upload concept image"
+                disabled={isMeshUploading}
+                busy={imageUploadProgress.uploading}
+                progress={imageUploadProgress.uploading ? imageUploadProgress.percent : undefined}
+                height="h-[185px]"
+                padding="p-2"
+              />
             )
           ) : (
-            /* 3D Mesh Upload Tab View */
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Upload 3D Mesh"
-              onClick={() => !isMeshUploading && meshInputRef.current?.click()}
-              onDragOver={handleCardDragOver}
-              onDragEnter={handleCardDragEnter}
-              onDragLeave={handleCardDragLeave}
-              onDrop={handleUnifiedDrop}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (!isMeshUploading) meshInputRef.current?.click();
-                }
-              }}
-              className={`relative group w-full h-[185px] workspace-upload-dropzone rounded-xl border border-dashed transition-colors p-3 flex flex-col items-center justify-center text-center cursor-pointer ${
-                isDragOver
-                  ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10'
-                  : 'border-white/20 hover:bg-white/[0.05] bg-black/40'
-              }`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform mb-2 ${
-                  isDragOver
-                    ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] scale-110 shadow-[hsl(var(--primary))]/30'
-                    : 'bg-[hsl(var(--accent))] text-[hsl(var(--accent-foreground))] shadow-[0_4px_14px_hsl(var(--accent)/0.3)] group-hover:scale-105'
-                }`}
-              >
-                <Box className="w-5 h-5 text-white group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" strokeWidth={2} />
-              </div>
-              <span className="text-xs font-bold text-white tracking-wide">
-                {isDragOver ? 'Drop 3D Mesh Here' : isMeshUploading ? 'Uploading Mesh...' : 'Upload 3D Mesh'}
-              </span>
-              <span className="text-[10px] text-zinc-400 mt-1 font-medium">
-                OBJ, FBX, STL, GLB, PLY
-              </span>
-              <span className="text-[9px] text-zinc-400 font-mono mt-0.5">
-                Size ≤ 150MB
-              </span>
-            </div>
+            <UploadDropzone
+              icon={<Box className="w-5 h-5" strokeWidth={2} />}
+              title="Upload 3D Mesh"
+              dragTitle="Drop 3D Mesh Here"
+              hint="OBJ, FBX, STL, GLB, PLY"
+              note="Size ≤ 150MB"
+              accept=".glb,.gltf,.obj,.fbx,.stl,.ply"
+              onFiles={handleMeshFiles}
+              ariaLabel="Upload 3D Mesh"
+              disabled={isMeshUploading}
+              busy={isMeshUploading}
+              progress={isMeshUploading ? (meshUploadState.percent ?? undefined) : undefined}
+              height="h-[185px]"
+              padding="p-3"
+            />
           )}
         </div>
 
@@ -706,14 +688,14 @@ export const GeneratePanel: React.FC = () => {
               </span>
             </div>
 
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, meshUploadState.percent ?? 50))}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))] font-mono">
               <span>
                 {meshUploadState.totalBytes
                   ? `${(meshUploadState.loadedBytes / 1048576).toFixed(1)} MB / ${(meshUploadState.totalBytes / 1048576).toFixed(1)} MB`
@@ -746,13 +728,13 @@ export const GeneratePanel: React.FC = () => {
                 {imageUploadProgress.percent}%
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 transition-[width] duration-200 rounded-full"
                 style={{ width: `${Math.max(4, Math.min(100, imageUploadProgress.percent))}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[hsl(var(--muted-foreground))] font-mono">
               <span>
                 {(imageUploadProgress.loaded / 1048576).toFixed(1)} MB /
                 {(imageUploadProgress.total / 1048576).toFixed(1)} MB
@@ -763,25 +745,25 @@ export const GeneratePanel: React.FC = () => {
         )}
         {/* Image upload error surface — reachable when backend image upload fails */}
         {imageUploadProgress.error && (
-          <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1.5 animate-in fade-in">
+          <div className="p-2 rounded-xl bg-[var(--status-danger)]/10 border border-[var(--status-danger)]/30 space-y-1.5 animate-in fade-in">
             <div className="flex items-center justify-between text-[10px]">
               <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                <div className="w-2.5 h-2.5 border-2 border-rose-500 rounded-full animate-pulse flex-shrink-0" />
-                <span className="font-semibold text-rose-300 truncate text-[10px]">
+                <div className="w-2.5 h-2.5 border-2 border-[var(--status-danger)] rounded-full animate-pulse flex-shrink-0" />
+                <span className="font-semibold text-[var(--status-danger)] truncate text-[10px]">
                   Image upload failed
                 </span>
               </div>
-              <span className="font-mono font-bold text-rose-300 text-[10px] flex-shrink-0">
+              <span className="font-mono font-bold text-[var(--status-danger)] text-[10px] flex-shrink-0">
                 Error
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[hsl(var(--surface-2))] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-rose-500 to-rose-400 transition-[width] duration-200 rounded-full"
                 style={{ width: '100%' }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] text-rose-300 font-mono">
+            <div className="flex items-center justify-between text-[9px] text-[var(--status-danger)] font-mono">
               <span>{imageUploadProgress.error}</span>
             </div>
           </div>
@@ -815,10 +797,10 @@ export const GeneratePanel: React.FC = () => {
           {/* Texture Enable toggle */}
           <div className="flex items-center justify-between py-0.5">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-zinc-200 font-medium">Enable Texture</span>
+              <span className="text-xs text-[hsl(var(--foreground))] font-medium">Enable Texture</span>
               <SimpleTooltip label="Generate PBR texture map on output mesh">
-                <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                <span className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--muted-foreground))] transition-colors">
+                  <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                 </span>
               </SimpleTooltip>
             </div>
@@ -840,13 +822,13 @@ export const GeneratePanel: React.FC = () => {
                       textureEnabled: next,
                     }));
                   }}
-                  className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
-                    enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
+                    enableTexture ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                   } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                 >
                   <div
-                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                      enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                    className={`w-3.5 h-3.5 rounded-full shadow-sm transition-transform ${
+                      enableTexture ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
@@ -868,13 +850,13 @@ export const GeneratePanel: React.FC = () => {
                     textureEnabled: next,
                   }));
                 }}
-                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_rgba(92,84,237,0.45)] ${
-                  enableTexture ? 'bg-[hsl(var(--accent))]' : 'bg-[hsl(var(--surface-4))]'
+                className={`w-8 h-4.5 rounded-full p-0.5 transition-[background-color,box-shadow,opacity] duration-200 hover:shadow-[0_0_10px_hsl(var(--primary)/0.45)] ${
+                  enableTexture ? 'bg-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--surface-4))]'
                 } ${modelRequiresTexture ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
                 <div
-                  className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                    enableTexture ? 'translate-x-3.5' : 'translate-x-0'
+                  className={`w-3.5 h-3.5 rounded-full shadow-sm transition-transform ${
+                    enableTexture ? 'translate-x-3.5 bg-[hsl(var(--background))]' : 'translate-x-0 bg-white'
                   }`}
                 />
               </button>
@@ -884,10 +866,10 @@ export const GeneratePanel: React.FC = () => {
           {enableTexture && supportedResolutions.length > 0 && (
             <div className="space-y-1 pt-0.5">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-300 font-medium">Texture Quality</span>
+                <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-medium">Texture Quality</span>
                 <SimpleTooltip label="Texture map resolution based on model pipeline">
-                  <span className="text-zinc-400 hover:text-zinc-300 transition-colors">
-                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_rgba(249,207,0,0.5)] transition-colors" />
+                  <span className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--muted-foreground))] transition-colors">
+                    <HugeiconsIcon icon={HelpCircleIcon} size={12} className="text-[hsl(var(--primary))] group-hover:text-[hsl(var(--primary))] group-hover:drop-shadow-[0_0_8px_hsl(var(--primary)/0.5)] transition-colors" />
                   </span>
                 </SimpleTooltip>
               </div>
@@ -928,7 +910,7 @@ export const GeneratePanel: React.FC = () => {
                           className={`relative z-10 h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
                             isSelected
                               ? 'text-[hsl(var(--background))]'
-                              : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                              : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                           }`}
                         >
                           <span>{res}</span>
@@ -946,7 +928,7 @@ export const GeneratePanel: React.FC = () => {
       {/* 4d. Seed & Randomizer */}
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">Seed</span>
+          <span className="text-[10px] font-bold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Seed</span>
           {seed !== '' && (
             <button
               type="button"
@@ -954,15 +936,15 @@ export const GeneratePanel: React.FC = () => {
                 setSeed('');
                 setGenerationSettings((prev) => ({ ...prev, seed: undefined }));
               }}
-              className="text-[9px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+              className="text-[9px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors cursor-pointer"
             >
               Reset to Random
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:border-[hsl(var(--primary))]/45 focus-within:border-[hsl(var(--primary))]/60 transition-colors">
           <div className="relative flex-1 flex items-center min-w-0">
-            <Dices className="w-3.5 h-3.5 text-zinc-400 ml-2 mr-1 flex-shrink-0" />
+            <Dices className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] ml-2 mr-1 flex-shrink-0" />
             <input
               id="generate-seed-input"
               name="seed"
@@ -977,7 +959,7 @@ export const GeneratePanel: React.FC = () => {
                   setGenerationSettings((prev) => ({ ...prev, seed: val === '' ? undefined : val }));
                 }
               }}
-              className="w-full bg-transparent text-xs text-white placeholder:text-zinc-400 focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full bg-transparent text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <button
@@ -1011,10 +993,10 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-2))] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-[hsl(var(--surface-3))] hover:border-[#f9cf00]/40 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
+            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-3))] border border-white/[0.08] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-[var(--overlay-white-14)] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
                 <ThumbsUp className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
               </div>
               <div className="min-w-0 flex flex-col">
@@ -1045,7 +1027,7 @@ export const GeneratePanel: React.FC = () => {
               className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
             >
               {meshModels.length === 0 ? (
-                <div className="px-3 py-2 text-center text-zinc-400 text-[11px]">
+                <div className="px-3 py-2 text-center text-[hsl(var(--muted-foreground))] text-[11px]">
                   {modelsLoading ? 'Checking model weights...' : 'No models with downloaded weights found. Use Manager to download weights.'}
                 </div>
               ) : (
@@ -1054,12 +1036,12 @@ export const GeneratePanel: React.FC = () => {
                     modelDetails[m.id]?.capabilities?.native_target as NativeTargetSpec | undefined,
                   );
                   const capabilityColors: Record<NativeTargetCapability, string> = {
-                    NATIVE_EXACT_TARGET: 'text-emerald-400',
-                    NATIVE_TARGET_APPROXIMATE: 'text-emerald-300',
-                    NATIVE_MAX_LIMIT: 'text-amber-400',
-                    NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--accent))]',
-                    UNSUPPORTED: 'text-rose-400',
-                    UNVERIFIED: 'text-zinc-400',
+                    NATIVE_EXACT_TARGET: 'text-[var(--status-success)]',
+                    NATIVE_TARGET_APPROXIMATE: 'text-[var(--status-success)]',
+                    NATIVE_MAX_LIMIT: 'text-[var(--status-warning)]',
+                    NATIVE_INDIRECT_CONTROL: 'text-[hsl(var(--primary))]',
+                    UNSUPPORTED: 'text-[var(--status-danger)]',
+                    UNVERIFIED: 'text-[hsl(var(--muted-foreground))]',
                   };
                   const capabilityLabels: Record<NativeTargetCapability, string> = {
                     NATIVE_EXACT_TARGET: 'Exact',
@@ -1079,7 +1061,7 @@ export const GeneratePanel: React.FC = () => {
                       className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer flex items-center justify-between ${
                         selectedModel === m.id
                           ? 'bg-[hsl(var(--primary))] text-black font-bold shadow-sm'
-                          : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                          : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
                       }`}
                     >
                       <div className="min-w-0 pr-2 flex flex-col gap-0.5 flex-1">
@@ -1117,7 +1099,7 @@ export const GeneratePanel: React.FC = () => {
         {/* Execution progress — single source of truth from useWorkspace; no duplicated state here. */}
         {isExecuting && (
           <div className="p-3 rounded-2xl bg-[hsl(var(--surface-1))] border border-[hsl(var(--primary))]/30 shadow-xl space-y-2 animate-in fade-in">
-            <p className="text-[11px] font-semibold text-zinc-100">
+            <p className="text-[11px] font-semibold text-[hsl(var(--foreground))]">
               Output: {enableTexture ? 'Textured 3D model' : '3D model'}
             </p>
             <JobProgressStage
@@ -1141,7 +1123,7 @@ export const GeneratePanel: React.FC = () => {
           <button
             type="button"
             onClick={handleCancel}
-            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color] cursor-pointer bg-rose-600/80 border border-white/10 hover:bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-[0.98]"
+            className="w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-[transform,background-color,filter] cursor-pointer bg-[var(--status-danger)] border border-[var(--status-danger)] hover:brightness-90 text-white shadow-lg active:scale-[0.98]"
           >
             <SimpleTooltip label="Cancel the in-flight generation">
               <span>Cancel Generation</span>
@@ -1155,21 +1137,20 @@ export const GeneratePanel: React.FC = () => {
               onClick={handleGenerate}
               className={`w-full h-10 rounded-[10px] font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color,box-shadow,opacity] cursor-pointer ${
                 hasFailedAttempt
-                  ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
+                  ? 'bg-[var(--status-warning)] hover:bg-[var(--status-warning)] text-black shadow-lg shadow-amber-500/25 active:scale-[0.98]'
                   : 'studio-cta-primary active:scale-[0.98]'
               } disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none`}
             >
-              {hasFailedAttempt ? (
-                <>
+              <ActionSwapBlurIcon value={hasFailedAttempt ? 'retry' : 'generate'}>
+                {hasFailedAttempt ? (
                   <RotateCw className="w-4 h-4 text-black" />
-                  <span>Retry Generation</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Sparkles className="w-4 h-4 fill-current text-black" />
-                  <span>Generate 3D Model</span>
-                </>
-              )}
+                )}
+              </ActionSwapBlurIcon>
+              <ActionSwapBlurText value={hasFailedAttempt ? 'retry' : 'generate'}>
+                {hasFailedAttempt ? 'Retry Generation' : 'Generate 3D Model'}
+              </ActionSwapBlurText>
             </button>
           </SimpleTooltip>
         )}

@@ -106,9 +106,9 @@ export interface WorkflowDefinitionV1 {
 }
 
 export const PORT_TYPE_META: Record<PortDataType, { label: string; color: string }> = {
-  IMAGE: { label: 'Image', color: 'hsl(210 90% 55%)' },
-  MESH: { label: 'Mesh', color: 'hsl(50 100% 49%)' },
-  TEXT: { label: 'Text', color: 'hsl(142 71% 45%)' },
+  IMAGE: { label: 'Image', color: 'var(--port-image)' },
+  MESH: { label: 'Mesh', color: 'var(--port-mesh)' },
+  TEXT: { label: 'Text', color: 'var(--port-text)' },
 };
 
 export const CATEGORY_LABELS: Record<NodeCategory, string> = {

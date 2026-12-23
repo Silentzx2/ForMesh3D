@@ -11,6 +11,7 @@ import {
   GridNine as PhosphorGridNine,
   Oven as PhosphorOven,
   PaintBrush as PhosphorPaintBrush,
+  Robot as PhosphorRobot,
   ShareNetwork as PhosphorShareNetwork,
   PersonSimpleRun as PhosphorPersonSimpleRun,
   Shapes as PhosphorShapes,
@@ -108,3 +109,4 @@ export const StudioBake = toolIcon(PhosphorOven, 'StudioBake');
 export const StudioLOD = toolIcon(PhosphorStack, 'StudioLOD');
 export const StudioCollision = toolIcon(PhosphorCubeFocus, 'StudioCollision');
 export const StudioNodes = toolIcon(PhosphorShareNetwork, 'StudioNodes');
+export const StudioAgent = toolIcon(PhosphorRobot, 'StudioAgent');

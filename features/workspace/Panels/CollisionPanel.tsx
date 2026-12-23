@@ -461,8 +461,8 @@ export const CollisionPanel: React.FC = () => {
       {/* Header strip */}
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-[hsl(var(--border))]">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-md bg-[#f9cf00]/15 border border-[#f9cf00]/35 flex items-center justify-center flex-shrink-0">
-            <Shield className="w-3.5 h-3.5 text-[#f9cf00]" />
+          <div className="w-6 h-6 rounded-md bg-[hsl(var(--primary))]/15 border border-[hsl(var(--primary))]/35 flex items-center justify-center flex-shrink-0">
+            <Shield className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
           </div>
           <div className="min-w-0">
             <h2 className="text-xs font-semibold tracking-wide text-[hsl(var(--foreground))] truncate">
@@ -504,11 +504,11 @@ export const CollisionPanel: React.FC = () => {
                 <Skeleton className="h-3 w-1/2" />
               </div>
             ) : isUnsupported ? (
-              <div className="flex items-start gap-2 text-rose-300">
-                <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-rose-400" />
+              <div className="flex items-start gap-2 text-[var(--status-danger)]">
+                <XCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-[var(--status-danger)]" />
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-semibold">Unsupported Source Mesh</div>
-                  <p className="text-[11px] text-rose-200/90 leading-snug break-words">
+                  <p className="text-[11px] text-[var(--status-danger)]/90 leading-snug break-words">
                     {capability?.reason || 'This asset cannot be used for static collision generation.'}
                   </p>
                 </div>
@@ -546,7 +546,7 @@ export const CollisionPanel: React.FC = () => {
                     </div>
                     <div
                       className={`font-mono text-[11px] font-semibold ${
-                        capability.source.watertight ? 'text-emerald-400' : 'text-amber-300'
+                        capability.source.watertight ? 'text-[var(--status-success)]' : 'text-[var(--status-warning)]'
                       }`}
                     >
                       {capability.source.watertight ? 'Closed' : 'Open'}
@@ -554,8 +554,8 @@ export const CollisionPanel: React.FC = () => {
                   </div>
                 </div>
                 {Array.isArray(capability.source.warnings) && capability.source.warnings.length > 0 && (
-                  <div className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-200 leading-snug">
-                    <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5 text-amber-400" />
+                  <div className="flex items-start gap-1.5 rounded-md border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-2 py-1.5 text-[10px] text-[var(--status-warning)] leading-snug">
+                    <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5 text-[var(--status-warning)]" />
                     <span>{capability.source.warnings[0]}</span>
                   </div>
                 )}
@@ -588,7 +588,7 @@ export const CollisionPanel: React.FC = () => {
               >
                 <Select.Trigger
                   aria-label="Collider Method"
-                  className="w-full h-8 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:border-[#f9cf00]/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))]"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] text-xs font-medium text-[hsl(var(--foreground))] flex items-center justify-between gap-2 hover:bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--primary))]/45 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--ring))] cursor-pointer"
                 >
                   <Select.Value placeholder="Select method" />
                   <Select.Icon>
@@ -599,7 +599,7 @@ export const CollisionPanel: React.FC = () => {
                   <Select.Content
                     position="popper"
                     sideOffset={4}
-                    className="z-[120] min-w-[var(--radix-select-trigger-width)] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
+                    className="z-[120] min-w-[200px] rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--popover))] p-1 shadow-xl"
                   >
                     <Select.Viewport>
                       {methods.map((m) => (
@@ -610,7 +610,7 @@ export const CollisionPanel: React.FC = () => {
                         >
                           <Select.ItemText>{m.label}</Select.ItemText>
                           <Select.ItemIndicator>
-                            <Check className="w-3 h-3 text-[#f9cf00]" />
+                            <Check className="w-3 h-3 text-[hsl(var(--primary))]" />
                           </Select.ItemIndicator>
                         </Select.Item>
                       ))}
@@ -628,7 +628,7 @@ export const CollisionPanel: React.FC = () => {
                     Decomposition Quality
                   </span>
                   {isCustom && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-semibold text-amber-300 uppercase tracking-wide flex-shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--status-warning)]/15 border border-[var(--status-warning)]/35 text-[10px] font-semibold text-[var(--status-warning)] uppercase tracking-wide flex-shrink-0">
                       Custom
                     </span>
                   )}
@@ -646,7 +646,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleQualityPresetClick(preset.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight ${
                           active
-                            ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                            ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -679,7 +679,7 @@ export const CollisionPanel: React.FC = () => {
                         onClick={() => handleParameterChange('primitive_type', shape.id)}
                         className={`h-7 px-1.5 text-[11px] font-medium whitespace-normal leading-tight gap-1 ${
                           active
-                            ? 'bg-[#f9cf00] text-black hover:bg-[#fad933] border-[#f9cf00]'
+                            ? 'bg-primary text-black hover:bg-primary/90 border-primary'
                             : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))]'
                         }`}
                       >
@@ -723,9 +723,9 @@ export const CollisionPanel: React.FC = () => {
 
           {/* Primary Action & Active Job Progress */}
           {isThisCollisionTaskRunning && activeTask ? (
-            <div className="rounded-xl border border-[#f9cf00]/35 bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
+            <div className="rounded-xl border border-primary/35 bg-[hsl(var(--surface-2))] p-2.5 space-y-2">
               <div className="space-y-0.5 text-[10px]">
-                <div className="font-semibold text-[#f9cf00] uppercase tracking-wider">
+                <div className="font-semibold text-[hsl(var(--primary))] uppercase tracking-wider">
                   {activeTask.status === 'queued' ? 'Queued' : 'Generating Collision'}
                 </div>
                 {activeTask.backendJobId && (
@@ -745,7 +745,7 @@ export const CollisionPanel: React.FC = () => {
                 size="sm"
                 disabled={isCancelling}
                 onClick={handleCancel}
-                className="w-full h-8 text-xs gap-1.5 border-rose-500/35 text-rose-300 hover:bg-rose-500/10 whitespace-normal"
+                className="w-full h-8 text-xs gap-1.5 border border-[var(--status-danger)] bg-[var(--status-danger)] text-white hover:brightness-90 whitespace-normal"
               >
                 <X className="w-3.5 h-3.5 flex-shrink-0" />
                 <span>{isCancelling ? 'Cancelling...' : 'Cancel Generation'}</span>
@@ -756,7 +756,7 @@ export const CollisionPanel: React.FC = () => {
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className="w-full h-9 rounded-xl bg-[#f9cf00] text-black hover:bg-[#fad933] font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
+              className="w-full h-9 rounded-xl studio-cta-primary font-semibold text-xs gap-1.5 shadow-sm disabled:opacity-50 whitespace-normal"
             >
               <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
               <span>
@@ -772,9 +772,9 @@ export const CollisionPanel: React.FC = () => {
           {(submitError || latestFailedOp?.error?.message) && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200 flex items-start gap-1.5 leading-snug"
+              className="rounded-lg border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 px-2.5 py-2 text-[11px] text-[var(--status-danger)] flex items-start gap-1.5 leading-snug"
             >
-              <XCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-rose-400" />
+              <XCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-[var(--status-danger)]" />
               <span className="break-words">
                 {submitError || latestFailedOp?.error?.message}
                 {latestCompletedOp?.artifact?.version
@@ -790,11 +790,11 @@ export const CollisionPanel: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {latestCompletedOp.qa_status === 'warn' ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-[var(--status-warning)] flex-shrink-0" />
                   ) : latestCompletedOp.qa_status === 'fail' ? (
-                    <XCircle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                    <XCircle className="w-3.5 h-3.5 text-[var(--status-danger)] flex-shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success)] flex-shrink-0" />
                   )}
                   <span className="text-xs font-semibold text-[hsl(var(--foreground))] truncate">
                     {latestCompletedOp.qa_status === 'warn'
@@ -855,7 +855,7 @@ export const CollisionPanel: React.FC = () => {
 
               {Array.isArray(latestCompletedOp.warnings) &&
                 latestCompletedOp.warnings.length > 0 && (
-                  <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-200 leading-snug">
+                  <div className="rounded-md border border-[var(--status-warning)]/25 bg-[var(--status-warning)]/10 px-2 py-1 text-[10px] text-[var(--status-warning)] leading-snug">
                     {latestCompletedOp.warnings[0]}
                   </div>
                 )}
@@ -870,7 +870,7 @@ export const CollisionPanel: React.FC = () => {
                     onClick={handleToggleOverlay}
                     className={`flex-1 h-7 text-[11px] gap-1.5 whitespace-normal ${
                       isOverlayShowingForThisAsset
-                        ? 'bg-sky-500/20 text-sky-200 border-sky-400/50 hover:bg-sky-500/30'
+                        ? 'bg-[hsl(var(--primary))]/20 text-sky-200 border-[hsl(var(--primary))]/50 hover:bg-[hsl(var(--primary))]/30'
                         : 'bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))]'
                     }`}
                   >
@@ -897,7 +897,7 @@ export const CollisionPanel: React.FC = () => {
                       onClick={() => setCollisionOverlayWireframe(!collisionOverlayWireframe)}
                       className={`h-7 px-2 text-[11px] font-mono flex-shrink-0 ${
                         collisionOverlayWireframe && isOverlayShowingForThisAsset
-                          ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border-[#f9cf00]/45'
+                          ? 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] border-primary/45'
                           : ''
                       }`}
                     >
@@ -917,7 +917,7 @@ export const CollisionPanel: React.FC = () => {
                           onClick={() => setCollisionOverlayOpacity(op)}
                           className={`px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer ${
                             Math.abs(collisionOverlayOpacity - op) < 0.05
-                              ? 'bg-[#f9cf00]/20 text-[#f9cf00] border border-[#f9cf00]/40'
+                              ? 'bg-primary/20 text-[hsl(var(--primary))] border border-primary/40'
                               : 'bg-[hsl(var(--surface-1))] hover:bg-[hsl(var(--surface-3))]'
                           }`}
                         >
@@ -929,7 +929,7 @@ export const CollisionPanel: React.FC = () => {
                 )}
 
                 {collisionOverlayError && isOverlayShowingForThisAsset && (
-                  <p role="alert" className="text-[10px] text-rose-400">
+                  <p role="alert" className="text-[10px] text-[var(--status-danger)]">
                     Overlay error: {collisionOverlayError}
                   </p>
                 )}

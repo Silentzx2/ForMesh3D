@@ -105,9 +105,9 @@ kill_backend_children
 # Thorough cleanup of orphan workers and processes
 kill_by_pattern "uvicorn api.main_" "FastAPI workers"
 kill_by_pattern "scheduler_service.py" "Scheduler service"
-kill_by_pattern "next-server" "Next.js frontend"
+# kill_by_pattern "next-server" "Next.js frontend"
 kill_by_port 7842 "Backend port 7842"
-kill_by_port 3000 "Frontend port 3000"
+# kill_by_port 3000 "Frontend port 3000"
 
 stop_local_redis
 

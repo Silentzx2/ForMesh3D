@@ -6,6 +6,7 @@ import { PLYExporter } from 'three/examples/jsm/exporters/PLYExporter.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { RigBone } from '@/stores/useRigStore';
 import { buildExportBoneNameMap, type RigNamingPreset } from '../rig/skinWeights';
+import { toast } from "@/components/motion/animated-toast-stack";
 
 export type ClientSupportedExportFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'ply';
 
@@ -156,6 +157,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast.success(`Downloaded ${filename}`);
 }
 
 /**

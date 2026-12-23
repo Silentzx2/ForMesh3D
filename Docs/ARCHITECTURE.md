@@ -13,12 +13,17 @@
 | Scheduler | `backend/core/scheduler/` | Job and operation lifecycle, resource planning, worker dispatch, and persistence coordination. |
 | Model adapters | `backend/adapters/` | Model-specific input preparation, upstream calls, and output handling. |
 | LOD service | `backend/services/lod_service.py`, `backend/services/lod_engine.mjs` | CPU static-mesh LOD generation (`meshoptimizer` + `@gltf-transform` / `pymeshlab`) and deviation QA. |
-| Collision service | `backend/services/collision_service.py`, `backend/adapters/collision/` | CPU static-mesh collision generation (`coacd==1.0.14`, single hull, enclosing primitive proxies), subprocess cancel isolation, and structural/approximation QA. |\n| Bake service | `backend/services/bake_service.py`, `backend/services/blender_scripts/bake_cycles.py`, `backend/adapters/bake/` | CPU high-to-low Blender Cycles texture baking, ORM packing, GLB material binding, and retained bake artifacts. |\n| Engine export | `backend/services/engine_export_service.py`, `backend/services/engine_gltf_package.mjs`, `backend/services/blender_scripts/export_engine_fbx.py` | Packages visual meshes, LODs, collision geometry, and baked maps for Unreal 5, Unity, Godot 4, and Generic glTF using temporary export copies. |
+| Collision service | `backend/services/collision_service.py`, `backend/adapters/collision/` | CPU static-mesh collision generation (`coacd==1.0.14`, single hull, enclosing primitive proxies), subprocess cancel isolation, and structural/approximation QA. |
+| Bake service | `backend/services/bake_service.py`, `backend/services/blender_scripts/bake_cycles.py`, `backend/adapters/bake/` | CPU high-to-low Blender Cycles texture baking, ORM packing, GLB material binding, and retained bake artifacts. |
+| Engine export | `backend/services/engine_export_service.py`, `backend/services/engine_gltf_package.mjs`, `backend/services/blender_scripts/export_engine_fbx.py` | Packages visual meshes, LODs, collision geometry, and baked maps for Unreal 5, Unity, Godot 4, and Generic glTF using temporary export copies. |
 | Upstream loader | `backend/core/utils/upstream.py` | Resolve pinned third-party source and local checkpoints. |
 | Model patches | `patcher/` | GPU diagnostics and model-scoped compatibility patches. |
 | Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
 | Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
 | Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
+| Agent UI | `features/workspace/Agent/AgentPanel.tsx`, `AgentSettingsModal.tsx`, `useAgent.ts`, `components/agents/` | `/workspace/agent` and `/c/<conversation_id>` chat pages: SQLite threads, SSE streaming, reasoning control, paired image+mesh attachments, upload picker, dynamic options, approval reconciliation, and context meter. |
+| Agent service | `backend/api/routers/agent.py`, `backend/services/agent/`, `backend/config/agent.yaml` | Hosted OpenAI-compatible client (`AGENT_API_KEY` server-side), SQLite `agent_settings`, cached model metadata, bounded tool loop, durable idempotency, one-time destructive approvals, cross-worker leases, and SSE streaming. |
+| Agent knowledge retrieval | `backend/data/build_knowledge.py`, `backend/services/agent/tool_executor.py` | Setup-generated SQLite FTS5 index of exactly `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md`; complete source text is retained and searched through heading-aware chunks ranked with BM25. |
 
 ## 2. Installation and runtime
 
@@ -35,9 +40,9 @@ The setup script pins Node.js 24.21.0, npm 11.19.0, and Bun 1.4.2. The frontend 
 | Next.js Studio | `127.0.0.1:3000` in native startup | Browser UI and same-origin API proxy. |
 | FastAPI | `127.0.0.1:7842` in native startup | API, model catalog, upload routes, and job/workflow APIs. |
 | Redis | `127.0.0.1:6379` | Queue and shared coordination in multi-worker mode. |
-| MCP TCP proxy | `0.0.0.0:8765` by default | Separately supervised public MCP transport; personal Bearer token required. |
+| MCP internal listener | `127.0.0.1:8765` by default | Private MCP transport; Next.js exposes the Studio `/mcp` route; personal Bearer token required. |
 
-The Docker Compose file maps the Studio to host loopback on port 3000 and publishes the MCP proxy on port 8765. It does not publish FastAPI port 7842. The container sets `NEXT_HOST=0.0.0.0` so the host mapping can reach Next.js. Host port mappings and reverse proxies decide external reachability.
+The Docker Compose file maps only the Studio to host loopback on port 3000. MCP listens on container loopback port 8765 and is reverse-proxied by Next.js; FastAPI port 7842 is also unpublished. Point Cloudflare Tunnel or another reverse proxy only at the Studio. The container sets `NEXT_HOST=0.0.0.0` so the host mapping can reach Next.js.
 
 ### Runtime modes
 
@@ -140,17 +145,29 @@ Workspace state is divided into focused contexts in `features/workspace/store/wo
 
 The viewport is browser-side Three.js. It loads canonical mesh assets and does not persist a viewer-only compressed preview as the canonical output. Draco decoder assets are served locally from `public/draco/`. Rig Mode owns browser-side bones, roles, binding, and retargeting; its state is separate from workspace file persistence.
 
+`WorkspaceShell.tsx` keeps one `MeshViewer` mounted across workspace routes and passes `paused` while another full-page view covers the stage; pausing cancels pending render frames and hiding uses `inert`/`visibility` rather than unmounting WebGL resources. The active tool panel, right inspector, and Agent view are kept mounted when hidden; dynamic route/panel chunks are preloaded after first paint.
+
+### Agent backend and knowledge index
+
+`backend/api/routers/agent.py` and `backend/services/agent/` talk only to a hosted OpenAI-compatible HTTPS API (no local runtime). `AGENT_API_KEY` stays in server `.env`, while endpoint URL, model ID, persona, custom instructions, and reasoning effort persist in SQLite `agent_settings` via explicit Save.
+
+- **Model metadata & context:** `GET /api/v1/agent/model-options` resolves and caches context window, output limits, reasoning support, and effort choices from provider `/models` metadata (no model-name heuristics or sampling parameters). History is truncated per turn to fit the context window.
+- **Streaming & tool loop:** `POST /api/v1/agent/chat/stream` emits SSE events (`activity`, `thinking`, `token`, `tool_call`, `tool_result`, `approval_required`, `done`, `error`), preserves assistant tool-call messages and matching `tool_call_id` results, filters tools per round, retries once on reasoning-only empty responses, and reconstructs tool/attachment history from SQLite.
+- **Workflow tool contract:** Agent `save_workflow`, `validate_workflow`, and `run_workflow` normalize model-emitted definitions into the same `WorkflowDefinitionV1` shape used by `backend/services/workflows.py`: `format`, `schema_version`, `metadata`, typed `nodes` (`id`, `type`, `node_version`, `position`, `parameters`, `input_bindings`), and `edges` with nested `source`/`target` endpoints. The normalizer accepts legacy node/edge aliases, moves model IDs into `parameters`, maps legacy `inputs` to `input_bindings`, and supplies an active workspace image to an unbound `image_input` node. The Agent Workflow canvas reads canonical node types and nested edge endpoints; backend workflow validation remains authoritative.
+- **Concurrency & safety:** Turns, compaction, deletion, approvals, and saves use SQLite cross-worker leases with transcript reload and optimistic revisions. Mutating tools use per-message request IDs for durable at-most-once execution, and destructive actions require a short-lived, exact-argument approval consumed atomically once.
+- **Threads & docs:** `/conversations` CRUD persists threads in `agent_conversations`. Setup builds `backend/data/agent_knowledge.db` (SQLite FTS5 + BM25) from `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md` for `search_project_docs`.
+
 The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It validates DAGs before submission, persists saved definitions, revisions, and runs in SQLite, and dispatches nodes sequentially through the existing scheduler. The UI supports draft recovery, adaptive polling, connection validation, layout, cancellation, and run inspection.
 
 ## 8. MCP integration
 
-The MCP implementation lives in `mcp/formesh-mcp/src/`. It uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are managed from the Studio header; the verifier reloads the managed environment file on each authentication attempt. The MCP token is separate from the optional backend `P3D_API_KEY`.
+The MCP implementation lives in `mcp/formesh-mcp/src/`. It uses FastMCP Streamable HTTP and one personal Bearer token. Token generation and rotation are managed from the Studio header Connect control; the verifier reloads the managed environment file on each authentication attempt. The MCP token is separate from the optional backend `P3D_API_KEY`.
 
-Both FastAPI entrypoints build and mount the MCP app at `/mcp` when `FORMESH_MCP_ENABLED=true`. In addition, `scripts/start.sh` launches a separately supervised MCP process. That process exposes a TCP proxy on `FORMESH_MCP_PORT` (default 8765) while its private FastMCP HTTP listener binds to loopback on an ephemeral port.
+Both FastAPI entrypoints build and mount the MCP app at `/mcp` when `FORMESH_MCP_ENABLED=true`. In addition, `scripts/start.sh` launches a separately supervised MCP process bound to `127.0.0.1:FORMESH_MCP_PORT` (default 8765). Next.js proxies public `/mcp` requests and the `/mcp/*` transfer routes to that internal listener; do not expose the internal port.
 
-The registered tools are an allowlisted interface to existing backend routes. They do not own inference, GPU placement, SQLite, or workspace files. Seven mesh composite tools submit validated asynchronous workflow runs; motion submission returns a scheduler job ID and optional operation ID.
+The registered tools are an allowlisted interface to existing backend routes. They do not own inference, GPU placement, SQLite, or workspace files. Seven mesh composite tools submit validated asynchronous workflow runs; motion, LOD, collision, and texture bake submissions return a scheduler job ID and operation ID. Profile/capability, persisted history, bake candidate, and engine export inventory tools map to existing discovery routes; baked map and engine package tools return authenticated relative streaming routes rather than binary payloads.
 
-Asset upload tools can read a path visible to the MCP process. On the standalone proxy, the custom Bearer-protected transfer routes are `POST /upload` and `GET /api/v1/file-upload/download/{file_id}`. When the app is reached through FastAPI's `/mcp` mount, those custom routes are prefixed with `/mcp`. Both paths use the same token validation. A compatible client bridge can save downloads to disk; chunking is client-side behavior. Thumbnail results remain small Base64 payloads, capped at 5 MiB. Format conversion is not part of the MCP download tool.
+Asset upload tools can read a path visible to the MCP process. Public Studio transfer routes are `POST /mcp/upload`, `GET /mcp/api/v1/file-upload/download/{file_id}`, `GET /mcp/api/v1/bake/workspace/{workspace_id}/operations/{operation_id}/map/{map_name}`, and `GET /mcp/api/v1/system/workspaces/{workspace_id}/export-package`. Next.js strips the `/mcp` prefix before forwarding to the internal MCP service. All paths use the same token validation. A compatible client bridge can save downloads to disk; chunking is client-side behavior. Thumbnail results remain small Base64 payloads, capped at 5 MiB. Format conversion is not part of the MCP download tool.
 
 Host/Origin wildcard mode is not authentication. The personal Bearer token remains required for every MCP protocol request. Public use requires TLS through a trusted reverse proxy.
 
