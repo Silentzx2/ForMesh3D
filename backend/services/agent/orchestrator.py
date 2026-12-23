@@ -399,12 +399,24 @@ class AgentOrchestrator:
         args = dict(arguments or {})
         context = state.context
         workspace_id = state.workspace_id or (getattr(context, "workspace_id", None) if context else None)
-        if workspace_id:
-            tool_def = get_tool_registry().get(tool_name)
-            props = (tool_def.parameters.get("properties") or {}) if tool_def else {}
-            if "workspace_id" in props:
-                # Workspace ownership is server context, never model-invented text.
-                args["workspace_id"] = workspace_id
+        tool_def = get_tool_registry().get(tool_name)
+        props = (tool_def.parameters.get("properties") or {}) if tool_def else {}
+        for key, prop_schema in props.items():
+            val = args.get(key)
+            expected_type = prop_schema.get("type") if isinstance(prop_schema, dict) else None
+            if isinstance(val, str) and expected_type in ("object", "array"):
+                try:
+                    parsed = json.loads(val)
+                    if (expected_type == "object" and isinstance(parsed, dict)) or (
+                        expected_type == "array" and isinstance(parsed, list)
+                    ):
+                        args[key] = parsed
+                except (TypeError, ValueError):
+                    pass
+
+        if workspace_id and "workspace_id" in props:
+            # Workspace ownership is server context, never model-invented text.
+            args["workspace_id"] = workspace_id
 
         if tool_name in ("save_workflow", "validate_workflow", "run_workflow") and isinstance(args.get("definition"), dict):
             image_file_id = getattr(context, "active_image_file_id", None) if context else None
