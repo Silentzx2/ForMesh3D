@@ -2493,7 +2493,29 @@ export const AgentPanel: React.FC = () => {
         </button>
       </div>
       {uploadPickerOpen ? (
-        <div id="agent-existing-uploads" role="dialog" aria-label="Select an existing workspace upload" className="max-h-56 overflow-y-auto rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2">
+        <div
+          id="agent-existing-uploads"
+          role="dialog"
+          aria-label="Select an existing workspace upload"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setUploadPickerOpen(false);
+            }
+          }}
+          className="max-h-56 overflow-y-auto rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2"
+        >
+          <div className="mb-1.5 flex items-center justify-between border-b border-border pb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Existing Uploads</span>
+            <button
+              type="button"
+              onClick={() => setUploadPickerOpen(false)}
+              aria-label="Close existing uploads"
+              className="grid h-5 w-5 place-items-center rounded text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
           {uploadPickerError ? (
             <div className="space-y-2 p-2 text-[11px] text-[var(--status-danger)]" role="alert">
               <p>{uploadPickerError}</p>

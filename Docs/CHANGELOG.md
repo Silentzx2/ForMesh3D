@@ -4,6 +4,7 @@
 
 - Added responsive mobile layout (`320px+`) across `WorkspaceShell`, `TopHeader`, `LeftNavigation`, `RightAssetsPanel`, `ViewportToolOverlay`, and `AgentPanel` while keeping the `md+` / `lg+` desktop workspace layout untouched.
 - Added `< 1024px` panel mutual-exclusion, `h-dvh` + `viewportFit: 'cover'` safe-area support, a `3D View` / `Tool` / `Assets` mobile switcher bar, 2-column mobile navigation drawer, 3-column mobile asset grid, portaled `Drawer` above the top header, mobile `AgentWorkspace` toggle, `MCP` header button, and unified `StudioAgent` header icon.
+- Tuned mobile `OrbitControls` touch responsiveness (`MeshViewer.tsx`), enlarged and spaced dock shading swatches (`ViewportToolOverlay.tsx`), disabled mobile dock auto-expand, separated `Explode` (`LayersIcon`) and `Tool Results` (`FolderOpenIcon`) icons, fixed `GeneratePanel` / `AdvancedSettingsFlyout` / `ModelAdvancedParams` spacing and `Escape` scoping, and added close/wrap fixes in `AgentPanel` / `AgentSettingsModal`.
 - Disabled heavy blur filters, CTA sheen, progress shimmer, and heavy shadow glows on `< 768px` mobile viewports.
 
 ## Agent workflow definition compatibility - 2026-12-23

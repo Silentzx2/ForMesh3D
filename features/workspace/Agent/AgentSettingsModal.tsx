@@ -245,7 +245,7 @@ export function AgentSettingsPage({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -253,16 +253,16 @@ export function AgentSettingsPage({
                 setSaveStatus('idle');
                 setSaveError(null);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+              className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-border px-2.5 sm:px-3 text-xs text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               Reset defaults
             </button>
             <button
               type="button"
               onClick={() => void handleSave()}
               disabled={saveStatus === 'saving' || !dirty}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))] px-3 text-xs font-semibold text-black transition-colors hover:bg-[hsl(var(--brand-yellow))]/90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))] px-3 text-xs font-semibold text-black transition-colors hover:bg-[hsl(var(--brand-yellow))]/90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               {saveStatus === 'saving' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

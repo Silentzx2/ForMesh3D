@@ -226,7 +226,10 @@ export const GeneratePanel: React.FC = () => {
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsModelDropdownOpen(false);
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        setIsModelDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
@@ -560,42 +563,42 @@ export const GeneratePanel: React.FC = () => {
               className="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
               style={{ transform: `translateX(${inputTab === 'image' ? '0%' : '100%'})` }}
             />
-            <button
-              type="button"
-              onClick={() => setInputTab('image')}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (inputTab !== 'image') setInputTab('image');
-              }}
-              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
-                inputTab === 'image'
-                  ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
-              }`}
-            >
-              <SimpleTooltip label="Image to 3D">
-                <ImageIcon className={`w-3.5 h-3.5 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
+            <SimpleTooltip label="Image to 3D">
+              <button
+                type="button"
+                onClick={() => setInputTab('image')}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (inputTab !== 'image') setInputTab('image');
+                }}
+                className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
+                  inputTab === 'image'
+                    ? 'text-[hsl(var(--background))]'
+                    : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
+                }`}
+              >
+                <ImageIcon className={`w-3.5 h-3.5 shrink-0 transition-colors ${inputTab === 'image' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
                 <span>Image</span>
-              </SimpleTooltip>
-            </button>
-            <button
-              type="button"
-              onClick={() => setInputTab('mesh')}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (inputTab !== 'mesh') setInputTab('mesh');
-              }}
-              className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
-                inputTab === 'mesh'
-                  ? 'text-[hsl(var(--background))]'
-                  : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
-              }`}
-            >
-              <SimpleTooltip label="Upload 3D Mesh">
-                <Box className={`w-3.5 h-3.5 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
+              </button>
+            </SimpleTooltip>
+            <SimpleTooltip label="Upload 3D Mesh">
+              <button
+                type="button"
+                onClick={() => setInputTab('mesh')}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (inputTab !== 'mesh') setInputTab('mesh');
+                }}
+                className={`relative z-10 flex-1 h-7 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 cursor-pointer ${
+                  inputTab === 'mesh'
+                    ? 'text-[hsl(var(--background))]'
+                    : 'text-[hsl(var(--foreground))]/80 hover:bg-[hsl(var(--surface-1))]'
+                }`}
+              >
+                <Box className={`w-3.5 h-3.5 shrink-0 transition-colors ${inputTab === 'mesh' ? 'text-[hsl(var(--background))]' : 'text-[hsl(var(--foreground))]/80'}`} />
                 <span>3D Mesh</span>
-              </SimpleTooltip>
-            </button>
+              </button>
+            </SimpleTooltip>
           </div>
 
           {/* Dropzone Container depending on Tab */}
@@ -962,26 +965,26 @@ export const GeneratePanel: React.FC = () => {
               className="w-full bg-transparent text-xs text-white placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none font-mono py-1 pr-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const newSeed = Math.floor(Math.random() * 900000) + 100000;
-              setSeed(newSeed);
-              setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
-              toast.info(`New random seed: ${newSeed}`);
-            }}
-            className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] text-foreground text-[11px] font-semibold transition-[transform,background-color] cursor-pointer flex items-center gap-1 border border-[hsl(var(--border))] active:scale-95"
-          >
-            <SimpleTooltip label="Generate new random seed">
-              <RotateCw className="w-2.5 h-2.5" />
+          <SimpleTooltip label="Generate new random seed">
+            <button
+              type="button"
+              onClick={() => {
+                const newSeed = Math.floor(Math.random() * 900000) + 100000;
+                setSeed(newSeed);
+                setGenerationSettings((prev) => ({ ...prev, seed: newSeed }));
+                toast.info(`New random seed: ${newSeed}`);
+              }}
+              className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[hsl(var(--surface-3))] hover:bg-[hsl(var(--surface-4))] text-foreground text-[11px] font-semibold transition-[transform,background-color] cursor-pointer flex items-center gap-1 border border-[hsl(var(--border))] active:scale-95"
+            >
+              <RotateCw className="w-2.5 h-2.5 shrink-0" />
               <span>New</span>
-            </SimpleTooltip>
-          </button>
+            </button>
+          </SimpleTooltip>
         </div>
       </div>
 
-        {/* 3. AI Model Section (Anchored at bottom of parameter deck like reference) */}
-        <div className="mt-auto border-t border-[hsl(var(--border))] pt-2 space-y-1.5" ref={modelDropdownRef}>
+        {/* 3. AI Model Section (Anchored at bottom on desktop; natural flow on mobile) */}
+        <div className="mt-1 md:mt-auto border-t border-[hsl(var(--border))] pt-2 space-y-1.5" ref={modelDropdownRef}>
         <label className="text-[11px] font-semibold text-[hsl(var(--muted-foreground))] block">
           AI Model
         </label>
@@ -1024,7 +1027,7 @@ export const GeneratePanel: React.FC = () => {
             <div
               role="listbox"
               aria-label="Available AI models"
-              className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+              className="absolute bottom-full mb-1 left-0 right-0 max-h-48 md:max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] md:shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
             >
               {meshModels.length === 0 ? (
                 <div className="px-3 py-2 text-center text-[hsl(var(--muted-foreground))] text-[11px]">

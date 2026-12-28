@@ -987,13 +987,16 @@ export const MeshViewer = React.memo(function MeshViewer({ className = '', pause
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    // OrbitControls: buttery damped orbit (lower damping factor = longer smooth glide).
+    // OrbitControls: buttery damped orbit on desktop; snappier touch response on mobile.
     const controls = new OrbitControls(camera, renderer.domElement);
+    const isMobileTouch =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.045;
-    controls.rotateSpeed = 1.1;
-    controls.panSpeed = 1.2;
-    controls.zoomSpeed = 2.5;
+    controls.dampingFactor = isMobileTouch ? 0.08 : 0.045;
+    controls.rotateSpeed = isMobileTouch ? 1.55 : 1.1;
+    controls.panSpeed = isMobileTouch ? 1.5 : 1.2;
+    controls.zoomSpeed = isMobileTouch ? 3.0 : 2.5;
     controls.target.set(0, 0, 0);
     controls.maxDistance = 10;
     controls.minDistance = 0.3;
