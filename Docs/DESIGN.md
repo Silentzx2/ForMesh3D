@@ -4,7 +4,7 @@
 
 ForMesh3D uses a focused 3D workspace: a central viewport, a tool rail, contextual panels, source-scoped outputs, and a properties/assets inspector. Reuse the shipped components and tokens. Do not introduce a second workspace shell or a parallel design system.
 
-The top-header **Connect** control opens the MCP connection manager. It generates or rotates the single personal Bearer token, copies a complete `mcp.json` entry for the Studio `/mcp` endpoint, and tells the user to save the client configuration and restart/reload the AI agent. The internal MCP port is never shown in client setup.
+The top-header **MCP** control opens the MCP connection manager. It generates or rotates the single personal Bearer token, copies a complete `mcp.json` entry for the Studio `/mcp` endpoint, and tells the user to save the client configuration and restart/reload the AI agent. The internal MCP port is never shown in client setup.
 
 ## 2. Visual foundation
 
@@ -79,7 +79,7 @@ The left tool rail keeps one flat list; a parent tool reveals its child tools in
 - **Resend:** user messages expose a small `Resend` action below the bubble; it reuses that same user message (truncating later replies and passing `resend: true`) instead of appending a duplicate message.
 - **Context meter:** when the hosted model metadata reports a context window, the adapted beUI pill in the chat header opens a breakdown of System prompt, Conversation, Agent Plan, and Free tokens against that metadata-derived limit, with warning/danger states and a `Compact` action that calls backend conversation compaction. Escape, outside click, or the header button closes it and restores focus to the trigger. No hardcoded context limit is shown when metadata is unavailable.
 - **State & settings:** Chat, reasoning, and tool events stream from `POST /api/v1/agent/chat/stream`; threads persist in SQLite via `/api/v1/agent/conversations` (`/c/<hash>`). Agent Settings saves persona/avatar, hosted endpoint/model, and reasoning effort (`off`, `auto`, `low`, `medium`, `high`, with `off` omitting `reasoning_effort`) only on explicit **Save**; sampling controls are not exposed. Hooks track explicit load/stream states (`loading`, `ready`, `error`, `not_found`, `streaming`, `complete`, `cancelled`), reconcile uncertain approvals via `GET /api/v1/agent/tool-approvals/{approval_id}`, keep dynamic options transient until submit, and fence/stop active streams on chat or workspace switch.
-- **Responsive:** below `md` the history rail is hidden and the chat pane is shown full width; keep the composer, plan, and context meter reachable.
+- **Responsive:** below `md` the history rail is hidden, the chat pane is shown full width with a header toggle to switch to `AgentWorkspace` (and back via `Open chat`), and the composer, plan, and context meter stay reachable.
 - **Workspace execution feedback:** clicking Generate only reports submission/queue state; success is announced when the job completes. Every running-tool Cancel CTA uses the solid `--status-danger` treatment. The MeshViewer generation HUD is a top-center timing-only pill and does not show stage labels or cover the bottom-left orientation control.
 
 ## 4. Model and parameter controls

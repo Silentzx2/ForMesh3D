@@ -61,7 +61,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
   return (
     <header
       id="persistent-top-header"
-      className="h-9 px-2 bg-[hsl(var(--surface-3))] border-b border-border flex items-center justify-between select-none z-50 text-xs w-full flex-shrink-0 min-w-0 md:h-9 md:px-2 md:bg-[hsl(var(--surface-3))] md:rounded-[10px] md:overflow-visible md:border md:border-border md:shadow-[0_1px_0_var(--overlay-white-04)_inset]"
+      className="liquid-glass-pill h-9 px-2.5 mx-1.5 mt-1.5 mb-1 md:mx-0 md:mt-0 md:mb-0 rounded-full flex items-center justify-between select-none z-50 text-xs w-[calc(100%-0.75rem)] md:w-full flex-shrink-0 min-w-0 md:h-9 md:px-2.5 md:overflow-visible"
     >
       {/* Left Branding & Mode Dropdown */}
       <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
@@ -69,7 +69,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
         <button
           type="button"
           onClick={onMobileMenuToggle}
-          className="group md:hidden p-1 rounded-md text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors duration-150 flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group md:hidden p-1 rounded-full text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-white/10 transition-colors duration-150 flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={isMobileNavOpen ? 'Close menu' : 'Open menu'}
         >
           <HugeiconsIcon icon={Menu} size={14} className="w-3.5 h-3.5" />
@@ -80,12 +80,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           type="button"
           onClick={() => navigateToTool('model')}
           aria-label="ForMesh 3D Home"
-          className="flex items-center gap-1.5 cursor-pointer group py-0.5 px-1 -ml-1 rounded-md flex-shrink-0 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex items-center gap-1.5 cursor-pointer group py-0.5 px-1 -ml-1 rounded-full flex-shrink-0 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {/* Stylized Logo Cube */}
           <span
             aria-hidden="true"
-            className="w-4 h-4 md:w-5 md:h-5 rounded-[4px] md:rounded-[5px] bg-[hsl(var(--brand-yellow))] flex items-center justify-center text-black font-black text-[9px] tracking-tighter transition-transform duration-150 group-hover:scale-105"
+            className="w-5 h-5 rounded-full bg-[hsl(var(--brand-yellow))] flex items-center justify-center text-black font-black text-[9px] tracking-tighter transition-transform duration-150 group-hover:scale-105 shadow-[0_2px_10px_rgba(250,212,0,0.3)]"
           >
             <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 md:w-3 md:h-3 fill-current">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
@@ -103,7 +103,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             id="btn-workspace-switcher"
             aria-expanded={workspaceMenuOpen}
             onClick={() => { const nextOpen = !workspaceMenuOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'workspace-mode' })); setWorkspaceMenuOpen(nextOpen); }}
-            className="group h-7 px-2.5 rounded-full bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] hover:border-border hover:bg-[hsl(var(--surface-3))] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="liquid-glass-chip group h-7 px-2.5 rounded-full hover:border-white/25 flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="text-[hsl(var(--foreground))] group-hover:text-white text-[10px] font-semibold flex gap-1 items-center transition-colors duration-200">
               <span className="text-primary font-bold">3D Workspace</span>
@@ -187,7 +187,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
       </div>
 
       {/* Right: FastAPI Status, Notifications, Settings */}
-      <div className="flex items-center gap-1 md:gap-1.5 flex-shrink-0">
+      <div className="flex items-center gap-1 md:gap-1.5 min-w-0 overflow-x-auto scrollbar-none md:overflow-visible md:flex-shrink-0">
         {/* FastAPI Status Pill */}
         <SimpleTooltip
           label={`FastAPI Backend: ${systemStats.status.toUpperCase()} • GPUs: ${systemStats.gpus?.length || 1} • ${systemStats.total_vram_used_gb != null && systemStats.total_vram_total_gb != null ? `${systemStats.total_vram_used_gb.toFixed(1)}/${systemStats.total_vram_total_gb.toFixed(1)}GB VRAM` : 'Ready'}`}
@@ -198,7 +198,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
             role="status"
             aria-live="polite"
             aria-label={`FastAPI Backend: ${systemStats.status}`}
-            className="flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-semibold"
+            className="liquid-glass-chip flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full text-[10px] font-semibold"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
@@ -217,8 +217,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           </div>
         </SimpleTooltip>
 
-        {/* Resource Monitor - System Stats */}
-        <ResourceMonitor />
+        {/* Resource Monitor - System Stats (kept mounted for 5s polling; hidden on <640px to keep mobile header uncluttered) */}
+        <div className="hidden sm:block">
+          <ResourceMonitor />
+        </div>
 
         {/* Recent Jobs Chip */}
         <RecentJobsChip />

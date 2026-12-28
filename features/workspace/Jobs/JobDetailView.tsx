@@ -449,7 +449,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ jobId: propJobId, 
           ) : (
             <div className="max-w-5xl mx-auto space-y-5">
               {/* Header Card */}
-              <div className="rounded-xl bg-[hsl(var(--surface-1))] border border-border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="liquid-glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs sm:text-sm font-bold font-mono text-white break-all">Job ID: {selectedJob.id}</span>

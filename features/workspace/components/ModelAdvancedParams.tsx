@@ -340,7 +340,13 @@ export const ModelAdvancedParams: React.FC<ModelAdvancedParamsProps> = ({
     };
   }, []);
 
-  if (entries.length === 0) return null;
+  if (entries.length === 0) {
+    return (
+      <p className="pr-6 text-[11px] text-[hsl(var(--muted-foreground))]">
+        No additional parameters for the current model.
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-2.5">

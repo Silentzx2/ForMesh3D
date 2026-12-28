@@ -101,13 +101,14 @@ interface RailItemButtonProps {
   executing?: boolean;
   isFirst?: boolean;
   expanded?: boolean;
+  isMobileDrawer?: boolean;
   reducedMotion?: boolean;
   onHover?: () => void;
   onClick: () => void;
 }
 
 const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
-  ({ item, active, hovered, executing, isFirst, expanded, reducedMotion, onHover, onClick }, ref) => {
+  ({ item, active, hovered, executing, isFirst, expanded, isMobileDrawer, reducedMotion, onHover, onClick }, ref) => {
     const IconComp = item.icon;
 
     return (
@@ -122,9 +123,15 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
         transition={RAIL_SPRING}
         aria-current={active ? 'page' : undefined}
         aria-expanded={expanded}
-        className={`relative isolate w-full group flex flex-col items-center justify-center py-3 px-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        className={`relative isolate w-full group flex flex-col items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          isMobileDrawer
+            ? 'py-2 px-1.5 rounded-xl border border-border/60 bg-[hsl(var(--surface-0))]/50'
+            : 'py-3 px-0.5'
+        } ${
           active
-            ? `text-[hsl(var(--brand-yellow))] ${isFirst ? 'border-b' : 'border-y'} border-black/60`
+            ? isMobileDrawer
+              ? 'text-[hsl(var(--brand-yellow))] border-[hsl(var(--brand-yellow))]/50'
+              : `text-[hsl(var(--brand-yellow))] ${isFirst ? 'border-b' : 'border-y'} border-black/60`
             : 'text-[hsl(var(--foreground))]/80 hover:text-[hsl(var(--foreground))]'
         }`}
       >
@@ -133,7 +140,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
             layoutId="rail-hover-pill"
             transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-20 rounded-none bg-[hsl(var(--surface-2))]"
+            className={`pointer-events-none absolute inset-0 -z-20 bg-[hsl(var(--surface-2))] ${isMobileDrawer ? 'rounded-xl' : 'rounded-none'}`}
           />
         )}
 
@@ -142,14 +149,16 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
             layoutId="rail-active-pill"
             transition={reducedMotion ? { duration: 0 } : RAIL_SPRING}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 rounded-none bg-[hsl(var(--brand-yellow))]/[0.1] border-l-2 border-[hsl(var(--brand-yellow))]"
+            className={`pointer-events-none absolute inset-0 -z-10 bg-[hsl(var(--brand-yellow))]/[0.1] ${
+              isMobileDrawer ? 'rounded-xl border border-[hsl(var(--brand-yellow))]/50' : 'rounded-none border-l-2 border-[hsl(var(--brand-yellow))]'
+            }`}
           />
         )}
 
-        <div className="relative mb-1">
+        <div className={isMobileDrawer ? 'relative mb-0.5' : 'relative mb-1'}>
           <IconComp
             weight="fill"
-            className={`w-[20px] h-[20px] ${RAIL_ICON_MOTION} ${
+            className={`${isMobileDrawer ? 'w-[17px] h-[17px]' : 'w-[20px] h-[20px]'} ${RAIL_ICON_MOTION} ${
               active ? 'text-[hsl(var(--brand-yellow))] drop-shadow-[0_0_8px_hsl(var(--brand-yellow)/0.35)]' : 'text-[hsl(var(--muted-foreground))] group-hover:text-[hsl(var(--foreground))]'
             }`}
           />
@@ -169,7 +178,7 @@ const RailItemButton = React.forwardRef<HTMLButtonElement, RailItemButtonProps>(
           {item.label}
         </span>
 
-        {item.children && (
+        {item.children && !isMobileDrawer && (
           <svg
             aria-hidden="true"
             viewBox="0 0 8 5"
@@ -240,7 +249,9 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
       <LayoutGroup id={railLayoutId}>
         <div
           onPointerLeave={() => setHoveredItemId(null)}
-          className="flex-1 w-full flex flex-col items-center overflow-y-auto overflow-x-hidden scrollbar-none"
+          className={`flex-1 w-full overflow-y-auto overflow-x-hidden scrollbar-none ${
+            isMobileDrawer ? 'grid grid-cols-2 gap-1.5 content-start' : 'flex flex-col items-center'
+          }`}
         >
           {TOOL_ITEMS.map((t, idx) => {
             const active = isCurrentActive(t);
@@ -259,6 +270,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                 executing={executing}
                 isFirst={idx === 0}
                 expanded={t.children ? expanded : undefined}
+                isMobileDrawer={isMobileDrawer}
                 reducedMotion={prefersReducedMotion}
                 onHover={() => setHoveredItemId(t.id)}
                 onClick={() => handleSelect(t)}
@@ -280,7 +292,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={expandTransition}
-                      className="w-full flex flex-col items-center overflow-hidden"
+                      className={isMobileDrawer ? 'contents' : 'w-full flex flex-col items-center overflow-hidden'}
                     >
                       {t.children.map((child, childIdx) => (
                         <motion.div
@@ -296,6 +308,7 @@ export const LeftNavigation: React.FC<LeftNavigationProps> = ({
                               active={isToolActive(child.id)}
                               hovered={hoveredItemId === child.id}
                               executing={runningTools.includes(child.id as ToolType)}
+                              isMobileDrawer={isMobileDrawer}
                               reducedMotion={prefersReducedMotion}
                               onHover={() => setHoveredItemId(child.id)}
                               onClick={() => handleSelect(child)}

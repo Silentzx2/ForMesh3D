@@ -95,7 +95,7 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
     <div
       ref={setNodeRef}
       style={style}
-      className="cv-card group relative overflow-hidden rounded-xl border border-border bg-[hsl(var(--surface-1))] text-left hover:border-primary/60 hover:bg-[hsl(var(--surface-2))] transition-[color,background-color,border-color,opacity,transform,box-shadow] flex flex-col shadow-lg select-none"
+      className="cv-card liquid-glass-card group relative overflow-hidden rounded-2xl text-left hover:border-primary/60 transition-[color,background-color,border-color,opacity,transform,box-shadow] flex flex-col select-none"
     >
       <div
         {...attributes}

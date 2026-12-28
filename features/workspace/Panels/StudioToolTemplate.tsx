@@ -241,7 +241,7 @@ export const StudioToolTemplate: React.FC<StudioToolConfig> = ({
 
       {/* Selected Model Status pill */}
       {currentAsset && (
-        <div className="p-2.5 rounded-xl bg-[hsl(var(--surface-2))] border border-border flex items-center justify-between text-xs">
+        <div className="liquid-glass-chip p-2.5 rounded-2xl flex items-center justify-between text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[var(--status-success)] flex-shrink-0" />
             <span className="text-white font-medium truncate">{currentAsset.name}</span>
