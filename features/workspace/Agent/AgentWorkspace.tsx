@@ -538,7 +538,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
-      className={`hidden md:flex relative flex-1 min-w-0 h-full flex-col items-center justify-center overflow-hidden bg-[hsl(var(--surface-0))] select-none ${
+      className={`${chatCollapsed ? 'flex' : 'hidden md:flex'} relative flex-1 min-w-0 h-full flex-col items-center justify-center overflow-hidden bg-[hsl(var(--surface-0))] select-none ${
         activeTool === 'pan' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
       style={

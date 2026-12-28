@@ -29,21 +29,9 @@ export const RightWorkspacePanel: React.FC = () => {
 
   return (
     <div id="right-workspace-panel" className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-xs select-none overflow-hidden">
-      {/* Phone inspector is full-screen; give it an explicit way back to the viewport. */}
-      <div className="flex justify-end px-2 pt-2 md:hidden">
-        <button
-          type="button"
-          onClick={() => setIsRightPanelOpen(false)}
-          aria-label="Close inspector"
-          className="w-8 h-8 rounded-lg border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Inset Segmented Tab Header with spring layoutId pill */}
-      <div className="px-2 pt-2 pb-1.5 border-b border-border flex-shrink-0">
-        <div className="relative h-8 p-0.5 flex items-center justify-center rounded-full bg-[hsl(var(--surface-0))] border border-border w-full">
+      {/* Inset Segmented Tab Header with spring layoutId pill + inline mobile close */}
+      <div className="px-2 pt-2 pb-1.5 border-b border-border flex-shrink-0 flex items-center gap-1.5">
+        <div className="relative h-8 p-0.5 flex items-center justify-center rounded-full bg-[hsl(var(--surface-0))] border border-border flex-1 min-w-0">
           {RIGHT_PANEL_TABS.map((tab) => {
             const isActive = currentActiveTab === tab.id;
             return (
@@ -75,6 +63,14 @@ export const RightWorkspacePanel: React.FC = () => {
             );
           })}
         </div>
+        <button
+          type="button"
+          onClick={() => setIsRightPanelOpen(false)}
+          aria-label="Close inspector"
+          className="md:hidden w-8 h-8 shrink-0 rounded-full border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-white flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <HugeiconsIcon icon={Cancel} size={15} className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Main Panel Content */}

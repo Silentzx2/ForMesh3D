@@ -187,7 +187,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
       </div>
 
       {/* Right: FastAPI Status, Notifications, Settings */}
-      <div className="flex items-center gap-1 md:gap-1.5 flex-shrink-0">
+      <div className="flex items-center gap-1 md:gap-1.5 min-w-0 overflow-x-auto scrollbar-none md:overflow-visible md:flex-shrink-0">
         {/* FastAPI Status Pill */}
         <SimpleTooltip
           label={`FastAPI Backend: ${systemStats.status.toUpperCase()} • GPUs: ${systemStats.gpus?.length || 1} • ${systemStats.total_vram_used_gb != null && systemStats.total_vram_total_gb != null ? `${systemStats.total_vram_used_gb.toFixed(1)}/${systemStats.total_vram_total_gb.toFixed(1)}GB VRAM` : 'Ready'}`}
@@ -217,8 +217,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onMobileMenuToggle, isMobi
           </div>
         </SimpleTooltip>
 
-        {/* Resource Monitor - System Stats */}
-        <ResourceMonitor />
+        {/* Resource Monitor - System Stats (kept mounted for 5s polling; hidden on <640px to keep mobile header uncluttered) */}
+        <div className="hidden sm:block">
+          <ResourceMonitor />
+        </div>
 
         {/* Recent Jobs Chip */}
         <RecentJobsChip />

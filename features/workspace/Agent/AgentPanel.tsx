@@ -2699,7 +2699,7 @@ export const AgentPanel: React.FC = () => {
           if (skippedSameKind) toast.info('Agent chat accepts one image and one mesh per turn. Extra same-type files were skipped.');
         }}
         className={`relative h-full w-full md:w-[390px] lg:w-[416px] shrink-0 flex-col overflow-hidden border-r border-border bg-[hsl(var(--surface-2))] shadow-[4px_0_16px_rgba(0,0,0,0.35)] ${
-          chatCollapsed ? 'flex md:hidden' : 'flex'
+          chatCollapsed ? 'hidden' : 'flex'
         }`}
       >
         <input
@@ -2884,12 +2884,12 @@ export const AgentPanel: React.FC = () => {
               </button>
             </SimpleTooltip>
             <span className="h-3.5 w-px bg-border" />
-            <SimpleTooltip label="Collapse chat" side="bottom">
+            <SimpleTooltip label="Show Agent Workspace" side="bottom">
               <button
                 type="button"
                 onClick={() => setChatCollapsed(true)}
-                aria-label="Collapse chat"
-                className="hidden md:grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                aria-label="Show Agent Workspace"
+                className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
               >
                 <PanelLeftClose className="h-3.5 w-3.5" />
               </button>

@@ -88,3 +88,21 @@
   z-index: 30;
   background: linear-gradient(to bottom, hsl(0 0% 0% / 0.34), hsl(0 0% 0% / 0.12) 45%, transparent 100%);
 }
+
+@media (max-width: 767px) {
+  .studio-cta-primary::after,
+  .studio-progress-shimmer::after,
+  .studio-top-shadow {
+    display: none !important;
+  }
+
+  .studio-cta-primary,
+  .glow-border:hover {
+    box-shadow: none !important;
+  }
+
+  [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

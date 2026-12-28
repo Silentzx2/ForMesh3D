@@ -289,7 +289,7 @@ export const RightAssetsPanel: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
         <MeshUploadStatus state={meshUploadState} onDismiss={resetMeshUpload} />
 
-        <div className="grid grid-cols-2 gap-2.5" aria-busy={isAssetsLoading}>
+        <div className="grid grid-cols-3 md:grid-cols-2 gap-1.5 md:gap-2.5" aria-busy={isAssetsLoading}>
           {/* Upload 3D Model Dropzone Tile (first square in 2-col grid, matching Tripo) */}
           <div
             id="btn-upload-3d-model-card"
@@ -307,7 +307,7 @@ export const RightAssetsPanel: React.FC = () => {
               }
             }}
             aria-disabled={uploadActive}
-            className={`aspect-square group relative rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 p-2 flex flex-col items-center justify-center text-center gap-1.5 transition-[filter,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer bg-[hsl(var(--surface-0))] hover:bg-[hsl(var(--surface-1))] ${
+            className={`min-w-0 h-full aspect-[4/3] md:aspect-square group relative rounded-xl border border-dashed border-[hsl(var(--brand-yellow))]/60 p-1.5 md:p-2 flex flex-col items-center justify-center text-center gap-1 md:gap-1.5 overflow-hidden transition-[filter,background-color,border-color,opacity,transform,box-shadow] duration-300 cursor-pointer bg-[hsl(var(--surface-0))] hover:bg-[hsl(var(--surface-1))] ${
               isDragOver ? 'shadow-[0_0_16px_hsl(var(--brand-yellow))/0.4]' : ''
             }`}
           >
@@ -317,8 +317,8 @@ export const RightAssetsPanel: React.FC = () => {
             <span className="text-[10.5px] font-semibold text-[hsl(var(--foreground))] leading-tight">
               Upload 3D Model
             </span>
-            <span className="text-[9px] text-[hsl(var(--muted-foreground))] leading-tight">
-              OBJ, FBX, STL, GLB · ≤ 200MB
+            <span className="text-[8.5px] md:text-[9px] text-[hsl(var(--muted-foreground))] leading-tight max-w-full truncate">
+              GLB, OBJ, FBX · ≤200MB
             </span>
           </div>
 
@@ -326,8 +326,8 @@ export const RightAssetsPanel: React.FC = () => {
             <>
               <span className="sr-only" role="status">Loading assets</span>
               {Array.from({ length: 6 }, (_, index) => (
-                <div key={`asset-skeleton-${index}`} className="rounded-xl border border-border bg-[hsl(var(--surface-2))] p-2.5 space-y-2.5">
-                  <Skeleton className="aspect-square w-full rounded-lg bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
+                <div key={`asset-skeleton-${index}`} className="min-w-0 rounded-xl border border-border bg-[hsl(var(--surface-2))] p-2 md:p-2.5 space-y-2 md:space-y-2.5">
+                  <Skeleton className="aspect-[4/3] md:aspect-square w-full rounded-lg bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
                   <Skeleton className="h-2.5 w-3/4 bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
                   <div className="flex justify-between">
                     <Skeleton className="h-2 w-1/3 bg-[hsl(var(--surface-3))] motion-reduce:animate-none" />
@@ -337,7 +337,7 @@ export const RightAssetsPanel: React.FC = () => {
               ))}
             </>
           ) : filteredAssets.length === 0 ? (
-            <div className="aspect-square rounded-xl border border-border bg-[hsl(var(--surface-2))] p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))]">
+            <div className="min-w-0 h-full aspect-[4/3] md:aspect-square rounded-xl border border-border bg-[hsl(var(--surface-2))] p-2 md:p-3 flex flex-col items-center justify-center text-center text-[hsl(var(--muted-foreground))] overflow-hidden">
               <HugeiconsIcon icon={FolderOpenIcon} size={16} className="w-5 h-5 mb-1.5 opacity-60" />
               <div className="text-[11px] font-semibold text-[hsl(var(--foreground))]">No meshes yet</div>
               <div className="text-[9px] mt-0.5 leading-tight">Generate or upload a 3D file.</div>
@@ -372,7 +372,7 @@ export const RightAssetsPanel: React.FC = () => {
               >
                 {/* 3D Asset Thumbnail (Full-bleed square, floating transparent 3-dots) */}
                 <div
-                  className="relative w-full aspect-square overflow-hidden rounded-xl"
+                  className="relative w-full aspect-[4/3] md:aspect-square overflow-hidden rounded-xl"
                   style={{
                     background:
                       'var(--viewport-bg-default)',

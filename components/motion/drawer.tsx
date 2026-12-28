@@ -8,7 +8,8 @@ import {
   useDragControls,
   useReducedMotion,
 } from "motion/react";
-import { type PointerEvent, type ReactNode, useEffect, useRef } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type Layer, openLayer, ownsEscape } from "@/lib/layers";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +99,14 @@ export function Drawer({
     if (speed > FLING || distance > width * DISMISS_SHARE) onOpenChange(false);
   };
 
-  return (
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <motion.button
@@ -112,7 +120,7 @@ export function Drawer({
           exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
           transition={{ duration: 0.25, ease: EASE_OUT }}
           className={cn(
-            "fixed inset-0 z-50 h-full w-full cursor-default bg-black/40 backdrop-blur-sm",
+            "fixed inset-0 z-[60] h-full w-full cursor-default bg-black/45 md:backdrop-blur-sm",
             backdropClassName,
           )}
         />
@@ -142,7 +150,7 @@ export function Drawer({
           onPointerDown={startSwipe}
           onDragEnd={endSwipe}
           className={cn(
-            "fixed inset-y-0 z-50 flex w-80 max-w-[85vw] touch-pan-y flex-col bg-[hsl(var(--surface-1))] shadow-[0_8px_24px_-8px_rgb(0_0_0/0.4)] outline-none",
+            "fixed inset-y-0 z-[60] flex w-80 max-w-[85vw] touch-pan-y flex-col bg-[hsl(var(--surface-1))] md:shadow-[0_8px_24px_-8px_rgb(0_0_0/0.4)] outline-none",
             side === "right"
               ? "right-0 rounded-l-2xl border-l border-border"
               : "left-0 rounded-r-2xl border-r border-border",
@@ -152,6 +160,7 @@ export function Drawer({
           {children}
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

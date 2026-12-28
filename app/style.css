@@ -354,8 +354,17 @@
   }
 
   @media (max-width: 767px) {
+    html {
+      font-size: 13.5px;
+    }
     ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-thumb { border-radius: 2px; }
+  }
+
+  @media (max-width: 390px) {
+    html {
+      font-size: 12.5px;
+    }
   }
 
   :focus-visible {
