@@ -16,7 +16,7 @@ import { LeftNavigation } from './Navigation/LeftNavigation';
 
 
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Cancel } from '@hugeicons/core-free-icons';
+import { Box, Cancel, FolderOpenIcon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons';
 import { settingsPersistence } from '@/services/settingsPersistence';
 import { useUIStore } from '@/stores/useUIStore';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -163,6 +163,42 @@ export const WorkspaceShell: React.FC = () => {
   useEffect(() => {
     if (mainNav === 'agent') setAgentMounted(true);
   }, [mainNav]);
+
+  // Responsive panel mutual exclusion:
+  // - On phones (< 768px) initial load, land on the 3D Viewport instead of stacked overlays.
+  // - Below lg (< 1024px), keep at most one side panel open so Left & Right never overlap or squish the viewport.
+  const hasInitMobilePanelsRef = useRef(false);
+  const [mobilePanelsReady, setMobilePanelsReady] = useState(false);
+  const prevLeftOpenRef = useRef(isLeftPanelOpen);
+  const prevRightOpenRef = useRef(isRightPanelOpen);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!hasInitMobilePanelsRef.current) {
+      hasInitMobilePanelsRef.current = true;
+      setMobilePanelsReady(true);
+      if (window.innerWidth < 768 && isLeftPanelOpen && isRightPanelOpen) {
+        setIsLeftPanelOpen(false);
+        setIsRightPanelOpen(false);
+        prevLeftOpenRef.current = false;
+        prevRightOpenRef.current = false;
+        return;
+      }
+    }
+    const isNarrow = window.innerWidth < 1024;
+    const leftJustOpened = !prevLeftOpenRef.current && isLeftPanelOpen;
+    const rightJustOpened = !prevRightOpenRef.current && isRightPanelOpen;
+    if (isNarrow) {
+      if (leftJustOpened && isRightPanelOpen) {
+        setIsRightPanelOpen(false);
+      } else if (rightJustOpened && isLeftPanelOpen) {
+        setIsLeftPanelOpen(false);
+      }
+    }
+    prevLeftOpenRef.current = isLeftPanelOpen;
+    prevRightOpenRef.current = isRightPanelOpen;
+  }, [isLeftPanelOpen, isRightPanelOpen, setIsLeftPanelOpen, setIsRightPanelOpen]);
+
   const isOverlayNav = mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent';
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const firstToolButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -463,7 +499,7 @@ export const WorkspaceShell: React.FC = () => {
   };
 
   return (
-    <div id="forge3d-app-root" className="relative flex flex-col h-screen w-screen overflow-hidden bg-[hsl(var(--background))] text-foreground">
+    <div id="forge3d-app-root" className="relative flex flex-col h-dvh w-full overflow-hidden bg-[hsl(var(--background))] text-foreground">
       <div aria-hidden="true" className="studio-top-shadow" />
       <div className="flex flex-col h-full w-full bg-[var(--app-shell-bg)] overflow-hidden">
       <div className="flex-shrink-0 relative z-50 md:px-2 md:pt-1 md:pb-1 md:bg-[var(--app-shell-bg)]">
@@ -484,7 +520,7 @@ export const WorkspaceShell: React.FC = () => {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setIsMobileNavOpen(false)}
-                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
+                className="fixed inset-0 bg-black/55 backdrop-blur-sm z-40 md:hidden"
               />
               {/* Drawer */}
               <motion.aside
@@ -493,24 +529,24 @@ export const WorkspaceShell: React.FC = () => {
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={MOTION_SPRING}
-                className="fixed left-0 top-0 bottom-0 w-[260px] max-w-[85vw] z-50 md:hidden"
+                className="liquid-glass fixed left-0 top-0 bottom-0 w-[224px] max-w-[80vw] rounded-r-3xl overflow-hidden z-50 md:hidden"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Studio navigation"
               >
                 <div className="h-full flex flex-col">
-                  <div className="flex items-center justify-between px-3 py-3 bg-[hsl(var(--surface-0))] border-b border-border">
-                    <span className="font-extrabold text-xs tracking-wider text-white uppercase">Tools</span>
+                  <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10">
+                    <span className="font-extrabold text-[11px] tracking-wider text-white uppercase">Tools</span>
                     <button
                       type="button"
                       onClick={() => setIsMobileNavOpen(false)}
-                      className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-1))] transition-colors"
+                      className="p-1 rounded-full text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-white/10 transition-colors"
                       aria-label="Close navigation menu"
                     >
-                      <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
+                      <HugeiconsIcon icon={Cancel} size={15} className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="flex-1 overflow-y-auto bg-[hsl(var(--surface-0))]">
+                  <div className="flex-1 overflow-y-auto">
                     <LeftNavigation isMobileDrawer onToolSelect={() => setIsMobileNavOpen(false)} />
                   </div>
                 </div>
@@ -541,31 +577,22 @@ export const WorkspaceShell: React.FC = () => {
             </div>
           </main>
 
-          {/* On phones the same tool panel becomes a dismissible overlay; md+ keeps the fused dock unchanged. */}
-          {mainNav === 'workspace' && isLeftPanelOpen && (
-            <div
-              aria-hidden="true"
-              onClick={() => setIsLeftPanelOpen(false)}
-              className="fixed inset-0 z-[19] bg-black/60 backdrop-blur-[2px] md:hidden"
-            />
-          )}
-
-          {/* Left Fused Studio Dock: Nav Rail + active panel (tool panel or Assets/Logs/Workflows/Agent) in one rounded-[20px] shell */}
+          {/* Left Fused Studio Dock: Nav Rail + active panel (tool panel or Assets/Logs/Workflows/Agent) */}
           {(mainNav === 'workspace' || mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent') && (
             <div
               id="left-fused-studio-dock"
               className={`${
                 mainNav === 'assets' || mainNav === 'logs' || mainNav === 'workflows' || mainNav === 'agent'
-                  ? 'flex absolute inset-0 z-[15] md:z-20'
-                  : mainNav === 'workspace' && isLeftPanelOpen
-                    ? 'flex fixed inset-x-2 top-12 bottom-2 md:absolute md:inset-auto md:left-0 md:top-0 md:bottom-0 z-30 md:z-20 rounded-[20px] md:rounded-none border border-border md:border-0 shadow-[4px_0_16px_rgba(0,0,0,0.35)]'
-                    : 'hidden md:flex md:absolute md:left-0 md:top-0 md:bottom-0 md:z-20 md:shadow-[4px_0_16px_rgba(0,0,0,0.35)]'
-              } md:flex-row overflow-hidden bg-[hsl(var(--surface-1))]`}
+                  ? 'flex absolute inset-0 z-[15] md:z-20 bg-[hsl(var(--surface-1))]'
+                  : mainNav === 'workspace' && mobilePanelsReady && isLeftPanelOpen
+                    ? 'liquid-glass flex absolute inset-1.5 rounded-3xl md:inset-auto md:left-0 md:top-0 md:bottom-0 md:rounded-none md:rounded-r-2xl z-30 md:z-20'
+                    : 'liquid-glass hidden md:flex md:absolute md:left-0 md:top-0 md:bottom-0 md:rounded-r-2xl md:z-20'
+              } md:flex-row overflow-hidden`}
             >
               <aside
                 id="left-tool-rail-shell"
                 aria-label="Studio navigation"
-                className="hidden md:block w-[60px] h-full flex-shrink-0 bg-[hsl(var(--surface-1))] overflow-hidden"
+                className="hidden md:block w-[60px] h-full flex-shrink-0 border-r border-white/10 overflow-hidden"
               >
                 <LeftNavigation firstToolButtonRef={firstToolButtonRef} />
               </aside>
@@ -574,21 +601,21 @@ export const WorkspaceShell: React.FC = () => {
                 <aside
                   id="left-unified-studio-panel"
                   aria-label="Studio tools"
-                  className={`${mainNav === 'workspace' ? 'flex' : 'hidden'} w-full md:w-[250px] h-full flex-col overflow-hidden bg-[hsl(var(--surface-2))]`}
+                  className={`${mainNav === 'workspace' ? 'flex' : 'hidden'} w-full md:w-[250px] h-full flex-col overflow-hidden bg-transparent`}
                 >
-                  <div className="flex md:hidden items-center justify-end px-2 pt-1.5 pb-0.5 flex-shrink-0">
+                  <div className="flex md:hidden items-center justify-end px-2.5 pt-2 pb-0.5 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() => setIsLeftPanelOpen(false)}
                       aria-label="Close tool panel"
-                      className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="p-1.5 rounded-full text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <HugeiconsIcon icon={Cancel} size={16} className="w-4 h-4" />
+                      <HugeiconsIcon icon={Cancel} size={14} className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   <div
                     id="tool-content-drawer"
-                    className="w-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[hsl(var(--surface-2))] relative"
+                    className="w-full flex-1 min-h-0 flex flex-col overflow-hidden bg-transparent relative"
                   >
                     {/* Instant tool mount: no exit-then-enter wait, the panel switches on the same frame as the click. */}
                     <div key={activeTool} className="h-full w-full flex flex-col overflow-hidden">
@@ -632,14 +659,16 @@ export const WorkspaceShell: React.FC = () => {
             </div>
           )}
 
-          {/* Context-Aware Control & Property Panel (Right, 248px) */}
+          {/* Context-Aware Control & Property Panel (Right, 250px) */}
           {isRightPanelOpen && (mainNav === 'workspace' || isOverlayNav) && (
             <aside
               id="right-inspector-assets-column"
               aria-label="Inspector and assets"
               className={`${
-                mainNav === 'workspace' ? 'flex' : 'hidden'
-              } absolute inset-x-0 top-0 bottom-0 md:inset-auto md:right-0 md:top-0 md:bottom-0 w-full md:w-[250px] overflow-hidden bg-[hsl(var(--surface-1))] shadow-[-4px_0_16px_rgba(0,0,0,0.35)] flex-col z-20`}
+                mainNav === 'workspace'
+                  ? (mobilePanelsReady ? 'flex' : 'hidden md:flex')
+                  : 'hidden'
+              } liquid-glass absolute inset-1.5 rounded-3xl md:inset-auto md:right-0 md:top-0 md:bottom-0 md:rounded-none md:rounded-l-2xl w-[calc(100%-0.75rem)] md:w-[250px] overflow-hidden flex-col z-20`}
             >
               <RightWorkspacePanel />
             </aside>
@@ -662,6 +691,79 @@ export const WorkspaceShell: React.FC = () => {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Mobile Bottom Switcher Pill (md:hidden): single-active-pane navigation with Liquid Glass */}
+      {mainNav === 'workspace' && (() => {
+        const activeTabIdx = mobilePanelsReady && isLeftPanelOpen
+          ? 1
+          : mobilePanelsReady && isRightPanelOpen
+            ? 2
+            : 0;
+        return (
+          <nav
+            aria-label="Mobile workspace view switcher"
+            className="liquid-glass-pill md:hidden relative flex-shrink-0 grid grid-cols-3 gap-1 mx-2 mt-1 mb-[max(0.375rem,env(safe-area-inset-bottom))] p-1 rounded-full z-40"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] transition-transform duration-200 ease-out"
+              style={{
+                width: 'calc((100% - 8px) / 3)',
+                transform: `translateX(${activeTabIdx * 100}%)`,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setIsLeftPanelOpen(false);
+                setIsRightPanelOpen(false);
+              }}
+              aria-pressed={activeTabIdx === 0}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 0
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={Box} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>3D View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsRightPanelOpen(false);
+                setIsLeftPanelOpen(true);
+              }}
+              aria-pressed={activeTabIdx === 1}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 1
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Tool</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLeftPanelOpen(false);
+                setIsRightPanelOpen(true);
+              }}
+              aria-pressed={activeTabIdx === 2}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 2
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={FolderOpenIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Assets</span>
+            </button>
+          </nav>
+        );
+      })()}
+
       <ExportModal />
       </div>
     </div>

@@ -263,7 +263,7 @@ export function PromptInput({
 
       <form
         onSubmit={submit}
-        className="relative z-10 w-full rounded-3xl bg-[#1d1e22] p-2"
+        className="relative z-10 w-full rounded-3xl border border-white/10 bg-[#16171b] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
       >
       <div
         ref={measurementRef}
@@ -287,7 +287,7 @@ export function PromptInput({
             }
             transition={LIST_IN}
             style={{ transformOrigin: "bottom left" }}
-            className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-2xl border border-border bg-[hsl(var(--surface-1))] p-1.5 shadow-2xl"
+            className="liquid-glass absolute inset-x-0 bottom-full z-30 mb-2 rounded-2xl p-1.5 shadow-2xl"
           >
             <div
               id={listId}

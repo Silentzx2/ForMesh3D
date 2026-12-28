@@ -1,0 +1,3336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ForMesh3D | Self-Hosted AI 3D Asset Studio</title>
+  <meta
+    name="description"
+    content="ForMesh3D is a self-hosted AI 3D asset studio for generating, painting, retopologizing, rigging, baking, and exporting 3D assets in one workspace."
+  />
+  <meta property="og:title" content="ForMesh3D | Self-Hosted AI 3D Asset Studio" />
+  <meta
+    property="og:description"
+    content="Generate, process, inspect, rig, bake, and export 3D assets in a single self-hosted workspace powered by Next.js, Three.js, and FastAPI."
+  />
+  <meta
+    property="og:image"
+    content="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/banner.png"
+  />
+  <link
+    rel="icon"
+    type="image/png"
+    href="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/public/icons/icon-64.png"
+  />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121211;
+      --bg-alt: #222220;
+      --surface: #1a1a18;
+      --surface-muted: #1f1f1d;
+      --ink: #f4f2ec;
+      --ink-secondary: #c3c0b7;
+      --ink-muted: #98958c;
+      --border: #302f2b;
+      --border-strong: #45433d;
+      --accent: #f4bd5c;
+      --accent-hover: #e0a640;
+      --accent-soft: #37290f;
+      --teal: #e9d5ab;
+      --teal-soft: #2b2416;
+      --code-bg: #0d0d0c;
+      --code-fg: #e9e6de;
+      --shadow-sm: 0 2px 8px rgba(20, 22, 27, 0.05);
+      --shadow-md: 0 14px 34px rgba(20, 22, 27, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --max-w: 1160px;
+      --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0.75rem;
+      z-index: 200;
+      padding: 0.6rem 1rem;
+      background: var(--ink);
+      color: var(--surface);
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+    }
+
+    .skip-link:focus {
+      left: 1rem;
+    }
+
+    .container {
+      width: min(100% - 2rem, var(--max-w));
+      margin-inline: auto;
+    }
+
+    /* ── Header / Navbar ── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(18, 18, 17, 0.65);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 68px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .brand-version {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: var(--bg-alt);
+      border: 1px solid var(--border);
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+    }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .nav-links {
+      display: none;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      gap: 0.25rem;
+      align-items: center;
+    }
+
+    .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.42rem 0.72rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      transition: color 150ms ease, background-color 150ms ease;
+    }
+
+    .nav-links a:hover,
+    .nav-links a[aria-current="true"] {
+      color: var(--ink);
+      background: var(--bg-alt);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    .menu-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      height: 38px;
+      padding: 0 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mobile-menu-panel {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0.75rem 1rem 1rem;
+    }
+
+    .mobile-menu-panel[hidden] {
+      display: none;
+    }
+
+    .mobile-menu-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.25rem;
+    }
+
+    .mobile-menu-list a {
+      display: block;
+      padding: 0.6rem 0.75rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.9375rem;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .mobile-menu-list a:hover {
+      background: var(--bg);
+    }
+
+    @media (min-width: 960px) {
+      .nav-links {
+        display: flex;
+      }
+      .menu-toggle,
+      .mobile-menu-panel {
+        display: none !important;
+      }
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.48rem;
+      min-height: 40px;
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease, box-shadow 160ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #17140e;
+      background-image: linear-gradient(180deg, #ffdc94, #f0a93c);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-dark {
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    .btn-dark:hover {
+      background: #dcd8cd;
+    }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-outline:hover {
+      background: var(--bg-alt);
+      border-color: var(--ink-secondary);
+    }
+
+    .btn-sm {
+      min-height: 34px;
+      padding: 0.38rem 0.82rem;
+      font-size: 0.8125rem;
+    }
+
+    .btn svg,
+    .icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    /* ── Hero ── */
+    .hero {
+      padding-block: clamp(2.5rem, 6vw, 4.75rem) clamp(2rem, 4vw, 3rem);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      gap: 2.25rem;
+      align-items: center;
+    }
+
+    @media (min-width: 960px) {
+      .hero-grid {
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 3rem;
+      }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.9rem;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2.15rem, 1.4rem + 3vw, 3.65rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .hero h1 .serif-accent {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-style: italic;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-desc {
+      margin: 1.15rem 0 0;
+      font-size: clamp(1rem, 0.95rem + 0.35vw, 1.15rem);
+      color: var(--ink-secondary);
+      max-width: 56ch;
+    }
+
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-top: 1.6rem;
+    }
+
+    .launch-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 1.25rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    .launch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 0.8125rem;
+      color: var(--ink);
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .launch-pill:hover {
+      border-color: var(--ink-secondary);
+      background: var(--bg-alt);
+    }
+
+    .hero-visual {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 0.65rem;
+      box-shadow: var(--shadow-md);
+    }
+
+    .hero-visual-frame {
+      position: relative;
+      border-radius: calc(var(--radius-lg) - 6px);
+      overflow: hidden;
+      background: #14161b;
+      aspect-ratio: 16 / 10;
+    }
+
+    .hero-visual-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+    }
+
+    .hero-visual-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 0.4rem 0.2rem;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    /* ── Project Spec Strip ── */
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.85rem;
+      margin-top: 2.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .spec-strip {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .spec-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.95rem 1.05rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .spec-label {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+
+    .spec-value {
+      margin-top: 0.35rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* ── Section Layout ── */
+    .section {
+      padding-block: clamp(2.75rem, 6vw, 4.5rem);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: clamp(1.55rem, 1.2rem + 1.4vw, 2.25rem);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+
+    .section-sub {
+      margin: 0.45rem 0 0;
+      color: var(--ink-secondary);
+      max-width: 60ch;
+      font-size: 0.98rem;
+    }
+
+    /* ── Interactive Tabs (Showcase & Quickstart) ── */
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      gap: 0.35rem;
+      border-bottom: 1px solid var(--border-strong);
+      margin-bottom: 1.5rem;
+      padding-bottom: 0;
+      scrollbar-width: none;
+    }
+
+    .tablist::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      position: relative;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.72rem 1rem;
+      background: transparent;
+      border: 0;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 150ms ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--accent);
+    }
+
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .demo-panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+      display: grid;
+    }
+
+    @media (min-width: 900px) {
+      .demo-panel-card {
+        grid-template-columns: 1.35fr 0.65fr;
+      }
+    }
+
+    .demo-media {
+      position: relative;
+      background: #14161b;
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+    }
+
+    .demo-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+    }
+
+    .zoom-btn {
+      position: absolute;
+      right: 0.85rem;
+      bottom: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.42rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(20, 22, 27, 0.82);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .zoom-btn:hover {
+      background: rgba(20, 22, 27, 0.96);
+    }
+
+    .demo-copy {
+      padding: 1.5rem 1.6rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.25rem;
+    }
+
+    .demo-copy h3 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: -0.015em;
+    }
+
+    .demo-copy p {
+      margin: 0.55rem 0 0;
+      font-size: 0.92rem;
+      color: var(--ink-secondary);
+    }
+
+    .bullet-list {
+      margin: 0.9rem 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+      color: var(--ink-secondary);
+    }
+
+    .bullet-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .bullet-list svg {
+      width: 16px;
+      height: 16px;
+      margin-top: 0.2rem;
+      color: var(--teal);
+      flex-shrink: 0;
+    }
+
+    /* ── Capabilities Matrix ── */
+    .cap-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+
+    @media (min-width: 640px) {
+      .cap-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .cap-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .cap-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+
+    .cap-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .cap-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      margin-bottom: 0.85rem;
+    }
+
+    .cap-icon.teal {
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+
+    .cap-card h3 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .cap-card p {
+      margin: 0.45rem 0 0;
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    /* ── Model Catalog Filter ── */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .filter-pill {
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .filter-pill[aria-pressed="true"] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg);
+    }
+
+    .model-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.85rem;
+    }
+
+    @media (min-width: 640px) {
+      .model-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 960px) {
+      .model-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .model-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    .model-card[hidden] {
+      display: none;
+    }
+
+    .model-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .model-name {
+      font-weight: 700;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+
+    .model-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.14rem 0.5rem;
+      border-radius: 999px;
+      background: var(--bg-alt);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .model-desc {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--ink-secondary);
+    }
+
+    .model-note {
+      margin-top: 1rem;
+      font-size: 0.84rem;
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem;
+    }
+
+    /* ── Architecture ── */
+    .arch-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .arch-flow {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (min-width: 900px) {
+      .arch-flow {
+        grid-template-columns: repeat(5, 1fr);
+        align-items: stretch;
+      }
+    }
+
+    .arch-node {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 0.9rem 1rem;
+    }
+
+    .arch-step {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 0.25rem;
+    }
+
+    .arch-node h3 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .arch-node p {
+      margin: 0.3rem 0 0;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    .arch-modes {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      border-top: 1px solid var(--border);
+      padding-top: 1.25rem;
+    }
+
+    @media (min-width: 768px) {
+      .arch-modes {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .mode-row {
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+    }
+
+    .mode-row strong {
+      color: var(--ink);
+    }
+
+    /* ── Code Blocks & Copy Button ── */
+    .copyable {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid #2a2e39;
+    }
+
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.55rem 0.9rem;
+      border-bottom: 1px solid #2a2e39;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #a6adbd;
+    }
+
+    .copy-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .copy-tip {
+      font-size: 0.75rem;
+      color: #f4bd5c;
+      opacity: 0;
+      transition: opacity 150ms ease;
+    }
+
+    .copy-tip.visible {
+      opacity: 1;
+    }
+
+    .copy-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 28px;
+      min-height: 28px;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid #393f4e;
+      background: #222630;
+      color: #f3f1eb;
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-button:hover {
+      background: #2d3240;
+      border-color: #52596d;
+    }
+
+    .copy-button[data-copied] {
+      border-color: #f4bd5c;
+      color: #f4bd5c;
+    }
+
+    .copyable pre {
+      margin: 0;
+      padding: 1.05rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.65;
+    }
+
+    /* ── Docs & License ── */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 860px) {
+      .split-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .info-card h3 {
+      margin: 0;
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .doc-links {
+      list-style: none;
+      margin: 1rem 0 0;
+      padding: 0;
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .doc-links a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .doc-links a:hover {
+      background: var(--bg);
+      border-color: var(--border-strong);
+    }
+
+    .doc-path {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+    }
+
+    .license-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-top: 0.85rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .license-text {
+      margin: 0.85rem 0 0;
+      font-size: 0.9rem;
+      color: var(--ink-secondary);
+    }
+
+    /* ── Lightbox Dialog ── */
+    dialog.lightbox {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 0.75rem;
+      max-width: min(94vw, 1080px);
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+    }
+
+    dialog.lightbox::backdrop {
+      background: rgba(20, 22, 27, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.25rem 0.35rem 0.65rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .lightbox img {
+      border-radius: calc(var(--radius-lg) - 8px);
+      max-height: 78dvh;
+      width: 100%;
+      object-fit: contain;
+      background: #14161b;
+    }
+
+    /* ── Footer ── */
+    .site-footer {
+      padding-block: 2.25rem 3rem;
+      font-size: 0.875rem;
+      color: var(--ink-secondary);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+
+    .footer-brand {
+      display: grid;
+      gap: .18rem;
+      min-width: 230px;
+    }
+
+    .footer-brand strong {
+      color: var(--ink);
+      font-size: 1rem;
+      letter-spacing: -.02em;
+    }
+
+    .footer-brand > span {
+      color: var(--ink-secondary);
+      font-size: .82rem;
+    }
+
+    .footer-brand small {
+      color: var(--ink-muted);
+      font-size: .75rem;
+      margin-top: .25rem;
+    }
+
+    .footer-links {
+      align-items: center;
+      justify-content: flex-end;
+      gap: .55rem 1.15rem;
+    }
+
+    .footer-links a,
+    .foot-nav a {
+      color: var(--ink-secondary);
+      transition: color 160ms ease;
+    }
+
+    .footer-links a:hover,
+    .foot-nav a:hover {
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .foot-nav {
+      border-top: 1px solid rgba(255,255,255,.08);
+      margin-top: 1.5rem;
+      padding-top: 1.1rem;
+      padding-bottom: 0;
+      gap: .55rem 1.35rem;
+      font-size: .8rem;
+    }
+
+    @media (max-width: 680px) {
+      .footer-inner {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.1rem;
+      }
+      .footer-links {
+        justify-content: flex-start;
+        gap: .7rem 1rem;
+      }
+      .foot-nav {
+        margin-top: 1.25rem;
+        gap: .65rem 1rem;
+      }
+    }
+
+    /* ── Subtle Reveal (Opt-in Reduced Motion) ── */
+    @media (prefers-reduced-motion: no-preference) {
+      .reveal {
+        opacity: 0;
+        transform: translateY(14px);
+        transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .reveal.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  
+    /* layout fixes */
+    .launch-pill svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .launch-pill { min-height: 36px; white-space: nowrap; }
+    @media (max-width: 599px) {
+      .brand-version { display: none; }
+      .header-inner { gap: 0.4rem; }
+      .brand { font-size: 0.95rem; gap: 0.4rem; }
+      .header-actions .btn-sm { font-size: 0.75rem; }
+      .header-actions .btn-outline.btn-sm { font-size: 0; }
+      .header-actions, .site-nav { gap: 0.35rem; }
+      .header-actions .btn, .menu-toggle { padding-inline: 0.55rem; }
+      .header-actions .btn-outline { font-size: 0; gap: 0; }
+      .header-actions .btn-outline svg { width: 18px; height: 18px; }
+    }
+  
+    /* liquid glass */
+    body { background-image: linear-gradient(170deg, #261f14 0%, #121211 42%, #17140f 100%); background-attachment: fixed; }
+    header { backdrop-filter: blur(18px) saturate(170%); -webkit-backdrop-filter: blur(18px) saturate(170%); }
+    .hero-visual, .launch-pill, .btn-outline, .menu-toggle, .spec-item {
+      background: linear-gradient(135deg, rgba(255,255,255,.11), rgba(255,255,255,.03));
+      border-color: rgba(255,255,255,.16);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 10px 30px rgba(0,0,0,.25);
+      backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+    }
+  
+    /* Keep interface icons neutral so accent colors remain reserved for key actions. */
+  
+    .flow-lead { color: var(--ink-secondary); max-width: 62ch; }
+    .flow, .tree .node { counter-reset: none; }
+    .flow { list-style: none; padding: 0; margin: 1.5rem 0 2.5rem; display: grid; gap: 1.6rem; counter-reset: s; }
+    .flow li, .tree .node { position: relative; padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border-strong); background: linear-gradient(160deg, var(--surface-muted), var(--surface)); }
+    .flow li { counter-increment: s; }
+    .flow li::before { content: counter(s); display: inline-grid; place-items: center; width: 28px; height: 28px; margin-bottom: .5rem; border-radius: 50%; background: var(--teal-soft); color: var(--teal); font-weight: 700; }
+    .flow strong { display: block; }
+    .flow p, .tree p { margin: .35rem 0 0; font-size: .875rem; color: var(--ink-secondary); }
+    .flow li:not(:last-child)::after { content: "↓"; position: absolute; left: 50%; bottom: -1.55rem; color: var(--accent); }
+    .tree { text-align: center; margin-top: 1rem; }
+    .tree .ask { display: inline-block; border-color: var(--accent); font-weight: 700; }
+    .branches { display: grid; gap: 1rem; }
+    .ans { display: block; padding: .6rem; color: var(--accent); font-weight: 700; }
+    .ans::after { content: " ↓"; }
+    .tree code { color: var(--teal); overflow-wrap: anywhere; }
+    @media (min-width: 640px) { .branches { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 1024px) {
+      .flow { grid-template-columns: repeat(7, 1fr); gap: 1.25rem; }
+      .flow li { padding: .8rem; }
+      .flow li:not(:last-child)::after { content: "→"; left: auto; right: -1.15rem; top: 45%; bottom: auto; }
+    }
+  
+    .faq details { max-width: 780px; border-bottom: 1px solid var(--border-strong); }
+    .faq summary { padding: 1rem 0; font-weight: 600; cursor: pointer; }
+    .faq summary:hover { color: var(--accent); }
+    .faq p { margin: 0 0 1rem; color: var(--ink-secondary); }
+    .faq code { color: var(--teal); overflow-wrap: anywhere; }
+    /* motion: one shine on main buttons, gentle lift on cards */
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+      a.btn { position: relative; overflow: hidden; }
+      a.btn::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.45) 50%, transparent 65%); transform: translateX(-110%); }
+      a.btn:hover::after, a.btn:focus-visible::after { transform: translateX(110%); transition: transform .7s ease; }
+      .flow li, .tree .node, .spec-item { transition: transform .2s ease, border-color .2s ease; }
+      .flow li:hover, .tree .node:hover, .spec-item:hover { transform: translateY(-3px); border-color: var(--accent); }
+      .hero-visual { position: relative; overflow: hidden; }
+      .hero-visual::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.14) 50%, transparent 60%); transform: translateX(-120%); animation: sheen 1.4s .6s ease forwards; }
+      @keyframes sheen { to { transform: translateX(120%); } }
+    }
+    section[id] { scroll-margin-top: 80px; }
+    .foot-nav { display: flex; flex-wrap: wrap; gap: 1.25rem; padding-top: 1rem; padding-bottom: 1rem; font-size: .875rem; }
+    .foot-nav a:hover { color: var(--accent); }
+    @media (min-width: 960px) and (max-width: 1159px) { .nav-links { gap: 0; } .nav-links a { padding-inline: .35rem; font-size: .8rem; } .brand-version { display: none; } }
+
+
+    /* Refined liquid-glass system: keep the effect, improve depth and legibility. */
+    :root {
+      --bg: #0b0b0a;
+      --bg-alt: #171715;
+      --surface: rgba(27, 27, 25, .78);
+      --surface-muted: rgba(34, 34, 31, .76);
+      --ink: #f5f4ef;
+      --ink-secondary: #c5c2b9;
+      --ink-muted: #96938a;
+      --border: rgba(255,255,255,.10);
+      --border-strong: rgba(255,255,255,.16);
+      --accent: #f4bd5c;
+      --accent-hover: #ffd17c;
+      --accent-soft: rgba(244,189,92,.13);
+      --teal: #f4d69d;
+      --teal-soft: rgba(244,189,92,.12);
+      --shadow-sm: 0 8px 24px rgba(0,0,0,.18);
+      --shadow-md: 0 18px 48px rgba(0,0,0,.28);
+    }
+    body {
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse at 12% 0%, rgba(244,189,92,.105), transparent 34%),
+                        radial-gradient(ellipse at 88% 18%, rgba(255,255,255,.045), transparent 28%),
+                        linear-gradient(160deg, #15130f 0%, #0b0b0a 48%, #11100d 100%);
+      background-attachment: fixed;
+    }
+    .site-header {
+      background: rgba(15,15,14,.72);
+      border-bottom: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 8px 28px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.07);
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+    }
+    .hero-visual, .launch-pill, .btn-outline, .menu-toggle, .spec-item,
+    .demo-panel-card, .info-card, .model-card, .capability-card, .tree .node, .flow li {
+      background: linear-gradient(145deg, rgba(255,255,255,.085), rgba(255,255,255,.025));
+      border-color: rgba(255,255,255,.13);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 14px 34px rgba(0,0,0,.22);
+    }
+    .hero-visual, .launch-pill, .btn-outline, .menu-toggle, .spec-item {
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+    }
+    .hero-visual { padding: .75rem; border-radius: 24px; }
+    .hero-visual-frame, .demo-media { background: rgba(8,8,8,.78); }
+    .hero-visual-frame img, .demo-media img { object-fit: contain; padding: clamp(0px, .8vw, 10px); }
+    .hero-visual-caption { padding-inline: .55rem; }
+    .section { border-bottom-color: rgba(255,255,255,.085); }
+    .section-head { align-items: center; }
+    .section-title, .section h2 { text-wrap: balance; }
+    .section-sub, .hero-desc { line-height: 1.75; }
+    .model-card, .capability-card, .info-card { border-radius: 18px; }
+    .model-card:hover, .capability-card:hover, .info-card:hover { border-color: rgba(244,189,92,.38); }
+    .btn-primary { background-image: linear-gradient(135deg, #ffdc98, #f0ad43); box-shadow: 0 8px 24px rgba(244,189,92,.16), inset 0 1px rgba(255,255,255,.45); }
+    .btn-primary:hover { box-shadow: 0 10px 28px rgba(244,189,92,.22), inset 0 1px rgba(255,255,255,.5); }
+    .tab-btn[aria-selected="true"] { color: #ffd17c; }
+    .tab-btn[aria-selected="true"]::after { border-color: var(--accent); }
+    .zoom-btn { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .site-footer { border-top: 1px solid rgba(255,255,255,.10); }
+    .icon, .btn svg, .spec-label svg, .cap-icon svg, .site-header svg { color: var(--ink-secondary); }
+    .cap-icon.teal svg { color: var(--ink-secondary); }
+    .nav-links a[aria-current="location"], .mobile-menu-list a[aria-current="location"] { color: var(--accent); }
+    .mobile-menu-panel { background: rgba(18,18,17,.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-color: rgba(255,255,255,.12); }
+    .mobile-menu-list a:hover, .mobile-menu-list a[aria-current="location"] { background: rgba(255,255,255,.07); }
+    @media (max-width: 1099px) {
+      .site-nav .nav-links { display: none !important; }
+      .site-nav .menu-toggle { display: inline-flex !important; }
+      .site-nav { justify-content: flex-end; }
+    }
+    @media (min-width: 1100px) {
+      .site-nav .nav-links { display: flex !important; }
+      .site-nav .menu-toggle, .mobile-menu-panel { display: none !important; }
+    }
+    @media (max-width: 680px) {
+      .container { width: min(100% - 1.25rem, var(--max-w)); }
+      .header-inner { min-height: 62px; gap: .45rem; }
+      .brand { font-size: .92rem; gap: .38rem; }
+      .brand-mark img { width: 25px; height: 25px; }
+      .header-actions { gap: .35rem; }
+      .header-actions > .btn { min-height: 35px; padding: .35rem .58rem; font-size: .74rem; }
+      .header-actions > .btn-outline span { display: none; }
+      .header-actions > .btn-outline { width: 36px; padding-inline: 0; }
+      .menu-toggle { min-height: 35px; padding: .35rem .55rem; font-size: .74rem; }
+      .hero { padding-top: 2.4rem; }
+      .hero h1 { font-size: clamp(2.15rem, 10vw, 3.2rem); }
+      .hero-cta-row { flex-wrap: wrap; }
+      .hero-cta-row .btn { flex: 1 1 auto; }
+      .spec-strip { grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1.7rem; }
+      .spec-item { padding: .75rem; min-width: 0; }
+      .spec-value { font-size: .82rem; overflow-wrap: anywhere; }
+      .section { padding-block: 2.6rem; }
+      .demo-media { aspect-ratio: 4 / 3; }
+      .demo-copy { padding: 1.1rem; }
+      .flow { gap: 1.45rem; }
+      .footer-inner { align-items: flex-start; }
+    }
+    @media (max-width: 390px) {
+      .brand-version { display: none; }
+      .header-actions > .btn-primary span { display: none; }
+      .header-actions > .btn-primary { width: 36px; padding-inline: 0; }
+      .spec-strip { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .reveal { opacity: 1 !important; transform: none !important; }
+    }
+
+  
+    /* Preview actions: keep the play/launch glyph visible beside its label. */
+    .btn svg {
+      display: inline-block;
+      visibility: visible;
+      opacity: 1;
+      flex: 0 0 16px;
+    }
+    .header-actions > a.btn-primary svg {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+    }
+    .header-actions > a.btn-primary span {
+      display: inline;
+    }
+    .header-actions > a.btn-primary {
+      width: auto;
+      min-width: 0;
+      gap: .48rem;
+      padding-inline: .82rem;
+    }
+
+    .requirements-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .55rem;
+      margin: 1rem 0 1.35rem;
+    }
+    .requirements-strip span {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .48rem .7rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(255,255,255,.035);
+      color: var(--ink-secondary);
+      font-size: .78rem;
+    }
+    .requirements-strip strong { color: var(--ink); font-weight: 600; }
+    .quickstart-tabs { min-width: 0; }
+    .quickstart-panel { min-width: 0; display: grid; gap: 1rem; }
+    .install-intro { margin-top: .35rem; }
+    .install-intro h3 { margin: 0 0 .3rem; font-size: 1rem; color: var(--ink); }
+    .install-intro p, .quickstart-note {
+      margin: 0;
+      max-width: 76ch;
+      color: var(--ink-secondary);
+      font-size: .88rem;
+      line-height: 1.65;
+    }
+    .install-choice-grid, .docs-grid, .license-layout {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .install-choice {
+      min-width: 0;
+      padding: 1rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,.035);
+    }
+    .install-choice strong { display: block; margin-bottom: .35rem; color: var(--ink); }
+    .install-choice p { margin: 0 0 .7rem; color: var(--ink-secondary); font-size: .84rem; line-height: 1.55; }
+    .install-choice code { overflow-wrap: anywhere; }
+    .quickstart-panel .copyable { width: 100%; min-width: 0; }
+    .quickstart-panel pre {
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      white-space: pre;
+      tab-size: 2;
+      -webkit-overflow-scrolling: touch;
+    }
+    .quickstart-panel pre code {
+      display: block;
+      min-width: max-content;
+      white-space: pre;
+      overflow-wrap: normal;
+    }
+    .docs-grid .info-card, .license-layout .info-card { min-width: 0; }
+    .docs-grid .doc-links a { gap: .8rem; align-items: flex-start; }
+    .docs-grid .doc-path { overflow-wrap: anywhere; text-align: right; }
+    .faq { max-width: 900px; }
+    .faq details { max-width: none; }
+    .faq summary { line-height: 1.45; }
+    .faq p { line-height: 1.7; max-width: 78ch; }
+
+    @media (max-width: 720px) {
+      .install-choice-grid, .docs-grid, .license-layout { grid-template-columns: 1fr; }
+      .requirements-strip { gap: .4rem; }
+      .requirements-strip span { font-size: .72rem; padding: .42rem .58rem; }
+      .quickstart-panel pre { font-size: .76rem; padding: .9rem; }
+      .header-actions > a.btn-primary { width: 36px; min-width: 36px; padding-inline: 0; }
+      .header-actions > a.btn-primary span { display: none; }
+      .header-actions > a.btn-primary svg { width: 17px; height: 17px; }
+    }
+
+  
+
+    .site-header .header-actions > a.btn-primary > svg {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      width: 18px !important;
+      height: 18px !important;
+      flex: 0 0 18px !important;
+      stroke: none !important;
+      color: #241b0e !important;
+      fill: #241b0e !important;
+      position: relative;
+      z-index: 2;
+    }
+    .site-header .header-actions > a.btn-primary > span {
+      display: inline !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      color: #241b0e !important;
+      position: relative;
+      z-index: 2;
+    }
+    .site-header .header-actions > a.btn-primary::after {
+      z-index: 1;
+      opacity: .75;
+    }
+
+    /* Polished liquid-glass details and restrained interaction feedback. */
+    .info-card, .model-card, .capability-card, .demo-panel-card, .install-choice {
+      position: relative;
+      overflow: hidden;
+      transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+    }
+    .info-card::before, .model-card::before, .capability-card::before, .demo-panel-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(125deg, rgba(255,255,255,.075), transparent 28%, transparent 72%, rgba(244,189,92,.035));
+      opacity: .7;
+    }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      .info-card:hover, .model-card:hover, .capability-card:hover, .demo-panel-card:hover, .install-choice:hover {
+        transform: translateY(-3px);
+        border-color: rgba(244,189,92,.28);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 18px 42px rgba(0,0,0,.3), 0 0 24px rgba(244,189,92,.045);
+      }
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.045);
+      }
+    }
+    .license-warning {
+      margin: 1rem 0;
+      padding: 1rem 1.1rem;
+      border: 1px solid rgba(244,189,92,.32);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(244,189,92,.10), rgba(255,255,255,.025));
+    }
+    .license-warning strong {
+      display: block;
+      margin-bottom: .4rem;
+      color: var(--accent);
+      font-size: .88rem;
+      letter-spacing: .01em;
+    }
+    .license-warning p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: .84rem;
+      line-height: 1.65;
+    }
+    @media (max-width: 390px) {
+      .site-header .header-actions > a.btn-primary {
+        width: 38px !important;
+        min-width: 38px !important;
+        padding-inline: 0 !important;
+      }
+      .site-header .header-actions > a.btn-primary > span { display: none !important; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .btn::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(108deg, transparent 25%, rgba(255,255,255,.38) 48%, transparent 68%);
+        transform: translateX(-125%);
+        transition: transform .72s cubic-bezier(.2,.65,.2,1);
+      }
+      .btn:hover::after, .btn:focus-visible::after { transform: translateX(125%); }
+      .info-card, .model-card, .capability-card, .demo-panel-card { will-change: transform; }
+    }
+
+
+
+    /* Ambient motion polish: directional sheen, soft light drift and crisp entrances. */
+    @media (prefers-reduced-motion: no-preference) {
+      .site-header {
+        isolation: isolate;
+      }
+      .site-header::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 1px;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent 0%, rgba(244,189,92,.12) 18%, rgba(244,189,92,.72) 50%, rgba(244,189,92,.12) 82%, transparent 100%);
+        background-size: 220% 100%;
+        animation: headerLineFlow 8s linear infinite;
+      }
+      @keyframes headerLineFlow {
+        from { background-position: 100% 0; }
+        to { background-position: -120% 0; }
+      }
+
+      /* A slow, one-way light pass; hover retriggers a faster sweep. */
+      .info-card::after, .model-card::after, .capability-card::after,
+      .demo-panel-card::after, .install-choice::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        top: -35%;
+        left: -75%;
+        width: 42%;
+        height: 170%;
+        pointer-events: none;
+        opacity: 0;
+        transform: rotate(18deg) translateX(-30%);
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,.075), rgba(244,189,92,.11), transparent);
+        transition: opacity .25s ease;
+      }
+      .info-card:hover::after, .model-card:hover::after,
+      .capability-card:hover::after, .demo-panel-card:hover::after,
+      .install-choice:hover::after {
+        opacity: 1;
+        animation: cardSideShine .95s cubic-bezier(.2,.65,.2,1) both;
+      }
+      @keyframes cardSideShine {
+        from { transform: rotate(18deg) translateX(-30%); }
+        to { transform: rotate(18deg) translateX(420%); }
+      }
+
+      .hero-visual-frame {
+        position: relative;
+        isolation: isolate;
+      }
+      .hero-visual-frame::before {
+        content: "";
+        position: absolute;
+        z-index: 2;
+        inset: -1px;
+        pointer-events: none;
+        border-radius: inherit;
+        background: linear-gradient(112deg, transparent 28%, rgba(255,255,255,.13) 47%, rgba(244,189,92,.12) 52%, transparent 70%);
+        background-size: 230% 100%;
+        animation: heroFrameShine 7.5s ease-in-out infinite;
+      }
+      @keyframes heroFrameShine {
+        0%, 12% { background-position: 130% 0; opacity: 0; }
+        24% { opacity: .8; }
+        48%, 100% { background-position: -130% 0; opacity: 0; }
+      }
+
+      .launch-pill {
+        animation: pillBreath 4.8s ease-in-out infinite;
+      }
+      @keyframes pillBreath {
+        0%, 100% { box-shadow: 0 0 0 rgba(244,189,92,0); }
+        50% { box-shadow: 0 0 22px rgba(244,189,92,.10); }
+      }
+
+      .reveal:not(.is-visible) {
+        transform: translateY(14px);
+        opacity: 0;
+      }
+      .reveal.is-visible {
+        animation: contentSettle .65s cubic-bezier(.2,.7,.25,1) both;
+      }
+      @keyframes contentSettle {
+        from { opacity: 0; transform: translateY(14px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .site-header::after, .hero-visual-frame::before,
+      .info-card::after, .model-card::after, .capability-card::after,
+      .demo-panel-card::after, .install-choice::after {
+        animation: none !important;
+        transition: none !important;
+      }
+      .reveal:not(.is-visible) { opacity: 1; transform: none; }
+    }
+
+
+    /* Editorial motion pass: directional reveals, ambient edge light and restrained depth. */
+    @media (prefers-reduced-motion: no-preference) {
+      body.motion-ready .motion-reveal {
+        opacity: 0;
+        transform: translate3d(var(--reveal-x, 0px), 22px, 0) scale(.985);
+        filter: blur(3px);
+        transition:
+          opacity .72s cubic-bezier(.2,.7,.2,1),
+          transform .78s cubic-bezier(.16,1,.3,1),
+          filter .72s ease;
+        transition-delay: var(--reveal-delay, 0ms);
+        will-change: opacity, transform;
+      }
+      body.motion-ready .motion-reveal.from-left { --reveal-x: -34px; }
+      body.motion-ready .motion-reveal.from-right { --reveal-x: 34px; }
+      body.motion-ready .motion-reveal.is-visible {
+        opacity: 1;
+        transform: translate3d(0,0,0) scale(1);
+        filter: blur(0);
+      }
+
+      .info-card, .model-card, .demo-panel-card, .install-choice {
+        isolation: isolate;
+        transform: translateZ(0);
+      }
+      .info-card::before, .model-card::before, .demo-panel-card::before,
+      .install-choice::before {
+        z-index: -1;
+        background:
+          radial-gradient(260px circle at var(--spot-x, 100%) var(--spot-y, 0%),
+            rgba(244,189,92,.105), transparent 62%);
+        opacity: 0;
+        transition: opacity .35s ease;
+      }
+      .info-card:hover::before, .model-card:hover::before,
+      .demo-panel-card:hover::before, .install-choice:hover::before {
+        opacity: 1;
+      }
+      .info-card:hover, .model-card:hover, .demo-panel-card:hover,
+      .install-choice:hover {
+        transform: translateY(-4px);
+        border-color: rgba(244,189,92,.42);
+        box-shadow:
+          inset 0 1px 0 rgba(255,255,255,.15),
+          0 18px 42px rgba(0,0,0,.28),
+          0 0 26px rgba(244,189,92,.075);
+      }
+
+      /* Fine animated perimeter, not a permanently glowing neon border. */
+      .model-card::after, .info-card::after, .demo-panel-card::after,
+      .install-choice::after {
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 1px;
+        opacity: .0;
+        transform: translateX(-105%);
+        background: linear-gradient(90deg, transparent, rgba(255,220,160,.8), transparent);
+        transition: opacity .2s ease;
+      }
+      .model-card:hover::after, .info-card:hover::after,
+      .demo-panel-card:hover::after, .install-choice:hover::after {
+        opacity: .9;
+        animation: edgeGlint 1.15s cubic-bezier(.2,.65,.2,1) both;
+      }
+      @keyframes edgeGlint {
+        from { transform: translateX(-105%); }
+        to { transform: translateX(105%); }
+      }
+
+      .section-head .section-title,
+      .section-head h2 {
+        text-shadow: 0 0 28px rgba(244,189,92,.045);
+      }
+      .btn-primary {
+        position: relative;
+        overflow: hidden;
+        transition: transform .22s ease, box-shadow .25s ease, filter .25s ease;
+      }
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.045);
+      }
+      .btn-primary:active { transform: translateY(0) scale(.985); }
+
+      .spec-item {
+        transition: border-color .25s ease, background .25s ease, transform .25s ease;
+      }
+      .spec-item:hover {
+        transform: translateY(-2px);
+        border-color: rgba(244,189,92,.32);
+        background-color: rgba(244,189,92,.045);
+      }
+    }
+
+    @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+      body.motion-ready .motion-reveal.from-left,
+      body.motion-ready .motion-reveal.from-right {
+        --reveal-x: 0px;
+        transform: translate3d(0,18px,0) scale(.99);
+      }
+      .info-card:hover, .model-card:hover, .demo-panel-card:hover,
+      .install-choice:hover { transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .motion-reveal {
+        opacity: 1 !important;
+        transform: none !important;
+        filter: none !important;
+        transition: none !important;
+      }
+      .info-card:hover, .model-card:hover, .demo-panel-card:hover,
+      .install-choice:hover, .btn-primary:hover {
+        transform: none !important;
+      }
+    }
+
+
+    /* ForMesh3D interaction pass: real card selectors + directional reveal + animated mobile menu. */
+    .mobile-menu-panel {
+      display: block;
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-9px) scale(.99);
+      transform-origin: top center;
+      padding: 0 1rem;
+      border-top-color: transparent;
+      pointer-events: none;
+      transition:
+        max-height .38s cubic-bezier(.2,.7,.2,1),
+        opacity .22s ease,
+        transform .32s cubic-bezier(.2,.7,.2,1),
+        padding .32s ease,
+        border-color .22s ease;
+    }
+    .mobile-menu-panel[hidden] { display: none; }
+    .mobile-menu-panel[data-state="open"] {
+      max-height: min(72vh, 620px);
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      padding: .75rem 1rem 1rem;
+      border-top-color: rgba(255,255,255,.12);
+      pointer-events: auto;
+    }
+    .mobile-menu-list li {
+      opacity: 0;
+      transform: translateX(-12px);
+      transition:
+        opacity .22s ease,
+        transform .32s cubic-bezier(.2,.7,.2,1);
+      transition-delay: 0ms;
+    }
+    .mobile-menu-panel[data-state="open"] .mobile-menu-list li {
+      opacity: 1;
+      transform: translateX(0);
+      transition-delay: calc(var(--menu-index, 0) * 38ms);
+    }
+    .mobile-menu-list a {
+      position: relative;
+      border: 1px solid transparent;
+      transition:
+        color .2s ease,
+        background-color .2s ease,
+        border-color .2s ease,
+        transform .2s ease,
+        padding-left .2s ease;
+    }
+    .mobile-menu-list a::before {
+      content: "";
+      position: absolute;
+      left: .25rem;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0;
+      transform: translateY(-50%) scale(.5);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .mobile-menu-list a:hover,
+    .mobile-menu-list a:focus-visible,
+    .mobile-menu-list a[aria-current="location"] {
+      color: var(--ink);
+      background: rgba(244,189,92,.075);
+      border-color: rgba(244,189,92,.16);
+      padding-left: 1.05rem;
+    }
+    .mobile-menu-list a:hover::before,
+    .mobile-menu-list a:focus-visible::before,
+    .mobile-menu-list a[aria-current="location"]::before {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+    }
+    .menu-toggle {
+      position: relative;
+      overflow: hidden;
+      transition:
+        transform .22s ease,
+        color .22s ease,
+        border-color .22s ease,
+        box-shadow .22s ease,
+        background .22s ease;
+    }
+    .menu-toggle svg {
+      transition: transform .32s cubic-bezier(.2,.7,.2,1);
+    }
+    .menu-toggle[aria-expanded="true"] {
+      border-color: rgba(244,189,92,.55);
+      box-shadow: 0 0 0 3px rgba(244,189,92,.08), 0 8px 22px rgba(0,0,0,.22);
+      color: var(--accent);
+    }
+    .menu-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+    @media (prefers-reduced-motion: no-preference) {
+      body.motion-enabled .motion-card {
+        opacity: 0;
+        transform: translate3d(var(--enter-x, 0px), 22px, 0) scale(.985);
+        filter: blur(2px);
+        transition:
+          opacity .68s cubic-bezier(.2,.7,.2,1),
+          transform .76s cubic-bezier(.16,1,.3,1),
+          filter .68s ease;
+        transition-delay: var(--motion-delay, 0ms);
+        will-change: opacity, transform;
+      }
+      body.motion-enabled .motion-card.from-left { --enter-x: -32px; }
+      body.motion-enabled .motion-card.from-right { --enter-x: 32px; }
+      body.motion-enabled .motion-card.is-inview {
+        opacity: 1;
+        transform: translate3d(0,0,0) scale(1);
+        filter: blur(0);
+        transition-delay: 0ms;
+      }
+
+      /* Cards use the real class names present in this document. */
+      .fx-card {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        transition:
+          transform .28s cubic-bezier(.2,.7,.2,1),
+          border-color .25s ease,
+          box-shadow .28s ease,
+          background-color .25s ease;
+      }
+      .fx-card::before {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        opacity: 0;
+        background: radial-gradient(
+          290px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+          rgba(244,189,92,.14), transparent 68%
+        );
+        transition: opacity .3s ease;
+      }
+      .fx-card::after {
+        content: "";
+        position: absolute;
+        z-index: 2;
+        top: -45%;
+        left: -78%;
+        width: 48%;
+        height: 190%;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateX(-35%) rotate(18deg);
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(255,255,255,.055) 38%,
+          rgba(255,220,160,.19) 52%,
+          transparent
+        );
+      }
+      .fx-card > * {
+        position: relative;
+        z-index: 1;
+      }
+      body.motion-enabled .motion-card.is-inview:hover {
+        transform: translateY(-5px) scale(1.006);
+        border-color: rgba(244,189,92,.42);
+        box-shadow:
+          inset 0 1px 0 rgba(255,255,255,.16),
+          0 18px 42px rgba(0,0,0,.32),
+          0 0 28px rgba(244,189,92,.09);
+      }
+      .fx-card:hover::before,
+      .fx-card:focus-within::before { opacity: 1; }
+      .fx-card:hover::after,
+      .fx-card:focus-within::after {
+        opacity: 1;
+        animation: cardSweep .95s cubic-bezier(.2,.65,.2,1) both;
+      }
+      @keyframes cardSweep {
+        from { transform: translateX(-35%) rotate(18deg); }
+        to { transform: translateX(390%) rotate(18deg); }
+      }
+
+      .menu-toggle:hover,
+      .menu-toggle:focus-visible {
+        transform: translateY(-2px);
+        border-color: rgba(244,189,92,.48);
+        box-shadow: 0 8px 24px rgba(0,0,0,.24), 0 0 18px rgba(244,189,92,.08);
+      }
+      .btn-outline:hover,
+      .filter-pill:hover,
+      .tab-btn:hover {
+        border-color: rgba(244,189,92,.38);
+        box-shadow: 0 7px 20px rgba(0,0,0,.2), 0 0 16px rgba(244,189,92,.055);
+      }
+      .filter-pill { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease, color .2s ease; }
+      .filter-pill:hover { transform: translateY(-2px); color: var(--ink); }
+      .filter-pill[aria-pressed="true"] {
+        box-shadow: 0 5px 18px rgba(244,189,92,.12);
+      }
+    }
+
+    @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+      body.motion-enabled .motion-card.from-left { --enter-x: -14px; }
+      body.motion-enabled .motion-card.from-right { --enter-x: 14px; }
+      body.motion-enabled .motion-card { transform: translate3d(var(--enter-x, 0px), 18px, 0) scale(.99); }
+      body.motion-enabled .motion-card.is-inview { transform: translate3d(0,0,0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mobile-menu-panel,
+      .mobile-menu-list li,
+      .mobile-menu-list a,
+      .menu-toggle,
+      .menu-toggle svg {
+        transition: none !important;
+        transform: none !important;
+      }
+    }
+
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">
+          <img
+            src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/public/icons/icon-64.png"
+            onerror="this.onerror=null;this.src='./public/icons/icon-64.png';"
+            alt=""
+            width="28"
+            height="28"
+          />
+        </span>
+        <span>ForMesh3D</span>
+        <span class="brand-version">v2.0.3</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="#demo">Demo</a></li>
+          <li><a href="#capabilities">Capabilities</a></li>
+          <li><a href="#models">Models</a></li>
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#quickstart">Quick Start</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="#docs">Documentation</a></li>
+          <li><a href="#license">License</a></li>
+        </ul>
+
+        <div class="header-actions">
+          <a
+            class="btn btn-outline btn-sm"
+            href="https://github.com/Silentzx2/ForMesh3D"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <button
+            id="mobileMenuBtn"
+            class="menu-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobileMenuPanel"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <div id="mobileMenuPanel" class="mobile-menu-panel" hidden>
+      <ul class="mobile-menu-list">
+        <li><a href="#how-it-works">How it works</a></li>
+        <li><a href="#demo">Demo Gallery</a></li>
+        <li><a href="#capabilities">Capabilities</a></li>
+        <li><a href="#models">Model Catalog</a></li>
+        <li><a href="#architecture">Architecture &amp; MCP</a></li>
+        <li><a href="#quickstart">Quick Start</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a href="#docs">Documentation</a></li>
+        <li><a href="#license">License</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero -->
+    <section id="top" class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <p class="eyebrow">Open Source · Apache-2.0 · Self-Hosted</p>
+            <h1>
+              Your complete <span class="serif-accent">AI 3D Asset Studio</span> in one local workspace.
+            </h1>
+            <p class="hero-desc">
+              Generate 3D meshes from images, paint PBR textures, retopologize, unwrap UVs, segment parts,
+              auto-rig, bake high-to-low game maps, orchestrate node workflows, and export game-engine bundles.
+              all backed by FastAPI, SQLite, and a local Three.js viewport.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                class="btn btn-primary"
+                href="https://formesh3d-preview.netlify.app/workspace/generate"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="#4a2d08" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+                  <path d="M8 21h8M12 17v4M10 8l5 2.5-5 2.5z"></path>
+                </svg>
+                <span>Open Live Preview</span>
+              </a>
+              <a
+                class="btn btn-dark"
+                href="https://github.com/Silentzx2/ForMesh3D"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="16 18 22 12 16 6"></polyline>
+                  <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+                <span>Clone Repository</span>
+              </a>
+              <a class="btn btn-outline" href="#quickstart">
+                <span>Quick Start</span>
+              </a>
+            </div>
+
+            <div class="launch-links">
+              <span>Run on cloud GPU:</span>
+              <a
+                class="launch-pill"
+                href="https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M9.5 9.5a3.5 3.5 0 0 1 5 0"></path>
+                </svg>
+                <span>Google Colab Notebook</span>
+              </a>
+              <a
+                class="launch-pill"
+                href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M6 4v16"></path>
+                  <path d="M16 4l-7 8 7 8"></path>
+                </svg>
+                <span>Kaggle Notebook</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="hero-visual-frame">
+              <img
+                src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/banner.png"
+                onerror="this.onerror=null;this.src='./assets/banner.png';"
+                alt="ForMesh3D AI-powered 3D asset studio workspace banner"
+                width="1280"
+                height="800"
+                fetchpriority="high"
+              />
+            </div>
+            <div class="hero-visual-caption">
+              <span>Next.js 16 Studio · Three.js 0.186 · FastAPI Backend</span>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                data-lightbox-src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/banner.png"
+                data-lightbox-alt="ForMesh3D Studio Banner"
+              >
+                Expand
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Project Quick Info Strip -->
+        <div class="spec-strip">
+          <div class="spec-item">
+            <div class="spec-label">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+              <span>Frontend Stack</span>
+            </div>
+            <div class="spec-value">Next.js 16 · React 19 · Three.js</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <span>Backend &amp; State</span>
+            </div>
+            <div class="spec-value">FastAPI · Python 3.10 · SQLite</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+                <path d="M2 17l10 5 10-5"></path>
+                <path d="M2 12l10 5 10-5"></path>
+              </svg>
+              <span>Integrations</span>
+            </div>
+            <div class="spec-value">FastMCP (/mcp) · DAG Workflows</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+              </svg>
+              <span>Project License</span>
+            </div>
+            <div class="spec-value">Apache License 2.0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Demo Gallery (Accessible Tabbed Showcase) -->
+    <section id="how-it-works" class="section">
+      <div class="container">
+        <h2>How it works</h2>
+        <p class="flow-lead">From one image to a game-ready asset. Check each result in the 3D viewport before moving to the next step.</p>
+        <ol class="flow"><li><strong>Image</strong><p>Start with a picture of the object or character.</p></li><li><strong>3D shape</strong><p>An image-to-3D model builds the mesh.</p></li><li><strong>Retopo + UV</strong><p>Clean up the topology and unwrap UVs.</p></li><li><strong>PBR texture</strong><p>Paint multi-view PBR textures.</p></li><li><strong>Rig + motion</strong><p>For characters only: add a skeleton and animation.</p></li><li><strong>LOD + bake</strong><p>Make LODs, collision and high-to-low maps.</p></li><li><strong>Export</strong><p>Download GLB, OBJ, FBX or an engine pack.</p></li></ol>
+        <h3>Which setup should you use?</h3>
+        <div class="tree">
+          <div class="node ask">Do you have a Linux machine with an NVIDIA GPU?</div>
+          <div class="branches">
+            <div><span class="ans">Yes</span><div class="node"><strong>Run it locally</strong><p>Clone the repository, run <code>bun install --frozen-lockfile</code>, then <code>bash scripts/setup.sh --cuda</code>, then <code>bash scripts/start.sh</code>. Docker Compose is also covered in Quick Start.</p></div></div>
+            <div><span class="ans">No</span><div class="node"><strong>Use a cloud GPU</strong><p>Open the Colab or Kaggle notebook and run its cells. CPU mode is available for development.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Interactive Studio Tour &amp; Demo Screens</h2>
+            <p class="section-sub">
+              Explore the main 3D creation workspace, the conversational Agent assistant, and the node-based DAG pipeline editor.
+            </p>
+          </div>
+          
+        </div>
+
+        <div class="demo-tabs" data-tabs>
+          <div class="tablist" role="tablist" aria-label="ForMesh3D workspace previews">
+            <button type="button" role="tab" id="tab-studio" aria-selected="true" class="tab-btn">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              </svg>
+              <span>3D Studio &amp; Viewport</span>
+            </button>
+            <button type="button" role="tab" id="tab-agent" aria-selected="false" class="tab-btn">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>Agent Mode (Beta)</span>
+            </button>
+            <button type="button" role="tab" id="tab-workflows" aria-selected="false" class="tab-btn">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="6" height="6" rx="1"></rect>
+                <rect x="15" y="15" width="6" height="6" rx="1"></rect>
+                <path d="M9 6h4a2 2 0 0 1 2 2v7"></path>
+              </svg>
+              <span>Node Workflow Editor</span>
+            </button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-studio" tabindex="0">
+            <div class="demo-panel-card">
+              <div class="demo-media">
+                <img
+                  src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/workspace-screenshot-1.png"
+                  onerror="this.onerror=null;this.src='./assets/workspace-screenshot-1.png';"
+                  alt="ForMesh3D workspace with 3D viewport, tool rail, and inspector panel"
+                  loading="lazy"
+                />
+                <button
+                  type="button"
+                  class="zoom-btn"
+                  data-lightbox-src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/workspace-screenshot-1.png"
+                  data-lightbox-alt="ForMesh3D workspace with 3D viewport and tool panels"
+                >
+                  Zoom Image
+                </button>
+              </div>
+              <div class="demo-copy">
+                <div>
+                  <h3>Central 3D Viewport &amp; Contextual Tools</h3>
+                  <p>
+                    Inspect OBJ, GLB/GLTF, FBX, STL, and PLY assets locally in Three.js with wireframe overlays,
+                    shading modes, camera presets, and source-scoped asset lineage.
+                  </p>
+                  <ul class="bullet-list">
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>YAML-driven model parameters synced directly from backend schemas</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Responsive desktop 3-pane dock &amp; mobile single-pane view switcher</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Exports single GLB/OBJ/FBX, engine packs, or workspace archives</span>
+                    </li>
+                  </ul>
+                </div>
+                
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-agent" hidden="until-found">
+            <div class="demo-panel-card">
+              <div class="demo-media">
+                <img
+                  src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/agent-panel-screenshot.png"
+                  onerror="this.onerror=null;this.src='./assets/agent-panel-screenshot.png';"
+                  alt="ForMesh3D Agent panel showing streamed chat, plan checklist, and context meter"
+                  loading="lazy"
+                />
+                <button
+                  type="button"
+                  class="zoom-btn"
+                  data-lightbox-src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/agent-panel-screenshot.png"
+                  data-lightbox-alt="ForMesh3D Agent panel chat, plan, and context meter"
+                >
+                  Zoom Image
+                </button>
+              </div>
+              <div class="demo-copy">
+                <div>
+                  <h3>Conversational Studio Agent (Beta)</h3>
+                  <p>
+                    Connect an OpenAI-compatible HTTPS endpoint (with <code>AGENT_API_KEY</code> kept server-side)
+                    to plan jobs, search SQLite FTS5 project docs, and build workflow graphs safely.
+                  </p>
+                  <ul class="bullet-list">
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>SSE token streaming with collapsible reasoning &amp; context meter</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Single-use human approval gate for destructive actions &amp; workflow runs</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Workspace-scoped image + mesh attachments persisted in SQLite</span>
+                    </li>
+                  </ul>
+                </div>
+                <a
+                  class="btn btn-outline btn-sm"
+                  href="https://github.com/Silentzx2/ForMesh3D#agent-mode-beta"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Read Agent Docs ↗
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-workflows" hidden="until-found">
+            <div class="demo-panel-card">
+              <div class="demo-media">
+                <img
+                  src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/workflows-screenshot.png"
+                  onerror="this.onerror=null;this.src='./assets/workflows-screenshot.png';"
+                  alt="ForMesh3D Node Workflow Editor showing connected typed 3D pipeline nodes"
+                  loading="lazy"
+                />
+                <button
+                  type="button"
+                  class="zoom-btn"
+                  data-lightbox-src="https://raw.githubusercontent.com/Silentzx2/ForMesh3D/dev/assets/workflows-screenshot.png"
+                  data-lightbox-alt="ForMesh3D Node Workflow Editor"
+                >
+                  Zoom Image
+                </button>
+              </div>
+              <div class="demo-copy">
+                <div>
+                  <h3>Sequential DAG Node Pipelines</h3>
+                  <p>
+                    Chain Input, Image-to-3D, Texture/PBR, Retopology, UV Unwrap, Segmentation, Auto-Rig,
+                    and Output nodes using typed <code>IMAGE</code>, <code>MESH</code>, and <code>TEXT</code> ports.
+                  </p>
+                  <ul class="bullet-list">
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Canonical <code>formesh3d.workflow</code> v1 schema with JSON import/export</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Live per-node model schemas loaded from backend catalog metadata</span>
+                    </li>
+                    <li>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span>Sequential GPU execution managed by the backend scheduler</span>
+                    </li>
+                  </ul>
+                </div>
+                <a
+                  class="btn btn-outline btn-sm"
+                  href="https://github.com/Silentzx2/ForMesh3D#node-workflow-editor"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Workflow Documentation ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Capabilities -->
+    <section id="capabilities" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">End-to-End 3D Production Capabilities</h2>
+            <p class="section-sub">
+              Built as a cohesive pipeline from concept image to engine-ready rigged geometry.
+            </p>
+          </div>
+        </div>
+
+        <div class="cap-grid">
+          <article class="cap-card">
+            <div class="cap-icon">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+              </svg>
+            </div>
+            <h3>Generation &amp; PBR Texturing</h3>
+            <p>
+              Image-to-3D geometry reconstruction and multi-view PBR texture painting with isolated YAML-driven
+              parameter schemas per model.
+            </p>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-icon teal">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </div>
+            <h3>Client-Side 3D Viewport</h3>
+            <p>
+              Inspect OBJ, GLB/GLTF, FBX, STL, and PLY meshes directly in Three.js with wireframe inspection,
+              shading modes, camera snap presets, and mesh stats.
+            </p>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-icon">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <path d="M3 9h18M9 21V9"></path>
+              </svg>
+            </div>
+            <h3>Retopo, UV &amp; Segmentation</h3>
+            <p>
+              Quad-dominant neural retopology, low-distortion part-aware UV unwrapping, and AI semantic part
+              segmentation with source-scoped results.
+            </p>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-icon teal">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 12 12 17 22 12"></polyline>
+                <polyline points="2 17 12 22 22 17"></polyline>
+              </svg>
+            </div>
+            <h3>Game-Ready LODs, Collision &amp; Bake</h3>
+            <p>
+              Generate static LOD1–LOD3 chains (Meshoptimizer), CoACD convex collision proxies, and Blender
+              Cycles Normal, AO, Curvature, Base Color &amp; ORM bakes.
+            </p>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-icon">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="5" r="2.5"></circle>
+                <path d="M12 8v6m0 0l-4 6m4-6l4 6M7 11l5-1 5 1"></path>
+              </svg>
+            </div>
+            <h3>Rigging &amp; Motion Retargeting</h3>
+            <p>
+              Auto-rigging, prompt-to-motion synthesis, and browser Rig Mode featuring humanoid role mapping,
+              skin weights, and CC0 animation retargeting.
+            </p>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-icon teal">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+            </div>
+            <h3>Engine Bundles &amp; Persistence</h3>
+            <p>
+              Export single meshes, Unreal 5 / Unity / Godot 4 / generic glTF packs, and TAR.GZ archives while
+              SQLite tracks asset lineage, jobs, and server logs.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model Catalog -->
+    <section id="models" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Integrated Model &amp; Tool Registry</h2>
+            <p class="section-sub">
+              Catalogued in <code>backend/config/models.yaml</code> with isolated per-model adapters and parameter schemas.
+            </p>
+          </div>
+          <div class="filter-bar" role="group" aria-label="Filter models by category">
+            <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All (19)</button>
+            <button type="button" class="filter-pill" data-filter="i23d" aria-pressed="false">Image to 3D</button>
+            <button type="button" class="filter-pill" data-filter="paint" aria-pressed="false">PBR Paint</button>
+            <button type="button" class="filter-pill" data-filter="proc" aria-pressed="false">Mesh &amp; Rig</button>
+            <button type="button" class="filter-pill" data-filter="game" aria-pressed="false">Game &amp; Motion</button>
+          </div>
+        </div>
+
+        <div class="model-grid" id="modelGrid">
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">HY 2.1</span><span class="model-tag">Shape + PBR</span></div>
+            <p class="model-desc">High-detail 3D shape generation with optional PBR texture and multi-GPU dispatch.</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">HY 2.0 Mini</span><span class="model-tag">Fast Shape</span></div>
+            <p class="model-desc">Fast 0.6B turbo geometry generation designed for low-VRAM GPUs (6 GB+).</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">TRELLIS &amp; TRELLIS.2</span><span class="model-tag">Cascade 3D</span></div>
+            <p class="model-desc">Structured latent and Cascaded FlexiDualGrid 3D geometry + PBR generation.</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">TripoSR &amp; TripoSG</span><span class="model-tag">SDF / Fast</span></div>
+            <p class="model-desc">Fast single-image reconstruction and hierarchical SDF sharp geometry reconstruction.</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">Pixal3D</span><span class="model-tag">Camera-Aware</span></div>
+            <p class="model-desc">Camera-aware single-image 3D generation with native PBR texture output.</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">TaoFlowForge</span><span class="model-tag">Flow-Matching</span></div>
+            <p class="model-desc">Progressive flow-matching native 3D mesh generation.</p>
+          </div>
+          <div class="model-card" data-cat="i23d">
+            <div class="model-top"><span class="model-name">Stable Fast 3D</span><span class="model-tag">Instant PBR</span></div>
+            <p class="model-desc">Sub-second single-image textured mesh generation.</p>
+          </div>
+          <div class="model-card" data-cat="paint">
+            <div class="model-top"><span class="model-name">HY 2.1 Paint / 2.0 Paint</span><span class="model-tag">PBR Texture</span></div>
+            <p class="model-desc">Multi-view PBR texture painting for existing 3D meshes.</p>
+          </div>
+          <div class="model-card" data-cat="paint">
+            <div class="model-top"><span class="model-name">TRELLIS &amp; TRELLIS.2 Paint</span><span class="model-tag">Cascade Paint</span></div>
+            <p class="model-desc">Image-guided structured and cascaded FlexiDualGrid PBR painting.</p>
+          </div>
+          <div class="model-card" data-cat="paint">
+            <div class="model-top"><span class="model-name">TripoSR Paint</span><span class="model-tag">Base Color</span></div>
+            <p class="model-desc">Fast UV base-color baking from a reference image.</p>
+          </div>
+          <div class="model-card" data-cat="proc">
+            <div class="model-top"><span class="model-name">Hi3D v1.0</span><span class="model-tag">Refinement</span></div>
+            <p class="model-desc">Image-conditioned sparse high-resolution geometry refinement (512 / 1024 / 1536).</p>
+          </div>
+          <div class="model-card" data-cat="proc">
+            <div class="model-top"><span class="model-name">TriFlow</span><span class="model-tag">Retopology</span></div>
+            <p class="model-desc">Quad-dominant neural retopology for clean animation-ready topology.</p>
+          </div>
+          <div class="model-card" data-cat="proc">
+            <div class="model-top"><span class="model-name">PartUV</span><span class="model-tag">UV Unwrap</span></div>
+            <p class="model-desc">Low-distortion part-aware UV unwrapping.</p>
+          </div>
+          <div class="model-card" data-cat="proc">
+            <div class="model-top"><span class="model-name">PartField</span><span class="model-tag">Segmentation</span></div>
+            <p class="model-desc">AI 3D part feature clustering and semantic segmentation.</p>
+          </div>
+          <div class="model-card" data-cat="proc">
+            <div class="model-top"><span class="model-name">SkinTokens &amp; UniRig</span><span class="model-tag">Auto-Rig</span></div>
+            <p class="model-desc">Autoregressive and unified skeleton + skinning weight prediction (SIGGRAPH '25).</p>
+          </div>
+          <div class="model-card" data-cat="game">
+            <div class="model-top"><span class="model-name">ARDY</span><span class="model-tag">Motion</span></div>
+            <p class="model-desc">Prompt-conditioned motion synthesis with CPU motion core &amp; 4-bit NF4 text encoder.</p>
+          </div>
+          <div class="model-card" data-cat="game">
+            <div class="model-top"><span class="model-name">Meshopt LOD</span><span class="model-tag">Static LOD</span></div>
+            <p class="model-desc">Attribute-preserving static mesh LOD chain generation (LOD1–LOD3).</p>
+          </div>
+          <div class="model-card" data-cat="game">
+            <div class="model-top"><span class="model-name">CoACD Collision</span><span class="model-tag">Collision</span></div>
+            <p class="model-desc">CoACD 1.0.14 convex decomposition, convex hulls, and primitive collision proxies.</p>
+          </div>
+          <div class="model-card" data-cat="game">
+            <div class="model-top"><span class="model-name">Blender Cycles Bake</span><span class="model-tag">Texture Bake</span></div>
+            <p class="model-desc">High-to-low normal, ambient occlusion, curvature, base color, and ORM map baker.</p>
+          </div>
+        </div>
+
+        <p class="model-note">
+          <strong>Runtime note:</strong> <code>enabled: true</code> in <code>models.yaml</code> does not guarantee local
+          weights are downloaded. Experimental/unsupported entries (such as <em>Direct3D-S2</em> and text-to-3D TRELLIS)
+          remain disabled until end-to-end validation.
+        </p>
+      </div>
+    </section>
+
+    <!-- Architecture & MCP -->
+    <section id="architecture" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Architecture &amp; MCP Integration</h2>
+            <p class="section-sub">
+              Clear boundaries between the browser Three.js Studio, FastAPI API routers, authoritative SQLite persistence,
+              the GPU scheduler, and external AI agents via FastMCP.
+            </p>
+          </div>
+        </div>
+
+        <div class="arch-box">
+          <div class="arch-flow">
+            <div class="arch-node">
+              <div class="arch-step">01 · Studio UI</div>
+              <h3>Next.js + Three.js</h3>
+              <p>Renders 3D meshes locally in WebGL; no server video streaming.</p>
+            </div>
+            <div class="arch-node">
+              <div class="arch-step">02 · API Gateway</div>
+              <h3>FastAPI /api/v1</h3>
+              <p>Validates requests against backend YAML model schemas.</p>
+            </div>
+            <div class="arch-node">
+              <div class="arch-step">03 · Orchestrator</div>
+              <h3>Scheduler &amp; Queue</h3>
+              <p>Owns GPU VRAM placement and single/multi-worker job admission.</p>
+            </div>
+            <div class="arch-node">
+              <div class="arch-step">04 · Execution</div>
+              <h3>Model Adapters</h3>
+              <p>Runs isolated adapters &amp; worker-scoped patches cleanly.</p>
+            </div>
+            <div class="arch-node">
+              <div class="arch-step">05 · Authority</div>
+              <h3>SQLite + Storage</h3>
+              <p>Authoritative asset lineage, workspaces, jobs, and chat threads.</p>
+            </div>
+          </div>
+
+          <div class="arch-modes">
+            <div class="mode-row">
+              <strong>Single &amp; Multi-Worker Modes:</strong> Run everything in one process via
+              <code>main_singleworker.py</code>, or scale jobs across Redis with a dedicated scheduler worker via
+              <code>main_multiworker.py</code>.
+            </div>
+            <div class="mode-row">
+              <strong>Python 3.10 FastMCP Server:</strong> Exposes Streamable HTTP behind Studio <code>/mcp</code> with
+              a rotatable personal Bearer token so external agents can upload, run tools, and download results safely.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Quick Start</h2>
+            <p class="section-sub">
+              Install locally, with Docker Compose, or on a cloud GPU notebook. NVIDIA CUDA is required for GPU inference.
+            </p>
+          </div>
+        </div>
+
+        <div class="requirements-strip">
+          <span><strong>OS</strong> Linux</span>
+          <span><strong>Python</strong> 3.10</span>
+          <span><strong>Node.js</strong> 24.21.x</span>
+          <span><strong>Git</strong> with submodule support</span>
+        </div>
+
+        <div data-tabs class="quickstart-tabs">
+          <div class="tablist" role="tablist" aria-label="Installation method">
+            <button type="button" role="tab" id="tab-local" aria-selected="true" class="tab-btn">Local install</button>
+            <button type="button" role="tab" id="tab-docker" aria-selected="false" class="tab-btn">Docker Compose</button>
+            <button type="button" role="tab" id="tab-cloud" aria-selected="false" class="tab-btn">Colab / Kaggle</button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-local" tabindex="0" class="quickstart-panel">
+            <div class="install-intro">
+              <h3>1. Clone the repository</h3>
+              <p>Clone with submodules, then install the frontend dependencies.</p>
+            </div>
+            <div class="copyable">
+              <div class="code-head">
+                <span>Terminal · clone and install</span>
+                <span class="copy-wrap">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-local" aria-label="Copy clone and install commands">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                  <span class="copy-tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-local">git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
+cd ForMesh3D
+git submodule update --init --recursive
+bun install --frozen-lockfile</code></pre>
+            </div>
+
+            <div class="install-intro">
+              <h3>2. Install the backend dependencies</h3>
+              <p>Choose CUDA for NVIDIA GPUs or CPU for development.</p>
+            </div>
+            <div class="install-choice-grid">
+              <div class="install-choice">
+                <strong>NVIDIA GPU</strong>
+                <p>Installs the pinned PyTorch 2.6.0 + CUDA 12.4 wheels.</p>
+                <code>bash scripts/setup.sh --cuda</code>
+              </div>
+              <div class="install-choice">
+                <strong>CPU development</strong>
+                <p>Use this when setting up without GPU inference.</p>
+                <code>bash scripts/setup.sh --cpu</code>
+              </div>
+            </div>
+            <div class="install-intro">
+              <h3>3. Start the services</h3>
+              <p>Start the application services.</p>
+            </div>
+            <div class="copyable">
+              <div class="code-head">
+                <span>Terminal · start and stop</span>
+                <span class="copy-wrap">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-start" aria-label="Copy start and stop commands">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                  <span class="copy-tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-start">bash scripts/start.sh
+# Open the Studio at http://localhost:3000
+
+# Stop the services when finished
+bash scripts/stop.sh</code></pre>
+            </div>
+            <p class="quickstart-note">
+              Empty submodule? Run <code>git submodule update --init --recursive</code>. Model weights are downloaded separately; check model readiness before inference.
+            </p>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-docker" hidden="until-found" class="quickstart-panel">
+            <div class="install-intro">
+              <h3>Build and start the container</h3>
+              <p>Docker Compose publishes the Studio on <code>127.0.0.1:3000</code>. FastAPI and MCP ports remain internal to the Compose network.</p>
+            </div>
+            <div class="copyable">
+              <div class="code-head">
+                <span>Terminal · Docker Compose</span>
+                <span class="copy-wrap">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-docker" aria-label="Copy Docker commands">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                  <span class="copy-tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-docker">git clone --recurse-submodules https://github.com/Silentzx2/ForMesh3D.git
+cd ForMesh3D
+
+docker compose up -d --build
+docker exec -it formesh3d bash
+
+# Download the model checkpoints you need
+bash backend/scripts/download_models.sh
+bash scripts/start.sh</code></pre>
+            </div>
+            <p class="quickstart-note">
+              Use <code>Dockerfile.runpod</code> for RunPod deployments. Follow the repository's deployment configuration for GPU runtime access and persistent model storage.
+            </p>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-cloud" hidden="until-found" class="quickstart-panel">
+            <div class="info-card">
+              <h3>Use a hosted notebook</h3>
+              <p class="license-text">
+                The project includes <code>Notebook/ForMesh3D.ipynb</code> for Google Colab and Kaggle.
+                The notebook guides repository setup, CUDA installation, checkpoint downloads, and Studio startup.
+                GPU availability and session limits depend on the notebook provider and selected runtime.
+              </p>
+              <div class="hero-cta-row">
+                <a class="btn btn-primary btn-sm" href="https://colab.research.google.com/github/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb" target="_blank" rel="noopener noreferrer">Open in Google Colab</a>
+                <a class="btn btn-outline btn-sm" href="https://www.kaggle.com/kernels/welcome?src=https://github.com/Silentzx2/ForMesh3D/blob/dev/Notebook/ForMesh3D.ipynb" target="_blank" rel="noopener noreferrer">Open in Kaggle</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section reveal">
+      <div class="container faq">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Frequently Asked Questions</h2>
+            <p class="section-sub">Practical answers about setup, models, licensing, and deployment.</p>
+          </div>
+        </div>
+        <details><summary>Why is a model enabled but unavailable?</summary><p>Enabled in the model catalog does not mean its checkpoint files are installed or that the current machine meets its runtime requirements. Check the model's readiness and checkpoint status on your host.</p></details>
+        <details><summary>Are model weights included when I clone the repository?</summary><p>No. The source checkout and model checkpoints are separate. Download the required weights using the project's documented model setup process, and review each model's upstream terms.</p></details>
+        <details><summary>What if a submodule folder is empty?</summary><p>Run <code>git submodule update --init --recursive</code> from the ForMesh3D repository root. For a fresh checkout, clone with <code>--recurse-submodules</code>.</p></details>
+        <details><summary>Can I use ForMesh3D commercially?</summary><p>The original ForMesh3D source code is licensed under Apache-2.0, which permits commercial use subject to the license conditions, including retaining required copyright and license notices and marking modified files. This permission does not automatically cover third-party models, weights, datasets, textures, or bundled assets. Check their individual licenses before commercial use or redistribution.</p></details>
+        <details><summary>Can I sell or publish assets generated with the models?</summary><p>The ForMesh3D source-code license does not by itself determine the rights to generated assets. Output rights and restrictions can depend on the model, checkpoint, dataset, and any external service used. Review those terms for the specific model and intended use before selling or publishing generated work.</p></details>
+        <details><summary>Can I expose the Studio to the public internet?</summary><p>The default Docker Compose configuration binds the Studio to <code>127.0.0.1:3000</code>; FastAPI and MCP remain internal. Do not expose internal service ports directly. If you deploy behind a reverse proxy or tunnel, follow the project's MCP and deployment guidance and secure the public entry point.</p></details>
+        <details><summary>Is Agent Mode production-stable?</summary><p>Agent Mode is marked Beta in the project documentation. Provider compatibility, tool selection, and behavior may change. Keep <code>AGENT_API_KEY</code> on the server and verify tool outputs before relying on them.</p></details>
+      </div>
+    </section>
+
+        <section id="docs" class="section reveal">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Documentation</h2>
+            <p class="section-sub">Technical references and project guides, kept separate from setup help and licensing information.</p>
+          </div>
+        </div>
+        <div class="docs-grid">
+          <div class="info-card">
+            <h3>Technical documentation</h3>
+            <ul class="doc-links">
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer"><span>System architecture</span><span class="doc-path">Docs/ARCHITECTURE.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/api-documentation.md" target="_blank" rel="noopener noreferrer"><span>API route reference</span><span class="doc-path">Docs/api-documentation.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/DESIGN.md" target="_blank" rel="noopener noreferrer"><span>Workspace UI design</span><span class="doc-path">Docs/DESIGN.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/PRD.md" target="_blank" rel="noopener noreferrer"><span>Product requirements</span><span class="doc-path">Docs/PRD.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/backend/config/models/README.md" target="_blank" rel="noopener noreferrer"><span>Model configuration guide</span><span class="doc-path">backend/config/models/README.md</span></a></li>
+            </ul>
+          </div>
+          <div class="info-card">
+            <h3>Project guides</h3>
+            <ul class="doc-links">
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/mcp/formesh-mcp/README.md" target="_blank" rel="noopener noreferrer"><span>MCP server setup</span><span class="doc-path">mcp/formesh-mcp/README.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/mcp/formesh-mcp/CLIENT_SETUP.md" target="_blank" rel="noopener noreferrer"><span>MCP client configuration</span><span class="doc-path">mcp/formesh-mcp/CLIENT_SETUP.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer"><span>Contribution guide</span><span class="doc-path">CONTRIBUTING.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/CHANGELOG.md" target="_blank" rel="noopener noreferrer"><span>Changelog</span><span class="doc-path">Docs/CHANGELOG.md</span></a></li>
+              <li><a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener noreferrer"><span>Third-party licenses</span><span class="doc-path">Docs/THIRD_PARTY_LICENSES.md</span></a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="license" class="section reveal">
+      <div class="container">
+        <div class="license-layout">
+          <div class="info-card">
+            <h3>Project source license</h3>
+            <div class="license-badge">Apache License 2.0 · SPDX: Apache-2.0</div>
+            <p class="license-text"><strong>Copyright 2026 ForMesh 3D.</strong> The original ForMesh3D project source code is licensed under Apache-2.0.</p>
+            <p class="license-text">Apache-2.0 permits use, modification, distribution, and commercial use of the covered project source, subject to its conditions. When redistributing, include a copy of the license, retain applicable notices, and mark modified files as required by the license.</p>
+            <a class="btn btn-outline btn-sm" href="https://github.com/Silentzx2/ForMesh3D/blob/dev/LICENSE" target="_blank" rel="noopener noreferrer">Read the full license</a>
+          </div>
+          <div class="info-card">
+            <h3>Third-party assets and models</h3>
+            <p class="license-text">The ForMesh3D license does not grant rights to third-party libraries, model architectures, checkpoints, weights, datasets, or textures. Each integration remains subject to its own upstream license and usage terms.</p>
+            <p class="license-text">The bundled Quaternius Universal Animation Library asset <code>UAL1_Standard.glb</code> is identified by the repository as CC0 1.0. Other bundled or downloaded assets may have different terms.</p>
+            <div class="license-warning" role="note">
+              <strong>Commercial use warning</strong>
+              <p>Apache-2.0 applies to the original ForMesh3D source code only. It does not clear model weights, datasets, textures, bundled assets, external APIs, or generated outputs. Before using outputs commercially, verify the exact upstream model and asset terms, including attribution, redistribution, and output restrictions. If the terms are unclear, do not assume commercial rights.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="https://github.com/Silentzx2/ForMesh3D/blob/dev/Docs/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener noreferrer">Review third-party notices</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>ForMesh3D</strong>
+        <span>Self-hosted AI 3D asset studio</span>
+        <small>v2.0.3 <span aria-hidden="true">·</span> © 2026 ForMesh3D <span aria-hidden="true">·</span> Apache-2.0</small>
+      </div>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://github.com/Silentzx2/ForMesh3D" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://formesh3d-preview.netlify.app/workspace/generate" target="_blank" rel="noopener noreferrer">Live Preview</a>
+        <a href="https://github.com/Silentzx2/ForMesh3D/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/Silentzx2/ForMesh3D/blob/dev/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+      </nav>
+    </div>
+    <nav class="container foot-nav" aria-label="Page sections">
+      <a href="#how-it-works">How it works</a>
+      <a href="#demo">Demo</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#models">Models</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#quickstart">Quick Start</a>
+      <a href="#faq">FAQ</a>
+      <a href="#license">License</a>
+    </nav>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <dialog id="imageLightbox" class="lightbox" aria-labelledby="lightboxCaption">
+    <div class="lightbox-bar">
+      <span id="lightboxCaption">Preview</span>
+      <button type="button" id="closeLightboxBtn" class="btn btn-outline btn-sm">Close</button>
+    </div>
+    <img id="lightboxImg" src="" alt="" />
+  </dialog>
+
+  <script>
+    // Mobile Menu Disclosure — animated open/close with keyboard support.
+    (function initMobileMenu() {
+      const btn = document.getElementById('mobileMenuBtn');
+      const panel = document.getElementById('mobileMenuPanel');
+      if (!btn || !panel) return;
+
+      let isOpen = false;
+      let closeTimer = 0;
+
+      panel.querySelectorAll('.mobile-menu-list li').forEach((item, index) => {
+        item.style.setProperty('--menu-index', String(index));
+      });
+
+      function finishClose() {
+        if (isOpen) return;
+        panel.hidden = true;
+        panel.removeAttribute('data-state');
+      }
+
+      function openMenu() {
+        window.clearTimeout(closeTimer);
+        isOpen = true;
+        panel.hidden = false;
+        panel.dataset.state = 'closed';
+        btn.setAttribute('aria-expanded', 'true');
+
+        // Two frames guarantee the browser paints the collapsed state before opening.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (isOpen) panel.dataset.state = 'open';
+          });
+        });
+      }
+
+      function closeMenu() {
+        if (!isOpen) return;
+        isOpen = false;
+        btn.setAttribute('aria-expanded', 'false');
+        panel.dataset.state = 'closing';
+        window.clearTimeout(closeTimer);
+
+        const onTransitionEnd = (event) => {
+          if (event.target !== panel || event.propertyName !== 'opacity') return;
+          panel.removeEventListener('transitionend', onTransitionEnd);
+          finishClose();
+        };
+        panel.addEventListener('transitionend', onTransitionEnd);
+        closeTimer = window.setTimeout(() => {
+          panel.removeEventListener('transitionend', onTransitionEnd);
+          finishClose();
+        }, 460);
+      }
+
+      panel.closeAnimated = closeMenu;
+
+      btn.addEventListener('click', () => {
+        if (isOpen) closeMenu();
+        else openMenu();
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isOpen) {
+          closeMenu();
+          btn.focus();
+        }
+      });
+    })();
+
+    // Accessible Tabs with Arrow Keys & Find-in-Page Support
+    document.querySelectorAll('[data-tabs]').forEach((group) => {
+      const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
+      const panels = Array.from(group.querySelectorAll('[role="tabpanel"]'));
+
+      function selectTab(selected, moveFocus = false) {
+        tabs.forEach((tab, idx) => {
+          const isMatch = tab === selected;
+          tab.setAttribute('aria-selected', String(isMatch));
+          const panel = panels[idx];
+          if (!panel) return;
+          if (isMatch) {
+            panel.removeAttribute('hidden');
+            panel.setAttribute('tabindex', '0');
+          } else {
+            panel.setAttribute('hidden', 'until-found');
+            panel.removeAttribute('tabindex');
+          }
+        });
+        selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (moveFocus) selected.focus();
+      }
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => selectTab(tab));
+        tab.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            selectTab(tabs[(idx + 1) % tabs.length], true);
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            selectTab(tabs[(idx - 1 + tabs.length) % tabs.length], true);
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            selectTab(tabs[0], true);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            selectTab(tabs[tabs.length - 1], true);
+          }
+        });
+      });
+
+      panels.forEach((panel, idx) => {
+        panel.addEventListener('beforematch', () => {
+          if (tabs[idx]) selectTab(tabs[idx]);
+        });
+      });
+    });
+
+    // Model Catalog Category Filter
+    (function initModelFilter() {
+      const pills = Array.from(document.querySelectorAll('.filter-pill'));
+      const cards = Array.from(document.querySelectorAll('#modelGrid .model-card'));
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          const cat = pill.dataset.filter;
+          pills.forEach((p) => p.setAttribute('aria-pressed', String(p === pill)));
+          cards.forEach((card) => {
+            const show = cat === 'all' || card.dataset.cat === cat;
+            card.hidden = !show;
+          });
+        });
+      });
+    })();
+
+    // Copy Code Button (Invoker Commands + Legacy/Click Fallback)
+    (function initCopyButtons() {
+      const timers = new WeakMap();
+      let lastMessage = '';
+
+      function report(button, ok) {
+        const tip = button.nextElementSibling;
+        if (!tip) return;
+        clearTimeout(timers.get(button));
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        let message = ok ? 'Copied' : 'Copy failed';
+        if (message === lastMessage) message += '\u00A0';
+        lastMessage = message;
+        tip.textContent = '';
+        tip.classList.add('visible');
+        button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+        requestAnimationFrame(() => {
+          tip.textContent = message;
+        });
+        timers.set(
+          button,
+          setTimeout(() => {
+            button.removeAttribute('data-copied');
+            button.removeAttribute('data-failed');
+            tip.classList.remove('visible');
+            tip.textContent = '';
+          }, 2000),
+        );
+      }
+
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement('textarea'), { value: text });
+        field.setAttribute('readonly', '');
+        field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand('copy');
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      async function copyText(button, target) {
+        const text = target.innerText.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          report(button, true);
+        } catch {
+          report(button, legacyCopy(text));
+        }
+      }
+
+      document.addEventListener(
+        'command',
+        (event) => {
+          if (event.command === '--copy' && event.source && event.target) {
+            copyText(event.source, event.target);
+          }
+        },
+        true,
+      );
+
+      if (!('CommandEvent' in window)) {
+        document.addEventListener('click', (event) => {
+          if (event.defaultPrevented) return;
+          const button = event.target.closest('button[command="--copy"]');
+          if (!button) return;
+          const target = document.getElementById(button.getAttribute('commandfor'));
+          if (target) copyText(button, target);
+        });
+      }
+    })();
+
+    // Image Lightbox Dialog
+    (function initLightbox() {
+      const dialog = document.getElementById('imageLightbox');
+      const img = document.getElementById('lightboxImg');
+      const caption = document.getElementById('lightboxCaption');
+      const closeBtn = document.getElementById('closeLightboxBtn');
+      if (!dialog || !img || !caption) return;
+
+      document.querySelectorAll('[data-lightbox-src]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+          img.src = trigger.getAttribute('data-lightbox-src') || '';
+          img.alt = trigger.getAttribute('data-lightbox-alt') || '';
+          caption.textContent = trigger.getAttribute('data-lightbox-alt') || 'Preview';
+          dialog.showModal();
+        });
+      });
+
+      closeBtn?.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) dialog.close();
+      });
+    })();
+
+    // Scroll Reveal Observer
+    (function initReveal() {
+      const items = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window)) {
+        items.forEach((el) => el.classList.add('is-visible'));
+        return;
+      }
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08 },
+      );
+      items.forEach((el) => io.observe(el));
+    })();
+  </script>
+
+  <script>
+    // Continuous-page navigation: preserve every section and only mark the active link.
+    (() => {
+      const sections = [...document.querySelectorAll('main > section[id]')];
+      const links = [...document.querySelectorAll('.nav-links a[href^="#"], .mobile-menu-list a[href^="#"], .foot-nav a[href^="#"]')];
+      const menuButton = document.getElementById('mobileMenuBtn');
+      const menuPanel = document.getElementById('mobileMenuPanel');
+      const setActive = (id) => links.forEach((link) => {
+        if (link.hash === `#${id}`) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver((entries) => {
+          const visible = entries.filter((entry) => entry.isIntersecting)
+            .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+          if (visible) setActive(visible.target.id);
+        }, { rootMargin: '-22% 0px -58% 0px', threshold: [0, .15, .35, .6] });
+        sections.forEach((section) => observer.observe(section));
+      }
+      links.forEach((link) => link.addEventListener('click', () => {
+        if (menuButton && menuPanel && menuButton.getAttribute('aria-expanded') === 'true') {
+          if (typeof menuPanel.closeAnimated === 'function') menuPanel.closeAnimated();
+          else {
+            menuButton.setAttribute('aria-expanded', 'false');
+            menuPanel.hidden = true;
+          }
+        }
+      }));
+      if (location.hash) {
+        const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+      }
+    })();
+  </script>
+
+
+
+</body>
+
+  <script>
+    // Directional card reveals and pointer-aware lighting, matched to the page's real components.
+    (() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion) return;
+
+      const selector = [
+        '.demo-panel-card',
+        '.cap-card',
+        '.model-card',
+        '.info-card',
+        '.install-choice',
+        '.spec-item',
+        '.flow > li',
+        '.tree .node',
+        '.arch-node',
+        '.faq details',
+        '.license-warning',
+        '.requirements-strip > span'
+      ].join(',');
+
+      const cards = [...document.querySelectorAll(selector)];
+      if (!cards.length) return;
+
+      const siblingIndexes = new Map();
+      cards.forEach((card) => {
+        const parent = card.parentElement;
+        const index = siblingIndexes.get(parent) || 0;
+        siblingIndexes.set(parent, index + 1);
+
+        card.classList.add('motion-card', 'fx-card');
+        card.classList.add(index % 2 === 0 ? 'from-left' : 'from-right');
+        card.style.setProperty('--motion-delay', `${(index % 5) * 72}ms`);
+      });
+
+      document.body.classList.add('motion-enabled');
+
+      if (!('IntersectionObserver' in window)) {
+        cards.forEach((card) => card.classList.add('is-inview'));
+      } else {
+        const revealObserver = new IntersectionObserver((entries, observer) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add('is-inview');
+            observer.unobserve(entry.target);
+          });
+        }, {
+          threshold: 0.08,
+          rootMargin: '0px 0px -4% 0px'
+        });
+
+        cards.forEach((card) => revealObserver.observe(card));
+      }
+
+      // Pointer-positioned warm light is event-driven; no animation loop or layout polling.
+      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        cards.forEach((card) => {
+          card.addEventListener('pointermove', (event) => {
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+            card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+          }, { passive: true });
+        });
+      }
+    })();
+  </script>
+
+</html>

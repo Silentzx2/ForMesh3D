@@ -32,6 +32,7 @@ export const AdvancedSettingsFlyout: React.FC<AdvancedSettingsFlyoutProps> = ({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
       onOpenChange(false);
       triggerRef.current?.focus();
     };
@@ -51,7 +52,7 @@ export const AdvancedSettingsFlyout: React.FC<AdvancedSettingsFlyoutProps> = ({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => onOpenChange(!open)}
-        className="w-full h-9 px-3 rounded-xl border border-[var(--overlay-white-14)] bg-[hsl(var(--surface-1))] flex items-center justify-between text-left hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
+        className="liquid-glass-chip w-full h-9 shrink-0 px-3 rounded-2xl flex items-center justify-between text-left hover:border-[hsl(var(--brand-yellow))]/45 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
       >
         <span className="flex items-center gap-2">
           <HugeiconsIcon icon={SettingsIcon} size={14} className="text-[hsl(var(--primary))]" />
@@ -70,13 +71,13 @@ export const AdvancedSettingsFlyout: React.FC<AdvancedSettingsFlyoutProps> = ({
           id={id}
           role="dialog"
           aria-label={label}
-          className="workspace-advanced-flyout relative p-3 rounded-xl bg-[hsl(var(--popover))] border border-[hsl(var(--border))] shadow-2xl space-y-3 animate-in fade-in zoom-in-95 duration-150"
+          className="workspace-advanced-flyout liquid-glass relative min-h-[2.75rem] p-3 rounded-2xl space-y-3 animate-in fade-in zoom-in-95 duration-150"
         >
           <button
             type="button"
             onClick={() => { onOpenChange(false); triggerRef.current?.focus(); }}
             aria-label={`Close ${label}`}
-            className="absolute right-2 top-2 w-6 h-6 rounded-md text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-3))] flex items-center justify-center cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
+            className="absolute right-2 top-2 w-6 h-6 rounded-full text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-white/10 flex items-center justify-center cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
           >
             ✕
           </button>

@@ -3,10 +3,10 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useWorkspaceTool } from '../store/WorkspaceContext';
-import { OutlineBotIcon } from '@/components/icons/outline/bot';
+import { StudioAgent } from '@/components/icons/hugeicons-components';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 
-/** Header shortcut for Agent mode, using the beUI bot icon with a subtle idle pulse. */
+/** Header shortcut for Agent mode using the unified studio Agent icon. */
 export const AgentHeaderButton: React.FC = () => {
   const { mainNav, navigateToMain } = useWorkspaceTool();
   const reduceMotion = useReducedMotion() ?? false;
@@ -23,25 +23,15 @@ export const AgentHeaderButton: React.FC = () => {
         whileHover={reduceMotion ? undefined : { y: -1 }}
         className={`relative flex items-center gap-1.5 h-6 md:h-7 px-2 md:px-2.5 rounded-full border text-[10px] font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
           active
-            ? 'border-primary/60 bg-primary/15 text-primary'
-            : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] hover:text-primary hover:border-primary/50'
+            ? 'border-[hsl(var(--brand-yellow))]/60 bg-[hsl(var(--brand-yellow))]/15 text-[hsl(var(--brand-yellow))] shadow-[0_0_12px_rgba(250,212,0,0.2)]'
+            : 'liquid-glass-chip text-[hsl(var(--foreground))] hover:text-[hsl(var(--brand-yellow))] hover:border-[hsl(var(--brand-yellow))]/50'
         }`}
       >
-        <motion.span
+        <StudioAgent
+          weight="fill"
+          className="w-3.5 h-3.5 text-[hsl(var(--brand-yellow))] shrink-0"
           aria-hidden="true"
-          className="relative inline-flex items-center justify-center"
-          animate={reduceMotion ? undefined : { rotate: [0, -8, 8, 0] }}
-          transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 2.1, ease: 'easeInOut' }}
-        >
-          {!reduceMotion && (
-            <motion.span
-              className="absolute inset-0 rounded-full bg-primary/40"
-              animate={{ scale: [1, 1.9], opacity: [0.55, 0] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut' }}
-            />
-          )}
-          <OutlineBotIcon size={14} className="relative z-10" />
-        </motion.span>
+        />
         <span className="hidden sm:inline">Agent</span>
       </motion.button>
     </SimpleTooltip>

@@ -254,10 +254,10 @@ export const RemeshPanel: React.FC = () => {
                 key={p.val}
                 type="button"
                 onClick={() => updatePolycount(p.val, true)}
-                className={`h-7 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                className={`h-7 rounded-full text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                   localPolycount === p.val
-                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'bg-[hsl(var(--surface-3))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-4))] hover:text-white border border-border'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-sm'
+                    : 'bg-white/[0.04] border border-white/10 text-[hsl(var(--muted-foreground))] hover:bg-white/[0.09] hover:border-white/20 hover:text-white'
                 }`}
               >
                 {p.label}
