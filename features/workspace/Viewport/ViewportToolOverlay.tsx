@@ -635,7 +635,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={settingsPopoverRef}
               role="dialog"
               aria-label="Viewport Settings"
-              className="liquid-glass absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[calc(100dvh-12rem)] md:max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
+              className="liquid-glass glass-popover-enter absolute right-full mr-2.5 top-0 w-[min(18rem,calc(100vw-2rem))] max-sm:right-0 max-sm:mr-0 max-sm:top-10 max-h-[calc(100dvh-12rem)] md:max-h-[min(22rem,calc(100dvh-20rem))] overflow-y-auto p-3 rounded-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-border">
                 <span className="text-xs font-semibold text-[hsl(var(--foreground))]">
@@ -915,7 +915,7 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
               ref={helpPopoverRef}
               role="dialog"
               aria-label="Viewport Shortcuts"
-              className="liquid-glass absolute right-full mr-2.5 top-0 w-60 max-w-[calc(100vw-4.5rem)] p-3 rounded-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
+              className="liquid-glass glass-popover-enter absolute right-full mr-2.5 top-0 w-60 max-w-[calc(100vw-4.5rem)] p-3 rounded-2xl z-30 space-y-2 text-xs text-[hsl(var(--foreground))]"
             >
               <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                 <span className="text-xs font-semibold text-[hsl(var(--foreground))]">

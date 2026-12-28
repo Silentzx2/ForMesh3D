@@ -614,10 +614,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                   };
                 }}
                 style={{ left: node.x, top: node.y, width: NODE_WIDTH }}
-                className={`pointer-events-auto absolute rounded-xl border p-3 shadow-lg transition-colors cursor-move ${
+                className={`liquid-glass-card pointer-events-auto absolute rounded-2xl p-3 transition-[border-color,box-shadow] cursor-move ${
                   isSelected
-                    ? 'border-[hsl(var(--brand-yellow))] bg-[hsl(var(--surface-2))]'
-                    : 'border-border bg-[hsl(var(--surface-1))] hover:border-[hsl(var(--foreground))]/35 hover:bg-[hsl(var(--surface-2))]'
+                    ? 'border-[hsl(var(--brand-yellow))] shadow-[0_0_20px_rgba(250,212,0,0.22)]'
+                    : 'hover:border-white/25'
                 }`}
               >
                 {node.inPort && (
@@ -817,7 +817,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       {nodeMenuOpen && (
         <div
           data-canvas-ui
-          className="liquid-glass absolute right-16 top-1/2 -translate-y-1/2 z-30 w-56 rounded-2xl p-2 shadow-2xl"
+          className="liquid-glass glass-popover-enter absolute right-16 top-1/2 -translate-y-1/2 z-30 w-56 rounded-2xl p-2 shadow-2xl"
         >
           <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">
             <span>Add node</span>
@@ -880,7 +880,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                   key={tpl.title}
                   type="button"
                   onClick={() => applyTemplate(tpl)}
-                  className="liquid-glass-card group flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[hsl(var(--brand-yellow))] hover:shadow-lg cursor-pointer"
+                  className="liquid-glass-card glass-specular-card group flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[hsl(var(--brand-yellow))] hover:shadow-lg active:scale-[0.98] cursor-pointer"
                 >
                   <div className="flex w-full items-center justify-between">
                     <span className="liquid-glass-chip grid h-8 w-8 place-items-center rounded-xl text-[hsl(var(--brand-yellow))] transition-colors">

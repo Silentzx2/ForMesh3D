@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { AlertCircle, Trash2 } from '@hugeicons/core-free-icons';
-import { Box, CheckCircle2, Copy, Eye, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import { Box, CheckCircle2, Copy, Eye, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { PrecisionRingLoader } from '@/components/ui/studio-loaders';
 import {
   CATEGORY_LABELS,
   getCatalogEntry,
@@ -140,10 +141,10 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
   return (
     <div
       style={{ contain: 'layout style' }}
-      className={`min-w-[244px] max-w-[280px] rounded-xl border bg-[hsl(var(--surface-1))] text-[hsl(var(--foreground))] shadow-[0_8px_24px_var(--overlay-black-45)] transition-colors ${borderClass}`}
+      className={`liquid-glass-card min-w-[244px] max-w-[280px] rounded-2xl text-[hsl(var(--foreground))] transition-colors ${borderClass}`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] rounded-t-xl">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10 bg-white/[0.04] rounded-t-2xl">
         <div className="min-w-0 flex items-center gap-1.5">
           <span className="text-xs font-semibold truncate">{data.label}</span>
           <span className="text-[10px] font-mono text-[hsl(var(--muted-foreground))]">
@@ -160,7 +161,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
             <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success)]" />
           )}
           {(effectiveStatus === 'uploading' || effectiveStatus === 'running') && (
-            <Loader2 className="w-3.5 h-3.5 text-[hsl(var(--primary))] motion-safe:animate-spin" />
+            <PrecisionRingLoader size="sm" />
           )}
           {selected && (
             <>
@@ -320,7 +321,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                   />
                   {effectiveStatus === 'uploading' && (
                     <div className="absolute inset-0 bg-black/65 flex items-center justify-center gap-1.5 text-[11px] font-medium text-white">
-                      <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin text-[hsl(var(--primary))]" />
+                      <PrecisionRingLoader size="sm" />
                       Uploading...
                     </div>
                   )}
@@ -410,7 +411,7 @@ export const WorkflowNodeCard: React.FC<NodeProps<WorkflowFlowNode>> = React.mem
                 }`}
               >
                 {effectiveStatus === 'uploading' ? (
-                  <Loader2 className="w-4 h-4 motion-safe:animate-spin text-[hsl(var(--primary))]" />
+                  <PrecisionRingLoader size="md" />
                 ) : data.nodeType === 'image_input' ? (
                   <ImageIcon className="w-4 h-4 text-[hsl(var(--primary))]" />
                 ) : (

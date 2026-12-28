@@ -693,61 +693,76 @@ export const WorkspaceShell: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Switcher Pill (md:hidden): single-active-pane navigation with Liquid Glass */}
-      {mainNav === 'workspace' && (
-        <nav
-          aria-label="Mobile workspace view switcher"
-          className="liquid-glass-pill md:hidden flex-shrink-0 grid grid-cols-3 gap-1 mx-2 mt-1 mb-[max(0.375rem,env(safe-area-inset-bottom))] p-1 rounded-full z-40"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setIsLeftPanelOpen(false);
-              setIsRightPanelOpen(false);
-            }}
-            aria-pressed={!mobilePanelsReady || (!isLeftPanelOpen && !isRightPanelOpen)}
-            className={`h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              !mobilePanelsReady || (!isLeftPanelOpen && !isRightPanelOpen)
-                ? 'bg-white/15 text-[hsl(var(--brand-yellow))] font-semibold border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]'
-                : 'text-[hsl(var(--muted-foreground))] hover:text-white'
-            }`}
+      {mainNav === 'workspace' && (() => {
+        const activeTabIdx = mobilePanelsReady && isLeftPanelOpen
+          ? 1
+          : mobilePanelsReady && isRightPanelOpen
+            ? 2
+            : 0;
+        return (
+          <nav
+            aria-label="Mobile workspace view switcher"
+            className="liquid-glass-pill md:hidden relative flex-shrink-0 grid grid-cols-3 gap-1 mx-2 mt-1 mb-[max(0.375rem,env(safe-area-inset-bottom))] p-1 rounded-full z-40"
           >
-            <HugeiconsIcon icon={Box} size={14} className="w-3.5 h-3.5 shrink-0" />
-            <span>3D View</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsRightPanelOpen(false);
-              setIsLeftPanelOpen(true);
-            }}
-            aria-pressed={mobilePanelsReady && isLeftPanelOpen}
-            className={`h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              mobilePanelsReady && isLeftPanelOpen
-                ? 'bg-white/15 text-[hsl(var(--brand-yellow))] font-semibold border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]'
-                : 'text-[hsl(var(--muted-foreground))] hover:text-white'
-            }`}
-          >
-            <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
-            <span>Tool</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsLeftPanelOpen(false);
-              setIsRightPanelOpen(true);
-            }}
-            aria-pressed={mobilePanelsReady && isRightPanelOpen}
-            className={`h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              mobilePanelsReady && isRightPanelOpen
-                ? 'bg-white/15 text-[hsl(var(--brand-yellow))] font-semibold border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]'
-                : 'text-[hsl(var(--muted-foreground))] hover:text-white'
-            }`}
-          >
-            <HugeiconsIcon icon={FolderOpenIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
-            <span>Assets</span>
-          </button>
-        </nav>
-      )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] transition-transform duration-200 ease-out"
+              style={{
+                width: 'calc((100% - 8px) / 3)',
+                transform: `translateX(${activeTabIdx * 100}%)`,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setIsLeftPanelOpen(false);
+                setIsRightPanelOpen(false);
+              }}
+              aria-pressed={activeTabIdx === 0}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 0
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={Box} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>3D View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsRightPanelOpen(false);
+                setIsLeftPanelOpen(true);
+              }}
+              aria-pressed={activeTabIdx === 1}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 1
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Tool</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLeftPanelOpen(false);
+                setIsRightPanelOpen(true);
+              }}
+              aria-pressed={activeTabIdx === 2}
+              className={`relative z-10 h-8 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                activeTabIdx === 2
+                  ? 'text-[hsl(var(--brand-yellow))] font-semibold'
+                  : 'text-[hsl(var(--muted-foreground))] hover:text-white'
+              }`}
+            >
+              <HugeiconsIcon icon={FolderOpenIcon} size={14} className="w-3.5 h-3.5 shrink-0" />
+              <span>Assets</span>
+            </button>
+          </nav>
+        );
+      })()}
 
       <ExportModal />
       </div>

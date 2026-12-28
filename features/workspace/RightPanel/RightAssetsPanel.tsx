@@ -364,7 +364,7 @@ export const RightAssetsPanel: React.FC = () => {
                   e.dataTransfer.effectAllowed = 'copyMove';
                 }}
                 onClick={() => setCurrentAsset(asset)}
-                className={`group relative rounded-2xl cursor-grab active:cursor-grabbing transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex flex-col overflow-visible ${
+                className={`group glass-specular-card relative rounded-2xl cursor-grab active:cursor-grabbing active:scale-[0.98] transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex flex-col overflow-visible ${
                   isSelected
                     ? 'ring-2 ring-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))]/15 shadow-[0_0_16px_rgba(250,212,0,0.28)]'
                     : 'liquid-glass-chip hover:border-white/25'

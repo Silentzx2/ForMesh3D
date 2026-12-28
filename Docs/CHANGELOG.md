@@ -6,7 +6,7 @@
 - Added `< 1024px` panel mutual-exclusion, `h-dvh` + `viewportFit: 'cover'` safe-area support, a `3D View` / `Tool` / `Assets` mobile switcher bar, 2-column mobile navigation drawer, 3-column mobile asset grid, portaled `Drawer` above the top header, mobile `AgentWorkspace` toggle, `MCP` header button, and unified `StudioAgent` header icon.
 - Tuned mobile `OrbitControls` touch responsiveness (`MeshViewer.tsx`), enlarged and spaced dock shading swatches (`ViewportToolOverlay.tsx`), disabled mobile dock auto-expand, separated `Explode` (`LayersIcon`) and `Tool Results` (`FolderOpenIcon`) icons, fixed `GeneratePanel` / `AdvancedSettingsFlyout` / `ModelAdvancedParams` spacing and `Escape` scoping, and added close/wrap fixes in `AgentPanel` / `AgentSettingsModal`.
 - Disabled heavy blur filters, CTA sheen, progress shimmer, and heavy shadow glows on `< 768px` mobile viewports.
-- Applied ForMesh3D Liquid Glass styling (`.liquid-glass`, `.liquid-glass-pill`, `.liquid-glass-card`, `.liquid-glass-chip`, and rounded pill/card shaping) across desktop and mobile workspace headers, docks, panels, modals/drawers, outputs, job details, and Agent UI (`AgentPanel`, `AgentWorkspace`, `prompt-input`).
+- Applied ForMesh3D Liquid Glass styling (`.liquid-glass`, `.liquid-glass-pill`, `.liquid-glass-card`, `.liquid-glass-chip`, and rounded pill/card shaping) across desktop and mobile workspace headers, docks, panels, modals/drawers, outputs, job details, Agent UI (`AgentPanel`, `AgentWorkspace`, `prompt-input`), and `WorkflowNodeCard` nodes, plus specular hover sweeps, sliding mobile switcher, popover entrance animations, shimmer skeletons, and `PrecisionRingLoader`/`LiquidThinkingDots`.
 
 ## Agent workflow definition compatibility - 2026-12-23
 

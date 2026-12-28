@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, CheckCircle2, FolderOpen, History, Image as ImageIcon, Loader2, MessageSquare, PanelLeftClose, Plus, RotateCcw, Settings2, Sparkles, SquarePen, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { Box, CheckCircle2, FolderOpen, History, Image as ImageIcon, MessageSquare, PanelLeftClose, Plus, RotateCcw, Settings2, Sparkles, SquarePen, Trash2, Upload, User, Workflow, X } from 'lucide-react';
+import { LiquidThinkingDots, PrecisionRingLoader } from '@/components/ui/studio-loaders';
 import { toast } from "@/components/motion/animated-toast-stack";
 import { getApiClient } from '@/services/apiClient';
 import { uploadMeshAsset } from '@/features/workspace/types';
@@ -790,7 +791,7 @@ function GeneratedMeshCard({
             <span className="px-3 text-center text-[11px] text-[var(--status-danger)]">{error}</span>
           ) : (
             <span className="flex items-center gap-1.5 text-[11px] text-[hsl(var(--muted-foreground))]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <PrecisionRingLoader size="sm" />
               {jobStatus === 'completed' ? 'Loading preview…' : 'Generating mesh…'}
             </span>
           )}
@@ -2561,8 +2562,8 @@ export const AgentPanel: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <p className="max-w-[220px] truncate font-medium text-[hsl(var(--foreground))]">{attachedFile.name}</p>
                     <p className="flex items-center gap-1.5 text-[10px] text-[hsl(var(--muted-foreground))] tabular-nums">
-                      {attachedFile.status === 'uploading' ? <><Loader2 className="size-2.5 animate-spin text-[hsl(var(--brand-yellow))]" /><span>Uploading {attachedFile.progress}%</span></> : null}
-                      {attachedFile.status === 'verifying' ? <><Loader2 className="size-2.5 animate-spin text-[hsl(var(--brand-yellow))]" /><span>Verifying…</span></> : null}
+                      {attachedFile.status === 'uploading' ? <><PrecisionRingLoader size="xs" /><span>Uploading {attachedFile.progress}%</span></> : null}
+                      {attachedFile.status === 'verifying' ? <><PrecisionRingLoader size="xs" /><span>Verifying…</span></> : null}
                       {attachedFile.status === 'ready' ? <><CheckCircle2 className="size-2.5 text-emerald-400" /><span>Ready</span></> : null}
                       {attachedFile.status === 'error' ? <span className="text-[hsl(var(--destructive))]">{attachedFile.error || 'Upload failed'}</span> : null}
                       <span>·</span><span>{attachedFile.size >= 1048576 ? `${(attachedFile.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(attachedFile.size / 1024))} KB`}</span>
@@ -2833,7 +2834,7 @@ export const AgentPanel: React.FC = () => {
                 <div className="mt-1 max-h-64 space-y-0.5 overflow-y-auto">
                   {threadsStatus === 'loading' && threads.length === 0 ? (
                     <div className="flex items-center gap-2 px-2 py-3 text-xs text-[hsl(var(--muted-foreground))]">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <PrecisionRingLoader size="sm" />
                       <span>Loading chats…</span>
                     </div>
                   ) : threads.length === 0 ? (
@@ -2949,7 +2950,7 @@ export const AgentPanel: React.FC = () => {
           />
         ) : conversationStatus === 'loading' ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-xs text-[hsl(var(--muted-foreground))]">
-            <Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--brand-yellow))]" />
+            <PrecisionRingLoader size="md" />
             <p>Loading conversation…</p>
           </div>
         ) : conversationStatus === 'not_found' ? (
@@ -3162,7 +3163,10 @@ export const AgentPanel: React.FC = () => {
                   </MessageHeader>
                   <MessageBubble variant="outline">
                     <MessageBubbleContent>
-                      <ThinkingShimmer className="text-xs">Thinking…</ThinkingShimmer>
+                      <div className="flex items-center gap-2">
+                        <LiquidThinkingDots />
+                        <ThinkingShimmer className="text-xs">Thinking…</ThinkingShimmer>
+                      </div>
                     </MessageBubbleContent>
                   </MessageBubble>
                 </MessageContent>
