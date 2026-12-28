@@ -520,10 +520,10 @@ export const BakePanel: React.FC = () => {
                       variant={active ? 'default' : 'outline'}
                       disabled={isThisTaskRunning}
                       onClick={() => setResolution(opt.value)}
-                      className={`h-7 text-[11px] font-mono tabular-nums ${
+                      className={`h-7 rounded-full text-[11px] font-mono tabular-nums ${
                         active
-                          ? 'bg-primary text-black hover:bg-primary/90 border-primary'
-                          : 'bg-[hsl(var(--surface-3))] border-border'
+                          ? 'bg-primary text-black hover:bg-primary/90 border-primary shadow-sm'
+                          : 'bg-white/[0.04] border-white/10 text-[hsl(var(--muted-foreground))] hover:bg-white/[0.09] hover:border-white/20 hover:text-white'
                       }`}
                     >
                       {opt.label}

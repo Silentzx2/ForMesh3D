@@ -87,10 +87,10 @@ export const NotificationCenter: React.FC = () => {
           id="btn-header-notifications"
           type="button"
           onClick={() => { const nextOpen = !isOpen; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'notifications' })); setIsOpen(nextOpen); }}
-          className={`relative w-6 h-6 md:w-7 md:h-7 rounded-full border border-transparent md:border-[hsl(var(--border))] bg-transparent md:bg-[hsl(var(--surface-2))] flex items-center justify-center transition-colors cursor-pointer ${
+          className={`liquid-glass-chip relative w-6 h-6 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
             isOpen
-              ? 'bg-[hsl(var(--surface-3))] text-white'
-              : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-3))] hover:border-border'
+              ? 'text-white border-white/25'
+              : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:border-white/25'
           }`}
           aria-label="Activity Center"
           aria-expanded={isOpen}
@@ -107,7 +107,7 @@ export const NotificationCenter: React.FC = () => {
       {isOpen && (
         <div
           id="notification-center-dropdown"
-          className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] sm:w-96 max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl bg-[hsl(var(--surface-1))] border border-border shadow-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
+          className="liquid-glass absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1rem))] sm:w-96 max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl z-50 overflow-hidden flex flex-col text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
           <div className="p-3 border-b border-border bg-[hsl(var(--surface-2))]/60 flex items-center justify-between gap-2">

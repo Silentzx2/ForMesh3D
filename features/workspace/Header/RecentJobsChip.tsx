@@ -117,7 +117,7 @@ export function RecentJobsChip() {
       {/* Chip button */}
       <button
         onClick={() => { const nextOpen = !open; if (nextOpen) window.dispatchEvent(new CustomEvent('workspace-header-popover-open', { detail: 'recent-jobs' })); setOpen(nextOpen); }}
-        className="group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-3))] hover:border-border transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200"
+        className="liquid-glass-chip group flex items-center gap-1.5 h-6 px-2 md:h-7 md:px-2.5 rounded-full hover:border-white/25 transition-[color,background-color,border-color,opacity,transform,box-shadow,width] duration-200"
         aria-label="Recent jobs"
         aria-expanded={open}
       >
@@ -140,7 +140,7 @@ export function RecentJobsChip() {
       {/* Dropdown */}
       {open && (
         <div
-          className="absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
+          className="liquid-glass absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-1rem))] max-sm:fixed max-sm:right-2 max-sm:top-12 max-sm:mt-0 rounded-2xl z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
         >
           {/* Header bar */}
           <div className="px-3 py-2 border-b border-border flex items-center justify-between">

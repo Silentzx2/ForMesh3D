@@ -142,7 +142,7 @@ export const MCPConnectionManager: React.FC = () => {
         type="button"
         variant="outline"
         size="sm"
-        className="h-6 px-2.5 rounded-full border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[10px] font-sans font-bold tracking-wide text-[hsl(var(--brand-yellow))] hover:text-white"
+        className="liquid-glass-chip h-6 px-2.5 rounded-full text-[10px] font-sans font-bold tracking-wide text-[hsl(var(--brand-yellow))] hover:text-white hover:border-white/25"
         aria-label="Open MCP connection settings"
         aria-haspopup="dialog"
         onClick={() => handleOpenChange(true)}

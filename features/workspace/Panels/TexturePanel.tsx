@@ -420,7 +420,7 @@ export const TexturePanel: React.FC = () => {
             </span>
           </div>
           <div
-            className={`grid gap-1 p-1 rounded-xl bg-black/30 border border-border ${
+            className={`grid gap-1 p-1 rounded-full bg-black/40 border border-white/10 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] ${
               supportedResolutions.length >= 4
                 ? 'grid-cols-4'
                 : supportedResolutions.length === 3
@@ -433,10 +433,10 @@ export const TexturePanel: React.FC = () => {
                 key={res}
                 type="button"
                 onClick={() => setTextureQuality(res)}
-                className={`h-7.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                className={`h-7 rounded-full text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   textureQuality === res
-                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))]'
-                    : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
+                    ? 'bg-[hsl(var(--foreground))] text-[hsl(var(--background))] shadow-[0_2px_8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.7)]'
+                    : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
                 {res}

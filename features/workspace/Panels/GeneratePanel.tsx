@@ -546,10 +546,10 @@ export const GeneratePanel: React.FC = () => {
 
         {/* Upload Card (primary border + primary-tint fill + black-30 pill track) */}
         <div
-          className={`p-3 rounded-2xl border transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
+          className={`liquid-glass-chip p-3 rounded-2xl transition-[border-color,background-color,box-shadow] duration-300 space-y-2.5 flex-shrink-0 ${
             isDragOver
-              ? 'border-blue-400 ring-1 ring-blue-400/40 bg-blue-400/15'
-              : 'border-blue-500/50 bg-blue-500/[0.06]'
+              ? 'border-[hsl(var(--brand-yellow))]/70 ring-1 ring-[hsl(var(--brand-yellow))]/40'
+              : ''
           }`}
           onDragOver={handleCardDragOver}
           onDragEnter={handleCardDragEnter}
@@ -880,7 +880,7 @@ export const GeneratePanel: React.FC = () => {
                 const uniqueResolutions = Array.from(new Set(supportedResolutions));
                 const activeIdx = Math.max(0, uniqueResolutions.indexOf(textureQuality));
                 return (
-                  <div className={`relative grid p-1 rounded-xl bg-[hsl(var(--surface-0))] border border-[hsl(var(--border))] ${
+                  <div className={`relative grid p-1 rounded-full bg-black/40 border border-white/10 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] ${
                     uniqueResolutions.length >= 4
                       ? 'grid-cols-4'
                       : uniqueResolutions.length === 3
@@ -889,7 +889,7 @@ export const GeneratePanel: React.FC = () => {
                   }`}>
                     <div
                       aria-hidden="true"
-                      className="absolute top-1 bottom-1 left-1 rounded-lg bg-[hsl(var(--foreground))] shadow-sm transition-transform duration-300 ease-out pointer-events-none"
+                      className="absolute top-1 bottom-1 left-1 rounded-full bg-[hsl(var(--foreground))] shadow-[0_2px_8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.7)] transition-transform duration-300 ease-out pointer-events-none"
                       style={{
                         width: `calc((100% - 8px) / ${uniqueResolutions.length})`,
                         transform: `translateX(${activeIdx * 100}%)`,
@@ -910,7 +910,7 @@ export const GeneratePanel: React.FC = () => {
                               textureQuality: res === '4K' ? 'high' : res === '2K' ? 'medium' : 'low',
                             }));
                           }}
-                          className={`relative z-10 h-6.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
+                          className={`relative z-10 h-6.5 rounded-full text-xs font-bold flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
                             isSelected
                               ? 'text-[hsl(var(--background))]'
                               : 'text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--surface-2))]'
@@ -996,10 +996,10 @@ export const GeneratePanel: React.FC = () => {
             aria-expanded={isModelDropdownOpen}
             aria-label="Select AI Model"
             onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-            className="w-full px-2.5 py-2 rounded-xl bg-[hsl(var(--surface-1))] border border-[var(--overlay-white-14)] hover:bg-[hsl(var(--surface-2))] hover:border-[hsl(var(--primary))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
+            className="liquid-glass-chip w-full px-2.5 py-2 rounded-2xl hover:border-[hsl(var(--brand-yellow))]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--primary))]/50 flex items-center justify-between text-left transition-colors duration-200 cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[hsl(var(--surface-2))] border border-[var(--overlay-white-14)] flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
+              <div className="w-7 h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-[hsl(var(--foreground))] flex-shrink-0">
                 <ThumbsUp className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
               </div>
               <div className="min-w-0 flex flex-col">
@@ -1027,7 +1027,7 @@ export const GeneratePanel: React.FC = () => {
             <div
               role="listbox"
               aria-label="Available AI models"
-              className="absolute bottom-full mb-1 left-0 right-0 max-h-48 md:max-h-64 overflow-y-auto rounded-xl bg-[hsl(var(--surface-2))] border border-[hsl(var(--border))] md:shadow-2xl p-1 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+              className="liquid-glass absolute bottom-full mb-1.5 left-0 right-0 max-h-48 md:max-h-64 overflow-y-auto rounded-2xl p-1.5 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
             >
               {meshModels.length === 0 ? (
                 <div className="px-3 py-2 text-center text-[hsl(var(--muted-foreground))] text-[11px]">

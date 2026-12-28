@@ -28,7 +28,7 @@ export const RightWorkspacePanel: React.FC = () => {
   const currentActiveTab = rightPanelMode === 'assets' ? 'assets' : 'properties';
 
   return (
-    <div id="right-workspace-panel" className="flex flex-col h-full w-full bg-[hsl(var(--surface-1))] text-xs select-none overflow-hidden">
+    <div id="right-workspace-panel" className="flex flex-col h-full w-full bg-transparent text-xs select-none overflow-hidden">
       {/* Inset Segmented Tab Header with spring layoutId pill + inline mobile close */}
       <div className="px-2 pt-2 pb-1.5 border-b border-border flex-shrink-0 flex items-center gap-1.5">
         <div className="relative h-8 p-0.5 flex items-center justify-center rounded-full bg-[hsl(var(--surface-0))] border border-border flex-1 min-w-0">

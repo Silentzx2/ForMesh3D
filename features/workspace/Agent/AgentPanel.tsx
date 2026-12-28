@@ -2503,7 +2503,7 @@ export const AgentPanel: React.FC = () => {
               setUploadPickerOpen(false);
             }
           }}
-          className="max-h-56 overflow-y-auto rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2"
+          className="liquid-glass max-h-56 overflow-y-auto rounded-2xl p-2.5"
         >
           <div className="mb-1.5 flex items-center justify-between border-b border-border pb-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Existing Uploads</span>
@@ -2720,7 +2720,7 @@ export const AgentPanel: React.FC = () => {
           }
           if (skippedSameKind) toast.info('Agent chat accepts one image and one mesh per turn. Extra same-type files were skipped.');
         }}
-        className={`relative h-full w-full md:w-[390px] lg:w-[416px] shrink-0 flex-col overflow-hidden border-r border-border bg-[hsl(var(--surface-2))] shadow-[4px_0_16px_rgba(0,0,0,0.35)] ${
+        className={`liquid-glass relative h-full w-full md:w-[390px] lg:w-[416px] shrink-0 flex-col overflow-hidden border-r border-white/10 shadow-[4px_0_24px_rgba(0,0,0,0.45)] ${
           chatCollapsed ? 'hidden' : 'flex'
         }`}
       >
@@ -2793,12 +2793,12 @@ export const AgentPanel: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="flex shrink-0 items-center justify-between border-b border-border bg-[hsl(var(--surface-2))] px-3 py-2">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-white/[0.03] px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
             <img
               src={agentSettings.avatarUrl || DEFAULT_AGENT_AVATAR}
               alt={agentSettings.name || 'Hina'}
-              className="h-6 w-6 shrink-0 rounded-md border border-border object-cover"
+              className="h-6 w-6 shrink-0 rounded-full border border-white/15 object-cover"
             />
             <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[hsl(var(--foreground))]">
               {agentSettings.name || 'Hina'}
@@ -2811,7 +2811,7 @@ export const AgentPanel: React.FC = () => {
                   <button
                     type="button"
                     aria-label="Chat history"
-                    className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                    className="liquid-glass-chip grid h-7 w-7 place-items-center rounded-full text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))] cursor-pointer"
                   >
                     <History className="h-3.5 w-3.5" />
                   </button>
@@ -2820,7 +2820,7 @@ export const AgentPanel: React.FC = () => {
               <PopoverContent
                 align="end"
                 sideOffset={6}
-                className="w-72 border-border bg-[hsl(var(--surface-2))] p-1.5 text-[hsl(var(--foreground))] shadow-xl"
+                className="liquid-glass w-72 rounded-2xl p-1.5 text-[hsl(var(--foreground))] shadow-xl"
               >
                 <div className="flex items-center justify-between border-b border-border px-2 py-1.5">
                   <span className="text-[11px] font-semibold tracking-tight text-[hsl(var(--foreground))]">
@@ -2899,19 +2899,19 @@ export const AgentPanel: React.FC = () => {
                   handleNewChat();
                 }}
                 aria-label="New chat"
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--foreground))] transition-colors hover:border-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--surface-3))] cursor-pointer"
+                className="liquid-glass-chip inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[hsl(var(--foreground))] transition-colors hover:border-[hsl(var(--brand-yellow))] cursor-pointer"
               >
                 <SquarePen className="h-3 w-3 text-[hsl(var(--brand-yellow))]" />
                 <span>New</span>
               </button>
             </SimpleTooltip>
-            <span className="h-3.5 w-px bg-border" />
+            <span className="h-3.5 w-px bg-white/10" />
             <SimpleTooltip label="Show Agent Workspace" side="bottom">
               <button
                 type="button"
                 onClick={() => setChatCollapsed(true)}
                 aria-label="Show Agent Workspace"
-                className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
+                className="liquid-glass-chip grid h-7 w-7 place-items-center rounded-full text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))] cursor-pointer"
               >
                 <PanelLeftClose className="h-3.5 w-3.5" />
               </button>

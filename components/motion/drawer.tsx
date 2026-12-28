@@ -120,7 +120,7 @@ export function Drawer({
           exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
           transition={{ duration: 0.25, ease: EASE_OUT }}
           className={cn(
-            "fixed inset-0 z-[60] h-full w-full cursor-default bg-black/45 md:backdrop-blur-sm",
+            "fixed inset-0 z-[60] h-full w-full cursor-default bg-black/50 backdrop-blur-sm",
             backdropClassName,
           )}
         />
@@ -150,10 +150,10 @@ export function Drawer({
           onPointerDown={startSwipe}
           onDragEnd={endSwipe}
           className={cn(
-            "fixed inset-y-0 z-[60] flex w-80 max-w-[85vw] touch-pan-y flex-col bg-[hsl(var(--surface-1))] md:shadow-[0_8px_24px_-8px_rgb(0_0_0/0.4)] outline-none",
+            "liquid-glass fixed inset-y-0 z-[60] flex w-80 max-w-[85vw] touch-pan-y flex-col outline-none",
             side === "right"
-              ? "right-0 rounded-l-2xl border-l border-border"
-              : "left-0 rounded-r-2xl border-r border-border",
+              ? "right-0 rounded-l-3xl"
+              : "left-0 rounded-r-3xl",
             className,
           )}
         >

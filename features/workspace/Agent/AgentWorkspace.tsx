@@ -695,7 +695,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       {/* Floating Right Tool Rail */}
       <div
         data-canvas-ui
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-1))] p-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
+        className="liquid-glass-pill absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1 rounded-full p-1"
       >
         <SimpleTooltip label="Add node" side="left">
           <button
@@ -817,7 +817,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       {nodeMenuOpen && (
         <div
           data-canvas-ui
-          className="absolute right-16 top-1/2 -translate-y-1/2 z-30 w-56 rounded-xl border border-border bg-[hsl(var(--surface-1))] p-2 shadow-2xl"
+          className="liquid-glass absolute right-16 top-1/2 -translate-y-1/2 z-30 w-56 rounded-2xl p-2 shadow-2xl"
         >
           <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-[hsl(var(--muted-foreground))]">
             <span>Add node</span>
@@ -880,10 +880,10 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                   key={tpl.title}
                   type="button"
                   onClick={() => applyTemplate(tpl)}
-                  className="group flex h-full flex-col justify-between gap-2.5 rounded-xl border border-border bg-[hsl(var(--surface-1))] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[hsl(var(--brand-yellow))] hover:bg-[hsl(var(--surface-2))] hover:shadow-lg cursor-pointer"
+                  className="liquid-glass-card group flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[hsl(var(--brand-yellow))] hover:shadow-lg cursor-pointer"
                 >
                   <div className="flex w-full items-center justify-between">
-                    <span className="grid h-8 w-8 place-items-center rounded-lg border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--brand-yellow))] transition-colors group-hover:bg-[hsl(var(--surface-3))]">
+                    <span className="liquid-glass-chip grid h-8 w-8 place-items-center rounded-xl text-[hsl(var(--brand-yellow))] transition-colors">
                       <Icon className="h-4 w-4" />
                     </span>
                     <div className="flex items-center gap-1">
@@ -910,7 +910,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       {/* Bottom-Left Canvas Controls */}
       <div
         data-canvas-ui
-        className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-1))] px-2 py-1 text-[11px] text-[hsl(var(--muted-foreground))] shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
+        className="liquid-glass-pill absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-[hsl(var(--muted-foreground))]"
       >
         <SimpleTooltip label="Fit view" side="top">
           <button

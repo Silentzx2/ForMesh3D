@@ -23,8 +23,8 @@ export const AgentHeaderButton: React.FC = () => {
         whileHover={reduceMotion ? undefined : { y: -1 }}
         className={`relative flex items-center gap-1.5 h-6 md:h-7 px-2 md:px-2.5 rounded-full border text-[10px] font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
           active
-            ? 'border-[hsl(var(--brand-yellow))]/60 bg-[hsl(var(--brand-yellow))]/15 text-[hsl(var(--brand-yellow))]'
-            : 'border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] text-[hsl(var(--foreground))] hover:text-[hsl(var(--brand-yellow))] hover:border-[hsl(var(--brand-yellow))]/50'
+            ? 'border-[hsl(var(--brand-yellow))]/60 bg-[hsl(var(--brand-yellow))]/15 text-[hsl(var(--brand-yellow))] shadow-[0_0_12px_rgba(250,212,0,0.2)]'
+            : 'liquid-glass-chip text-[hsl(var(--foreground))] hover:text-[hsl(var(--brand-yellow))] hover:border-[hsl(var(--brand-yellow))]/50'
         }`}
       >
         <StudioAgent
