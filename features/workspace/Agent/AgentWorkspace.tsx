@@ -528,6 +528,12 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
 
   const scale = zoom / 100;
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const completedNodeCount = nodes.filter((node) => node.status === 'completed').length;
+  const runningNodeCount = nodes.filter((node) => node.status === 'running').length;
+  const queuedNodeCount = nodes.filter((node) => node.status === 'queued').length;
+  const failedNodeCount = nodes.filter((node) => node.status === 'failed' || node.status === 'cancelled').length;
+  const hasExecutionState = Boolean(activeRunId) || nodes.some((node) => node.status && node.status !== 'idle');
+  const executionProgress = nodes.length ? Math.round((completedNodeCount / nodes.length) * 100) : 0;
 
   return (
     <div
@@ -566,6 +572,22 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           </SimpleTooltip>
         </div>
       )}
+
+      {hasExecutionState ? (
+        <div data-canvas-ui aria-label="Workflow execution summary" className="absolute left-1/2 top-3 z-20 w-[min(440px,calc(100%-5.5rem))] -translate-x-1/2 rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-2 shadow-lg">
+          <div className="flex items-center justify-between gap-3">
+            <span className="truncate text-[11px] font-semibold text-[hsl(var(--foreground))]">{activeRunId ? 'Workflow running' : 'Workflow status'}</span>
+            <span className="shrink-0 font-mono text-[10px] tabular-nums text-[hsl(var(--muted-foreground))]">{completedNodeCount}/{nodes.length} complete</span>
+          </div>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[hsl(var(--surface-3))]" role="progressbar" aria-label="Completed workflow nodes" aria-valuemin={0} aria-valuemax={nodes.length} aria-valuenow={completedNodeCount}>
+            <div className="h-full rounded-full bg-[var(--status-success)] transition-[width] duration-300" style={{ width: executionProgress + '%' }} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-[hsl(var(--muted-foreground))]">
+            <span>{completedNodeCount} completed</span><span>{runningNodeCount} running</span><span>{queuedNodeCount} queued</span>
+            {failedNodeCount > 0 ? <span className="text-[var(--status-danger)]">{failedNodeCount} failed/cancelled</span> : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* Interactive Edges + Nodes Layer */}
       {nodes.length > 0 && (

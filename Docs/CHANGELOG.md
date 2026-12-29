@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — Agent UX
+- Added a status-driven execution timeline for reasoning presence, plan steps, tool calls, background operation/job references, and assistant response state.
+- Added a live workflow execution summary to the Agent canvas using persisted node attempt states.
+- Improved operation/job artifact and warning presentation plus narrow-width tool disclosure headers.
+- Removed the Workspace Assets drawer from Agent chat; the Agent Workspace remains a workflow canvas, not a resource manager.
+- Memory UI and memory-management features are explicitly out of scope.
+
 ## Agno multi-agent orchestration rebuild - 2026-12-29
 
 - Replaced manual XML/HTTP orchestration (`orchestrator.py`, `inference_client.py`, `prompt_manager.py`) with `agno==3.3.6` (`AgnoAgentRuntime`, `team_factory.py`, `agno_tools.py`, `model_metadata.py`) using `Team(mode=TeamMode.coordinate)` and 4 scoped specialists (`workflow_generation`, `mesh_optimization`, `animation_specialist`, `qa_inspector`), preserving all `/api/v1/agent/*` routes, SQLite tables, and frontend SSE event contracts.

@@ -131,12 +131,16 @@ export function AgentJobResult({
           </div>
         ) : null}
         {snapshot?.result?.asset_id ? (
-          <p className="text-[11px] text-muted-foreground">Output asset: <span className="font-mono">{snapshot.result.asset_id}</span></p>
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-success)]/25 bg-[var(--status-success)]/5 p-3">
+            <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--status-success)]/10 text-[var(--status-success)]" aria-hidden="true">✓</span>
+            <div className="min-w-0 flex-1"><div className="text-xs font-semibold text-foreground">Output artifact available</div><div className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{snapshot.result.asset_id}</div></div>
+          </div>
         ) : null}
         {snapshot?.result?.warnings?.length ? (
-          <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-            {snapshot.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
-          </ul>
+          <div className="rounded-xl border border-border bg-background/50 p-3">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Warnings</div>
+            <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">{snapshot.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+          </div>
         ) : null}
         {pollError ? <ToolResultOutput>{pollError}</ToolResultOutput> : null}
       </div>

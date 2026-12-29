@@ -199,10 +199,10 @@ export function ToolResult({
         <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground">
           {icon ?? <KindIcon kind={kind} />}
         </span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="min-w-0 truncate font-medium text-foreground/90">{title}</span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="min-w-0 max-w-full truncate font-medium text-foreground/90">{title}</span>
           {meta ? <span className="shrink-0 text-xs text-muted-foreground/60">{meta}</span> : null}
-          <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/55">{tool}</span>
+          <span className="min-w-0 max-w-full truncate font-mono text-[10px] text-muted-foreground/55">{tool}</span>
         </span>
         <span className={cn("inline-flex shrink-0 items-center gap-1 text-[11px] font-medium", getStatusClass(status))}>
           <IconSwap id={status}>

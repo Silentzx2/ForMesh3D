@@ -79,3 +79,14 @@ No test files or test-only CI jobs were added, following the repository rules. T
 ## Change log
 
 - 2026-12-22: Implemented AC-01 through AC-12 within the existing Agent UI/backend contracts. Static source review performed; CI and interactive runtime checks remain verification gates.
+
+
+## Agent UX refinement — 2026-12-29
+
+- [x] Add a unified execution timeline using only real message, plan, tool-call, operation, and job states. Do not invent QA or progress events.
+- [x] Surface live workflow node completion/running/queued/failed counts on the existing Agent Workspace canvas.
+- [x] Present operation/job output asset IDs and warnings as distinct artifact and warning sections.
+- [x] Improve tool disclosure header wrapping for narrow chat widths while preserving keyboard-operable disclosure controls.
+- [x] Remove the Workspace Assets resource-management drawer from Agent chat; keep the Agent Workspace focused on workflow composition and run state.
+- [x] Exclude memory inspector and memory-management UI from this change.
+- [ ] Run frontend typecheck and browser verification in a runnable checkout; this GitHub-only edit session cannot claim these checks passed.

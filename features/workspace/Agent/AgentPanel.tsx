@@ -29,16 +29,15 @@ import {
   type PromptCommand,
 } from '@/components/agents/prompt-input';
 import { AgentActivity } from '@/components/agents/agent-activity';
+import { AgentExecutionTimeline } from '@/components/agents/execution-timeline';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/motion/card';
 import { StreamingResponse } from '@/components/agents/streaming-response';
 import { ToolResult, ToolResultOutput } from '@/components/agents/tool-result';
 import { AgentOperationResult } from '@/components/agents/operation-result';
 import { AgentJobResult } from '@/components/agents/job-result';
-import { Drawer } from '@/components/motion/drawer';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
-import { RightAssetsPanel } from '../RightPanel/RightAssetsPanel';
 import { AgentWorkspace, type ExternalAgentWorkflow } from './AgentWorkspace';
 import {
   ToolApproval,
@@ -927,7 +926,9 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
               </div>
             ) : null}
             {msg.from === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 ? (
-              <div className="mb-2 flex flex-col gap-1.5">
+              <>
+                <AgentExecutionTimeline toolCalls={msg.toolCalls} messageStatus={msg.status ?? 'complete'} hasThinking={Boolean(msg.thinking?.trim())} phase={msg.phase} />
+                <div className="mb-2 flex flex-col gap-1.5">
                 {msg.toolCalls.map((tc, index) => {
                   if (tc.tool === 'generate_mesh' && tc.job_id && tc.status !== 'failed' && !tc.error) {
                     return <GeneratedMeshCard key={`${msg.id}-mesh-${index}`} toolCall={tc} onStatusChange={onOperationStatusChange} />;
@@ -986,7 +987,8 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
                     </ToolResult>
                   );
                 })}
-              </div>
+                </div>
+              </>
             ) : null}
             {msg.from === 'assistant' && msg.id !== 'welcome-1' ? (
               <StreamingResponse
@@ -1135,7 +1137,6 @@ export const AgentPanel: React.FC = () => {
   const [threadsStatus, setThreadsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [threadsError, setThreadsError] = useState<string | null>(null);
   const [threadsReloadToken, setThreadsReloadToken] = useState(0);
-  const [assetsDrawerOpen, setAssetsDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
@@ -2678,17 +2679,6 @@ export const AgentPanel: React.FC = () => {
               <Settings2 className="h-3.5 w-3.5" />
             </button>
           </SimpleTooltip>
-          <SimpleTooltip label="Workspace assets" side="top">
-            <button
-              type="button"
-              onClick={() => setAssetsDrawerOpen(true)}
-              aria-label="Open workspace assets"
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Assets</span>
-            </button>
-          </SimpleTooltip>
         </div>
       }
     />
@@ -3210,34 +3200,6 @@ export const AgentPanel: React.FC = () => {
           </div>
         )}
       </section>
-
-      <Drawer
-        open={assetsDrawerOpen}
-        onOpenChange={setAssetsDrawerOpen}
-        side="right"
-        ariaLabel="Workspace assets"
-        className="w-72 sm:w-80 overflow-hidden"
-      >
-        <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-          <div className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
-            <span className="text-xs font-semibold tracking-tight text-[hsl(var(--foreground))]">
-              Workspace Assets
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAssetsDrawerOpen(false)}
-            aria-label="Close workspace assets"
-            className="grid h-7 w-7 place-items-center rounded-lg text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-hidden">
-          <RightAssetsPanel />
-        </div>
-      </Drawer>
 
       <AgentWorkspace
         chatCollapsed={chatCollapsed}

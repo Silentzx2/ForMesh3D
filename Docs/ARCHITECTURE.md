@@ -21,7 +21,7 @@
 | Persistence | `backend/core/scheduler/database_manager.py`, `database_models.py`, `backend/storage/` | SQLite state and workspace files. |
 | Motion | `backend/services/motion_clips.py`, `backend/motion_presets/` | Motion clip validation, normalization, bundled presets, and user clip storage. |
 | Workflows | `backend/services/workflows.py`, `features/workspace/Workflows/` | Workflow schema, DAG validation, revisions, and scheduler-backed runs. |
-| Agent UI | `features/workspace/Agent/AgentPanel.tsx`, `AgentSettingsModal.tsx`, `useAgent.ts`, `components/agents/` | `/workspace/agent` and `/c/<conversation_id>` chat pages: SQLite threads, SSE streaming, reasoning control, paired image+mesh attachments, upload picker, dynamic options, approval reconciliation, and context meter. |
+| Agent UI | `features/workspace/Agent/AgentPanel.tsx`, `AgentSettingsModal.tsx`, `useAgent.ts`, `components/agents/` | `/workspace/agent` and `/c/<conversation_id>` chat pages: SQLite threads, SSE streaming, reasoning control, paired image+mesh attachments, upload picker, dynamic options, approval reconciliation, context meter, execution timeline, and status-linked workflow canvas. Resource management stays outside the Agent Workspace canvas; no memory inspector is provided. |
 | Agent service | `backend/api/routers/agent.py`, `backend/services/agent/`, `backend/config/agent.yaml` | Agno (`agno==3.3.6`) `TeamMode.coordinate` orchestrator (`AgnoAgentRuntime`) + 4 specialists using hosted `OpenAIChat` (`AGENT_API_KEY` server-side), SQLite `agent_settings`, `ModelMetadataClient`, 25 verified `Function` tools, idempotency, `RunPausedEvent` destructive approvals, cross-worker leases, and SSE streaming. |
 | Agent knowledge retrieval | `backend/data/build_knowledge.py`, `backend/services/agent/tool_executor.py` | Read-only SQLite FTS5 (`?mode=ro`) index + Markdown fallback (`search_knowledge_docs`) over `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md` chunks ranked with BM25. |
 
@@ -239,3 +239,12 @@ The following are not current product contracts:
 - Browser-owned authority for workspace, asset, job, or operation persistence.
 
 When a document disagrees with the code, verify the relevant router, manifest, adapter, startup path, and tests. Use the live OpenAPI schema for exact HTTP request and response contracts.
+
+
+## Agent interaction surfaces
+
+The Agent chat renders an execution timeline from recorded reasoning presence, plan steps, tool-call states, background operation/job identifiers, and the assistant message lifecycle. It does not fabricate QA phases or progress: background execution remains authoritative through the operation/job status endpoints.
+
+The Agent Workspace is a workflow canvas. Live node states are derived from workflow run records, with a compact completion/running/queued/failed summary. It is not a resource-management surface. Generated operation and job results distinguish execution state from output persistence and display returned artifact IDs and warnings. Tool details remain expandable and keyboard accessible.
+
+No memory inspector, memory-management controls, or memory feature is part of this UX change.
