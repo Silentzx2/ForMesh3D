@@ -12,6 +12,16 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  experimental: {
+    optimizePackageImports: [
+      'lucide-react',
+      '@phosphor-icons/react',
+      '@hugeicons/react',
+      '@hugeicons/core-free-icons',
+      'recharts',
+      '@xyflow/react',
+    ],
+  },
   images: {
     remotePatterns: [
       {

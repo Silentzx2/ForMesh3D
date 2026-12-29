@@ -64,22 +64,10 @@ const InspectorHeader: React.FC<InspectorHeaderProps> = ({ icon, title, subtitle
   </div>
 );
 
-const DynamicUVInspector = dynamic(
-  () => import('../dynamic/DynamicUVInspector').then((mod) => mod.DynamicUVInspector),
-  { ssr: false, loading: InspectorLoadingFallback }
-);
-const DynamicSegmentationInspector = dynamic(
-  () => import('../dynamic/DynamicSegmentationInspector').then((mod) => mod.DynamicSegmentationInspector),
-  { ssr: false, loading: InspectorLoadingFallback }
-);
-const DynamicAnimationInspector = dynamic(
-  () => import('../dynamic/DynamicAnimationInspector').then((mod) => mod.DynamicAnimationInspector),
-  { ssr: false, loading: InspectorLoadingFallback }
-);
-const DynamicRiggingInspector = dynamic(
-  () => import('../dynamic/DynamicRiggingInspector').then((mod) => mod.DynamicRiggingInspector),
-  { ssr: false, loading: InspectorLoadingFallback }
-);
+import { DynamicUVInspector } from '../dynamic/DynamicUVInspector';
+import { DynamicSegmentationInspector } from '../dynamic/DynamicSegmentationInspector';
+import { DynamicAnimationInspector } from '../dynamic/DynamicAnimationInspector';
+import { DynamicRiggingInspector } from '../dynamic/DynamicRiggingInspector';
 
 export const RightPropertyPanel: React.FC = () => {
   const { currentAsset, updateMaterialConfig } = useWorkspaceAssets();

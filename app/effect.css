@@ -23,70 +23,69 @@
     animation: shimmer 2s ease-in-out infinite;
   }
 
-  /* ── Liquid Glass Surfaces (Desktop + Mobile, ForMesh3D dark + yellow palette) ── */
+  /* ── Liquid Glass Surfaces (Desktop + Mobile, ForMesh3D crisp obsidian + yellow palette) ── */
   .liquid-glass {
     position: relative;
     background: linear-gradient(
-      145deg,
-      rgba(255, 255, 255, 0.085) 0%,
-      rgba(26, 26, 29, 0.62) 48%,
-      rgba(12, 12, 14, 0.78) 100%
+      160deg,
+      rgba(28, 28, 34, 0.84) 0%,
+      rgba(18, 18, 22, 0.9) 55%,
+      rgba(12, 12, 15, 0.95) 100%
     );
-    -webkit-backdrop-filter: blur(22px) saturate(160%) brightness(1.05);
-    backdrop-filter: blur(22px) saturate(160%) brightness(1.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
     box-shadow:
-      0 20px 50px -12px rgba(0, 0, 0, 0.72),
-      0 6px 18px -4px rgba(0, 0, 0, 0.48),
-      0 0 36px -16px rgba(250, 212, 0, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.34),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.42);
+      0 20px 48px -12px rgba(0, 0, 0, 0.78),
+      0 6px 16px -4px rgba(0, 0, 0, 0.52),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.5);
   }
 
   .liquid-glass-pill {
     position: relative;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.11) 0%,
-      rgba(24, 24, 27, 0.68) 55%,
-      rgba(14, 14, 16, 0.82) 100%
+      rgba(30, 30, 36, 0.86) 0%,
+      rgba(19, 19, 23, 0.92) 60%,
+      rgba(13, 13, 16, 0.96) 100%
     );
-    -webkit-backdrop-filter: blur(18px) saturate(155%) brightness(1.04);
-    backdrop-filter: blur(18px) saturate(155%) brightness(1.04);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
-      0 12px 32px -8px rgba(0, 0, 0, 0.65),
-      0 0 28px -14px rgba(250, 212, 0, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.36),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.38);
+      0 12px 30px -8px rgba(0, 0, 0, 0.7),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.45);
   }
 
   .liquid-glass-card {
     background: linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.08) 0%,
-      rgba(28, 28, 31, 0.56) 55%,
-      rgba(16, 16, 18, 0.72) 100%
+      165deg,
+      rgba(32, 32, 38, 0.82) 0%,
+      rgba(21, 21, 26, 0.88) 55%,
+      rgba(15, 15, 19, 0.94) 100%
     );
-    -webkit-backdrop-filter: blur(14px) saturate(145%);
-    backdrop-filter: blur(14px) saturate(145%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow:
-      0 10px 24px -6px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      0 10px 24px -6px rgba(0, 0, 0, 0.56),
+      inset 0 1px 0 rgba(255, 255, 255, 0.13);
   }
 
-  /* Specular glass chip/card for header pills and inner panel cards (avoids double backdrop-blur) */
+  /* Crisp obsidian chip/badge for header pills, icon buttons, and inner panel cards */
   .liquid-glass-chip {
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.12) 0%,
-      rgba(255, 255, 255, 0.04) 100%
+      rgba(38, 38, 45, 0.9) 0%,
+      rgba(24, 24, 29, 0.95) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
-      0 4px 12px -2px rgba(0, 0, 0, 0.36),
-      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      0 3px 10px -2px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    font-variant-numeric: tabular-nums;
     transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
   }
 
@@ -99,10 +98,15 @@
     button.liquid-glass-chip:not(:disabled):hover,
     a.liquid-glass-chip:hover {
       transform: translateY(-1px);
-      border-color: rgba(250, 212, 0, 0.32);
+      background: linear-gradient(
+        180deg,
+        rgba(46, 46, 54, 0.94) 0%,
+        rgba(28, 28, 34, 0.98) 100%
+      );
+      border-color: rgba(255, 255, 255, 0.24);
       box-shadow:
-        0 6px 16px -2px rgba(0, 0, 0, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.36);
+        0 6px 16px -2px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
   }
 
