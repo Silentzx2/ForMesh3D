@@ -494,6 +494,7 @@ class ToolRegistry:
                 },
                 handler=None,
                 requires_workspace=True,
+                destructive=True,
                 category="optimization",
             )
         )
@@ -538,6 +539,7 @@ class ToolRegistry:
                 },
                 handler=None,
                 requires_workspace=True,
+                destructive=True,
                 category="optimization",
             )
         )
@@ -579,6 +581,7 @@ class ToolRegistry:
                 },
                 handler=None,
                 requires_workspace=True,
+                destructive=True,
                 category="optimization",
             )
         )
@@ -652,6 +655,7 @@ class ToolRegistry:
                 },
                 handler=None,
                 requires_workspace=True,
+                destructive=True,
                 category="animation",
             )
         )

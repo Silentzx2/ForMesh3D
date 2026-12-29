@@ -477,7 +477,11 @@ class AgnoAgentRuntime:
                                 try:
                                     await team.acancel_run(active_team_run_id)
                                 except Exception:
-                                    pass
+                                    logger.warning(
+                                        "Failed to cancel timed-out Agno run %s",
+                                        active_team_run_id,
+                                        exc_info=True,
+                                    )
                             raise asyncio.TimeoutError(
                                 f"Agent turn exceeded wall-clock limit ({self.max_wall_clock_seconds}s)."
                             ) from exc
@@ -725,7 +729,11 @@ class AgnoAgentRuntime:
                         try:
                             await team_ref.acancel_run(active_team_run_id)
                         except Exception:
-                            pass
+                            logger.warning(
+                                "Failed to cancel interrupted Agno run %s",
+                                active_team_run_id,
+                                exc_info=True,
+                            )
                     raise
                 except Exception as exc:
                     if (

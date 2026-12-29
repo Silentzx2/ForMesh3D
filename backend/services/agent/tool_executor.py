@@ -155,10 +155,14 @@ class ToolExecutor:
             raise ToolValidationError(tool_name, error)
 
         workspace_id = arguments.get("workspace_id")
-        if tool.requires_workspace and not workspace_id:
-            raise ToolValidationError(tool_name, "workspace_id is required")
-        if tool.requires_workspace and context and context.workspace_id and workspace_id != context.workspace_id:
-            raise ToolValidationError(tool_name, "workspace_id does not match the active Agent workspace")
+        if tool.requires_workspace:
+            active_workspace_id = str(getattr(context, "workspace_id", "") or "").strip()
+            if not active_workspace_id:
+                raise ToolValidationError(tool_name, "An active Agent workspace is required")
+            if not workspace_id:
+                raise ToolValidationError(tool_name, "workspace_id is required")
+            if workspace_id != active_workspace_id:
+                raise ToolValidationError(tool_name, "workspace_id does not match the active Agent workspace")
 
         if tool.destructive:
             if not approval_id or not conversation_id:
@@ -513,9 +517,11 @@ class ToolExecutor:
         resp.raise_for_status()
         raw = resp.json()
         items = raw if isinstance(raw, list) else (raw.get("files") if isinstance(raw, dict) else [])
+        # Fail closed: legacy uploads without an explicit workspace owner must not
+        # become visible in every workspace.
         scoped = [
             f for f in (items or [])
-            if isinstance(f, dict) and (not f.get("workspace_id") or f.get("workspace_id") == target_ws)
+            if isinstance(f, dict) and f.get("workspace_id") == target_ws
         ]
         return {"workspace_id": target_ws, "files": scoped}
 

@@ -85,8 +85,14 @@ def test_registry_has_all_25_tools_and_team_scopes_only_registered_tools():
         "generate_motion",
     }
     assert names == expected
-    assert reg.get("cancel_workflow_run").destructive is True
-    assert all(reg.get(n).destructive is False for n in names - {"cancel_workflow_run"})
+    confirmation_required = {
+        "cancel_workflow_run",
+        "generate_lods",
+        "generate_collision",
+        "bake_textures",
+        "generate_motion",
+    }
+    assert {n for n in names if reg.get(n).destructive} == confirmation_required
 
     for scope in (
         LEADER_TOOL_NAMES,
@@ -180,7 +186,14 @@ def test_build_agno_functions_preserves_json_schema_and_confirmation_flag(isolat
     tracker = TurnToolTracker()
     executor = ToolExecutor()
     funcs = build_agno_functions(
-        ["get_workflow_catalog", "cancel_workflow_run", "generate_lods"],
+        [
+            "get_workflow_catalog",
+            "cancel_workflow_run",
+            "generate_lods",
+            "generate_collision",
+            "bake_textures",
+            "generate_motion",
+        ],
         tracker=tracker,
         tool_executor=executor,
         context=AgentContext(workspace_id="ws_1"),
@@ -190,7 +203,8 @@ def test_build_agno_functions_preserves_json_schema_and_confirmation_flag(isolat
     )
     by_name = {f.name: f for f in funcs}
     assert by_name["cancel_workflow_run"].requires_confirmation is True
-    assert by_name["generate_lods"].requires_confirmation is False
+    for name in ("generate_lods", "generate_collision", "bake_textures", "generate_motion"):
+        assert by_name[name].requires_confirmation is True
     assert by_name["generate_lods"].skip_entrypoint_processing is True
     assert "lod_preset" in by_name["generate_lods"].parameters["properties"]
 

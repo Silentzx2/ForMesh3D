@@ -200,3 +200,46 @@ async def test_api_key_auth_enforced_when_required(isolated_data_dir, monkeypatc
         assert r_ok.status_code == 200
 
     await runtime.aclose()
+
+
+@pytest.mark.asyncio
+async def test_workspace_tools_fail_closed_without_active_workspace(isolated_data_dir):
+    from services.agent.tool_executor import ToolExecutor
+
+    transport = MockBackendRouterTransport()
+    executor = ToolExecutor(transport=transport)
+    args = {"workspace_id": "ws_alpha", "asset_id": "asset_1", "lod_preset": "low"}
+
+    with pytest.raises(ToolValidationError, match="active Agent workspace"):
+        await executor.execute("generate_lods", args, context=None)
+
+    with pytest.raises(ToolValidationError, match="active Agent workspace"):
+        await executor.execute("generate_lods", args, context=AgentContext())
+
+    assert transport.requests == []
+    await executor.close()
+
+
+@pytest.mark.asyncio
+async def test_list_uploads_excludes_unscoped_and_foreign_workspace_files(isolated_data_dir):
+    def uploads_response(_request):
+        return httpx.Response(200, json=[
+            {"file_id": "file_owned", "workspace_id": "ws_alpha", "filename": "owned.png"},
+            {"file_id": "file_legacy", "filename": "legacy.png"},
+            {"file_id": "file_foreign", "workspace_id": "ws_beta", "filename": "foreign.png"},
+        ])
+
+    transport = MockBackendRouterTransport(overrides={
+        "/api/v1/file-upload/list": uploads_response,
+    })
+    from services.agent.tool_executor import ToolExecutor
+
+    executor = ToolExecutor(transport=transport)
+    result = await executor.execute(
+        "list_uploads",
+        {"workspace_id": "ws_alpha"},
+        context=AgentContext(workspace_id="ws_alpha"),
+    )
+
+    assert [item["file_id"] for item in result["files"]] == ["file_owned"]
+    await executor.close()
