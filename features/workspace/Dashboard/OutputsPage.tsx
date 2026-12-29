@@ -40,28 +40,29 @@ interface SortableAssetCardProps {
 
 const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }) => {
   const [opsOpen, setOpsOpen] = useState(false);
-  const [opsLoading, setOpsLoading] = useState(false);
+  const [opsFetchState, setOpsFetchState] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
   const [ops, setOps] = useState<Array<{ asset_id: string; name: string; operation_type?: string; url: string; thumbnail_url?: string | null }>>([]);
-  const [opsLoaded, setOpsLoaded] = useState(false);
+  const opsLoading = opsFetchState === 'loading';
+  const opsLoaded = opsFetchState === 'loaded';
 
   const toggleOps = async (e: React.MouseEvent) => {
     e.stopPropagation();
     const next = !opsOpen;
     setOpsOpen(next);
-    if (next && !opsLoaded && asset.workspace_id) {
-      setOpsLoading(true);
+    if (next && opsFetchState !== 'loading' && opsFetchState !== 'loaded' && asset.workspace_id) {
+      setOpsFetchState('loading');
       try {
         const res = await fetch(`/api/v1/system/workspace/generate/${encodeURIComponent(asset.workspace_id)}`);
         if (res.ok) {
           const data = await res.json();
           const versions = (data?.versions || data?.data?.versions || []) as any[];
           setOps(versions.filter((v) => !v.is_base && v.asset_id));
+          setOpsFetchState('loaded');
+        } else {
+          setOpsFetchState('error');
         }
       } catch {
-        // ignore offline
-      } finally {
-        setOpsLoading(false);
-        setOpsLoaded(true);
+        setOpsFetchState('error');
       }
     }
   };
@@ -247,7 +248,7 @@ const SortableAssetCard: React.FC<SortableAssetCardProps> = ({ asset, onSelect }
 
 export const OutputsPage: React.FC = () => {
   const { assets, isAssetsLoading, setCurrentAsset } = useWorkspaceAssets();
-  const { setMainNav, setActiveTool } = useWorkspaceTool();
+  const { navigateToTool, setMainNav } = useWorkspaceTool();
   const [items, setItems] = useState<ModelAsset[]>([]);
 
   // Storage breakdown & cleanup state
@@ -335,8 +336,7 @@ export const OutputsPage: React.FC = () => {
           </div>
           <button
             onClick={() => {
-              setActiveTool('model');
-              setMainNav('workspace');
+              navigateToTool('model');
             }}
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-primary/20 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
           >

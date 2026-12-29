@@ -144,6 +144,8 @@ const TOOL_TO_ROUTE: Record<ToolType, string> = {
   bake: '/workspace/bake',
 };
 
+const MAIN_VIEW_ROUTE_TOOLS = new Set(['assets', 'jobs', 'logs', 'workflows', 'agent']);
+
 async function parseApiData<T>(response: Response): Promise<T> {
   const payload = await response.json();
   if (payload?.success === false) {
@@ -605,6 +607,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const setExecutionState = useCallback((nextState: WorkspaceExecutionState) => {
     setExecutionStateInternal(nextState);
+    const nextStatus: WorkspaceExecutionStatus =
+      nextState === 'queued' || nextState === 'running' ? 'running' : 'idle';
+    if (executionStatusRef.current !== nextStatus) {
+      executionStatusRef.current = nextStatus;
+      setExecutionStatus(nextStatus);
+    }
     useAppStore.getState().setExecutionState(nextState);
     useViewerStore.getState().setExecutionState(nextState);
   }, []);
@@ -2085,8 +2093,8 @@ function dataURLtoFile(dataURL: string, filename: string): File {
       } else if (mainNavRef.current === 'workspace') {
         const baseRoute = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
         const targetRoute = targetWsId ? `${baseRoute}/${targetWsId}` : baseRoute;
-        if (window.location.pathname !== targetRoute) {
-          window.history.replaceState(null, '', targetRoute);
+        if (window.location.pathname.replace(/\/+$/, '') !== targetRoute.replace(/\/+$/, '')) {
+          router.push(targetRoute);
         }
       }
     }
@@ -3698,7 +3706,7 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
   }, []);
 
   const navigateToTool = useCallback((tool: ToolType) => {
-    const isSameTool = tool === activeToolRef.current;
+    const isSameTool = mainNavRef.current === 'workspace' && tool === activeToolRef.current;
     setActiveTool(tool);
     activeToolRef.current = tool;
     setMainNav('workspace');
@@ -3723,8 +3731,9 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     const nextWorkspaceId = nextRouteState.status === 'workspace' ? nextRouteState.workspaceId : null;
 
     if (isSameTool) {
-      // Re-entering the active tool returns it to its empty/default workspace view.
+      // Re-entering the active tool while already in workspace returns it to its empty/default view.
       setCurrentAsset(null);
+      setActiveDerivedAsset(null);
       setWorkspaceId(null);
       setActiveTask(null);
     } else if (activeTaskRef.current && mapTaskTypeToTool(activeTaskRef.current.type) !== tool) {
@@ -3732,21 +3741,24 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
     }
 
     const route = nextWorkspaceId ? `${baseRoute}/${nextWorkspaceId}` : baseRoute;
+    const currentBrowserPath = (
+      typeof window !== 'undefined' ? window.location.pathname : pathname
+    ).replace(/\/+$/, '');
+    const targetPath = route.replace(/\/+$/, '');
+
     if (!isWorkspaceShellActive(pathname)) {
       router.push(route);
       return;
     }
-    if (pathname !== route) {
-      // Keep the shared WorkspaceShell and viewport mounted during tool navigation.
-      if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', route);
-      }
+    if (currentBrowserPath !== targetPath) {
+      // Persistent app/workspace/layout.tsx keeps WorkspaceShell and MeshViewer mounted across router.push.
+      router.push(route);
     }
   }, [pathname, router, setMainNav, setActiveTool, setIsLeftPanelOpen, isWorkspaceShellActive, setCurrentAsset, setWorkspaceId]);
 
   const openRefineWithActiveMesh = useCallback(() => {
     setIsLeftPanelOpen(true);
-    if (activeToolRef.current !== 'refine') {
+    if (activeToolRef.current !== 'refine' || mainNavRef.current !== 'workspace') {
       navigateToTool('refine');
     }
   }, [setIsLeftPanelOpen, navigateToTool]);
@@ -3754,25 +3766,30 @@ function resolveMeshReference(asset?: ModelAsset | null): { mesh_file_id?: strin
   const navigateToMain = useCallback((nav: MainNavRoute) => {
     setMainNav(nav);
     mainNavRef.current = nav;
+    const activeWorkspaceRoute = (() => {
+      const base = TOOL_TO_ROUTE[activeToolRef.current] || '/workspace/generate';
+      const activeId = workspaceIdRef.current || currentAssetRef.current?.workspace_id || null;
+      return activeId ? `${base}/${activeId}` : base;
+    })();
     const routeMap: Record<string, string> = {
       assets: '/workspace/assets',
       jobs: '/workspace/jobs',
       logs: '/workspace/logs',
       workflows: '/workspace/workflows',
       agent: '/workspace/agent',
-      workspace: '/workspace/generate',
+      workspace: activeWorkspaceRoute,
     };
     const targetRoute = routeMap[nav];
     if (targetRoute) {
-      if (typeof window !== 'undefined' && isWorkspaceShellActive(pathname)) {
-        // Use replaceState instead of router.push to avoid full page remount.
-        // This keeps the MeshViewer and 3D stage alive while switching overlay views.
-        window.history.replaceState(null, '', targetRoute);
-      } else {
+      const currentBrowserPath = (
+        typeof window !== 'undefined' ? window.location.pathname : pathname
+      ).replace(/\/+$/, '');
+      const targetPath = targetRoute.replace(/\/+$/, '');
+      if (currentBrowserPath !== targetPath) {
         router.push(targetRoute);
       }
     }
-  }, [pathname, router, setMainNav, isWorkspaceShellActive]);
+  }, [pathname, router, setMainNav]);
 
   // Split context value into smaller memos to reduce re-render scope.
   // Each memo only recalculates when its specific dependencies change.

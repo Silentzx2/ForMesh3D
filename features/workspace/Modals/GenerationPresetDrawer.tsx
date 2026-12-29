@@ -93,8 +93,7 @@ export function GenerationPresetDrawer() {
   const { generationSettings, setGenerationSettings } = useWorkspaceGenerationSettings();
   const { queueGenerationJob } = useWorkspaceExecution();
   const [presets, setPresets] = useState<GenerationPreset[]>([]);
-  const [ready, setReady] = useState(false);
-  const [storageBlocked, setStorageBlocked] = useState(false);
+  const [storageState, setStorageState] = useState<'init' | 'ready' | 'blocked'>('init');
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('Quality Recipe');
   const [revision, setRevision] = useState('1');
@@ -104,18 +103,20 @@ export function GenerationPresetDrawer() {
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try { setPresets(readStoredPresets()); }
-    catch (error) {
-      setStorageBlocked(true);
+    try {
+      setPresets(readStoredPresets());
+      setStorageState('ready');
+    } catch (error) {
+      setStorageState('blocked');
       setStatus({ type: 'error', message: error instanceof Error ? error.message : 'Could not read saved presets.' });
-    } finally { setReady(true); }
+    }
   }, []);
 
   useEffect(() => {
-    if (!ready || storageBlocked) return;
+    if (storageState !== 'ready') return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(presets)); }
     catch { setStatus({ type: 'error', message: 'Could not save presets to browser storage.' }); }
-  }, [presets, ready, storageBlocked]);
+  }, [presets, storageState]);
 
   const selected = presets.find(preset => preset.id === selectedId);
 
@@ -138,7 +139,7 @@ export function GenerationPresetDrawer() {
         updatedAt: now,
         settings: snapshotSettings(generationSettings),
       };
-      setStorageBlocked(false);
+      setStorageState('ready');
       setPresets(existing
         ? presets.map(item => item.id === existing.id ? preset : item)
         : [...presets, preset]);
@@ -201,7 +202,7 @@ export function GenerationPresetDrawer() {
       if (values.length < 1 || values.length > 100) throw new Error('Import must contain between 1 and 100 presets.');
       if (presets.length + values.length > 200) throw new Error('Import would exceed the 200-profile library limit.');
       const imported = values.map(normalizePreset).map(preset => ({ ...preset, id: makePresetId() }));
-      setStorageBlocked(false);
+      setStorageState('ready');
       setPresets([...presets, ...imported]);
       const last = imported[imported.length - 1];
       setSelectedId(last.id);

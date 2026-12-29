@@ -309,11 +309,16 @@ function AgentOptionSelection({
   const [selected, setSelected] = useState<string[]>(
     () => payload.options.filter((option) => option.selected).map((option) => option.id),
   );
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitState, setSubmitState] = useState<
+    | { status: 'idle' }
+    | { status: 'submitting' }
+    | { status: 'submitted' }
+    | { status: 'error'; message: string }
+  >({ status: 'idle' });
+  const isLocked = submitState.status === 'submitting' || submitState.status === 'submitted';
 
   const toggle = (id: string) => {
+    if (isLocked) return;
     setSelected((current) => payload.multi_select
       ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
       : [id]);
@@ -332,7 +337,7 @@ function AgentOptionSelection({
               type="button"
               role={payload.multi_select ? "checkbox" : "radio"}
               aria-checked={checked}
-              disabled={submitted || submitting}
+              disabled={isLocked}
               onClick={() => toggle(option.id)}
               className="flex w-full items-start gap-2 rounded-lg border border-border bg-[hsl(var(--surface-2))] p-2 text-left transition-colors hover:bg-[hsl(var(--surface-3))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             >
@@ -349,25 +354,34 @@ function AgentOptionSelection({
       </div>
       <button
         type="button"
-        disabled={submitted || submitting || (!payload.multi_select && selected.length === 0)}
+        disabled={isLocked || (!payload.multi_select && selected.length === 0)}
         onClick={() => {
+          if (isLocked) return;
           const chosen = payload.options.filter((option) => selected.includes(option.id));
           const skipped = payload.options.filter((option) => !selected.includes(option.id));
           const selection = `My workflow selection: selected [${chosen.map((item) => `${item.id}: ${item.label}`).join('; ') || 'none'}]; not selected [${skipped.map((item) => item.id).join(', ') || 'none'}]. Continue using only selected optional steps.`;
-          setSubmitting(true);
-          setSubmitError(null);
+          setSubmitState({ status: 'submitting' });
           void onSubmit(selection).then((accepted) => {
-            if (accepted) setSubmitted(true);
-            else setSubmitError('The turn was not started or the conversation could not be saved. You can try again.');
+            if (accepted) {
+              setSubmitState({ status: 'submitted' });
+            } else {
+              setSubmitState({
+                status: 'error',
+                message: 'The turn was not started or the conversation could not be saved. You can try again.',
+              });
+            }
           }).catch((error: unknown) => {
-            setSubmitError(error instanceof Error ? error.message : 'The selection could not be submitted.');
-          }).finally(() => setSubmitting(false));
+            setSubmitState({
+              status: 'error',
+              message: error instanceof Error ? error.message : 'The selection could not be submitted.',
+            });
+          });
         }}
         className="mt-3 rounded-full bg-[hsl(var(--brand-yellow))] px-3 py-1.5 text-[11px] font-semibold text-black transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {submitting ? 'Starting…' : submitted ? 'Submitted' : 'Confirm selection'}
+        {submitState.status === 'submitting' ? 'Starting…' : submitState.status === 'submitted' ? 'Submitted' : 'Confirm selection'}
       </button>
-      {submitError ? <p className="mt-2 text-[11px] text-[var(--status-danger)]" role="alert">{submitError}</p> : null}
+      {submitState.status === 'error' ? <p className="mt-2 text-[11px] text-[var(--status-danger)]" role="alert">{submitState.message}</p> : null}
     </section>
   );
 }

@@ -3,6 +3,8 @@
 ## Persistent workspace routing & instant panel switching - 2026-12-29
 
 - Added `app/workspace/layout.tsx` to keep `WorkspaceShell` and the 3D WebGL `<Canvas>` mounted across `/workspace/*` route transitions, and converted `app/workspace/page.tsx` to a server-side `redirect('/workspace/generate')`.
+- Updated `navigateToTool`, `navigateToMain`, `setCurrentAsset`, and `OutputsPage` to use `router.push` (with path deduplication) instead of `window.history.replaceState`, enabling browser Back/Forward history across workspace tools and views without remounting `WorkspaceShell` or `MeshViewer`.
+- Preserved `workspace_id`, `currentAsset`, `selectedAssetId`, `activeMeshAssetId`, and loaded 3D viewer state when navigating to/from main views (`assets`, `jobs`, `logs`, `workflows`, `agent`) and fixed `isSameTool` so returning from a main view to the prior tool no longer clears workspace context.
 - Replaced `dynamic(..., { ssr: false })` imports for the 10 workspace tool panels, `ViewportToolOverlay`, and the 4 `RightPropertyPanel` inspectors with static imports to eliminate lazy-loading flashes on tool/tab switches.
 - Added `experimental.optimizePackageImports` in `next.config.ts` for icon, chart, and flow packages (`lucide-react`, `@phosphor-icons/react`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `recharts`, `@xyflow/react`).
 

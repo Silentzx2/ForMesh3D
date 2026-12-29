@@ -156,7 +156,9 @@ export const AnimationPanel: React.FC = () => {
   const [duration, setDuration] = useState<number>(4.0);
   const [seed, setSeed] = useState<number | ''>('');
   const [checkpoint, setCheckpoint] = useState<string>('ARDY-Core-RP-20FPS-Horizon40');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [actionState, setActionState] = useState<'idle' | 'submitting' | 'uploading_preview'>('idle');
+  const isSubmitting = actionState === 'submitting';
+  const isPreviewUploading = actionState === 'uploading_preview';
 
   const { modelDetails } = useFeatureAvailability();
   const ardyDetail = modelDetails?.ardy_motion_generation;
@@ -189,7 +191,6 @@ export const AnimationPanel: React.FC = () => {
 
   // NPZ preview upload
   const npzInputRef = useRef<HTMLInputElement>(null);
-  const [isPreviewUploading, setIsPreviewUploading] = useState(false);
   const clipRequestIdRef = useRef(0);
 
   const loadPresets = useCallback(async () => {
@@ -508,8 +509,9 @@ export const AnimationPanel: React.FC = () => {
       return;
     }
 
+    if (actionState !== 'idle') return;
     const reqId = ++clipRequestIdRef.current;
-    setIsPreviewUploading(true);
+    setActionState('uploading_preview');
     try {
       setClipState('loading_clip', null);
       const clip = await uploadMotionClip(file);
@@ -534,11 +536,12 @@ export const AnimationPanel: React.FC = () => {
       setClipError(msg);
       toast.error(msg);
     } finally {
-      setIsPreviewUploading(false);
+      setActionState('idle');
     }
   };
 
   const handleGenerate = async () => {
+    if (actionState !== 'idle') return;
     if (!hasRiggedMesh) {
       toast.error('Please select or upload a 3D mesh first.');
       return;
@@ -548,7 +551,7 @@ export const AnimationPanel: React.FC = () => {
       return;
     }
     const clampedDuration = Math.min(DURATION_MAX, Math.max(DURATION_MIN, duration));
-    setIsSubmitting(true);
+    setActionState('submitting');
     try {
       await runMotionGeneration({
         prompt: motionPrompt.trim(),
@@ -559,7 +562,7 @@ export const AnimationPanel: React.FC = () => {
     } catch (err: unknown) {
       toast.error(`Animation generation failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
-      setIsSubmitting(false);
+      setActionState('idle');
     }
   };
 

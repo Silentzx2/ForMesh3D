@@ -233,10 +233,29 @@ export const ViewportToolOverlay: React.FC<ViewportToolOverlayProps> = ({
   );
 
   const [activePreset, setActivePreset] = useState<'Front' | 'Top' | 'Side' | 'Iso'>('Iso');
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activePopover, setActivePopover] = useState<'none' | 'settings' | 'help' | 'outputs'>('none');
+  const isSettingsOpen = activePopover === 'settings';
+  const isHelpOpen = activePopover === 'help';
+  const isOutputsOpen = activePopover === 'outputs';
+  const setIsSettingsOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActivePopover((prev) => {
+      const open = typeof next === 'function' ? next(prev === 'settings') : next;
+      return open ? 'settings' : prev === 'settings' ? 'none' : prev;
+    });
+  }, []);
+  const setIsHelpOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActivePopover((prev) => {
+      const open = typeof next === 'function' ? next(prev === 'help') : next;
+      return open ? 'help' : prev === 'help' ? 'none' : prev;
+    });
+  }, []);
+  const setIsOutputsOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActivePopover((prev) => {
+      const open = typeof next === 'function' ? next(prev === 'outputs') : next;
+      return open ? 'outputs' : prev === 'outputs' ? 'none' : prev;
+    });
+  }, []);
   const [isSurroundingOpen, setIsSurroundingOpen] = useState(false);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const [isOutputsOpen, setIsOutputsOpen] = useState(false);
   const outputSourceAssetId =
     workspaceId && currentAsset && currentAsset.workspace_id === workspaceId && hasRenderableMesh
       ? currentAsset.sourceAssetId ||

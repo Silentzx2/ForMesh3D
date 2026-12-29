@@ -44,7 +44,7 @@ This file records concise implementation facts that are easy to lose during futu
 
 ## Workspace shell and Agent UI
 
-- `features/workspace/WorkspaceShell.tsx` keeps the viewport mounted (`MeshViewer paused`) and preserves tool/right/Agent panels across workspace views.
+- `app/workspace/layout.tsx` mounts `features/workspace/WorkspaceShell.tsx` once across `/workspace/*` routes; `WorkspaceContext.tsx` uses `router.push` (with path deduplication) for browser Back/Forward history and preserves `workspace_id`, `MeshViewer` (`paused` off-workspace), and tool/right/Agent panels across `assets`/`jobs`/`logs`/`workflows`/`agent` views.
 - `components/agents/context-meter.tsx` is the adapted beUI context meter used in `features/workspace/Agent/AgentPanel.tsx`.
 
 ## Workspace identity and deletion
