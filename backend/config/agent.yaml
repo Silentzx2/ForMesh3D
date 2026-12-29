@@ -10,6 +10,7 @@ agent:
 
   lifecycle:
     max_tool_rounds: 10
+    max_wall_clock_seconds: 300
 
   conversation:
     max_history_tokens: 4096

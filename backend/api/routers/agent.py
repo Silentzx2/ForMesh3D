@@ -23,9 +23,9 @@ from services.agent import (
     AgentChatResponse,
     AgentConfig,
     AgentContext,
-    AgentOrchestrator,
+    AgnoAgentRuntime,
     ConversationManager,
-    InferenceClient,
+    ModelMetadataClient,
     ToolCall,
     ToolExecutor,
     load_agent_config,
@@ -42,12 +42,6 @@ from services.agent.schemas import (
     AgentSettingsPayload,
     resolve_reasoning_effort,
 )
-from services.agent.orchestrator import strip_and_extract_xml_tool_calls
-from services.agent.tool_registry import get_tool_registry
-from services.agent.prompt_manager import (
-    build_system_prompt,
-    filter_relevant_tools,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -56,14 +50,13 @@ router = APIRouter(prefix="/agent", tags=["Agent"])
 
 def _get_agent_config() -> AgentConfig:
     """Load agent configuration (cached)."""
-    # Config is loaded once per process and cached in module
     if not hasattr(_get_agent_config, "_cached_config"):
         _get_agent_config._cached_config = load_agent_config()
     return _get_agent_config._cached_config
 
 
-async def _get_orchestrator(request: Request) -> AgentOrchestrator:
-    """Get or create the per-process Agent orchestrator."""
+async def _get_orchestrator(request: Request) -> AgnoAgentRuntime:
+    """Get or create the per-process Agno Agent runtime."""
     if request.app.state.agent_orchestrator is not None:
         return request.app.state.agent_orchestrator
 
@@ -71,7 +64,7 @@ async def _get_orchestrator(request: Request) -> AgentOrchestrator:
     if not config.enabled:
         raise HTTPException(status_code=503, detail="Agent feature is disabled in configuration")
 
-    inference_client = InferenceClient(request_timeout=config.request_timeout_seconds)
+    metadata_client = ModelMetadataClient(request_timeout=config.request_timeout_seconds)
     conversation_manager = ConversationManager(
         max_history_tokens=config.conversation.max_history_tokens,
         max_tool_result_bytes=config.conversation.max_tool_result_bytes,
@@ -81,14 +74,15 @@ async def _get_orchestrator(request: Request) -> AgentOrchestrator:
         api_key=get_settings().security.api_key,
         timeout=config.request_timeout_seconds,
     )
-    orchestrator = AgentOrchestrator(
-        inference_client=inference_client,
+    runtime = AgnoAgentRuntime(
+        metadata_client=metadata_client,
         conversation_manager=conversation_manager,
         tool_executor=tool_executor,
         max_tool_rounds=config.lifecycle.max_tool_rounds,
+        max_wall_clock_seconds=config.lifecycle.max_wall_clock_seconds,
     )
-    request.app.state.agent_orchestrator = orchestrator
-    return orchestrator
+    request.app.state.agent_orchestrator = runtime
+    return runtime
 
 
 class HealthResponse(BaseModel):
@@ -137,12 +131,12 @@ def _serialize_agent_settings(data: Optional[Dict[str, Any]]) -> AgentSettingsPa
     dependencies=[Depends(verify_api_key)],
 )
 async def get_agent_model_options(
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
     """Return context/capability metadata and reasoning controls from the hosted model."""
     settings_data = _load_agent_settings()
     hosted_config = resolve_hosted_config(settings_data)
-    return await orchestrator.inference_client.get_model_options(hosted_config)
+    return await orchestrator.metadata_client.get_model_options(hosted_config)
 
 
 def _ensure_valid_conversation_id(conversation_id: str) -> str:
@@ -265,19 +259,10 @@ def _hydrate_conversation_state(
 async def agent_chat(
     request: AgentChatRequest,
     http_request: Request,
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
-    """Process a chat message through the Agent.
-
-    This is the single public Agent endpoint. It handles:
-    - Lazy runtime startup
-    - Model/tool loop with structured function calling
-    - Workspace context and authorization
-    - Conversation state management
-    - Automatic idle unload after 300 seconds
-    """
+    """Process a chat message through the Agno Agent runtime."""
     try:
-        # Generate conversation ID if not provided
         if not request.conversation_id:
             request.conversation_id = str(uuid.uuid4())[:12]
         if not request.request_id:
@@ -318,9 +303,9 @@ async def agent_chat(
 )
 async def agent_chat_stream(
     request: AgentChatRequest,
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
-    """Stream tokens over Server-Sent Events (SSE) for low-latency Agent chat."""
+    """Stream Agno Agent events over Server-Sent Events (SSE)."""
     if not request.conversation_id:
         request.conversation_id = str(uuid.uuid4())[:12]
     if not request.request_id:
@@ -352,13 +337,21 @@ async def agent_chat_stream(
         elif request.workspace_id:
             state.set_workspace(request.workspace_id)
         hosted_config = resolve_hosted_config(settings_data)
-        if not hosted_config.get("configured"):
+        if orchestrator._model_factory is None and not hosted_config.get("configured"):
             raise HTTPException(
                 status_code=503,
                 detail="Agent hosted API is not configured. Open Agent settings and set AGENT_API_KEY in server .env.",
             )
-        model_options = await orchestrator.inference_client.get_model_options(hosted_config)
-        effort = resolve_reasoning_effort(settings_data, state.context, model_options)
+        model_options = (
+            await orchestrator.metadata_client.get_model_options(hosted_config)
+            if orchestrator._model_factory is None
+            else None
+        )
+        effort = (
+            resolve_reasoning_effort(settings_data, state.context, model_options)
+            if model_options is not None
+            else "auto"
+        )
         thinking_enabled = effort != "off"
         if request.resend:
             orchestrator.conversation_manager.resume_user_message(conv_id, request.message)
@@ -377,310 +370,22 @@ async def agent_chat_stream(
         return f"data: {json.dumps(payload)}\n\n"
 
     async def event_stream():
-        full_text_parts: list[str] = []
-        full_thinking_parts: list[str] = []
-        all_tool_calls: list[ToolCall] = []
-        turn_state = "completed"
-        max_rounds = max(1, int(orchestrator.max_tool_rounds))
-        executed_signatures: set[str] = set()
         terminal_state = "completed"
         try:
-            for round_num in range(max_rounds):
-                if round_num > 0:
-                    yield sse({
-                        "type": "activity",
-                        "label": "Reviewing tool results…",
-                    })
-                # Use original user message for tool filtering (not tool results)
-                tools = filter_relevant_tools(request.message, state.context)
-                system_prompt = build_system_prompt(
-                    state.context,
-                    state.get_recent_history(6),
-                    available_tools=tools,
-                )
-                messages = state.get_messages_for_model()
-
-                streamed_content: list[str] = []
-                streamed_live = False
-                suppress_xml = False
-                xml_prefix_buf = ""
-                structured_calls: Dict[int, Dict[str, Any]] = {}
-                need_token_sep = bool(full_text_parts)
-                need_thinking_sep = bool(full_thinking_parts)
-
-                def take_token_prefix() -> str:
-                    nonlocal need_token_sep
-                    if need_token_sep:
-                        need_token_sep = False
-                        full_text_parts.append("\n\n")
-                        return "\n\n"
-                    return ""
-                stream = orchestrator.inference_client.chat_completion_stream(
-                    messages=[{"role": "system", "content": system_prompt}] + messages,
-                    tools=tools,
-                    tool_choice="auto",
-                    reasoning_effort=effort,
-                    hosted_config=hosted_config,
-                )
-                try:
-                    async for chunk in stream:
-                        choices = chunk.get("choices") or []
-                        if not choices:
-                            continue
-                        delta = choices[0].get("delta") or {}
-                        reasoning = delta.get("reasoning_content") or delta.get("reasoning")
-                        if reasoning and thinking_enabled:
-                            if need_thinking_sep:
-                                need_thinking_sep = False
-                                full_thinking_parts.append("\n")
-                                yield sse({"type": "thinking", "delta": "\n"})
-                            full_thinking_parts.append(reasoning)
-                            yield sse({"type": "thinking", "delta": reasoning})
-                        content = delta.get("content")
-                        if content:
-                            streamed_content.append(content)
-                            if not structured_calls and not suppress_xml:
-                                xml_prefix_buf += content
-                                lower_buf = xml_prefix_buf.lower()
-                                open_idx = lower_buf.find("<tool_call")
-                                if open_idx != -1:
-                                    safe_head = xml_prefix_buf[:open_idx]
-                                    if safe_head:
-                                        streamed_live = True
-                                        yield sse({"type": "token", "delta": take_token_prefix() + safe_head})
-                                    suppress_xml = True
-                                    xml_prefix_buf = ""
-                                elif "<" in xml_prefix_buf and len(xml_prefix_buf) - xml_prefix_buf.rfind("<") < 10:
-                                    cut = xml_prefix_buf.rfind("<")
-                                    safe_head = xml_prefix_buf[:cut]
-                                    if safe_head:
-                                        streamed_live = True
-                                        yield sse({"type": "token", "delta": take_token_prefix() + safe_head})
-                                    xml_prefix_buf = xml_prefix_buf[cut:]
-                                else:
-                                    streamed_live = True
-                                    yield sse({"type": "token", "delta": take_token_prefix() + xml_prefix_buf})
-                                    xml_prefix_buf = ""
-                        for tc in delta.get("tool_calls") or []:
-                            idx = int(tc.get("index", 0))
-                            entry = structured_calls.setdefault(
-                                idx, {
-                                    "id": tc.get("id") or f"call_{round_num}_{idx}_{uuid.uuid4().hex[:8]}",
-                                    "name": "",
-                                    "arguments": "",
-                                }
-                            )
-                            func = tc.get("function") or {}
-                            if tc.get("id"):
-                                entry["id"] = tc["id"]
-                            if func.get("name"):
-                                entry["name"] += func["name"]
-                            if func.get("arguments"):
-                                entry["arguments"] += func["arguments"]
-                finally:
-                    await stream.aclose()
-
-                raw_content = "".join(streamed_content)
-                clean_text, xml_calls = strip_and_extract_xml_tool_calls(raw_content, round_num)
-                if xml_prefix_buf and not suppress_xml and not structured_calls and not xml_calls:
-                    streamed_live = True
-                    yield sse({"type": "token", "delta": take_token_prefix() + xml_prefix_buf})
-                tool_calls = []
-                for idx in sorted(structured_calls):
-                    entry = structured_calls[idx]
-                    try:
-                        args = json.loads(entry["arguments"] or "{}")
-                    except (TypeError, ValueError):
-                        args = {}
-                    tool_calls.append({
-                        "id": entry["id"],
-                        "name": entry["name"],
-                        "arguments": args if isinstance(args, dict) else {},
-                    })
-                if not tool_calls and xml_calls:
-                    allowed_names = {t.get("function", {}).get("name") for t in tools}
-                    tool_calls = [tc for tc in xml_calls if tc["name"] in allowed_names]
-                if not tool_calls:
-                    if clean_text:
-                        prefix = take_token_prefix() if not streamed_live else ""
-                        full_text_parts.append(clean_text)
-                        if not streamed_live:
-                            yield sse({"type": "token", "delta": prefix + clean_text})
-                    break
-
-                if clean_text:
-                    full_text_parts.append(clean_text)
-                orchestrator.conversation_manager.add_assistant_tool_calls(
-                    conv_id, tool_calls, clean_text or None
-                )
-                stop_loop = False
-                for idx, tc in enumerate(tool_calls):
-                    tool_name = tc.get("name", "")
-                    args = orchestrator.normalize_tool_call(tool_name, tc.get("arguments", {}), state)
-                    tc = {**tc, "arguments": args}
-                    signature = json.dumps(
-                        {"tool": tool_name, "arguments": args}, sort_keys=True, default=str
-                    )
-                    call_id = tc.get("id") or f"r{round_num}_{idx}_{uuid.uuid4().hex[:8]}"
-                    duplicate_generation = (
-                        tool_name == "generate_mesh"
-                        and any(prev.tool == "generate_mesh" for prev in all_tool_calls)
-                    )
-                    if signature in executed_signatures or duplicate_generation:
-                        duplicate = ToolCall(
-                            call_id=call_id,
-                            tool=tool_name,
-                            arguments=args,
-                            status="failed",
-                            error="Duplicate tool call blocked; the original request already ran in this turn.",
-                        )
-                        all_tool_calls.append(duplicate)
-                        orchestrator.conversation_manager.add_tool_result(
-                            conv_id, call_id, tool_name, f"ERROR: {duplicate.error}"
-                        )
-                        yield sse({
-                            "type": "tool_result",
-                            "id": call_id,
-                            "tool": tool_name,
-                            "status": "failed",
-                            "error": duplicate.error,
-                        })
-                        stop_loop = True
-                        break
-                    executed_signatures.add(signature)
-                    yield sse({
-                        "type": "tool_call",
-                        "id": call_id,
-                        "tool": tool_name,
-                        "arguments": args,
-                        "status": "pending",
-                    })
-                    definition = get_tool_registry().get(tool_name)
-                    if definition and definition.destructive:
-                        valid, _ = get_tool_registry().validate_tool_call(tool_name, args)
-                        if valid:
-                            db = DatabaseManager()
-                            try:
-                                approval = db.create_agent_tool_approval(
-                                    conversation_id=conv_id,
-                                    request_id=request.request_id,
-                                    call_id=call_id,
-                                    workspace_id=args.get("workspace_id") or state.workspace_id,
-                                    tool_name=tool_name,
-                                    arguments=args,
-                                )
-                            finally:
-                                db.close()
-                            all_tool_calls.append(ToolCall(
-                                call_id=call_id,
-                                tool=tool_name,
-                                arguments=args,
-                                status="pending",
-                                approval_id=approval["approval_id"],
-                            ))
-                            turn_state = "tool_calling"
-                            yield sse({
-                                "type": "approval_required",
-                                "id": call_id,
-                                "approval_id": approval["approval_id"],
-                                "conversation_id": conv_id,
-                                "workspace_id": approval["workspace_id"],
-                                "tool": tool_name,
-                                "arguments": args,
-                                "expires_at": approval["expires_at"],
-                            })
-                            stop_loop = True
-                            break
-                    executed = await orchestrator._execute_tool_calls(
-                        [tc], state.context, state, request_id=request.request_id
-                    )
-                    for result in executed:
-                        all_tool_calls.append(result)
-                        result_text = (
-                            result.result_summary
-                            if result.status == "completed"
-                            else f"ERROR: {result.error}"
-                        ) or result.operation_id or "completed"
-                        orchestrator.conversation_manager.add_tool_result(
-                            conv_id, result.call_id, result.tool, result_text
-                        )
-                        yield sse({
-                            "type": "tool_result",
-                            "id": call_id,
-                            "tool": result.tool,
-                            "status": result.status,
-                            "operation_id": result.operation_id,
-                            "job_id": result.job_id,
-                            "workspace_id": result.workspace_id,
-                            "asset_id": result.asset_id,
-                            "route_path": result.route_path,
-                            "thumbnail_url": result.thumbnail_url,
-                            "result_summary": result.result_summary,
-                            "error": result.error,
-                            "plan_steps": result.plan_steps,
-                            "workflow_id": result.workflow_id,
-                            "run_id": result.run_id,
-                            "workflow_definition": result.workflow_definition,
-                            "workflow_run": result.workflow_run,
-                        })
-                if stop_loop:
-                    break
-
-            if not full_text_parts:
-                action_calls = [tc for tc in all_tool_calls if tc.tool != "update_plan"]
-                pending_approvals = [tc for tc in action_calls if tc.status == "pending"]
-                if pending_approvals:
-                    summary_text = "Review the requested action and approve it once to continue."
-                    turn_state = "tool_calling"
-                elif action_calls and all(tc.status == "completed" for tc in action_calls):
-                    summary_text = "Done:\n" + "\n".join(
-                        f"- **{tc.tool}**" + (f": {tc.result_summary}" if tc.result_summary else "")
-                        for tc in action_calls
-                    )
-                elif action_calls:
-                    failures = [tc.error or "failed" for tc in action_calls if tc.status != "completed"]
-                    summary_text = "I couldn't complete that action:\n" + "\n".join(f"- {err}" for err in (failures or ["no result"]))
-                else:
-                    retry_system = build_system_prompt(state.context, state.get_recent_history(6), has_tools=False)
-                    retry_messages = state.get_messages_for_model() + [{
-                        "role": "user",
-                        "content": "Please answer the user's last message now with a clear final response. Do not output hidden reasoning or tool-call markup.",
-                    }]
-                    retry_response = await orchestrator.inference_client.chat_completion(
-                        messages=[{"role": "system", "content": retry_system}] + retry_messages,
-                        tools=None,
-                        reasoning_effort=effort,
-                        hosted_config=hosted_config,
-                    )
-                    retry_choices = retry_response.get("choices") or []
-                    retry_message = (retry_choices[0].get("message") or {}) if retry_choices else {}
-                    retry_thinking = retry_message.get("reasoning_content") or retry_message.get("reasoning")
-                    if retry_thinking and thinking_enabled:
-                        full_thinking_parts.append(str(retry_thinking))
-                    retry_text, _ = strip_and_extract_xml_tool_calls(
-                        str(retry_message.get("content") or ""), 0
-                    )
-                    summary_text = retry_text or "I couldn't produce a reply for that request. Please try again."
-                full_text_parts.append(summary_text)
-                yield sse({"type": "token", "delta": summary_text})
-
-            final_text = "".join(full_text_parts).strip()
-            final_thinking = "".join(full_thinking_parts).strip() if thinking_enabled else ""
-            orchestrator.conversation_manager.add_assistant_message(conv_id, final_text)
-            yield sse({
-                "type": "done",
-                "conversation_id": conv_id,
-                "message": final_text,
-                "thinking": final_thinking,
-                "state": turn_state,
-                "tool_calls": [tc.model_dump() for tc in all_tool_calls],
-            })
+            async for evt in orchestrator.stream_chat(
+                request=request,
+                state=state,
+                hosted_config=hosted_config,
+                effort=effort,
+                thinking_enabled=thinking_enabled,
+                context_size=model_options.contextSize if model_options else None,
+            ):
+                yield sse(evt)
         except asyncio.CancelledError:
             terminal_state = "cancelled"
             raise
         except Exception as exc:
             terminal_state = "failed"
-            turn_state = "error"
             logger.exception("Agent stream chat error")
             yield sse({
                 "type": "error",
@@ -778,7 +483,7 @@ async def get_agent_tool_approval_status(approval_id: str):
 )
 async def execute_agent_tool_approval(
     approval_id: str,
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
     """Atomically consume an exact pending approval and execute its stored arguments."""
     if not re.fullmatch(r"ap_[a-f0-9]{32}", approval_id or ""):
@@ -802,7 +507,7 @@ async def execute_agent_tool_approval(
             raise HTTPException(status_code=409, detail="This conversation already has an active turn")
         state = orchestrator.conversation_manager.get_or_create(conversation_id)
         context = AgentContext(workspace_id=approval.get("workspace_id"))
-        results = await orchestrator._execute_tool_calls(
+        results = await orchestrator.execute_tool_calls(
             [{
                 "id": approval["call_id"],
                 "name": approval["tool_name"],
@@ -916,7 +621,7 @@ async def upsert_agent_conversation(conversation_id: str, payload: AgentConversa
 )
 async def compact_conversation(
     conversation_id: str,
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
     """Compact a conversation by summarizing older messages."""
     conv_id = _ensure_valid_conversation_id(conversation_id)
@@ -946,7 +651,7 @@ async def compact_conversation(
 )
 async def delete_conversation(
     conversation_id: str,
-    orchestrator: AgentOrchestrator = Depends(_get_orchestrator),
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
 ):
     """Delete a conversation and its persisted history."""
     conv_id = _ensure_valid_conversation_id(conversation_id)

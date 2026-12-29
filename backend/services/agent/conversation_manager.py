@@ -9,8 +9,7 @@ import uuid
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional
 
-from .schemas import AgentContext, AgentChatRequest, AgentChatResponse, ToolCall
-from .prompt_manager import build_system_prompt, filter_relevant_tools, get_tool_definitions
+from .schemas import AgentContext, ToolCall
 
 logger = logging.getLogger(__name__)
 
@@ -43,38 +42,6 @@ class ConversationManager:
             del self._conversations[conversation_id]
             return True
         return False
-
-    def prepare_request(
-        self,
-        request: AgentChatRequest,
-    ) -> tuple[str, List[Dict[str, Any]], List[Dict[str, Any]]]:
-        """Prepare the model request: system prompt, messages, and tool definitions.
-
-        Returns:
-            Tuple of (system_prompt, messages, tools)
-        """
-        state = self.get_or_create(request.conversation_id)
-
-        # Update context from request
-        if request.context:
-            state.update_context(request.context, request.workspace_id)
-        elif request.workspace_id:
-            state.set_workspace(request.workspace_id)
-
-        # Build messages
-        messages = state.get_messages_for_model()
-
-        # Filter relevant tools
-        tools = filter_relevant_tools(request.message, state.context)
-
-        # Build system prompt
-        system_prompt = build_system_prompt(
-            state.context,
-            state.get_recent_history(6),
-            available_tools=tools,
-        )
-
-        return system_prompt, messages, tools
 
     def add_user_message(self, conversation_id: str, content: str) -> None:
         """Add a user message to history."""

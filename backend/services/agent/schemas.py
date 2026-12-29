@@ -167,6 +167,7 @@ class LifecycleConfig(BaseModel):
     model_config = ConfigDict(protected_namespaces=("settings_",))
 
     max_tool_rounds: int = 5
+    max_wall_clock_seconds: int = 300
 
 
 class ConversationConfig(BaseModel):

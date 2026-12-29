@@ -48,6 +48,8 @@ def _apply_env_overrides(data: Dict[str, Any]) -> Dict[str, Any]:
     lifecycle = data.setdefault("lifecycle", {})
     if val := os.getenv("P3D_AGENT_MAX_TOOL_ROUNDS"):
         lifecycle["max_tool_rounds"] = int(val)
+    if val := os.getenv("P3D_AGENT_MAX_WALL_CLOCK"):
+        lifecycle["max_wall_clock_seconds"] = int(val)
 
     conversation = data.setdefault("conversation", {})
     if val := os.getenv("P3D_AGENT_MAX_HISTORY_TOKENS"):

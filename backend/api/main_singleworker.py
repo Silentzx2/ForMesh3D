@@ -244,6 +244,13 @@ async def lifespan(app: FastAPI):
             except Exception as mcp_err:
                 logger.warning("MCP lifespan cleanup failed: %s", mcp_err)
 
+        # Cleanup Agent runtime HTTP clients
+        if getattr(app.state, "agent_orchestrator", None) is not None and hasattr(app.state.agent_orchestrator, "aclose"):
+            try:
+                await app.state.agent_orchestrator.aclose()
+            except Exception as agent_err:
+                logger.warning("Agent runtime cleanup failed: %s", agent_err)
+
         # Cleanup resources
         if scheduler:
             await scheduler.stop()

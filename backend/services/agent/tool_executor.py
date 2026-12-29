@@ -7,7 +7,9 @@ import hashlib
 import json
 import logging
 import re
-from typing import Any, Dict, Optional
+import sqlite3
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -18,7 +20,15 @@ from core.scheduler.database_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,128}$")
-_IDEMPOTENT_TOOL_NAMES = {"save_workflow", "run_workflow", "cancel_workflow_run"}
+_IDEMPOTENT_TOOL_NAMES = {
+    "save_workflow",
+    "run_workflow",
+    "cancel_workflow_run",
+    "generate_lods",
+    "generate_collision",
+    "bake_textures",
+    "generate_motion",
+}
 
 
 def _safe_id(tool_name: str, field: str, value: Any) -> str:
@@ -97,21 +107,27 @@ class ToolExecutor:
         api_base_url: str = "http://127.0.0.1:7842",
         api_key: Optional[str] = None,
         timeout: int = 120,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
     ):
         self.api_base_url = api_base_url.rstrip("/")
         self.api_key = api_key
         self.timeout = timeout
+        self._transport = transport
         self._registry = get_tool_registry()
         self._client: Optional[httpx.AsyncClient] = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
             headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-            self._client = httpx.AsyncClient(
-                base_url=self.api_base_url,
-                headers=headers,
-                timeout=httpx.Timeout(self.timeout),
-            )
+            kwargs: Dict[str, Any] = {
+                "base_url": self.api_base_url,
+                "headers": headers,
+                "timeout": httpx.Timeout(self.timeout),
+                "follow_redirects": False,
+            }
+            if self._transport is not None:
+                kwargs["transport"] = self._transport
+            self._client = httpx.AsyncClient(**kwargs)
         return self._client
 
     async def close(self) -> None:
@@ -252,6 +268,11 @@ class ToolExecutor:
                 "goal": arguments.get("goal"),
                 "plan_steps": arguments.get("steps") or [],
             }
+        if tool_name == "search_knowledge_docs":
+            return self._search_knowledge_docs(
+                str(arguments.get("query") or ""),
+                int(arguments.get("limit") or 4),
+            )
         client = await self._get_client()
         if tool_name == "get_workflow_catalog":
             resp = await client.get("/api/v1/workflows/catalog")
@@ -263,9 +284,24 @@ class ToolExecutor:
             return resp.json()
         if tool_name == "list_uploads":
             return await self._list_uploads(client, arguments)
-        if tool_name == "list_assets":
-            ws_id = _safe_id("list_assets", "workspace_id", arguments["workspace_id"])
+        if tool_name in ("list_assets", "get_workspace_state"):
+            ws_id = _safe_id(tool_name, "workspace_id", arguments["workspace_id"])
             resp = await client.get(f"/api/v1/system/workspace/{ws_id}")
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "get_job_status":
+            job_id = _safe_id("get_job_status", "job_id", arguments["job_id"])
+            resp = await client.get(f"/api/v1/system/jobs/{job_id}")
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict) and isinstance(data.get("data"), dict):
+                data = data["data"]
+            if isinstance(data, dict):
+                data.setdefault("job_id", job_id)
+            return data
+        if tool_name == "get_operation_status":
+            op_id = _safe_id("get_operation_status", "operation_id", arguments["operation_id"])
+            resp = await client.get(f"/api/v1/system/workspace/operations/{op_id}")
             resp.raise_for_status()
             return resp.json()
         if tool_name == "save_workflow":
@@ -288,7 +324,174 @@ class ToolExecutor:
             data = resp.json()
             run = data.get("run") if isinstance(data, dict) and isinstance(data.get("run"), dict) else data
             return {"status": run.get("status", "cancelled") if isinstance(run, dict) else "cancelled", "run_id": run_id, "workflow_run": run}
+        if tool_name == "check_lod_capability":
+            params: Dict[str, Any] = {"workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"])}
+            if arguments.get("asset_id"):
+                params["asset_id"] = _safe_id(tool_name, "asset_id", arguments["asset_id"])
+            resp = await client.get("/api/v1/lod/capability", params=params)
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "generate_lods":
+            payload: Dict[str, Any] = {"workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"])}
+            if arguments.get("asset_id"):
+                payload["asset_id"] = _safe_id(tool_name, "asset_id", arguments["asset_id"])
+            if arguments.get("lod_preset"):
+                payload["lod_preset"] = arguments["lod_preset"]
+            if arguments.get("lod_count") is not None:
+                payload["lod_count"] = int(arguments["lod_count"])
+            resp = await client.post("/api/v1/lod", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict):
+                data.setdefault("route_path", f"/workspace/lod/{payload['workspace_id']}")
+            return data
+        if tool_name == "check_collision_capability":
+            params = {"workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"])}
+            if arguments.get("asset_id"):
+                params["asset_id"] = _safe_id(tool_name, "asset_id", arguments["asset_id"])
+            resp = await client.get("/api/v1/collision/capability", params=params)
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "generate_collision":
+            payload = {"workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"])}
+            if arguments.get("asset_id"):
+                payload["asset_id"] = _safe_id(tool_name, "asset_id", arguments["asset_id"])
+            if arguments.get("method"):
+                payload["method"] = arguments["method"]
+            if arguments.get("quality"):
+                payload["quality"] = arguments["quality"]
+            resp = await client.post("/api/v1/collision", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict):
+                data.setdefault("route_path", f"/workspace/collision/{payload['workspace_id']}")
+            return data
+        if tool_name == "check_bake_capability":
+            params = {
+                "workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"]),
+                "low_asset_id": _safe_id(tool_name, "low_asset_id", arguments["low_asset_id"]),
+            }
+            if arguments.get("high_asset_id"):
+                params["high_asset_id"] = _safe_id(tool_name, "high_asset_id", arguments["high_asset_id"])
+            resp = await client.get("/api/v1/bake/capability", params=params)
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "bake_textures":
+            payload = {
+                "workspace_id": _safe_id(tool_name, "workspace_id", arguments["workspace_id"]),
+                "high_asset_id": _safe_id(tool_name, "high_asset_id", arguments["high_asset_id"]),
+                "low_asset_id": _safe_id(tool_name, "low_asset_id", arguments["low_asset_id"]),
+            }
+            for opt in ("quality", "resolution", "normal_convention"):
+                if arguments.get(opt) is not None:
+                    payload[opt] = arguments[opt]
+            resp = await client.post("/api/v1/bake", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict):
+                data.setdefault("route_path", f"/workspace/bake/{payload['workspace_id']}")
+            return data
+        if tool_name == "get_export_profiles":
+            resp = await client.get("/api/v1/system/export/profiles")
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "check_export_inventory":
+            ws_id = _safe_id(tool_name, "workspace_id", arguments["workspace_id"])
+            src_id = _safe_id(tool_name, "source_asset_id", arguments["source_asset_id"])
+            resp = await client.get(
+                f"/api/v1/system/workspaces/{ws_id}/export-inventory",
+                params={"source_asset_id": src_id},
+            )
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "list_motion_checkpoints":
+            resp = await client.get("/api/v1/motion/checkpoints")
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "list_motion_presets":
+            resp = await client.get("/api/v1/motion/presets")
+            resp.raise_for_status()
+            return resp.json()
+        if tool_name == "generate_motion":
+            ws_id = _safe_id(tool_name, "workspace_id", arguments["workspace_id"])
+            payload = {
+                "workspace_id": ws_id,
+                "prompt": str(arguments["prompt"]).strip(),
+            }
+            if arguments.get("duration") is not None:
+                payload["duration"] = float(arguments["duration"])
+            if arguments.get("input_asset_id"):
+                payload["input_asset_id"] = _safe_id(tool_name, "input_asset_id", arguments["input_asset_id"])
+            if arguments.get("checkpoint"):
+                payload["checkpoint"] = str(arguments["checkpoint"]).strip()[:120]
+            if arguments.get("seed") is not None:
+                payload["seed"] = int(arguments["seed"])
+            resp = await client.post("/api/v1/motion", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            if isinstance(data, dict):
+                data.setdefault("route_path", f"/workspace/animate/{ws_id}")
+            return data
         raise ToolNotFoundError(tool_name)
+
+    def _search_knowledge_docs(self, query: str, limit: int = 4) -> Dict[str, Any]:
+        """Search the read-only FTS5 knowledge DB (or maintained Markdown docs fallback)."""
+        clean_query = " ".join(re.findall(r"[a-zA-Z0-9_-]{2,}", query or ""))[:200]
+        capped_limit = max(1, min(int(limit or 4), 8))
+        if not clean_query:
+            return {"matches": [], "excerpts": "No searchable query terms provided."}
+
+        data_dir = Path(__file__).resolve().parents[2] / "data"
+        db_path = data_dir / "agent_knowledge.db"
+        if db_path.is_file():
+            try:
+                uri = f"file:{db_path.as_posix()}?mode=ro"
+                with sqlite3.connect(uri, uri=True) as conn:
+                    fts_query = " OR ".join(clean_query.split()[:8])
+                    rows = conn.execute(
+                        "SELECT title, source_path, section, content "
+                        "FROM knowledge_fts WHERE knowledge_fts MATCH ? "
+                        "ORDER BY bm25(knowledge_fts) LIMIT ?",
+                        (fts_query, capped_limit),
+                    ).fetchall()
+                matches = [
+                    {
+                        "title": r[0],
+                        "source_path": r[1],
+                        "section": r[2],
+                        "excerpt": str(r[3])[:600],
+                    }
+                    for r in rows
+                ]
+                excerpts = "\n\n".join(
+                    f"[{m['source_path']} :: {m['section']}]\n{m['excerpt']}"
+                    for m in matches
+                )
+                return {"matches": matches, "excerpts": excerpts[:2400]}
+            except sqlite3.Error as exc:
+                logger.warning("Knowledge FTS5 search failed, falling back to docs scan: %s", exc)
+
+        # Fallback: scan maintained Docs if agent_knowledge.db was not built
+        repo_root = Path(__file__).resolve().parents[3]
+        terms = [t.lower() for t in clean_query.split()[:6]]
+        scored: List[tuple[int, str, str]] = []
+        for rel in ("README.md", "Docs/ARCHITECTURE.md", "Docs/api-documentation.md", "Docs/PRD.md"):
+            doc = repo_root / rel
+            if not doc.is_file():
+                continue
+            text = doc.read_text(encoding="utf-8", errors="ignore")
+            for idx in range(0, len(text), 1200):
+                chunk = text[idx : idx + 1200]
+                low = chunk.lower()
+                score = sum(1 for t in terms if t in low)
+                if score > 0:
+                    scored.append((score, rel, chunk[:600]))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        top = scored[:capped_limit]
+        return {
+            "matches": [{"source_path": rel, "excerpt": ex} for _, rel, ex in top],
+            "excerpts": "\n\n".join(f"[{rel}]\n{ex}" for _, rel, ex in top)[:2400],
+        }
 
     async def _list_uploads(self, client: httpx.AsyncClient, args: Dict[str, Any]) -> Dict[str, Any]:
         params: Dict[str, Any] = {"workspace_id": _safe_id("list_uploads", "workspace_id", args["workspace_id"])}

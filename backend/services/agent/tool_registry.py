@@ -372,7 +372,7 @@ class ToolRegistry:
         self.register(
             ToolDefinition(
                 name="cancel_workflow_run",
-                description="Cancel an active workflow run",
+                description="Cancel an active workflow run (destructive — requires user approval)",
                 parameters={
                     "type": "object",
                     "properties": {
@@ -384,6 +384,274 @@ class ToolRegistry:
                 requires_workspace=False,
                 destructive=True,
                 category="workflows",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="search_knowledge_docs",
+                description="Search ForMesh3D architecture, API, and workflow documentation via FTS5",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "minLength": 1, "maxLength": 300},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 8},
+                    },
+                    "required": ["query"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="knowledge",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_workspace_state",
+                description="Inspect authoritative workspace state, active mesh asset, and persisted assets",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string", "description": "Active workspace ID"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="discovery",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_job_status",
+                description="Get scheduler job status, progress, stage, active mesh asset ID, and output metadata",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "job_id": {"type": "string", "minLength": 1},
+                    },
+                    "required": ["job_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="inspection",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_operation_status",
+                description="Get SQLite-backed workspace operation status, progress, and output asset ID",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "operation_id": {"type": "string", "minLength": 1},
+                    },
+                    "required": ["operation_id"],
+                },
+                handler=None,
+                requires_workspace=False,
+                category="inspection",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="check_lod_capability",
+                description="Check whether a persisted workspace mesh is eligible for static LOD generation",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_lods",
+                description="Queue static mesh LOD chain generation (LOD1-LOD3) via meshoptimizer_lod",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                        "lod_preset": {
+                            "type": "string",
+                            "enum": ["cinematic", "high", "medium", "low", "mobile", "custom"],
+                        },
+                        "lod_count": {"type": "integer", "minimum": 1, "maximum": 3},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="check_collision_capability",
+                description="Check whether a persisted workspace mesh is eligible for collision generation",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_collision",
+                description="Queue static mesh collision generation (CoACD decomposition, hull, or primitive proxy)",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "asset_id": {"type": "string"},
+                        "method": {
+                            "type": "string",
+                            "enum": ["convex_decomposition", "convex_hull", "primitive_proxy"],
+                        },
+                        "quality": {
+                            "type": "string",
+                            "enum": ["fast", "balanced", "precise", "custom"],
+                        },
+                    },
+                    "required": ["workspace_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="check_bake_capability",
+                description="Inspect UV0 readiness and spatial overlap for high-to-low Cycles texture baking",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "low_asset_id": {"type": "string"},
+                        "high_asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "low_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="bake_textures",
+                description="Queue high-to-low Cycles texture baking (normal, AO, curvature, ORM)",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "high_asset_id": {"type": "string"},
+                        "low_asset_id": {"type": "string"},
+                        "quality": {"type": "string", "enum": ["fast", "balanced", "high"]},
+                        "resolution": {"type": "integer", "enum": [512, 1024, 2048, 4096]},
+                        "normal_convention": {"type": "string", "enum": ["opengl", "directx"]},
+                    },
+                    "required": ["workspace_id", "high_asset_id", "low_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="get_export_profiles",
+                description="List supported game engine export profiles (Unreal 5, Unity, Godot 4, Generic glTF)",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="check_export_inventory",
+                description="Inspect persisted visual, baked, LOD, and collision readiness for a workspace source asset",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "source_asset_id": {"type": "string"},
+                    },
+                    "required": ["workspace_id", "source_asset_id"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="optimization",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_motion_checkpoints",
+                description="List available motion generation checkpoints and compatibility metadata",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="animation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="list_motion_presets",
+                description="List bundled motion preset clips",
+                parameters={"type": "object", "properties": {}},
+                handler=None,
+                requires_workspace=False,
+                category="animation",
+            )
+        )
+
+        self.register(
+            ToolDefinition(
+                name="generate_motion",
+                description="Queue 3D motion generation for a rigged workspace mesh",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "workspace_id": {"type": "string"},
+                        "prompt": {"type": "string", "minLength": 1, "maxLength": 500},
+                        "duration": {"type": "number", "minimum": 0.5, "maximum": 30.0},
+                        "input_asset_id": {"type": "string"},
+                        "checkpoint": {"type": "string"},
+                        "seed": {"type": "integer", "minimum": 0},
+                    },
+                    "required": ["workspace_id", "prompt"],
+                },
+                handler=None,
+                requires_workspace=True,
+                category="animation",
             )
         )
 
@@ -399,6 +667,9 @@ class ToolRegistry:
 
     def get_all(self) -> List[ToolDefinition]:
         return list(self._tools.values())
+
+    def get_definitions_for_names(self, names: List[str]) -> List[ToolDefinition]:
+        return [self._tools[name] for name in names if name in self._tools]
 
     def get_schemas(self) -> List[Dict[str, Any]]:
         return [

@@ -258,6 +258,13 @@ async def lifespan(app: FastAPI):
             finally:
                 file_store = None
 
+        # Cleanup Agent runtime HTTP clients
+        if getattr(app.state, "agent_orchestrator", None) is not None and hasattr(app.state.agent_orchestrator, "aclose"):
+            try:
+                await app.state.agent_orchestrator.aclose()
+            except Exception as agent_err:
+                logger.warning("Agent runtime cleanup failed: %s", agent_err)
+
         logger.info("Application shutdown completed")
 
 

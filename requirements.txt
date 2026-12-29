@@ -45,6 +45,10 @@ structlog==23.2.0
 # Remote MCP server (Python 3.10 compatible; CUDA/PyTorch runtime unchanged).
 fastmcp-slim[server]==3.4.13
 
+# Agno autonomous multi-agent runtime & OpenAI-compatible model client
+agno==3.3.6
+openai>=1.50.0
+
 passlib[bcrypt]==1.7.4
 python-jose[cryptography]==3.5.0
 
