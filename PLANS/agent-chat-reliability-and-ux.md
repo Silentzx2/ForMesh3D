@@ -90,3 +90,13 @@ No test files or test-only CI jobs were added, following the repository rules. T
 - [x] Remove the Workspace Assets resource-management drawer from Agent chat; keep the Agent Workspace focused on workflow composition and run state.
 - [x] Exclude memory inspector and memory-management UI from this change.
 - [ ] Run frontend typecheck and browser verification in a runnable checkout; this GitHub-only edit session cannot claim these checks passed.
+
+
+### Workflow canvas execution flow — 2026-12-29
+
+- [x] Animate only the edge entering a node whose latest backend attempt is running.
+- [x] Highlight the active node and show its current execution label in the canvas status strip.
+- [x] Distinguish completed and failed path segments; normalize pending/processing/success/interrupted statuses.
+- [x] Select the latest per-node attempt by attempt_number so a retry does not leave an older terminal state visible.
+- [x] Respect prefers-reduced-motion for animated edge flow and active-node pulse.
+- [ ] Verify visual behavior in a running browser and run frontend typecheck; not executable from this GitHub-only edit session.

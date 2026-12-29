@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29 — Workflow execution visualization
+- Animated the incoming workflow edge for each backend-reported running node and highlighted the active node card.
+- Added completed/failed edge and node states, current-node labeling, and latest-attempt status normalization.
+- Honored reduced-motion preferences; visual transitions remain driven by real workflow-run polling.
+
 ## 2026-12-29 — Agent UX
 - Added a status-driven execution timeline for reasoning presence, plan steps, tool calls, background operation/job references, and assistant response state.
 - Added a live workflow execution summary to the Agent canvas using persisted node attempt states.

@@ -15,6 +15,10 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
+  CheckCircle2,
+  AlertCircle,
+  CircleDot,
+  LoaderCircle,
   Sparkles,
   Trash2,
   Workflow,
@@ -59,6 +63,33 @@ interface CanvasEdgeItem {
   sourceId: string;
   targetId: string;
   portType: PortType;
+}
+
+type WorkflowNodeStatus = NonNullable<CanvasNodeItem['status']>;
+
+function normalizeWorkflowNodeStatus(value: unknown): WorkflowNodeStatus {
+  const status = String(value ?? '').trim().toLowerCase();
+  if (['completed', 'complete', 'succeeded', 'success'].includes(status)) return 'completed';
+  if (['failed', 'error'].includes(status)) return 'failed';
+  if (['cancelled', 'canceled', 'interrupted'].includes(status)) return 'cancelled';
+  if (['running', 'processing', 'in_progress'].includes(status)) return 'running';
+  if (['queued', 'pending', 'waiting'].includes(status)) return 'queued';
+  return 'idle';
+}
+
+function getWorkflowNodeStatusMap(attempts: Array<{ node_id?: string; status?: string; attempt_number?: number }>): Map<string, WorkflowNodeStatus> {
+  const latest = new Map<string, { attemptNumber: number; status: WorkflowNodeStatus }>();
+  attempts.forEach((attempt, index) => {
+    if (!attempt.node_id) return;
+    const parsedAttempt = Number(attempt.attempt_number);
+    const attemptNumber = Number.isFinite(parsedAttempt) && parsedAttempt > 0 ? parsedAttempt : index + 1;
+    const previous = latest.get(attempt.node_id);
+    if (previous && previous.attemptNumber > attemptNumber) return;
+    latest.set(attempt.node_id, { attemptNumber, status: normalizeWorkflowNodeStatus(attempt.status) });
+  });
+  const statusMap = new Map<string, WorkflowNodeStatus>();
+  for (const [nodeId, value] of latest) statusMap.set(nodeId, value.status);
+  return statusMap;
 }
 
 const PORT_COLOR: Record<PortType, string> = {
@@ -276,7 +307,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
 
     const runRec = externalWorkflow.runRecord as {
       status?: string;
-      node_attempts?: Array<{ node_id?: string; status?: string }>;
+      node_attempts?: Array<{ node_id?: string; status?: string; attempt_number?: number }>;
     } | null;
     if (externalWorkflow.runId) {
       const st = String(runRec?.status || 'running').toLowerCase();
@@ -287,13 +318,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       }
     }
     if (runRec && Array.isArray(runRec.node_attempts)) {
-      const statusMap = new Map<string, CanvasNodeItem['status']>();
-      for (const att of runRec.node_attempts) {
-        if (att.node_id && att.status) {
-          const s = att.status === 'processing' ? 'running' : att.status;
-          statusMap.set(att.node_id, s as CanvasNodeItem['status']);
-        }
-      }
+      const statusMap = getWorkflowNodeStatusMap(runRec.node_attempts);
       if (statusMap.size > 0) {
         setNodes((prev) =>
           prev.map((n) => (statusMap.has(n.id) ? { ...n, status: statusMap.get(n.id) } : n)),
@@ -314,13 +339,7 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
         const run = (res as { run?: Record<string, any> })?.run ?? (res as Record<string, any>);
         const attempts = Array.isArray(run?.node_attempts) ? run.node_attempts : [];
         if (attempts.length > 0) {
-          const statusMap = new Map<string, CanvasNodeItem['status']>();
-          for (const att of attempts) {
-            if (att?.node_id && att?.status) {
-              const s = att.status === 'processing' ? 'running' : att.status;
-              statusMap.set(String(att.node_id), s as CanvasNodeItem['status']);
-            }
-          }
+          const statusMap = getWorkflowNodeStatusMap(attempts);
           if (statusMap.size > 0) {
             setNodes((prev) =>
               prev.map((n) => (statusMap.has(n.id) ? { ...n, status: statusMap.get(n.id) } : n)),
@@ -529,7 +548,8 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   const scale = zoom / 100;
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const completedNodeCount = nodes.filter((node) => node.status === 'completed').length;
-  const runningNodeCount = nodes.filter((node) => node.status === 'running').length;
+  const runningNodes = nodes.filter((node) => node.status === 'running');
+  const runningNodeCount = runningNodes.length;
   const queuedNodeCount = nodes.filter((node) => node.status === 'queued').length;
   const failedNodeCount = nodes.filter((node) => node.status === 'failed' || node.status === 'cancelled').length;
   const hasExecutionState = Boolean(activeRunId) || nodes.some((node) => node.status && node.status !== 'idle');
@@ -576,7 +596,9 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
       {hasExecutionState ? (
         <div data-canvas-ui aria-label="Workflow execution summary" className="absolute left-1/2 top-3 z-20 w-[min(440px,calc(100%-5.5rem))] -translate-x-1/2 rounded-xl border border-border bg-[hsl(var(--surface-1))] px-3 py-2 shadow-lg">
           <div className="flex items-center justify-between gap-3">
-            <span className="truncate text-[11px] font-semibold text-[hsl(var(--foreground))]">{activeRunId ? 'Workflow running' : 'Workflow status'}</span>
+            <span className="min-w-0 truncate text-[11px] font-semibold text-[hsl(var(--foreground))]">
+              {runningNodes[0] ? `Executing · ${runningNodes[0].title}` : activeRunId ? 'Workflow running' : 'Workflow status'}
+            </span>
             <span className="shrink-0 font-mono text-[10px] tabular-nums text-[hsl(var(--muted-foreground))]">{completedNodeCount}/{nodes.length} complete</span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[hsl(var(--surface-3))]" role="progressbar" aria-label="Completed workflow nodes" aria-valuemin={0} aria-valuemax={nodes.length} aria-valuenow={completedNodeCount}>
@@ -605,14 +627,20 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
               const x2 = dst.x;
               const y2 = dst.y + NODE_PORT_Y;
               const cx = Math.max(40, Math.abs(x2 - x1) * 0.45);
+              const path = `M ${x1} ${y1} C ${x1 + cx} ${y1}, ${x2 - cx} ${y2}, ${x2} ${y2}`;
+              const edgeRunning = dst.status === 'running';
+              const edgeFailed = dst.status === 'failed';
+              const edgeCompleted = src.status === 'completed' && dst.status === 'completed';
+              const edgeStroke = edgeRunning ? 'hsl(var(--brand-yellow))' : edgeFailed ? 'hsl(var(--destructive))' : edgeCompleted ? 'var(--status-success, hsl(142 70% 45%))' : PORT_COLOR[edge.portType];
               return (
-                <path
-                  key={edge.id}
-                  d={`M ${x1} ${y1} C ${x1 + cx} ${y1}, ${x2 - cx} ${y2}, ${x2} ${y2}`}
-                  fill="none"
-                  stroke={PORT_COLOR[edge.portType]}
-                  strokeWidth={2}
-                />
+                <g key={edge.id}>
+                  <path d={path} fill="none" stroke={edgeStroke} strokeWidth={edgeRunning ? 3 : 2} strokeLinecap="round" opacity={edgeRunning || edgeFailed || edgeCompleted ? 1 : 0.72} />
+                  {edgeRunning ? (
+                    <path d={path} fill="none" stroke="hsl(var(--brand-yellow))" strokeWidth={3} strokeLinecap="round" strokeDasharray="9 15" className="motion-reduce:hidden" aria-hidden="true">
+                      <animate attributeName="stroke-dashoffset" from="0" to="-48" dur="900ms" repeatCount="indefinite" />
+                    </path>
+                  ) : null}
+                </g>
               );
             })}
           </svg>
@@ -636,12 +664,13 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                   };
                 }}
                 style={{ left: node.x, top: node.y, width: NODE_WIDTH }}
+                data-node-status={node.status ?? 'idle'}
+                aria-label={`${node.title}: ${node.status ?? 'idle'}`}
                 className={`liquid-glass-card pointer-events-auto absolute rounded-2xl p-3 transition-[border-color,box-shadow] cursor-move ${
-                  isSelected
-                    ? 'border-[hsl(var(--brand-yellow))] shadow-[0_0_20px_rgba(250,212,0,0.22)]'
-                    : 'hover:border-white/25'
+                  node.status === 'running' ? 'border-[hsl(var(--brand-yellow))] shadow-[0_0_24px_rgba(250,212,0,0.32)]' : isSelected ? 'border-[hsl(var(--brand-yellow))] shadow-[0_0_20px_rgba(250,212,0,0.22)]' : node.status === 'completed' ? 'border-emerald-500/50' : node.status === 'failed' ? 'border-[hsl(var(--destructive))]/70' : 'hover:border-white/25'
                 }`}
               >
+                {node.status === 'running' ? <span aria-hidden="true" className="pointer-events-none absolute -inset-1 rounded-[18px] border border-[hsl(var(--brand-yellow))]/70 motion-safe:animate-pulse motion-reduce:hidden" /> : null}
                 {node.inPort && (
                   <button
                     type="button"
@@ -692,15 +721,13 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
                     {node.inPort ? `in:${node.inPort}` : ''}
                   </span>
                   {node.status && node.status !== 'idle' && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[8px] font-semibold ${
-                        node.status === 'completed'
-                          ? 'bg-emerald-500/20 text-emerald-400'
-                          : node.status === 'running' || node.status === 'queued'
-                            ? 'bg-[hsl(var(--brand-yellow))]/20 text-[hsl(var(--brand-yellow))]'
-                            : 'bg-[hsl(var(--destructive))]/20 text-[hsl(var(--destructive))]'
-                      }`}
-                    >
+                    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[8px] font-semibold ${
+                      node.status === 'completed' ? 'bg-emerald-500/20 text-emerald-400' : node.status === 'running' || node.status === 'queued' ? 'bg-[hsl(var(--brand-yellow))]/20 text-[hsl(var(--brand-yellow))]' : 'bg-[hsl(var(--destructive))]/20 text-[hsl(var(--destructive))]'
+                    }`}>
+                      {node.status === 'running' ? <LoaderCircle className="size-2.5 animate-spin motion-reduce:animate-none" /> : null}
+                      {node.status === 'completed' ? <CheckCircle2 className="size-2.5" /> : null}
+                      {node.status === 'failed' ? <AlertCircle className="size-2.5" /> : null}
+                      {node.status === 'queued' ? <CircleDot className="size-2.5" /> : null}
                       {node.status}
                     </span>
                   )}

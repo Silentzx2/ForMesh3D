@@ -248,3 +248,6 @@ The Agent chat renders an execution timeline from recorded reasoning presence, p
 The Agent Workspace is a workflow canvas. Live node states are derived from workflow run records, with a compact completion/running/queued/failed summary. It is not a resource-management surface. Generated operation and job results distinguish execution state from output persistence and display returned artifact IDs and warnings. Tool details remain expandable and keyboard accessible.
 
 No memory inspector, memory-management controls, or memory feature is part of this UX change.
+
+
+Workflow execution visualization highlights the incoming edge of each backend-reported running node with an animated directional dash, pulses the active node card, marks completed/failed nodes and edges distinctly, and labels the current running node. State is derived from the latest per-node attempt number returned by the workflow run API; the UI does not simulate node transitions. SVG edge motion and node pulse respect reduced-motion preferences.
