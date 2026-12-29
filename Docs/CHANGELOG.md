@@ -1,5 +1,10 @@
 # Changelog
 
+## Agno multi-agent orchestration rebuild - 2026-12-29
+
+- Replaced manual XML/HTTP orchestration (`orchestrator.py`, `inference_client.py`, `prompt_manager.py`) with `agno==3.3.6` (`AgnoAgentRuntime`, `team_factory.py`, `agno_tools.py`, `model_metadata.py`) using `Team(mode=TeamMode.coordinate)` and 4 scoped specialists (`workflow_generation`, `mesh_optimization`, `animation_specialist`, `qa_inspector`), preserving all `/api/v1/agent/*` routes, SQLite tables, and frontend SSE event contracts.
+- Expanded `ToolRegistry` & `ToolExecutor` from 10 to 25 server-authorized tools (covering Workflows, LOD, Collision, Bake, Engine Export Inventory/Profiles, Motion, Job/Operation/Workspace inspection, and `?mode=ro` FTS5 `search_knowledge_docs`), enforced `RunPausedEvent` single-use approvals for `cancel_workflow_run`, added `max_wall_clock_seconds` / `aclose()` lifecycle cleanup, and added offline `backend/tests/test_agno_agent_*.py` unit, integration, and security suites.
+
 ## Persistent workspace routing & instant panel switching - 2026-12-29
 
 - Added `app/workspace/layout.tsx` to keep `WorkspaceShell` and the 3D WebGL `<Canvas>` mounted across `/workspace/*` route transitions, and converted `app/workspace/page.tsx` to a server-side `redirect('/workspace/generate')`.
@@ -15,8 +20,3 @@
 - Tuned mobile `OrbitControls` touch responsiveness (`MeshViewer.tsx`), enlarged and spaced dock shading swatches (`ViewportToolOverlay.tsx`), disabled mobile dock auto-expand, separated `Explode` (`LayersIcon`) and `Tool Results` (`FolderOpenIcon`) icons, fixed `GeneratePanel` / `AdvancedSettingsFlyout` / `ModelAdvancedParams` spacing and `Escape` scoping, and added close/wrap fixes in `AgentPanel` / `AgentSettingsModal`.
 - Disabled heavy blur filters, CTA sheen, progress shimmer, and heavy shadow glows on `< 768px` mobile viewports.
 - Applied ForMesh3D Liquid Glass styling (`.liquid-glass`, `.liquid-glass-pill`, `.liquid-glass-card`, `.liquid-glass-chip`, and rounded pill/card shaping) across desktop and mobile workspace headers, docks, panels, modals/drawers, outputs, job details, Agent UI (`AgentPanel`, `AgentWorkspace`, `prompt-input`), and `WorkflowNodeCard` nodes, plus specular hover sweeps, sliding mobile switcher, popover entrance animations, shimmer skeletons, and `PrecisionRingLoader`/`LiquidThinkingDots`.
-
-## Agent workflow definition compatibility - 2026-12-23
-
-- Normalized Agent-generated workflow definitions to the canonical `WorkflowDefinitionV1` contract before save, validation, or run. The normalizer accepts fenced/double-encoded JSON and legacy node/edge aliases, maps model parameters and input bindings, and retains workspace image context for unbound image-input nodes.
-- Updated the Agent Workflow canvas to read canonical `type`, `parameters.model_id`, and nested `source`/`target` edge endpoints. Backend workflow validation remains the final authority; this is a payload compatibility layer, not a second workflow schema.
