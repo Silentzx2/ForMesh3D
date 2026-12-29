@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import { WorkspaceShell } from '@/features/workspace/WorkspaceShell';
 import { isKnownWorkspaceRoute } from '@/features/workspace/lib/workspaceRouteContract';
 
 export default async function WorkspaceToolPage({
@@ -9,5 +8,5 @@ export default async function WorkspaceToolPage({
 }) {
   const { tool = [] } = await params;
   if (!isKnownWorkspaceRoute(tool)) notFound();
-  return <WorkspaceShell />;
+  return null;
 }

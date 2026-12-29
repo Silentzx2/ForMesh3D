@@ -42,62 +42,21 @@ const PanelLoadingFallback = () => (
   </div>
 );
 
-const TexturePanel = dynamic(() => import('./Panels/TexturePanel').then(mod => mod.TexturePanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const SegmentationPanel = dynamic(() => import('./Panels/SegmentationPanel').then(mod => mod.SegmentationPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const RemeshPanel = dynamic(() => import('./Panels/RemeshPanel').then(mod => mod.RemeshPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const UVPanel = dynamic(() => import('./Panels/UVPanel').then(mod => mod.UVPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const RiggingPanel = dynamic(() => import('./Panels/RiggingPanel').then(mod => mod.RiggingPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const AnimationPanel = dynamic(() => import('./Panels/AnimationPanel').then(mod => mod.AnimationPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const RefinePanel = dynamic(() => import('./Panels/RefinePanel').then(mod => mod.RefinePanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const LODPanel = dynamic(() => import('./Panels/LODPanel').then(mod => mod.LODPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const CollisionPanel = dynamic(() => import('./Panels/CollisionPanel').then(mod => mod.CollisionPanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
-const BakePanel = dynamic(() => import('./Panels/BakePanel').then(mod => mod.BakePanel), {
-  ssr: false,
-  loading: () => <PanelLoadingFallback />,
-});
+import { TexturePanel } from './Panels/TexturePanel';
+import { SegmentationPanel } from './Panels/SegmentationPanel';
+import { RemeshPanel } from './Panels/RemeshPanel';
+import { UVPanel } from './Panels/UVPanel';
+import { RiggingPanel } from './Panels/RiggingPanel';
+import { AnimationPanel } from './Panels/AnimationPanel';
+import { RefinePanel } from './Panels/RefinePanel';
+import { LODPanel } from './Panels/LODPanel';
+import { CollisionPanel } from './Panels/CollisionPanel';
+import { BakePanel } from './Panels/BakePanel';
 const JobDetailView = dynamic(() => import('./Jobs/JobDetailView').then(mod => mod.JobDetailView), {
   ssr: false,
   loading: () => <PanelLoadingFallback />,
 });
-const ViewportToolOverlay = dynamic(() => import('./Viewport/ViewportToolOverlay').then(mod => mod.ViewportToolOverlay), {
-  ssr: false,
-  loading: () => (
-    <div role="status" aria-label="Loading viewport controls" className="pointer-events-none absolute inset-0 z-10">
-      <div className="absolute top-4 right-4 flex items-center gap-2">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={`viewport-control-${index}`} className="h-7 w-9 rounded-full bg-[hsl(var(--surface-2))] motion-reduce:animate-none" />
-        ))}
-      </div>
-    </div>
-  ),
-});
+import { ViewportToolOverlay } from './Viewport/ViewportToolOverlay';
 
 import { RightWorkspacePanel } from './RightPanel/RightWorkspacePanel';
 

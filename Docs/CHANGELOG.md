@@ -1,5 +1,11 @@
 # Changelog
 
+## Persistent workspace routing & instant panel switching - 2026-12-29
+
+- Added `app/workspace/layout.tsx` to keep `WorkspaceShell` and the 3D WebGL `<Canvas>` mounted across `/workspace/*` route transitions, and converted `app/workspace/page.tsx` to a server-side `redirect('/workspace/generate')`.
+- Replaced `dynamic(..., { ssr: false })` imports for the 10 workspace tool panels, `ViewportToolOverlay`, and the 4 `RightPropertyPanel` inspectors with static imports to eliminate lazy-loading flashes on tool/tab switches.
+- Added `experimental.optimizePackageImports` in `next.config.ts` for icon, chart, and flow packages (`lucide-react`, `@phosphor-icons/react`, `@hugeicons/react`, `@hugeicons/core-free-icons`, `recharts`, `@xyflow/react`).
+
 ## Mobile responsive workspace & Agent UI - 2026-12-28
 
 - Added responsive mobile layout (`320px+`) across `WorkspaceShell`, `TopHeader`, `LeftNavigation`, `RightAssetsPanel`, `ViewportToolOverlay`, and `AgentPanel` while keeping the `md+` / `lg+` desktop workspace layout untouched.
@@ -12,9 +18,3 @@
 
 - Normalized Agent-generated workflow definitions to the canonical `WorkflowDefinitionV1` contract before save, validation, or run. The normalizer accepts fenced/double-encoded JSON and legacy node/edge aliases, maps model parameters and input bindings, and retains workspace image context for unbound image-input nodes.
 - Updated the Agent Workflow canvas to read canonical `type`, `parameters.model_id`, and nested `source`/`target` edge endpoints. Backend workflow validation remains the final authority; this is a payload compatibility layer, not a second workflow schema.
-
-## Agent mode beta & Docker knowledge-index build fix - 2026-12-22
-
-- Marked the hosted Agent experience as **Beta** in product-facing documentation. The Agent currently uses a hosted OpenAI-compatible HTTPS provider; its API key remains server-side, while chat history and settings are persisted in SQLite.
-- Documented the current Agent capabilities: streamed chat, bounded tool execution, attachment context, conversation history, provider-derived model metadata, and project-document retrieval. Beta status does not imply production-grade guarantees.
-- Fixed the Docker build-context ordering for setup-time knowledge indexing. The Docker context now explicitly retains README/Docs and only the knowledge-builder source from `backend/data`, and the Dockerfile copies those inputs before `scripts/setup.sh` runs.
