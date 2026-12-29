@@ -76,12 +76,19 @@ def normalize_tool_arguments(
 
     if tool_name in ("save_workflow", "validate_workflow", "run_workflow") and isinstance(args.get("definition"), dict):
         image_file_id = getattr(context, "active_image_file_id", None) if context else None
-        if image_file_id:
-            for node in args["definition"].get("nodes") or []:
-                if isinstance(node, dict) and (node.get("type") == "image_input" or node.get("node_type") == "image_input"):
-                    bindings = node.setdefault("input_bindings", {})
-                    if isinstance(bindings, dict) and not bindings.get("file_id"):
-                        bindings["file_id"] = image_file_id
+        active_asset_id = getattr(context, "active_asset_id", None) if context else None
+        for node in args["definition"].get("nodes") or []:
+            if not isinstance(node, dict):
+                continue
+            node_kind = node.get("type") or node.get("node_type")
+            if node_kind == "image_input" and image_file_id:
+                bindings = node.setdefault("input_bindings", {})
+                if isinstance(bindings, dict) and not bindings.get("file_id") and not bindings.get("asset_id"):
+                    bindings["file_id"] = image_file_id
+            elif node_kind == "mesh_input" and active_asset_id:
+                bindings = node.setdefault("input_bindings", {})
+                if isinstance(bindings, dict) and not bindings.get("asset_id") and not bindings.get("file_id"):
+                    bindings["asset_id"] = active_asset_id
 
     return args
 
@@ -218,7 +225,6 @@ def format_tool_output_for_model(result: Any, max_bytes: int = 16384) -> str:
             "presets",
             "excerpts",
             "matches",
-            "nodes",
             "files",
             "assets",
             "workflows",
@@ -228,6 +234,27 @@ def format_tool_output_for_model(result: Any, max_bytes: int = 16384) -> str:
         ):
             if key in result and result[key] is not None:
                 compact[key] = result[key]
+        if isinstance(result.get("nodes"), list):
+            compact["nodes"] = [
+                {
+                    "node_type": n.get("node_type"),
+                    "inputs": [f"{p.get('id')}:{p.get('data_type')}" for p in (n.get("inputs") or []) if isinstance(p, dict)],
+                    "outputs": [f"{p.get('id')}:{p.get('data_type')}" for p in (n.get("outputs") or []) if isinstance(p, dict)],
+                    "models": [
+                        {
+                            "id": m.get("id"),
+                            "name": m.get("name"),
+                            "ready": bool(m.get("ready")),
+                            "enabled": bool(m.get("enabled", True)),
+                            "weights_available": bool(m.get("weights_available", False)),
+                        }
+                        for m in (n.get("models") or [])
+                        if isinstance(m, dict)
+                    ],
+                }
+                for n in result["nodes"]
+                if isinstance(n, dict)
+            ]
         if not compact:
             compact = dict(result)
         encoded = json.dumps(compact, ensure_ascii=False, separators=(",", ":"), default=str)

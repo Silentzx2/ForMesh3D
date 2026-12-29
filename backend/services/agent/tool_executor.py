@@ -55,6 +55,8 @@ def _normalize_definition(raw: Dict[str, Any], name: Optional[str] = None, descr
             continue
         node_type = str(raw_node.get("type") or raw_node.get("node_type") or "image_to_3d")
         params = dict(raw_node.get("parameters") or {}) if isinstance(raw_node.get("parameters"), dict) else {}
+        if isinstance(raw_node.get("model_parameters"), dict) and "model_parameters" not in params:
+            params["model_parameters"] = dict(raw_node["model_parameters"])
         if raw_node.get("model_id") and "model_id" not in params:
             params["model_id"] = raw_node["model_id"]
         bindings = dict(raw_node.get("input_bindings") or {}) if isinstance(raw_node.get("input_bindings"), dict) else {}
@@ -201,7 +203,7 @@ class ToolExecutor:
             invocation_key = invocation["key"]
 
         try:
-            result = await self._dispatch_tool(tool_name, arguments)
+            result = await self._dispatch_tool(tool_name, arguments, request_id=request_id)
             if invocation_key:
                 db = DatabaseManager()
                 try:
@@ -261,7 +263,13 @@ class ToolExecutor:
                     db.close()
             raise ToolExecutionError(tool_name, message) from exc
 
-    async def _dispatch_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
+    async def _dispatch_tool(
+        self,
+        tool_name: str,
+        arguments: Dict[str, Any],
+        *,
+        request_id: Optional[str] = None,
+    ) -> Any:
         if tool_name == "update_plan":
             return {
                 "status": "updated",
@@ -308,13 +316,16 @@ class ToolExecutor:
             return await self._save_workflow(client, arguments)
         if tool_name == "validate_workflow":
             defn = _normalize_definition(arguments.get("definition") or {})
-            resp = await client.post("/api/v1/workflows/validate", json={"definition": defn})
+            val_payload: Dict[str, Any] = {"definition": defn}
+            if arguments.get("workspace_id"):
+                val_payload["workspace_id"] = _safe_id("validate_workflow", "workspace_id", arguments["workspace_id"])
+            resp = await client.post("/api/v1/workflows/validate", json=val_payload)
             resp.raise_for_status()
             data = resp.json()
             data["workflow_definition"] = defn
             return data
         if tool_name == "run_workflow":
-            return await self._run_workflow(client, arguments)
+            return await self._run_workflow(client, arguments, request_id=request_id)
         if tool_name == "get_workflow_run":
             return await self._get_workflow_run(client, arguments)
         if tool_name == "cancel_workflow_run":
@@ -494,12 +505,19 @@ class ToolExecutor:
         }
 
     async def _list_uploads(self, client: httpx.AsyncClient, args: Dict[str, Any]) -> Dict[str, Any]:
-        params: Dict[str, Any] = {"workspace_id": _safe_id("list_uploads", "workspace_id", args["workspace_id"])}
+        target_ws = _safe_id("list_uploads", "workspace_id", args["workspace_id"])
+        params: Dict[str, Any] = {}
         if args.get("file_type"):
             params["file_type"] = args["file_type"]
         resp = await client.get("/api/v1/file-upload/list", params=params)
         resp.raise_for_status()
-        return resp.json()
+        raw = resp.json()
+        items = raw if isinstance(raw, list) else (raw.get("files") if isinstance(raw, dict) else [])
+        scoped = [
+            f for f in (items or [])
+            if isinstance(f, dict) and (not f.get("workspace_id") or f.get("workspace_id") == target_ws)
+        ]
+        return {"workspace_id": target_ws, "files": scoped}
 
     async def _save_workflow(self, client: httpx.AsyncClient, args: Dict[str, Any]) -> Dict[str, Any]:
         defn = _normalize_definition(args.get("definition") or {}, args.get("name"), args.get("description"))
@@ -521,10 +539,14 @@ class ToolExecutor:
                 },
             )
         else:
-            resp = await client.post(
-                "/api/v1/workflows",
-                json={"name": args["name"], "description": args.get("description"), "definition": defn},
-            )
+            create_payload: Dict[str, Any] = {
+                "name": args["name"],
+                "description": args.get("description"),
+                "definition": defn,
+            }
+            if args.get("workspace_id"):
+                create_payload["workspace_id"] = _safe_id("save_workflow", "workspace_id", args["workspace_id"])
+            resp = await client.post("/api/v1/workflows", json=create_payload)
         resp.raise_for_status()
         data = resp.json()
         wf = data.get("workflow") if isinstance(data, dict) else None
@@ -538,7 +560,13 @@ class ToolExecutor:
             "route_path": "/workspace/workflows",
         }
 
-    async def _run_workflow(self, client: httpx.AsyncClient, args: Dict[str, Any]) -> Dict[str, Any]:
+    async def _run_workflow(
+        self,
+        client: httpx.AsyncClient,
+        args: Dict[str, Any],
+        *,
+        request_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"workspace_id": _safe_id("run_workflow", "workspace_id", args["workspace_id"])}
         workflow_id = str(args.get("workflow_id") or "").strip()
         defn = args.get("definition")
@@ -549,11 +577,17 @@ class ToolExecutor:
             payload["definition"] = defn
         if not workflow_id and not defn:
             raise ToolValidationError("run_workflow", "Either workflow_id or definition is required")
+        if request_id:
+            payload["idempotency_key"] = str(request_id)[:128]
 
         resp = await client.post("/api/v1/workflows/runs", json=payload)
         resp.raise_for_status()
         data = resp.json()
         run = data.get("run") if isinstance(data, dict) and isinstance(data.get("run"), dict) else data
+        attempts = data.get("attempts") if isinstance(data, dict) and isinstance(data.get("attempts"), list) else None
+        workflow_run = dict(run) if isinstance(run, dict) else None
+        if workflow_run is not None and attempts is not None and "node_attempts" not in workflow_run:
+            workflow_run["node_attempts"] = attempts
         run_id = run.get("run_id") if isinstance(run, dict) else None
         return {
             "status": run.get("status", "queued") if isinstance(run, dict) else "queued",
@@ -561,7 +595,7 @@ class ToolExecutor:
             "workflow_id": (run.get("workflow_id") if isinstance(run, dict) else None) or workflow_id or None,
             "workspace_id": payload["workspace_id"],
             "workflow_definition": defn,
-            "workflow_run": run if isinstance(run, dict) else None,
+            "workflow_run": workflow_run,
             "route_path": "/workspace/workflows",
         }
 
@@ -571,18 +605,25 @@ class ToolExecutor:
         resp.raise_for_status()
         data = resp.json()
         run = data.get("run") if isinstance(data, dict) and isinstance(data.get("run"), dict) else data
+        attempts = (
+            data.get("attempts")
+            if isinstance(data, dict) and isinstance(data.get("attempts"), list)
+            else (run.get("node_attempts") if isinstance(run, dict) else [])
+        ) or []
+        workflow_run = dict(run) if isinstance(run, dict) else None
+        if workflow_run is not None and "node_attempts" not in workflow_run:
+            workflow_run["node_attempts"] = attempts
         asset_id = None
-        if isinstance(run, dict):
-            for attempt in reversed(run.get("node_attempts") or []):
-                if isinstance(attempt, dict) and attempt.get("output_asset_id"):
-                    asset_id = attempt.get("output_asset_id")
-                    break
+        for attempt in reversed(attempts):
+            if isinstance(attempt, dict) and (attempt.get("output_asset_id") or attempt.get("asset_id")):
+                asset_id = attempt.get("output_asset_id") or attempt.get("asset_id")
+                break
         return {
             "status": run.get("status") if isinstance(run, dict) else "unknown",
             "run_id": run_id,
             "workflow_id": run.get("workflow_id") if isinstance(run, dict) else None,
             "workspace_id": run.get("workspace_id") if isinstance(run, dict) else None,
             "asset_id": asset_id,
-            "workflow_run": run if isinstance(run, dict) else None,
+            "workflow_run": workflow_run,
             "route_path": "/workspace/workflows",
         }

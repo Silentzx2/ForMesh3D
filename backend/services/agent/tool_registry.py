@@ -323,6 +323,7 @@ class ToolRegistry:
                 parameters={
                     "type": "object",
                     "properties": {
+                        "workspace_id": {"type": "string"},
                         "definition": _WORKFLOW_DEFINITION_SCHEMA,
                     },
                     "required": ["definition"],

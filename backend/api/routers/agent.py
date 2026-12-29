@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import uuid
 import hashlib
@@ -37,6 +38,7 @@ from services.agent.hosted_config import (
     get_default_model,
     resolve_hosted_config,
 )
+from services.agent.model_metadata import build_model_options, redact_secret
 from services.agent.schemas import (
     AgentModelOptions,
     AgentSettingsPayload,
@@ -69,8 +71,13 @@ async def _get_orchestrator(request: Request) -> AgnoAgentRuntime:
         max_history_tokens=config.conversation.max_history_tokens,
         max_tool_result_bytes=config.conversation.max_tool_result_bytes,
     )
+    internal_base_url = (
+        os.getenv("BACKEND_URL")
+        or os.getenv("P3D_API_URL")
+        or "http://127.0.0.1:7842"
+    ).strip().rstrip("/")
     tool_executor = ToolExecutor(
-        api_base_url="http://127.0.0.1:7842",
+        api_base_url=internal_base_url,
         api_key=get_settings().security.api_key,
         timeout=config.request_timeout_seconds,
     )
@@ -290,10 +297,16 @@ async def agent_chat(
     except RuntimeUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AgentError as exc:
-        raise HTTPException(status_code=500, detail=sanitize_error_message(str(exc))) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=redact_secret(sanitize_error_message(str(exc)), get_agent_api_key()),
+        ) from exc
     except Exception as exc:
         logger.exception("Agent chat error")
-        raise HTTPException(status_code=500, detail=sanitize_error_message(str(exc))) from exc
+        raise HTTPException(
+            status_code=500,
+            detail=redact_secret(sanitize_error_message(str(exc)), get_agent_api_key()),
+        ) from exc
 
 
 @router.post(
@@ -345,13 +358,9 @@ async def agent_chat_stream(
         model_options = (
             await orchestrator.metadata_client.get_model_options(hosted_config)
             if orchestrator._model_factory is None
-            else None
+            else build_model_options(hosted_config, {})
         )
-        effort = (
-            resolve_reasoning_effort(settings_data, state.context, model_options)
-            if model_options is not None
-            else "auto"
-        )
+        effort = resolve_reasoning_effort(settings_data, state.context, model_options)
         thinking_enabled = effort != "off"
         if request.resend:
             orchestrator.conversation_manager.resume_user_message(conv_id, request.message)
@@ -371,6 +380,7 @@ async def agent_chat_stream(
 
     async def event_stream():
         terminal_state = "completed"
+        api_key = str(hosted_config.get("apiKey") or "")
         try:
             async for evt in orchestrator.stream_chat(
                 request=request,
@@ -390,7 +400,7 @@ async def agent_chat_stream(
             yield sse({
                 "type": "error",
                 "conversation_id": conv_id,
-                "detail": sanitize_error_message(str(exc)),
+                "detail": redact_secret(sanitize_error_message(str(exc)), api_key),
             })
         finally:
             state.finish_turn(terminal_state)
@@ -569,7 +579,11 @@ async def agent_health():
 )
 async def list_agent_conversations():
     """List saved Agent chat threads from SQLite."""
-    return {"conversations": DatabaseManager().list_agent_conversations()}
+    db = DatabaseManager()
+    try:
+        return {"conversations": db.list_agent_conversations()}
+    finally:
+        db.close()
 
 
 @router.get(
@@ -579,7 +593,11 @@ async def list_agent_conversations():
 )
 async def get_agent_conversation(conversation_id: str):
     conv_id = _ensure_valid_conversation_id(conversation_id)
-    saved = DatabaseManager().get_agent_conversation(conv_id)
+    db = DatabaseManager()
+    try:
+        saved = db.get_agent_conversation(conv_id)
+    finally:
+        db.close()
     if not saved:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return saved

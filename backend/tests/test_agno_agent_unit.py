@@ -122,6 +122,7 @@ def test_normalize_tool_arguments_coerces_json_and_binds_server_context():
         workspace_id="ws_real",
         active_image_file_id="file_server_img",
         active_image_name="chair.png",
+        active_asset_id="asset_mesh_real",
     )
     args = normalize_tool_arguments(
         "save_workflow",
@@ -131,6 +132,7 @@ def test_normalize_tool_arguments_coerces_json_and_binds_server_context():
                 "nodes": [
                     {"id": "n1", "type": "image_input"},
                     {"id": "n2", "type": "image_to_3d"},
+                    {"id": "n3", "type": "mesh_input"},
                 ],
                 "edges": [],
             }),
@@ -140,6 +142,7 @@ def test_normalize_tool_arguments_coerces_json_and_binds_server_context():
     )
     assert isinstance(args["definition"], dict)
     assert args["definition"]["nodes"][0]["input_bindings"]["file_id"] == "file_server_img"
+    assert args["definition"]["nodes"][2]["input_bindings"]["asset_id"] == "asset_mesh_real"
 
     ws_args = normalize_tool_arguments(
         "list_assets",

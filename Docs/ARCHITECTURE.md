@@ -153,9 +153,67 @@ The viewport is browser-side Three.js. It loads canonical mesh assets and does n
 
 - **Model metadata & context:** `GET /api/v1/agent/model-options` (`ModelMetadataClient`) resolves and caches context window, output limits, reasoning support, and effort choices from provider `/models` metadata (no model-name heuristics or sampling parameters). History is truncated per turn to fit the context window, and rejected `reasoning_effort` falls back automatically without retry leaks.
 - **Streaming & multi-agent orchestration:** `POST /api/v1/agent/chat/stream` translates Agno team/specialist/tool/pause events into SSE (`activity`, `thinking`, `token`, `tool_call`, `tool_result`, `approval_required`, `done`, `error`), executes up to 25 server-authorized `Function` tools via `ToolExecutor`, isolates member reasoning from final leader tokens, enforces `max_wall_clock_seconds` cancellation cleanup, closes pooled `httpx` clients in lifespan `aclose()`, and reconstructs tool/attachment history from SQLite.
-- **Workflow tool contract:** Agent `save_workflow`, `validate_workflow`, and `run_workflow` normalize model-emitted definitions into the same `WorkflowDefinitionV1` shape used by `backend/services/workflows.py`: `format`, `schema_version`, `metadata`, typed `nodes` (`id`, `type`, `node_version`, `position`, `parameters`, `input_bindings`), and `edges` with nested `source`/`target` endpoints. The normalizer accepts legacy node/edge aliases, moves model IDs into `parameters`, maps legacy `inputs` to `input_bindings`, and supplies an active workspace image to an unbound `image_input` node. The Agent Workflow canvas reads canonical node types and nested edge endpoints; backend workflow validation remains authoritative.
-- **Concurrency & safety:** Turns, compaction, deletion, approvals, and saves use SQLite cross-worker leases with transcript reload and optimistic revisions. Mutating tools use per-message request IDs for durable at-most-once execution, and destructive actions (`cancel_workflow_run`) pause via Agno `RunPausedEvent` for a short-lived, exact-argument approval consumed atomically once.
-- **Threads & docs:** `/conversations` CRUD persists threads in `agent_conversations`. Setup builds `backend/data/agent_knowledge.db` (read-only SQLite FTS5 `?mode=ro` + BM25, with Markdown fallback) from `README.md`, `Docs/ARCHITECTURE.md`, and `Docs/api-documentation.md` for `search_knowledge_docs`.
+- **Workflow tool contract:** Agent `save_workflow`, `validate_workflow`, and `run_workflow` normalize model-emitted definitions into the same `WorkflowDefinitionV1` shape used by `backend/services/workflows.py`: `format`, `schema_version`, `metadata`, typed `nodes` (`id`, `type`, `node_version`, `position`, `parameters`, `input_bindings`), and `edges` with nested `source`/`target` endpoints. The normalizer accepts legacy node/edge aliases, moves `model_id`/`model_parameters` into `parameters`, maps legacy `inputs` to `input_bindings`, binds active workspace image (`file_id`) or mesh (`asset_id`) context onto unbound input nodes, compacts `get_workflow_catalog` under the 16 KiB tool-output budget, and parses top-level `attempts` from `/api/v1/workflows/runs/{run_id}`. The Agent Workflow canvas reads canonical node types and nested edge endpoints; backend workflow validation remains authoritative.
+- **Concurrency & safety:** Turns, compaction, deletion, approvals, and saves use SQLite cross-worker leases with transcript reload and optimistic revisions. Each streamed chunk runs under `asyncio.wait_for` using the remaining `max_wall_clock_seconds` budget, mutating tools use per-message request IDs for durable at-most-once execution, and destructive actions (`cancel_workflow_run`) pause via Agno `RunPausedEvent` for a short-lived, exact-argument approval consumed atomically once.
+- **Threads & docs:** `/conversations` CRUD persists threads in `agent_conversations`. Setup builds `backend/data/agent_knowledge.db` (read-only SQLite FTS5 `?mode=ro` + BM25, with Markdown fallback) from maintained documentation (`README.md`, `Docs/ARCHITECTURE.md`, `Docs/api-documentation.md`, `Docs/PRD.md`, `Docs/DESIGN.md`, `Docs/DECISIONS.md`, `Docs/MEMORY.md`) for `search_knowledge_docs`.
+
+#### Agno multi-agent architecture flowchart
+
+```mermaid
+flowchart TD
+    UI["Studio Agent UI (AgentPanel / useAgent)"] -->|"POST /api/v1/agent/chat/stream (SSE)"| Router["Agent Router (backend/api/routers/agent.py)"]
+    Router -->|"Acquire lease & hydrate history"| SQLite[("SQLite DB (conversations, leases, approvals, invocations, settings)")]
+    Router -->|"Resolved hosted config & effort"| Runtime["AgnoAgentRuntime (runtime.py)"]
+    Runtime -->|"OpenAIChat (AGENT_API_KEY + SSRF check)"| Leader["Team Leader (TeamMode.coordinate, team_factory.py)"]
+
+    Leader -->|"leader tools"| LT["update_plan / list_uploads / list_assets / get_workspace_state / search_knowledge_docs"]
+    Leader -->|"delegate_task_to_member"| WF["Workflow & 3D Gen Specialist"]
+    Leader -->|"delegate_task_to_member"| MO["Mesh Optimization & Export Specialist"]
+    Leader -->|"delegate_task_to_member"| AN["Rigging & Animation Specialist"]
+    Leader -->|"delegate_task_to_member"| QA["QA & Workspace Inspection Specialist"]
+
+    WF & MO & AN & QA -->|"25 scoped Functions (agno_tools.py)"| Exec["ToolExecutor (tool_executor.py)"]
+    Exec -->|"Requires workspace + schema match"| API["Internal FastAPI Routers (/workflows, /lod, /collision, /bake, /motion, /system, /file-upload)"]
+    Exec -->|"Read-only FTS5 ?mode=ro"| FTS[("agent_knowledge.db / Docs fallback")]
+    API -->|"JobRequest / Operation"| Sched["Scheduler / Multiprocess GPU Workers"]
+
+    Exec -.->|"requires_confirmation=True (cancel_workflow_run)"| Pause["RunPausedEvent -> agent_tool_approvals"]
+    Pause -->|"SSE approval_required"| UI
+```
+
+#### 3D generation and destructive approval flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as "AgentPanel / useAgent"
+    participant API as "agent.py + AgnoAgentRuntime"
+    participant Team as "Agno Team + Specialists"
+    participant Exec as "ToolExecutor + Backend Routers"
+    participant DB as "SQLite + Scheduler"
+
+    User->>UI: "Generate 3D mesh from uploaded image"
+    UI->>API: "POST /api/v1/agent/chat/stream"
+    API->>DB: "Acquire lease + hydrate transcript"
+    API->>Team: "team.arun(stream=True, wait_for wall-clock deadline)"
+    Team->>Exec: "list_uploads(workspace_id) + get_workflow_catalog()"
+    Exec-->>Team: "Scoped workspace files + ready models"
+    Team->>Exec: "validate_workflow + save_workflow + run_workflow"
+    Exec->>DB: "Validate DAG, enqueue operation & scheduler job"
+    Exec-->>Team: "run_id + attempts (queued/running)"
+    Team-->>API: "TeamRunContentEvent tokens (member reasoning isolated)"
+    API-->>UI: "SSE activity / tool_call / tool_result / token / done"
+    API->>DB: "Release conversation lease"
+
+    Note over User,DB: "Destructive action (example: cancel_workflow_run)"
+    Team-->>API: "RunPausedEvent (requirements)"
+    API->>DB: "Create pending one-time approval (ap_...)"
+    API-->>UI: "SSE approval_required + done (state=tool_calling)"
+    User->>UI: "Click Approve"
+    UI->>API: "POST /api/v1/agent/tool-approvals/{id}/execute"
+    API->>DB: "Consume exact-arg approval atomically"
+    API->>Exec: "POST /api/v1/workflows/runs/{run_id}/cancel"
+```
 
 The Node Workflow Editor uses React Flow and `formesh3d.workflow` v1 JSON. It validates DAGs before submission, persists saved definitions, revisions, and runs in SQLite, and dispatches nodes sequentially through the existing scheduler. The UI supports draft recovery, adaptive polling, connection validation, layout, cancellation, and run inspection.
 

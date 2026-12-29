@@ -29,6 +29,8 @@ LEADER_TOOL_NAMES = [
 ]
 
 WORKFLOW_GENERATION_TOOL_NAMES = [
+    "list_uploads",
+    "list_assets",
     "get_workflow_catalog",
     "list_workflows",
     "save_workflow",
@@ -37,6 +39,7 @@ WORKFLOW_GENERATION_TOOL_NAMES = [
     "get_workflow_run",
     "cancel_workflow_run",
     "get_job_status",
+    "get_operation_status",
 ]
 
 MESH_OPTIMIZATION_TOOL_NAMES = [

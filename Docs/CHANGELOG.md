@@ -3,7 +3,7 @@
 ## Agno multi-agent orchestration rebuild - 2026-12-29
 
 - Replaced manual XML/HTTP orchestration (`orchestrator.py`, `inference_client.py`, `prompt_manager.py`) with `agno==3.3.6` (`AgnoAgentRuntime`, `team_factory.py`, `agno_tools.py`, `model_metadata.py`) using `Team(mode=TeamMode.coordinate)` and 4 scoped specialists (`workflow_generation`, `mesh_optimization`, `animation_specialist`, `qa_inspector`), preserving all `/api/v1/agent/*` routes, SQLite tables, and frontend SSE event contracts.
-- Expanded `ToolRegistry` & `ToolExecutor` from 10 to 25 server-authorized tools (covering Workflows, LOD, Collision, Bake, Engine Export Inventory/Profiles, Motion, Job/Operation/Workspace inspection, and `?mode=ro` FTS5 `search_knowledge_docs`), enforced `RunPausedEvent` single-use approvals for `cancel_workflow_run`, added `max_wall_clock_seconds` / `aclose()` lifecycle cleanup, and added offline `backend/tests/test_agno_agent_*.py` unit, integration, and security suites.
+- Expanded `ToolRegistry` & `ToolExecutor` from 10 to 25 server-authorized tools (covering Workflows, LOD, Collision, Bake, Engine Export Inventory/Profiles, Motion, Job/Operation/Workspace inspection, and `?mode=ro` FTS5 `search_knowledge_docs`), enforced `RunPausedEvent` single-use approvals for `cancel_workflow_run`, added per-chunk `max_wall_clock_seconds` / `aclose()` lifecycle cleanup, aligned real-router `list_uploads`/`get_workflow_run` contracts and catalog compaction, documented end-to-end Mermaid flowcharts in `Docs/ARCHITECTURE.md`, and verified offline via `backend/tests/test_agno_*.py`.
 
 ## Persistent workspace routing & instant panel switching - 2026-12-29
 

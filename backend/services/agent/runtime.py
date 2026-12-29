@@ -454,19 +454,33 @@ class AgnoAgentRuntime:
                 started_emitted = False
 
                 try:
-                    stream = team.arun(
+                    stream_iter = team.arun(
                         agno_messages,
                         stream=True,
                         stream_events=True,
                         yield_run_output=True,
-                    )
-                    async for ev in stream:
-                        if time.monotonic() > deadline:
+                    ).__aiter__()
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
                             if active_team_run_id and hasattr(team, "acancel_run"):
                                 await team.acancel_run(active_team_run_id)
                             raise asyncio.TimeoutError(
                                 f"Agent turn exceeded wall-clock limit ({self.max_wall_clock_seconds}s)."
                             )
+                        try:
+                            ev = await asyncio.wait_for(stream_iter.__anext__(), timeout=remaining)
+                        except StopAsyncIteration:
+                            break
+                        except asyncio.TimeoutError as exc:
+                            if active_team_run_id and hasattr(team, "acancel_run"):
+                                try:
+                                    await team.acancel_run(active_team_run_id)
+                                except Exception:
+                                    pass
+                            raise asyncio.TimeoutError(
+                                f"Agent turn exceeded wall-clock limit ({self.max_wall_clock_seconds}s)."
+                            ) from exc
 
                         run_id = getattr(ev, "run_id", None)
                         if isinstance(ev, TeamRunOutput) or getattr(ev, "event", None) == "TeamRunStarted":
