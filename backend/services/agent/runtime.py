@@ -487,9 +487,47 @@ class AgnoAgentRuntime:
                             ) from exc
 
                         run_id = getattr(ev, "run_id", None)
-                        if isinstance(ev, TeamRunOutput) or getattr(ev, "event", None) == "TeamRunStarted":
+                        event_name = str(getattr(ev, "event", "") or type(ev).__name__).rsplit(".", 1)[-1]
+                        event_key = event_name.lower().replace("_", "")
+                        member_id = str(getattr(ev, "agent_id", None) or "").strip()
+                        member_name = str(getattr(ev, "agent_name", None) or "").strip()
+
+                        if isinstance(ev, TeamRunOutput) or event_name == "TeamRunStarted":
                             if run_id:
                                 active_team_run_id = run_id
+                        if event_name == "TeamRunStarted":
+                            yield {"type": "agent_activity", "agent_id": "formesh3d_orchestrator", "agent_name": "Coordinator", "status": "running", "task": "Coordinating the request"}
+
+                        # Agno forwards member lifecycle/tool events when stream_member_events=True.
+                        # Emit safe status summaries only; never expose member reasoning content.
+                        if member_id:
+                            member_status = None
+                            member_task = None
+                            if "runstarted" in event_key:
+                                member_status, member_task = "running", "Working on delegated task"
+                            elif "runcompleted" in event_key:
+                                member_status, member_task = "completed", "Specialist task completed"
+                            elif "runerror" in event_key:
+                                member_status, member_task = "failed", "Specialist task failed"
+                            elif "runcancelled" in event_key:
+                                member_status, member_task = "cancelled", "Specialist task cancelled"
+                            elif "toolcallstarted" in event_key:
+                                tool_exec = getattr(ev, "tool", None)
+                                tool_name = str(getattr(tool_exec, "tool_name", "") or "tool")
+                                member_status, member_task = "running", f"Using {tool_name}"
+                            elif "toolcallcompleted" in event_key:
+                                tool_exec = getattr(ev, "tool", None)
+                                tool_name = str(getattr(tool_exec, "tool_name", "") or "tool")
+                                member_status, member_task = "running", f"Finished {tool_name}"
+                            if member_status:
+                                yield {
+                                    "type": "agent_activity",
+                                    "agent_id": member_id,
+                                    "agent_name": member_name or member_id.replace("_", " ").title(),
+                                    "status": member_status,
+                                    "task": member_task,
+                                    "tool": str(getattr(getattr(ev, "tool", None), "tool_name", "") or "") or None,
+                                }
 
                         # 1. Tool started events
                         if isinstance(ev, (TeamToolStartedEvent, AgentToolStartedEvent)):
@@ -500,8 +538,16 @@ class AgnoAgentRuntime:
                             raw_args = getattr(tool_exec, "tool_args", None)
                             raw_args = raw_args if isinstance(raw_args, dict) else {}
                             if tool_name in _DELEGATION_TOOLS:
-                                target = raw_args.get("member_id") or "specialist"
-                                yield {"type": "activity", "label": f"Coordinating {target}…"}
+                                target = str(raw_args.get("member_id") or "specialist")
+                                task = str(raw_args.get("task") or raw_args.get("description") or "Delegated task").strip()
+                                yield {
+                                    "type": "agent_activity",
+                                    "agent_id": target,
+                                    "agent_name": target.replace("_", " ").title(),
+                                    "status": "running",
+                                    "task": task[:180],
+                                }
+                                yield {"type": "activity", "label": f"Delegating to {target.replace('_', ' ')}…"}
                                 continue
                             started_emitted = True
                             call_id = str(getattr(tool_exec, "tool_call_id", "") or f"call_{uuid.uuid4().hex[:8]}")
@@ -674,8 +720,8 @@ class AgnoAgentRuntime:
                                 r_delta = str(rc)
                                 full_thinking_parts.append(r_delta)
                                 yield {"type": "thinking", "delta": r_delta}
-                            agent_label = getattr(ev, "agent_name", None) or "Specialist"
-                            yield {"type": "activity", "label": f"{agent_label} completed subtask…"}
+                            # Member content can arrive in many chunks; lifecycle events above
+                            # provide stable status. Do not synthesize progress from content tokens.
                             continue
 
                         # 8. Final TeamRunOutput snapshot
@@ -756,6 +802,23 @@ class AgnoAgentRuntime:
         final_text = "".join(full_text_parts).strip()
         final_thinking = "".join(full_thinking_parts).strip() if thinking_enabled else ""
         self.conversation_manager.add_assistant_message(conv_id, final_text)
+
+        coordinator_status = (
+            "failed" if turn_state == "error"
+            else "running" if turn_state == "tool_calling"
+            else "completed"
+        )
+        yield {
+            "type": "agent_activity",
+            "agent_id": "formesh3d_orchestrator",
+            "agent_name": "Coordinator",
+            "status": coordinator_status,
+            "task": (
+                "Waiting for approval" if turn_state == "tool_calling"
+                else "Final response prepared" if coordinator_status == "completed"
+                else "Coordination failed"
+            ),
+        }
 
         yield {
             "type": "done",

@@ -1,5 +1,11 @@
 # Changelog
 
+## Multi-agent live execution visibility - 2026-12-30
+
+- Added normalized `agent_activity` SSE events from Agno coordinator/member lifecycle and member-tool events without exposing member reasoning.
+- Added a workspace activity overlay showing observed agents, live status, task summaries, and active tools alongside workflow-node execution visuals.
+- Scoped activity to the active turn and reset it when switching conversations.
+
 ## 2026-12-29 — Workflow execution visualization
 - Animated the incoming workflow edge for each backend-reported running node and highlighted the active node card.
 - Added completed/failed edge and node states, current-node labeling, and latest-attempt status normalization.

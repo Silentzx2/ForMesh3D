@@ -36,7 +36,16 @@ export interface ExternalAgentWorkflow {
   runRecord?: Record<string, unknown> | null;
 }
 
+export interface AgentWorkspaceActivity {
+  agent_id: string;
+  agent_name: string;
+  status: 'waiting' | 'running' | 'completed' | 'failed' | 'cancelled';
+  task?: string;
+  tool?: string;
+}
+
 export interface AgentWorkspaceProps {
+  agentActivities?: AgentWorkspaceActivity[];
   onSelectTemplate?: (prompt: string) => void;
   chatCollapsed?: boolean;
   onExpandChat?: () => void;
@@ -186,7 +195,16 @@ const WORKSPACE_TEMPLATES: Array<{
 const NODE_WIDTH = 192;
 const NODE_PORT_Y = 38;
 
+const AGENT_ROSTER = [
+  { agent_id: 'formesh3d_orchestrator', agent_name: 'Coordinator' },
+  { agent_id: 'workflow_generation', agent_name: '3D Generation & Workflow' },
+  { agent_id: 'mesh_optimization', agent_name: 'Mesh Optimization & Export' },
+  { agent_id: 'animation_specialist', agent_name: 'Rigging & Animation' },
+  { agent_id: 'qa_inspector', agent_name: 'QA & Workspace Inspection' },
+] as const;
+
 export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
+  agentActivities = [],
   onSelectTemplate,
   chatCollapsed = false,
   onExpandChat,
@@ -552,6 +570,12 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
   const runningNodeCount = runningNodes.length;
   const queuedNodeCount = nodes.filter((node) => node.status === 'queued').length;
   const failedNodeCount = nodes.filter((node) => node.status === 'failed' || node.status === 'cancelled').length;
+  const agentActivityMap = new Map(agentActivities.map((activity) => [activity.agent_id, activity]));
+  const visibleAgentActivities = AGENT_ROSTER.map((agent) => ({
+    ...agent,
+    ...(agentActivityMap.get(agent.agent_id) ?? {}),
+    status: agentActivityMap.get(agent.agent_id)?.status ?? 'waiting',
+  }));
   const hasExecutionState = Boolean(activeRunId) || nodes.some((node) => node.status && node.status !== 'idle');
   const executionProgress = nodes.length ? Math.round((completedNodeCount / nodes.length) * 100) : 0;
 
@@ -610,6 +634,33 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({
           </div>
         </div>
       ) : null}
+
+      <div data-canvas-ui aria-label="Multi-agent execution activity" className="absolute right-14 top-3 z-20 w-[min(280px,calc(100%-5rem))] overflow-hidden rounded-xl border border-border bg-[hsl(var(--surface-1))]/95 shadow-xl backdrop-blur-md">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--foreground))]">Multi-agent activity</span>
+            <span className="text-[9px] text-[hsl(var(--muted-foreground))]">{visibleAgentActivities.filter((item) => item.status === 'running').length} active</span>
+          </div>
+          <div className="max-h-52 space-y-1 overflow-y-auto p-2">
+            {visibleAgentActivities.map((agent) => (
+              <div key={agent.agent_id} className="flex items-start gap-2 rounded-lg px-2 py-1.5">
+                <span className="mt-0.5 shrink-0">
+                  {agent.status === 'running' ? <LoaderCircle className="size-3.5 animate-spin text-[hsl(var(--brand-yellow))] motion-reduce:animate-none" /> : null}
+                  {agent.status === 'completed' ? <CheckCircle2 className="size-3.5 text-emerald-400" /> : null}
+                  {agent.status === 'failed' ? <AlertCircle className="size-3.5 text-[hsl(var(--destructive))]" /> : null}
+                  {agent.status === 'cancelled' || agent.status === 'waiting' ? <CircleDot className="size-3.5 text-[hsl(var(--muted-foreground))]" /> : null}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[10px] font-semibold text-[hsl(var(--foreground))]">{agent.agent_name}</span>
+                    <span className="shrink-0 text-[8px] uppercase tracking-wide text-[hsl(var(--muted-foreground))]">{agent.status}</span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[9px] leading-snug text-[hsl(var(--muted-foreground))]">{agent.task || (agent.status === 'waiting' ? 'Waiting for delegation' : 'No active task')}</p>
+                  {agent.tool ? <p className="mt-0.5 truncate font-mono text-[8px] text-[hsl(var(--brand-yellow))]">{agent.tool}</p> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
 
       {/* Interactive Edges + Nodes Layer */}
       {nodes.length > 0 && (

@@ -38,7 +38,7 @@ import { AgentJobResult } from '@/components/agents/job-result';
 import { SimpleTooltip } from '@/components/ui/simple-tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TodoList, type TodoItem } from '@/components/agents/todo-list';
-import { AgentWorkspace, type ExternalAgentWorkflow } from './AgentWorkspace';
+import { AgentWorkspace, type AgentWorkspaceActivity, type ExternalAgentWorkflow } from './AgentWorkspace';
 import {
   ToolApproval,
   type ToolApprovalStatus,
@@ -1141,6 +1141,7 @@ export const AgentPanel: React.FC = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [agentWorkflowSync, setAgentWorkflowSync] = useState<ExternalAgentWorkflow | null>(null);
+  const [agentActivities, setAgentActivities] = useState<AgentWorkspaceActivity[]>([]);
   const [agentSettings, setAgentSettings] = useState<AgentPersonaSettings>(DEFAULT_AGENT_SETTINGS);
   const [sessionEffort, setSessionEffort] = useState<AgentPersonaSettings['reasoningEffort'] | null>(null);
   const [modelOptions, setModelOptions] = useState<AgentModelOptions | null>(null);
@@ -1268,6 +1269,7 @@ export const AgentPanel: React.FC = () => {
 
   useEffect(() => {
     setTodos([]);
+    setAgentActivities([]);
     setPendingApproval(null);
     if (!routeConversationId) {
       loadedConversationIdRef.current = null;
@@ -2004,6 +2006,12 @@ export const AgentPanel: React.FC = () => {
     }
 
     setPendingApproval(null);
+    setAgentActivities([{
+      agent_id: 'formesh3d_orchestrator',
+      agent_name: 'Coordinator',
+      status: 'running',
+      task: 'Starting coordination',
+    }]);
 
     const activeAssetId =
       pendingMesh?.assetId || (!pendingImage
@@ -2071,7 +2079,19 @@ export const AgentPanel: React.FC = () => {
       },
       (evt: AgentToolEvent) => {
         if (activeConversationIdRef.current !== activeConversationId || activeWorkspaceIdRef.current !== turnWorkspaceIdAtStart) return;
-        if (evt.type === 'activity') {
+        if (evt.type === 'agent_activity') {
+          setAgentActivities((previous) => {
+            const next = previous.filter((item) => item.agent_id !== evt.agent_id);
+            const previousAgent = previous.find((item) => item.agent_id === evt.agent_id);
+            return [...next, {
+              agent_id: evt.agent_id,
+              agent_name: evt.agent_name,
+              status: evt.status,
+              task: evt.task ?? previousAgent?.task,
+              tool: evt.status === 'running' ? evt.tool ?? previousAgent?.tool : undefined,
+            }].slice(-8);
+          });
+        } else if (evt.type === 'activity') {
           setTodos((prev) => {
             const activity = { id: 'agent-activity', title: evt.label, status: 'in-progress' as const };
             return prev.some((item) => item.id === activity.id)
@@ -2159,6 +2179,9 @@ export const AgentPanel: React.FC = () => {
             const toolCalls = [...(m.toolCalls ?? [])];
             if (evt.type === 'activity') {
               return { ...m, phase: evt.label };
+            }
+            if (evt.type === 'agent_activity') {
+              return { ...m, phase: `${evt.agent_name} · ${evt.task || evt.status}` };
             }
             if (evt.type === 'tool_call') {
               toolCalls.push({ call_id: evt.id, tool: evt.tool, arguments: evt.arguments, status: 'pending' });
@@ -3202,6 +3225,7 @@ export const AgentPanel: React.FC = () => {
       </section>
 
       <AgentWorkspace
+        agentActivities={agentActivities}
         chatCollapsed={chatCollapsed}
         onExpandChat={() => setChatCollapsed(false)}
         externalWorkflow={agentWorkflowSync}

@@ -40,7 +40,8 @@ export type AgentToolEvent =
       arguments: Record<string, unknown>;
       expires_at: string;
     }
-  | { type: 'activity'; id: string; label: string };
+  | { type: 'activity'; id: string; label: string }
+  | { type: 'agent_activity'; agent_id: string; agent_name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; task?: string; tool?: string };
 
 export interface AgentStreamContext {
   conversationId?: string;
@@ -291,11 +292,14 @@ export function useAgent(options: UseAgentOptions = {}) {
                 expires_at: string;
               }
             | { type: 'activity'; label: string }
+            | { type: 'agent_activity'; agent_id: string; agent_name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; task?: string; tool?: string }
             | { type: 'done'; conversation_id: string; message: string; thinking?: string; state: 'completed' | 'tool_calling' | 'error'; tool_calls?: AgentChatResponse['tool_calls'] }
             | { type: 'error'; detail?: string };
 
           if (evt.type === 'activity' && evt.label) {
             onToolEvent?.({ type: 'activity', id: `activity-${Date.now()}`, label: evt.label });
+          } else if (evt.type === 'agent_activity') {
+            onToolEvent?.(evt);
           } else if (evt.type === 'thinking' && evt.delta) {
             accumulatedThinking += evt.delta;
             onThinking?.(evt.delta);
