@@ -37,11 +37,15 @@ from services.agent.hosted_config import (
     get_default_base_url,
     get_default_model,
     resolve_hosted_config,
+    sync_agent_api_key_to_env,
 )
 from services.agent.model_metadata import build_model_options, redact_secret
 from services.agent.schemas import (
     AgentModelOptions,
+    AgentModelsListRequest,
+    AgentModelsListResponse,
     AgentSettingsPayload,
+    AgentSettingsUpdatePayload,
     resolve_reasoning_effort,
 )
 
@@ -120,10 +124,9 @@ def _serialize_agent_settings(data: Optional[Dict[str, Any]]) -> AgentSettingsPa
     normalized = dict(data or {})
     for legacy_key in ("temperature", "maxTokens", "provider"):
         normalized.pop(legacy_key, None)
+    raw_effort = str(normalized.get("reasoningEffort") or "").strip().lower()
     normalized["reasoningEffort"] = (
-        normalized.get("reasoningEffort")
-        if normalized.get("reasoningEffort") in ("off", "auto", "low", "medium", "high")
-        else "auto"
+        raw_effort if re.match(r"^[a-z0-9_-]{1,24}$", raw_effort) else "auto"
     )
     normalized["apiBaseUrl"] = normalized.get("apiBaseUrl") or get_default_base_url()
     normalized["apiModel"] = normalized.get("apiModel") or get_default_model() or None
@@ -144,6 +147,32 @@ async def get_agent_model_options(
     settings_data = _load_agent_settings()
     hosted_config = resolve_hosted_config(settings_data)
     return await orchestrator.metadata_client.get_model_options(hosted_config)
+
+
+@router.post(
+    "/models",
+    response_model=AgentModelsListResponse,
+    summary="List available hosted models from the provider /models endpoint",
+    dependencies=[Depends(verify_api_key)],
+)
+async def list_agent_models(
+    payload: Optional[AgentModelsListRequest] = None,
+    orchestrator: AgnoAgentRuntime = Depends(_get_orchestrator),
+):
+    """Discover available model IDs using saved or previewed endpoint/API key."""
+    settings_data = _load_agent_settings()
+    hosted_config = resolve_hosted_config(settings_data)
+    saved_base = str(hosted_config.get("apiBaseUrl") or "").strip().rstrip("/")
+    if payload is not None:
+        if payload.apiBaseUrl:
+            req_base = payload.apiBaseUrl.strip().rstrip("/")
+            if req_base != saved_base and not payload.apiKey:
+                # Never send a saved key to a different, unsaved endpoint URL.
+                hosted_config["apiKey"] = ""
+            hosted_config["apiBaseUrl"] = payload.apiBaseUrl
+        if payload.apiKey:
+            hosted_config["apiKey"] = payload.apiKey
+    return await orchestrator.metadata_client.list_models(hosted_config)
 
 
 def _ensure_valid_conversation_id(conversation_id: str) -> str:
@@ -709,10 +738,22 @@ async def get_agent_settings():
     summary="Save Agent persona & hosted provider settings",
     dependencies=[Depends(verify_api_key)],
 )
-async def save_agent_settings_route(payload: AgentSettingsPayload):
+async def save_agent_settings_route(payload: AgentSettingsUpdatePayload):
     db = DatabaseManager()
     try:
-        saved = db.upsert_agent_settings(payload.model_dump(exclude={"apiKeyConfigured"}))
+        prev_settings = db.get_agent_settings()
+        prev_base = str(prev_settings.get("apiBaseUrl") or get_default_base_url() or "").strip().rstrip("/")
+        next_base = str(payload.apiBaseUrl or get_default_base_url() or "").strip().rstrip("/")
+        endpoint_changed = bool(prev_base) and next_base != prev_base
+
+        if payload.clearApiKey or (endpoint_changed and payload.apiKey is None):
+            sync_agent_api_key_to_env(None, clear=True)
+        elif payload.apiKey is not None:
+            sync_agent_api_key_to_env(payload.apiKey, clear=False)
+
+        saved = db.upsert_agent_settings(
+            payload.model_dump(exclude={"apiKeyConfigured", "apiKey", "clearApiKey"})
+        )
     finally:
         db.close()
     return _serialize_agent_settings(saved)

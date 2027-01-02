@@ -44,6 +44,7 @@ import {
   AgentConversationUpsertRequest,
   AgentHealthResponse,
   AgentModelOptions,
+  AgentModelsListResponse,
   AgentToolApprovalStatus,
   FileMetadata,
 } from '@/types/api';
@@ -1276,6 +1277,17 @@ class ApiClient {
 
   async getAgentModelOptions(): Promise<AgentModelOptions> {
     const response = await this.client.get<AgentModelOptions>('/api/v1/agent/model-options');
+    return response.data;
+  }
+
+  async listAgentModels(params?: {
+    apiBaseUrl?: string;
+    apiKey?: string;
+  }): Promise<AgentModelsListResponse> {
+    const body: Record<string, string> = {};
+    if (params?.apiBaseUrl?.trim()) body.apiBaseUrl = params.apiBaseUrl.trim();
+    if (params?.apiKey?.trim()) body.apiKey = params.apiKey.trim();
+    const response = await this.client.post<AgentModelsListResponse>('/api/v1/agent/models', body);
     return response.data;
   }
 

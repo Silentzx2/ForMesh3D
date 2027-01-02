@@ -746,6 +746,19 @@ export interface AgentModelOptions {
   configured: boolean;
 }
 
+export interface AgentModelSummary {
+  id: string;
+  label?: string | null;
+  contextSize?: number | null;
+  supportsReasoning?: boolean | null;
+}
+
+export interface AgentModelsListResponse {
+  models: AgentModelSummary[];
+  configured: boolean;
+  error?: string | null;
+}
+
 // Error Types
 export interface ApiError extends Error {
   code?: string;

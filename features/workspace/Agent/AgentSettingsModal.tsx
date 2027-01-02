@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Loader2, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, RefreshCw, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -14,14 +14,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { StudioSelect } from '@/components/ui/studio-select';
-import type { AgentModelOptions } from '@/types/api';
+import { getApiClient } from '@/services/apiClient';
+import type { AgentModelOptions, AgentModelSummary } from '@/types/api';
 
 export const DEFAULT_AGENT_AVATAR = '/agent/avatar/hina-avatar.png';
 
 export type AgentTone = 'chill' | 'concise' | 'technical';
-export type AgentEffort = 'off' | 'auto' | 'low' | 'medium' | 'high';
+export type AgentEffort = 'off' | 'auto' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | (string & {});
 
-const VALID_EFFORTS = new Set<AgentEffort>(['off', 'auto', 'low', 'medium', 'high']);
+const EFFORT_TOKEN_RE = /^[a-z0-9_-]{1,24}$/;
 
 export interface AgentPersonaSettings {
   name: string;
@@ -50,39 +51,58 @@ const STORAGE_KEY = 'formesh3d-agent-settings';
 const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB
 const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
 
+export function normalizeAgentSettings(
+  raw: Partial<AgentPersonaSettings> | null | undefined
+): AgentPersonaSettings {
+  const parsed = raw ?? {};
+  const validAvatar =
+    typeof parsed.avatarUrl === 'string' &&
+    (parsed.avatarUrl.startsWith('data:image/png;base64,') ||
+      parsed.avatarUrl.startsWith('data:image/jpeg;base64,'))
+      ? parsed.avatarUrl
+      : null;
+  const rawEffort = typeof parsed.reasoningEffort === 'string' ? parsed.reasoningEffort.trim().toLowerCase() : '';
+  return {
+    name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 40) : 'Hina',
+    avatarUrl: validAvatar,
+    tone: parsed.tone === 'concise' || parsed.tone === 'technical' || parsed.tone === 'chill' ? parsed.tone : 'chill',
+    customInstructions: typeof parsed.customInstructions === 'string' ? parsed.customInstructions.slice(0, 500) : '',
+    reasoningEffort: EFFORT_TOKEN_RE.test(rawEffort) ? (rawEffort as AgentEffort) : 'auto',
+    apiBaseUrl: typeof parsed.apiBaseUrl === 'string' ? parsed.apiBaseUrl.slice(0, 256) : '',
+    apiModel: typeof parsed.apiModel === 'string' ? parsed.apiModel.slice(0, 120) : '',
+    apiKeyConfigured: Boolean(parsed.apiKeyConfigured),
+  };
+}
+
 export function loadAgentSettings(): AgentPersonaSettings {
   if (typeof window === 'undefined') return DEFAULT_AGENT_SETTINGS;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_AGENT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AgentPersonaSettings>;
-    const validAvatar =
-      typeof parsed.avatarUrl === 'string' &&
-      (parsed.avatarUrl.startsWith('data:image/png;base64,') ||
-        parsed.avatarUrl.startsWith('data:image/jpeg;base64,'))
-        ? parsed.avatarUrl
-        : null;
-    return {
-      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 40) : 'Hina',
-      avatarUrl: validAvatar,
-      tone: parsed.tone === 'concise' || parsed.tone === 'technical' || parsed.tone === 'chill' ? parsed.tone : 'chill',
-      customInstructions: typeof parsed.customInstructions === 'string' ? parsed.customInstructions.slice(0, 500) : '',
-      reasoningEffort: VALID_EFFORTS.has(parsed.reasoningEffort as AgentEffort) ? (parsed.reasoningEffort as AgentEffort) : 'auto',
-      apiBaseUrl: typeof parsed.apiBaseUrl === 'string' ? parsed.apiBaseUrl.slice(0, 256) : '',
-      apiModel: typeof parsed.apiModel === 'string' ? parsed.apiModel.slice(0, 120) : '',
-      apiKeyConfigured: Boolean(parsed.apiKeyConfigured),
-    };
+    return normalizeAgentSettings(JSON.parse(raw) as Partial<AgentPersonaSettings>);
   } catch {
     return DEFAULT_AGENT_SETTINGS;
   }
 }
 
-export async function saveAgentSettings(settings: AgentPersonaSettings): Promise<AgentPersonaSettings> {
+export interface SaveAgentSettingsOptions {
+  apiKey?: string;
+  clearApiKey?: boolean;
+}
+
+export async function saveAgentSettings(
+  settings: AgentPersonaSettings,
+  options?: SaveAgentSettingsOptions
+): Promise<AgentPersonaSettings> {
   const { apiKeyConfigured: _omit, ...rest } = settings;
+  const cleanApiKey = options?.apiKey?.trim();
   const payload = {
     ...rest,
-    apiBaseUrl: rest.apiBaseUrl.trim() || null,
-    apiModel: rest.apiModel.trim() || null,
+    name: (rest.name ?? '').trim() || 'Hina',
+    apiBaseUrl: (rest.apiBaseUrl ?? '').trim() || null,
+    apiModel: (rest.apiModel ?? '').trim() || null,
+    ...(cleanApiKey ? { apiKey: cleanApiKey } : {}),
+    ...(options?.clearApiKey ? { clearApiKey: true } : {}),
   };
   const res = await fetch('/api/v1/agent/settings', {
     method: 'PUT',
@@ -100,7 +120,7 @@ export async function saveAgentSettings(settings: AgentPersonaSettings): Promise
     }
     throw new Error(detail);
   }
-  const saved = (await res.json()) as AgentPersonaSettings;
+  const saved = normalizeAgentSettings((await res.json()) as Partial<AgentPersonaSettings>);
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   } catch {
@@ -141,12 +161,44 @@ export interface AgentSettingsPageProps {
   modelOptions?: AgentModelOptions | null;
 }
 
-const EFFORT_LABELS: Record<AgentEffort, string> = {
+const EFFORT_LABELS: Record<string, string> = {
   off: 'Off (no thinking)',
+  none: 'None',
   auto: 'Auto (model default)',
+  minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
+  xhigh: 'Extra High',
+  max: 'Max',
+};
+
+export function formatEffortLabel(effort: string): string {
+  const key = effort.trim().toLowerCase();
+  if (EFFORT_LABELS[key]) return EFFORT_LABELS[key];
+  return key
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ') || effort;
+}
+
+type ApiKeyDraftAction =
+  | { mode: 'keep' }
+  | { mode: 'replace'; value: string }
+  | { mode: 'clear' };
+
+type SettingsSaveState =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'saved' }
+  | { status: 'error'; error: string };
+
+type ModelDiscoveryState = {
+  key: string;
+  status: 'loading' | 'ready';
+  models: AgentModelSummary[];
+  error: string | null;
 };
 
 export function AgentSettingsPage({
@@ -157,45 +209,118 @@ export function AgentSettingsPage({
 }: AgentSettingsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  const modelsRequestSeqRef = useRef(0);
+  const normalizedIncoming = normalizeAgentSettings(settings);
+  const incomingJson = JSON.stringify(normalizedIncoming);
+  const prevIncomingJsonRef = useRef(incomingJson);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [isDraggingAvatar, setIsDraggingAvatar] = useState(false);
-  const [draft, setDraft] = useState<AgentPersonaSettings>(settings);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<AgentPersonaSettings>(() => normalizedIncoming);
+  const [apiKeyAction, setApiKeyAction] = useState<ApiKeyDraftAction>({ mode: 'keep' });
+  const [discovery, setDiscovery] = useState<ModelDiscoveryState | null>(null);
+  const [modelsRefreshTick, setModelsRefreshTick] = useState(0);
+  const [saveState, setSaveState] = useState<SettingsSaveState>({ status: 'idle' });
+
+  const trimmedApiKey = apiKeyAction.mode === 'replace' ? apiKeyAction.value.trim() : '';
+  const clearApiKey = apiKeyAction.mode === 'clear';
+  const apiKeyInput = apiKeyAction.mode === 'replace' ? apiKeyAction.value : '';
+  const dirty =
+    JSON.stringify(draft) !== incomingJson ||
+    trimmedApiKey.length > 0 ||
+    clearApiKey;
 
   useEffect(() => {
-    setDraft(settings);
-  }, [settings]);
+    if (prevIncomingJsonRef.current === incomingJson) return;
+    prevIncomingJsonRef.current = incomingJson;
+    if (!dirty || savingRef.current) {
+      setDraft(normalizedIncoming);
+    }
+  }, [incomingJson, normalizedIncoming, dirty]);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(settings);
+  const trimmedBaseUrl = (draft.apiBaseUrl ?? '').trim();
+  const savedBaseUrl = (settings.apiBaseUrl ?? '').trim();
+  const endpointChanged = Boolean(savedBaseUrl) && trimmedBaseUrl.replace(/\/+$/, '') !== savedBaseUrl.replace(/\/+$/, '');
+  const canDiscoverModels =
+    trimmedBaseUrl.startsWith('https://') &&
+    (trimmedApiKey.length > 0 || (Boolean(draft.apiKeyConfigured) && !clearApiKey && !endpointChanged));
+  const discoveryKey = canDiscoverModels ? `${trimmedBaseUrl}|${trimmedApiKey}|${modelsRefreshTick}` : '';
+
+  useEffect(() => {
+    const reqSeq = ++modelsRequestSeqRef.current;
+    if (!canDiscoverModels) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setDiscovery({ key: discoveryKey, status: 'loading', models: [], error: null });
+      void getApiClient()
+        .listAgentModels({
+          apiBaseUrl: trimmedBaseUrl,
+          apiKey: trimmedApiKey || undefined,
+        })
+        .then((res) => {
+          if (cancelled || reqSeq !== modelsRequestSeqRef.current) return;
+          setDiscovery({
+            key: discoveryKey,
+            status: 'ready',
+            models: res.models ?? [],
+            error: res.error ?? null,
+          });
+        })
+        .catch(() => {
+          if (cancelled || reqSeq !== modelsRequestSeqRef.current) return;
+          setDiscovery({
+            key: discoveryKey,
+            status: 'ready',
+            models: [],
+            error: 'Could not load models from provider.',
+          });
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [canDiscoverModels, discoveryKey, trimmedBaseUrl, trimmedApiKey]);
+
   const effortOptions = modelOptions?.effortOptions ?? ['off', 'auto', 'low', 'medium', 'high'];
   const effortValue = effortOptions.includes(draft.reasoningEffort) ? draft.reasoningEffort : (effortOptions[0] ?? 'auto');
+  const activeDiscovery = canDiscoverModels && discovery?.key === discoveryKey ? discovery : null;
+  const availableModels = activeDiscovery?.models ?? [];
+  const modelsLoading = canDiscoverModels && (!activeDiscovery || activeDiscovery.status === 'loading');
+  const modelsError = activeDiscovery?.error ?? null;
 
   const update = (patch: Partial<AgentPersonaSettings>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
-    if (saveStatus !== 'idle') setSaveStatus('idle');
-    setSaveError(null);
+    setSaveState((prev) => (prev.status === 'idle' ? prev : { status: 'idle' }));
   };
 
   const handleSave = async () => {
     if (savingRef.current) return;
-    const apiBaseUrl = draft.apiBaseUrl.trim();
+    const apiBaseUrl = (draft.apiBaseUrl ?? '').trim();
     if (apiBaseUrl && !apiBaseUrl.startsWith('https://')) {
-      setSaveStatus('error');
-      setSaveError('Endpoint must start with https://');
+      setSaveState({ status: 'error', error: 'Endpoint must start with https://' });
+      return;
+    }
+    if (/[\r\n\0]/.test(trimmedApiKey)) {
+      setSaveState({ status: 'error', error: 'API key cannot contain newlines or control characters.' });
       return;
     }
     savingRef.current = true;
-    setSaveStatus('saving');
-    setSaveError(null);
+    setSaveState({ status: 'saving' });
     try {
-      const saved = await saveAgentSettings(draft);
+      const saved = await saveAgentSettings(draft, {
+        apiKey: apiKeyAction.mode === 'replace' && trimmedApiKey ? trimmedApiKey : undefined,
+        clearApiKey: apiKeyAction.mode === 'clear' ? true : undefined,
+      });
+      prevIncomingJsonRef.current = JSON.stringify(saved);
       onChange(saved);
       setDraft(saved);
-      setSaveStatus('saved');
+      setApiKeyAction({ mode: 'keep' });
+      setSaveState({ status: 'saved' });
     } catch (err) {
-      setSaveStatus('error');
-      setSaveError(err instanceof Error ? err.message : 'Failed to save settings');
+      setSaveState({
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Failed to save settings',
+      });
     } finally {
       savingRef.current = false;
     }
@@ -225,33 +350,37 @@ export function AgentSettingsPage({
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto bg-[hsl(var(--surface-0))] px-4 py-6 sm:px-8">
       <div className="mx-auto w-full max-w-2xl space-y-6 rounded-2xl border border-border bg-[hsl(var(--surface-1))] p-5 shadow-[0_8px_28px_rgba(0,0,0,0.45)] sm:p-6">
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+          <div className="flex min-w-0 flex-1 basis-[220px] items-start gap-3">
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to chat"
-              className="grid h-8 w-8 place-items-center rounded-xl border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-border bg-[hsl(var(--surface-2))] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-[hsl(var(--foreground))]">
-                <Sparkles className="h-4 w-4 text-[hsl(var(--brand-yellow))]" />
+                <Sparkles className="h-4 w-4 shrink-0 text-[hsl(var(--brand-yellow))]" />
                 Agent Settings
               </h2>
-              <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                Customize {settings.name || 'Hina'}&apos;s avatar, persona, and hosted model connection.
+              <p className="mt-0.5 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
+                Customize {draft.name || 'Hina'}&apos;s avatar, persona, and hosted model connection.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                setDraft(DEFAULT_AGENT_SETTINGS);
-                setSaveStatus('idle');
-                setSaveError(null);
+                setDraft({
+                  ...DEFAULT_AGENT_SETTINGS,
+                  apiKeyConfigured: settings.apiKeyConfigured,
+                });
+                setApiKeyAction({ mode: 'keep' });
+                setAvatarError(null);
+                setSaveState({ status: 'idle' });
               }}
               className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-border px-2.5 sm:px-3 text-xs text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
             >
@@ -261,26 +390,26 @@ export function AgentSettingsPage({
             <button
               type="button"
               onClick={() => void handleSave()}
-              disabled={saveStatus === 'saving' || !dirty}
+              disabled={saveState.status === 'saving' || !dirty}
               className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-[hsl(var(--brand-yellow))] bg-[hsl(var(--brand-yellow))] px-3 text-xs font-semibold text-black transition-colors hover:bg-[hsl(var(--brand-yellow))]/90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
-              {saveStatus === 'saving' ? (
+              {saveState.status === 'saving' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : saveStatus === 'saved' ? (
+              ) : saveState.status === 'saved' ? (
                 <Check className="h-3.5 w-3.5" />
               ) : null}
-              {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : 'Save'}
+              {saveState.status === 'saving' ? 'Saving…' : saveState.status === 'saved' ? 'Saved' : 'Save'}
             </button>
           </div>
         </div>
-        {saveStatus === 'error' && saveError ? (
-          <p className="text-xs text-[var(--status-danger)]">{saveError}</p>
+        {saveState.status === 'error' ? (
+          <p className="text-xs text-[var(--status-danger)]">{saveState.error}</p>
         ) : dirty ? (
           <p className="text-xs text-[hsl(var(--muted-foreground))]">Unsaved changes</p>
         ) : null}
 
         <Tabs defaultValue="persona" className="w-full">
-          <TabsList className="grid w-full max-w-sm grid-cols-2 border border-border bg-[hsl(var(--surface-2))] p-1">
+          <TabsList className="grid w-full grid-cols-2 border border-border bg-[hsl(var(--surface-2))] p-1">
             <TabsTrigger value="persona" className="text-xs data-[state=active]:bg-[hsl(var(--foreground))] data-[state=active]:text-[hsl(var(--background))]">Persona &amp; Avatar</TabsTrigger>
             <TabsTrigger value="internal" className="text-xs data-[state=active]:bg-[hsl(var(--foreground))] data-[state=active]:text-[hsl(var(--background))]">Model &amp; Internal</TabsTrigger>
           </TabsList>
@@ -290,8 +419,8 @@ export function AgentSettingsPage({
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-border bg-[hsl(var(--surface-1))]">
                   <img
-                    src={settings.avatarUrl || DEFAULT_AGENT_AVATAR}
-                    alt={settings.name || 'Hina'}
+                    src={draft.avatarUrl || DEFAULT_AGENT_AVATAR}
+                    alt={draft.name || 'Hina'}
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -355,7 +484,7 @@ export function AgentSettingsPage({
                     ) : (
                       <span />
                     )}
-                    {settings.avatarUrl ? (
+                    {draft.avatarUrl ? (
                       <button
                         type="button"
                         onClick={() => update({ avatarUrl: null })}
@@ -376,7 +505,7 @@ export function AgentSettingsPage({
                 <Label htmlFor="agent-name" className="text-xs">Agent Name</Label>
                 <Input
                   id="agent-name"
-                  value={settings.name}
+                  value={draft.name}
                   maxLength={40}
                   onChange={(e) => update({ name: e.target.value })}
                   placeholder="Hina"
@@ -387,7 +516,7 @@ export function AgentSettingsPage({
               <div className="space-y-1.5">
                 <Label className="text-xs">Tone &amp; Style</Label>
                 <StudioSelect
-                  value={settings.tone}
+                  value={draft.tone}
                   onValueChange={(v) => update({ tone: v as AgentTone })}
                   ariaLabel="Tone and style"
                   triggerClassName="h-9 bg-[hsl(var(--surface-0))] text-xs"
@@ -406,7 +535,7 @@ export function AgentSettingsPage({
               </Label>
               <Textarea
                 id="agent-instructions"
-                value={settings.customInstructions}
+                value={draft.customInstructions}
                 maxLength={500}
                 rows={4}
                 onChange={(e) => update({ customInstructions: e.target.value })}
@@ -414,14 +543,14 @@ export function AgentSettingsPage({
                 className="resize-none bg-[hsl(var(--surface-0))] text-xs"
               />
               <p className="text-right text-[10px] text-[hsl(var(--muted-foreground))]">
-                {settings.customInstructions.length}/500
+                {draft.customInstructions.length}/500
               </p>
             </div>
           </TabsContent>
 
           <TabsContent value="internal" className="mt-5 space-y-5">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-[hsl(var(--surface-2))] px-4 py-3">
-              <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-[hsl(var(--surface-2))] px-4 py-3 sm:flex-nowrap">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium">Reasoning Effort</p>
                 <p className="truncate text-[11px] text-[hsl(var(--muted-foreground))]">
                   {modelOptions
@@ -437,7 +566,7 @@ export function AgentSettingsPage({
                 triggerClassName="w-auto h-8 min-w-[130px] bg-[hsl(var(--surface-1))]"
                 options={effortOptions.map((effort) => ({
                   value: effort,
-                  label: EFFORT_LABELS[effort as AgentEffort] ?? effort,
+                  label: formatEffortLabel(effort),
                 }))}
               />
             </div>
@@ -461,34 +590,122 @@ export function AgentSettingsPage({
                     placeholder="https://provider.example/v1"
                     className="h-9 bg-[hsl(var(--surface-0))] text-xs font-mono"
                   />
-                  {draft.apiBaseUrl.trim() && !draft.apiBaseUrl.trim().startsWith('https://') ? (
+                  {trimmedBaseUrl && !trimmedBaseUrl.startsWith('https://') ? (
                     <p className="text-[11px] text-[var(--status-danger)]">
                       Endpoint must start with https:// (private/local IPs blocked).
                     </p>
                   ) : null}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="agent-api-model" className="text-xs">
-                    Model ID
-                  </Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="agent-api-model" className="text-xs">
+                      Model
+                    </Label>
+                    {canDiscoverModels ? (
+                      <button
+                        type="button"
+                        onClick={() => setModelsRefreshTick((n) => n + 1)}
+                        disabled={modelsLoading}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${modelsLoading ? 'animate-spin' : ''}`} />
+                        {modelsLoading ? 'Loading models…' : 'Refresh models'}
+                      </button>
+                    ) : null}
+                  </div>
+                  {availableModels.length > 0 ? (
+                    <StudioSelect
+                      id="agent-api-model"
+                      ariaLabel="Model"
+                      value={draft.apiModel}
+                      onValueChange={(value) => update({ apiModel: value })}
+                      placeholder="Select a model"
+                      triggerClassName="h-9 bg-[hsl(var(--surface-0))] text-xs font-mono"
+                      options={[
+                        ...(draft.apiModel && !availableModels.some((m) => m.id === draft.apiModel)
+                          ? [{ value: draft.apiModel, label: draft.apiModel }]
+                          : []),
+                        ...availableModels.map((m) => ({
+                          value: m.id,
+                          label: m.label ?? m.id,
+                          description: m.contextSize ? `${Math.round(m.contextSize / 1000)}k context` : undefined,
+                        })),
+                      ]}
+                    />
+                  ) : (
+                    <Input
+                      id="agent-api-model"
+                      value={draft.apiModel}
+                      onChange={(e) => update({ apiModel: e.target.value })}
+                      placeholder={canDiscoverModels && modelsLoading ? 'Fetching models…' : 'model-id'}
+                      className="h-9 bg-[hsl(var(--surface-0))] text-xs font-mono"
+                    />
+                  )}
+                  {modelsError ? (
+                    <p className="text-[11px] text-[var(--status-warning)]">{modelsError}</p>
+                  ) : null}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="agent-api-key" className="text-xs">
+                      API Key
+                    </Label>
+                    {draft.apiKeyConfigured ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setApiKeyAction((prev) => (prev.mode === 'clear' ? { mode: 'keep' } : { mode: 'clear' }));
+                          setSaveState((prev) => (prev.status === 'idle' ? prev : { status: 'idle' }));
+                        }}
+                        className="text-[11px] font-medium text-[hsl(var(--muted-foreground))] underline-offset-2 hover:text-[hsl(var(--foreground))] hover:underline cursor-pointer"
+                      >
+                        {clearApiKey ? 'Undo clear' : 'Clear saved key'}
+                      </button>
+                    ) : null}
+                  </div>
                   <Input
-                    id="agent-api-model"
-                    value={draft.apiModel}
-                    onChange={(e) => update({ apiModel: e.target.value })}
-                    placeholder="model-id"
+                    id="agent-api-key"
+                    name="apiKey"
+                    type="password"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={apiKeyInput}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setApiKeyAction(nextValue ? { mode: 'replace', value: nextValue } : { mode: 'keep' });
+                      setSaveState((prev) => (prev.status === 'idle' ? prev : { status: 'idle' }));
+                    }}
+                    placeholder={
+                      draft.apiKeyConfigured && !clearApiKey && !endpointChanged
+                        ? 'Configured in .env (enter new key to replace)'
+                        : 'sk-...'
+                    }
+                    aria-describedby="agent-api-key-help"
                     className="h-9 bg-[hsl(var(--surface-0))] text-xs font-mono"
                   />
+                  <p id="agent-api-key-help" className="text-[11px] text-[hsl(var(--muted-foreground))]">
+                    Saved directly to server .env (write-only; never unmasked or returned to the browser).
+                  </p>
                 </div>
                 <div
+                  role="status"
                   className={`rounded-xl border px-3 py-2 text-[11px] ${
-                    draft.apiKeyConfigured
-                      ? 'border-[var(--status-success)]/40 bg-[var(--status-success)]/10 text-[var(--status-success)]'
-                      : 'border-[var(--status-warning)]/40 bg-[var(--status-warning)]/10 text-[var(--status-warning)]'
+                    (clearApiKey || endpointChanged) && !trimmedApiKey && draft.apiKeyConfigured
+                      ? 'border-[var(--status-warning)]/40 bg-[var(--status-warning)]/10 text-[var(--status-warning)]'
+                      : draft.apiKeyConfigured
+                        ? 'border-[var(--status-success)]/40 bg-[var(--status-success)]/10 text-[var(--status-success)]'
+                        : 'border-[var(--status-warning)]/40 bg-[var(--status-warning)]/10 text-[var(--status-warning)]'
                   }`}
                 >
-                  {draft.apiKeyConfigured
-                    ? 'AGENT_API_KEY detected in server .env.'
-                    : 'Set AGENT_API_KEY in server .env and restart to enable hosted API calls.'}
+                  {endpointChanged && !trimmedApiKey && draft.apiKeyConfigured
+                    ? 'Endpoint changed: enter a new API key or the saved key will be cleared on save.'
+                    : clearApiKey && !trimmedApiKey
+                      ? 'AGENT_API_KEY will be cleared from server .env when you save.'
+                      : draft.apiKeyConfigured
+                        ? 'AGENT_API_KEY detected in server .env.'
+                        : 'Enter an API key above and save, or set AGENT_API_KEY in server .env.'}
                 </div>
               </div>
             </div>

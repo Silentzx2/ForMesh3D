@@ -135,6 +135,7 @@ export function useAgent(options: UseAgentOptions = {}) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const conversationIdRef = useRef<string | undefined>(initialConversationId);
   const isMountedRef = useRef(true);
+  const healthRequestSeqRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -145,9 +146,10 @@ export function useAgent(options: UseAgentOptions = {}) {
   }, []);
 
   const checkHealth = useCallback(async () => {
+    const seq = ++healthRequestSeqRef.current;
     try {
       const health = await apiClient.getAgentHealth();
-      if (isMountedRef.current) {
+      if (isMountedRef.current && seq === healthRequestSeqRef.current) {
         const unconfigured = health.status === 'unconfigured';
         setState((prev) => ({
           ...prev,
@@ -157,7 +159,7 @@ export function useAgent(options: UseAgentOptions = {}) {
         }));
       }
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || seq !== healthRequestSeqRef.current) return;
       const status = getHttpStatus(err);
       const message = err instanceof Error ? err.message : String(err);
       setState((prev) => ({
@@ -505,8 +507,8 @@ export function useAgent(options: UseAgentOptions = {}) {
     setState((prev) => ({ ...prev, isResponding: false }));
   }, []);
 
-  const compactConversation = useCallback(async () => {
-    const id = conversationIdRef.current;
+  const compactConversation = useCallback(async (targetConversationId?: string) => {
+    const id = targetConversationId ?? conversationIdRef.current;
     if (!id) return null;
     try {
       return await apiClient.compactAgentConversation(id);

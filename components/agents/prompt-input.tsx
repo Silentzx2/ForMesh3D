@@ -372,7 +372,7 @@ export function PromptInput({
         className="no-scrollbar block w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-sm leading-6 text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))]/55"
       />
 
-      <div className="mt-1 flex min-h-8 items-center gap-1">
+      <div className="mt-1 flex min-h-8 flex-wrap items-center gap-1">
         {actions.length > 0 && (
           <div className="relative size-8 shrink-0">
             <LiquidActionMenu
@@ -457,9 +457,9 @@ export function PromptInput({
           </DropdownMenu.Root>
         )}
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
           {trailingAction}
-          <span className="relative flex">
+          <span className="relative flex shrink-0">
           <SimpleTooltip label={loading ? "Stop generating" : "Send prompt"} side="top">
             <button
               type={loading ? "button" : "submit"}

@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-_AGENT_EFFORT_PATTERN = r"^(off|auto|low|medium|high)$"
+_AGENT_EFFORT_PATTERN = r"^[a-z0-9_-]{1,24}$"
 
 
 def _sanitize_persona_text(value: Optional[str], max_len: int, single_line: bool = False) -> Optional[str]:
@@ -281,6 +281,51 @@ class AgentModelOptions(BaseModel):
     configured: bool = False
 
 
+def _validate_optional_api_key(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    clean = str(value).strip()
+    if not clean:
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in clean):
+        raise ValueError("API key contains invalid control characters")
+    return clean
+
+
+class AgentModelsListRequest(BaseModel):
+    """Optional overrides for discovering available models from a provider."""
+
+    apiBaseUrl: Optional[str] = Field(None, max_length=256)
+    apiKey: Optional[str] = Field(None, max_length=512)
+
+    @field_validator("apiBaseUrl")
+    @classmethod
+    def _validate_api_base_url(cls, value: Optional[str]) -> Optional[str]:
+        return validate_external_api_base_url(value, resolve_dns=False)
+
+    @field_validator("apiKey")
+    @classmethod
+    def _validate_api_key(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_optional_api_key(value)
+
+
+class AgentModelSummary(BaseModel):
+    """Single model entry returned by a hosted OpenAI-compatible /models endpoint."""
+
+    id: str
+    label: Optional[str] = None
+    contextSize: Optional[int] = None
+    supportsReasoning: Optional[bool] = None
+
+
+class AgentModelsListResponse(BaseModel):
+    """Available hosted models for the configured or previewed provider."""
+
+    models: List[AgentModelSummary] = Field(default_factory=list)
+    configured: bool = False
+    error: Optional[str] = None
+
+
 class AgentSettingsPayload(BaseModel):
     """Persisted Agent persona and hosted provider settings."""
 
@@ -313,6 +358,18 @@ class AgentSettingsPayload(BaseModel):
     @classmethod
     def _validate_settings_instructions(cls, value: str) -> str:
         return _sanitize_persona_text(value, 500, single_line=False) or ""
+
+
+class AgentSettingsUpdatePayload(AgentSettingsPayload):
+    """PUT payload allowing write-only AGENT_API_KEY updates without exposing it on read."""
+
+    apiKey: Optional[str] = Field(None, max_length=512)
+    clearApiKey: bool = False
+
+    @field_validator("apiKey")
+    @classmethod
+    def _validate_api_key(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_optional_api_key(value)
 
     @field_validator("avatarUrl")
     @classmethod

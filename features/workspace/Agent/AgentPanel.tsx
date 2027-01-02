@@ -50,11 +50,14 @@ import {
   AgentSettingsPage,
   DEFAULT_AGENT_AVATAR,
   DEFAULT_AGENT_SETTINGS,
+  formatEffortLabel,
   loadAgentSettings,
+  normalizeAgentSettings,
+  saveAgentSettings,
   type AgentPersonaSettings,
 } from './AgentSettingsModal';
 import { StudioSelect } from '@/components/ui/studio-select';
-import type { AgentModelOptions, AgentToolCall, AgentToolApprovalStatus, FileMetadata } from '@/types/api';
+import type { AgentModelOptions, AgentModelSummary, AgentToolCall, AgentToolApprovalStatus, FileMetadata } from '@/types/api';
 
 import {
   Alert,
@@ -1091,14 +1094,6 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
   );
 });
 
-const EFFORT_LABELS: Record<string, string> = {
-  off: 'Off (no thinking)',
-  auto: 'Auto',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-};
-
 export const AgentPanel: React.FC = () => {
   const { activeTool } = useWorkspaceTool();
   const { workspaceId, selectedAssetId, currentAsset, refreshAssets } = useWorkspaceAssets();
@@ -1111,6 +1106,7 @@ export const AgentPanel: React.FC = () => {
     clearConversation,
     setConversationId,
     compactConversation,
+    checkHealth,
   } = useAgent({
     workspaceId: workspaceId ?? undefined,
     autoConnect: true,
@@ -1145,21 +1141,78 @@ export const AgentPanel: React.FC = () => {
   const [agentSettings, setAgentSettings] = useState<AgentPersonaSettings>(DEFAULT_AGENT_SETTINGS);
   const [sessionEffort, setSessionEffort] = useState<AgentPersonaSettings['reasoningEffort'] | null>(null);
   const [modelOptions, setModelOptions] = useState<AgentModelOptions | null>(null);
+  const [availableModels, setAvailableModels] = useState<AgentModelSummary[]>([]);
+  const [isSwitchingModel, setIsSwitchingModel] = useState(false);
+  const modelOptionsSeqRef = useRef(0);
+  const modelsListSeqRef = useRef(0);
+  const switchingModelRef = useRef(false);
+  const compactingRef = useRef(false);
+  const uploadPickerSeqRef = useRef(0);
+
+  const toggleSettingsPanel = useCallback(() => {
+    setIsDraggingFile(false);
+    setHistoryOpen(false);
+    setChatCollapsed(false);
+    setSettingsOpen((prev) => !prev);
+  }, []);
 
   useEffect(() => {
+    const seq = ++modelOptionsSeqRef.current;
     let cancelled = false;
     setModelOptions(null);
+    void checkHealth();
     void getApiClient()
       .getAgentModelOptions()
       .then((options) => {
-        if (cancelled) return;
+        if (cancelled || seq !== modelOptionsSeqRef.current) return;
         setModelOptions(options);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [agentSettings.apiBaseUrl, agentSettings.apiModel]);
+  }, [agentSettings.apiBaseUrl, agentSettings.apiModel, agentSettings.apiKeyConfigured, checkHealth]);
+
+  useEffect(() => {
+    const seq = ++modelsListSeqRef.current;
+    const baseUrl = (agentSettings.apiBaseUrl ?? '').trim();
+    if (!baseUrl || !agentSettings.apiKeyConfigured) {
+      setAvailableModels([]);
+      return;
+    }
+    let cancelled = false;
+    void getApiClient()
+      .listAgentModels({ apiBaseUrl: baseUrl })
+      .then((res) => {
+        if (cancelled || seq !== modelsListSeqRef.current) return;
+        setAvailableModels(res.models ?? []);
+      })
+      .catch(() => {
+        if (!cancelled && seq === modelsListSeqRef.current) setAvailableModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentSettings.apiBaseUrl, agentSettings.apiKeyConfigured]);
+
+  const handleSelectChatModel = useCallback(
+    async (nextModel: string) => {
+      if (!nextModel || nextModel === agentSettings.apiModel || switchingModelRef.current || isResponding) return;
+      switchingModelRef.current = true;
+      setIsSwitchingModel(true);
+      try {
+        const saved = await saveAgentSettings({ ...agentSettings, apiModel: nextModel });
+        setAgentSettings(saved);
+        setSessionEffort(null);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to switch agent model.');
+      } finally {
+        switchingModelRef.current = false;
+        setIsSwitchingModel(false);
+      }
+    },
+    [agentSettings, isResponding]
+  );
 
   useEffect(() => {
     setAgentSettings(loadAgentSettings());
@@ -1168,20 +1221,7 @@ export const AgentPanel: React.FC = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: Partial<AgentPersonaSettings> | null) => {
         if (cancelled || !data) return;
-        const hydrated: AgentPersonaSettings = {
-          name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : DEFAULT_AGENT_SETTINGS.name,
-          avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.startsWith('data:image/') ? data.avatarUrl : null,
-          tone: data.tone === 'concise' || data.tone === 'technical' || data.tone === 'chill' ? data.tone : 'chill',
-          customInstructions: typeof data.customInstructions === 'string' ? data.customInstructions : '',
-          reasoningEffort:
-            typeof data.reasoningEffort === 'string' &&
-            ['off', 'auto', 'low', 'medium', 'high'].includes(data.reasoningEffort)
-              ? (data.reasoningEffort as AgentPersonaSettings['reasoningEffort'])
-              : DEFAULT_AGENT_SETTINGS.reasoningEffort,
-          apiBaseUrl: typeof data.apiBaseUrl === 'string' ? data.apiBaseUrl : '',
-          apiModel: typeof data.apiModel === 'string' ? data.apiModel : '',
-          apiKeyConfigured: Boolean(data.apiKeyConfigured),
-        };
+        const hydrated = normalizeAgentSettings(data);
         setAgentSettings(hydrated);
         try {
           window.localStorage.setItem('formesh3d-agent-settings', JSON.stringify(hydrated));
@@ -1592,10 +1632,12 @@ export const AgentPanel: React.FC = () => {
   const [isCompacting, setIsCompacting] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<AgentAttachmentDraft[]>([]);
-  const [uploadPickerOpen, setUploadPickerOpen] = useState(false);
-  const [existingUploads, setExistingUploads] = useState<FileMetadata[]>([]);
-  const [uploadPickerLoading, setUploadPickerLoading] = useState(false);
-  const [uploadPickerError, setUploadPickerError] = useState<string | null>(null);
+  const [uploadPicker, setUploadPicker] = useState<
+    | { status: 'closed' }
+    | { status: 'loading' }
+    | { status: 'ready'; items: FileMetadata[] }
+    | { status: 'error'; error: string }
+  >({ status: 'closed' });
 
   const compactTimerRef = useRef<number | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -1735,19 +1777,22 @@ export const AgentPanel: React.FC = () => {
   }, [attachedFiles, refreshAssets, workspaceId]);
 
   const loadExistingUploads = useCallback(async () => {
-    setUploadPickerLoading(true);
-    setUploadPickerError(null);
+    const seq = ++uploadPickerSeqRef.current;
+    const workspaceAtStart = workspaceId ?? undefined;
+    setUploadPicker({ status: 'loading' });
     try {
       const response = await getApiClient().listAgentAvailableUploads(50);
-      setExistingUploads(response.filter((item) =>
-        item.is_available && Boolean(item.workspace_id) && (!workspaceId || item.workspace_id === workspaceId),
-      ));
-      setUploadPickerOpen(true);
+      if (seq !== uploadPickerSeqRef.current || activeWorkspaceIdRef.current !== workspaceAtStart) return;
+      const items = response.filter((item) =>
+        item.is_available && Boolean(item.workspace_id) && (!workspaceAtStart || item.workspace_id === workspaceAtStart),
+      );
+      setUploadPicker({ status: 'ready', items });
     } catch (error: unknown) {
-      setUploadPickerError(error instanceof Error ? error.message : 'Could not load workspace uploads.');
-      setUploadPickerOpen(true);
-    } finally {
-      setUploadPickerLoading(false);
+      if (seq !== uploadPickerSeqRef.current || activeWorkspaceIdRef.current !== workspaceAtStart) return;
+      setUploadPicker({
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Could not load workspace uploads.',
+      });
     }
   }, [workspaceId]);
 
@@ -1805,7 +1850,7 @@ export const AgentPanel: React.FC = () => {
       },
       ];
     });
-    setUploadPickerOpen(false);
+    setUploadPicker({ status: 'closed' });
   }, [attachedFiles, workspaceId]);
 
   useEffect(() => {
@@ -1815,9 +1860,9 @@ export const AgentPanel: React.FC = () => {
   }, [attachedFiles, workspaceId, clearAttachedFiles]);
 
   useEffect(() => {
+    uploadPickerSeqRef.current += 1;
     clearAttachedFiles();
-    setUploadPickerOpen(false);
-    setExistingUploads([]);
+    setUploadPicker({ status: 'closed' });
   }, [routeConversationId, workspaceId, clearAttachedFiles]);
 
   useEffect(() => () => {
@@ -1830,13 +1875,7 @@ export const AgentPanel: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (isUnconfigured) {
-      setShowSetupWarning(true);
-    }
-  }, [isUnconfigured]);
-
-  useEffect(() => {
-    if (isUnconfigured) setShowSetupWarning(true);
+    setShowSetupWarning(isUnconfigured);
   }, [isUnconfigured]);
 
   const handleSend = useCallback(async (prompt: string, skipApproval = false, resendMessageId?: string): Promise<boolean> => {
@@ -2416,21 +2455,29 @@ export const AgentPanel: React.FC = () => {
   }, [stopGeneration, updateMessages, persistConversation, routeConversationId]);
 
   const handleCompact = useCallback(() => {
-    if (isCompacting || !routeConversationId) return;
+    const convIdAtStart = routeConversationId;
+    if (compactingRef.current || isCompacting || !convIdAtStart || isResponding) return;
+    compactingRef.current = true;
     setIsCompacting(true);
-    void compactConversation().then((res) => {
+    void compactConversation(convIdAtStart).then((res) => {
+      if (!res) {
+        toast.error('Failed to compact conversation context.');
+        return;
+      }
+      if (activeConversationIdRef.current !== convIdAtStart) return;
       const previous = messagesRef.current;
       const compacted = previous.length > 2 ? [previous[0], previous[previous.length - 1]] : previous;
       updateMessages(() => compacted);
-      void persistConversation(routeConversationId, compacted);
+      void persistConversation(convIdAtStart, compacted);
       setTodos((prev) =>
         prev.map((item, index) => (index === prev.length - 1 ? { ...item, detail: undefined } : item)),
       );
-      toast.info(res ? `Context compacted (${res.tokens_saved} tokens saved)` : 'Context compacted');
+      toast.info(`Context compacted (${res.tokens_saved} tokens saved)`);
     }).finally(() => {
+      compactingRef.current = false;
       setIsCompacting(false);
     });
-  }, [isCompacting, routeConversationId, compactConversation, updateMessages, persistConversation]);
+  }, [isCompacting, isResponding, routeConversationId, compactConversation, updateMessages, persistConversation]);
 
   const handleNewChat = useCallback(() => {
     if (isResponding) stopGeneration();
@@ -2516,12 +2563,22 @@ export const AgentPanel: React.FC = () => {
     : (effortOptions[0] ?? 'auto');
   const contextLimit = modelOptions?.contextSize ?? null;
 
+  const uploadPickerOpen = uploadPicker.status !== 'closed';
+  const uploadPickerLoading = uploadPicker.status === 'loading';
+
   const composer = (
     <div className="space-y-2">
       <div className="flex items-center justify-end">
         <button
           type="button"
-          onClick={() => { if (uploadPickerOpen) setUploadPickerOpen(false); else void loadExistingUploads(); }}
+          onClick={() => {
+            if (uploadPickerOpen) {
+              uploadPickerSeqRef.current += 1;
+              setUploadPicker({ status: 'closed' });
+            } else {
+              void loadExistingUploads();
+            }
+          }}
           disabled={uploadPickerLoading || isResponding}
           aria-expanded={uploadPickerOpen}
           aria-controls="agent-existing-uploads"
@@ -2539,7 +2596,8 @@ export const AgentPanel: React.FC = () => {
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();
-              setUploadPickerOpen(false);
+              uploadPickerSeqRef.current += 1;
+              setUploadPicker({ status: 'closed' });
             }
           }}
           className="liquid-glass max-h-56 overflow-y-auto rounded-2xl p-2.5"
@@ -2548,23 +2606,31 @@ export const AgentPanel: React.FC = () => {
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Existing Uploads</span>
             <button
               type="button"
-              onClick={() => setUploadPickerOpen(false)}
+              onClick={() => {
+                uploadPickerSeqRef.current += 1;
+                setUploadPicker({ status: 'closed' });
+              }}
               aria-label="Close existing uploads"
               className="grid h-5 w-5 place-items-center rounded text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-2))] hover:text-[hsl(var(--foreground))] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          {uploadPickerError ? (
+          {uploadPicker.status === 'loading' ? (
+            <div className="flex items-center gap-2 p-2 text-[11px] text-[hsl(var(--muted-foreground))]">
+              <PrecisionRingLoader size="sm" />
+              <span>Loading workspace uploads…</span>
+            </div>
+          ) : uploadPicker.status === 'error' ? (
             <div className="space-y-2 p-2 text-[11px] text-[var(--status-danger)]" role="alert">
-              <p>{uploadPickerError}</p>
+              <p>{uploadPicker.error}</p>
               <button type="button" onClick={() => void loadExistingUploads()} className="rounded-md border border-border px-2 py-1 text-[hsl(var(--foreground))]">Retry</button>
             </div>
-          ) : existingUploads.length === 0 ? (
+          ) : uploadPicker.items.length === 0 ? (
             <p className="p-2 text-[11px] text-[hsl(var(--muted-foreground))]">No available uploads in this workspace.</p>
           ) : (
             <div role="group" aria-label="Available uploads" className="space-y-1">
-              {existingUploads.map((item) => (
+              {uploadPicker.items.map((item) => (
                 <button
                   key={item.file_id}
                   type="button"
@@ -2656,7 +2722,7 @@ export const AgentPanel: React.FC = () => {
       maxRows={5}
       placeholder="Ask the agent or type / for commands…"
       trailingAction={
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
           {contextLimit ? (
             <ContextMeter
               segments={contextSegments}
@@ -2669,6 +2735,31 @@ export const AgentPanel: React.FC = () => {
               panelClassName="bottom-[92px] -right-[70px]"
             />
           ) : null}
+          {agentSettings.apiKeyConfigured &&
+          (agentSettings.apiBaseUrl ?? '').trim() &&
+          (availableModels.length > 0 || (agentSettings.apiModel ?? '').trim()) ? (
+            <StudioSelect
+              value={agentSettings.apiModel ?? ''}
+              onValueChange={(value) => {
+                void handleSelectChatModel(value);
+              }}
+              placeholder="Select model"
+              ariaLabel="Agent model"
+              disabled={isResponding || isSwitchingModel}
+              triggerClassName="w-auto min-w-0 max-w-[112px] sm:max-w-[130px] h-7 rounded-full border-border bg-[hsl(var(--surface-2))] px-2 text-[11px] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))]"
+              options={[
+                ...((agentSettings.apiModel ?? '').trim() &&
+                !availableModels.some((m) => m.id === (agentSettings.apiModel ?? '').trim())
+                  ? [{ value: (agentSettings.apiModel ?? '').trim(), label: (agentSettings.apiModel ?? '').trim() }]
+                  : []),
+                ...availableModels.map((m) => ({
+                  value: m.id,
+                  label: m.label ?? m.id,
+                  description: m.contextSize ? `${Math.round(m.contextSize / 1000)}k ctx` : undefined,
+                })),
+              ]}
+            />
+          ) : null}
           {effortOptions.length > 1 ? (
             <StudioSelect
               value={effectiveEffort}
@@ -2677,20 +2768,17 @@ export const AgentPanel: React.FC = () => {
               }
               ariaLabel="Reasoning effort"
               disabled={isUnconfigured || isResponding}
-              triggerClassName="w-auto h-7 rounded-full border-border bg-[hsl(var(--surface-2))] px-2.5 text-[11px] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))]"
+              triggerClassName="w-auto min-w-0 max-w-[108px] h-7 rounded-full border-border bg-[hsl(var(--surface-2))] px-2 text-[11px] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--surface-3))] hover:text-[hsl(var(--foreground))]"
               options={effortOptions.map((effort) => ({
                 value: effort,
-                label: `Effort: ${EFFORT_LABELS[effort] ?? effort}`,
+                label: formatEffortLabel(effort),
               }))}
             />
           ) : null}
           <SimpleTooltip label="Agent settings" side="top">
             <button
               type="button"
-              onClick={() => {
-                setIsDraggingFile(false);
-                setSettingsOpen((prev) => !prev);
-              }}
+              onClick={toggleSettingsPanel}
               aria-label="Agent settings"
               aria-pressed={settingsOpen}
               className={`grid h-7 w-7 place-items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
@@ -2864,6 +2952,17 @@ export const AgentPanel: React.FC = () => {
                       <PrecisionRingLoader size="sm" />
                       <span>Loading chats…</span>
                     </div>
+                  ) : threadsStatus === 'error' && threads.length === 0 ? (
+                    <div className="space-y-2 px-2 py-3 text-center text-[11px] text-[var(--status-danger)]" role="alert">
+                      <p>{threadsError || 'Failed to load conversations.'}</p>
+                      <button
+                        type="button"
+                        onClick={() => setThreadsReloadToken((n) => n + 1)}
+                        className="rounded-md border border-border px-2.5 py-1 text-[hsl(var(--foreground))] hover:bg-[hsl(var(--surface-2))] cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
                   ) : threads.length === 0 ? (
                     <p className="px-2 py-3 text-center text-[11px] text-[hsl(var(--muted-foreground))]">
                       No saved chats yet
@@ -2923,6 +3022,7 @@ export const AgentPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setHistoryOpen(false);
                   setSettingsOpen(false);
                   handleNewChat();
                 }}
@@ -2937,7 +3037,11 @@ export const AgentPanel: React.FC = () => {
             <SimpleTooltip label="Show Agent Workspace" side="bottom">
               <button
                 type="button"
-                onClick={() => setChatCollapsed(true)}
+                onClick={() => {
+                  setHistoryOpen(false);
+                  setSettingsOpen(false);
+                  setChatCollapsed(true);
+                }}
                 aria-label="Show Agent Workspace"
                 className="liquid-glass-chip grid h-7 w-7 place-items-center rounded-full text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))] cursor-pointer"
               >
@@ -2958,7 +3062,7 @@ export const AgentPanel: React.FC = () => {
             <AlertContent>
               <AlertTitle>Agent provider not configured</AlertTitle>
               <AlertDescription>
-                Open Agent settings to configure the hosted API endpoint and model, and set AGENT_API_KEY in server .env.
+                Open Agent settings to configure the hosted API endpoint, model, and API key.
               </AlertDescription>
             </AlertContent>
             <AlertClose />
